@@ -1,7 +1,7 @@
 import { HEADING_ROWS, itemRows, mainSlides, MENU_FRAMES, busiestColumn, paginateMenu, sideLoop, slideAt, type Slide } from '@/features/screen/loop';
 import type { MenuCategory, Restaurant } from '@/features/screen/types';
 
-/** What the plaza's TV shows at one moment: the Split layout's menu page in columns, and its side slide. */
+/** What the café's TV shows at one moment: the Split layout's menu page in columns, and its side slide. */
 export interface TvFrame {
   /** Changes only when what is on screen changes, so the TV is redrawn only then. */
   readonly key: string;
@@ -30,12 +30,12 @@ export function flowColumns(page: readonly MenuCategory[], columns: number): rea
   return out;
 }
 
-/** The same loop a real Split screen runs, read at wall-clock time `nowMs`, so the plaza TV and /screen/demo agree. */
-export function tvFrame(restaurant: Restaurant, nowMs: number): TvFrame {
+/** The same loop a real Split screen runs, read at wall-clock time `nowMs`, so the café's TV and /screen/demo agree. `heldPage` keeps one menu page up while a dish on it changes. */
+export function tvFrame(restaurant: Restaurant, nowMs: number, heldPage?: number): TvFrame {
   const frame = MENU_FRAMES.split;
   const pages = paginateMenu(restaurant.categories, frame);
   const main = slideAt(mainSlides('split', restaurant), nowMs);
   const side = slideAt(sideLoop(restaurant), nowMs);
-  const page = main.slide.kind === 'menu' ? Math.min(main.slide.page, pages.length - 1) : 0;
+  const page = Math.min(heldPage ?? (main.slide.kind === 'menu' ? main.slide.page : 0), pages.length - 1);
   return { key: `${page}:${side.index}`, columns: flowColumns(pages[page], frame.columns), side: side.slide, page, pages: pages.length };
 }

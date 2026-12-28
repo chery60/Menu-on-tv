@@ -39,4 +39,10 @@ describe('tvFrame', () => {
     expect(tvFrame(DEMO_RESTAURANT, now + 1).key).toBe(tvFrame(DEMO_RESTAURANT, now).key);
     expect(tvFrame(DEMO_RESTAURANT, side.endsAt + 1).key).not.toBe(tvFrame(DEMO_RESTAURANT, now).key);
   });
+
+  it('stays on a held page, whatever the clock says', () => {
+    const now = 1_700_000_000_000;
+    for (const later of [0, 30_000, 60_000]) expect(tvFrame(DEMO_RESTAURANT, now + later, 1).page).toBe(1);
+    expect(tvFrame(DEMO_RESTAURANT, now, 99).page).toBe(paginateMenu(DEMO_RESTAURANT.categories, MENU_FRAMES.split).length - 1);
+  });
 });

@@ -374,25 +374,28 @@ export const pricingPage = {
   ] satisfies readonly LinkItem[],
 } as const;
 
-/** The live demo page: the sample café in 3D, its menu on a TV out front. */
+/** The live demo page: the sample café in 3D, its menu on the TV behind the counter. */
 export const demoPage = {
-  meta: { title: 'Live demo: a café menu on a TV', description: 'Masala Mornings, our sample café, in 3D. Its TV plays the menu the way yours would: prices sized for the queue, sold-out dishes marked, combos between slides.' } satisfies PageMeta,
-  title: 'A café with its menu on a TV.',
-  lead: 'This is Masala Mornings, our sample café. The TV out front plays its menu the way yours would: prices sized for the queue, sold-out dishes marked, and the combo between menu slides.',
-  sceneLabel: 'A 3D café on a busy square. A big TV in front of it plays the menu, a guest orders at the counter and more wait in line.',
-  loading: 'Setting up the café',
-  failed: 'This browser can’t draw the 3D café. The TV screen shows the same menu.',
-  hint: 'Drag to look around.',
+  meta: { title: 'Live demo: a café menu on a TV', description: 'Step into Masala Mornings, our sample café, in 3D. Change a price or mark a dish sold out, and watch the menu on its TV follow.' } satisfies PageMeta,
+  title: 'Change a price. Watch the TV.',
+  lead: 'This is Masala Mornings, our sample café. Edit its menu the way you would from your phone, and the TV behind the counter follows.',
+  sceneLabel: 'A small café at night in 3D. A TV on the green wall behind the counter shows the menu and lights the room. Chai, samosas and an old till sit on the counter.',
+  loading: 'Opening the café',
+  failed: 'This browser can’t draw the 3D café, so this is a picture of it. The TV screen shows the same menu.',
+  hint: 'Drag to look around',
   toTv: 'Look at the TV',
-  toPlaza: 'Go back to the square',
+  toRoom: 'Step back',
+  turnOff: 'Turn the TV off',
+  turnOn: 'Turn the TV on',
   fullScreen: { label: 'Open the TV screen', href: '/screen/demo' },
+  phone: { title: 'Your phone', note: 'Try a change.', soldOut: 'Sold out', dishes: ['masala-chai', 'samosa', 'cold-coffee'] },
   notesTitle: 'What to watch for.',
   /** Shown on /screen/demo when the pointer moves, so the full-screen demo is never a dead end. */
   backFromScreen: { label: 'Go back to the site', href: '/demo' },
   notes: [
     { title: 'The TV does the selling.', body: 'Guests read the menu while they wait, so they know what they want by the time they reach the counter.' },
     { title: 'Sold out stays off the order.', body: 'The kathi roll ran out, so the TV marks it sold out. Nobody orders it, and nobody has to say sorry.' },
-    { title: 'Offers play beside the menu.', body: 'The chai and samosa combo takes the side of the screen in turn with today’s special, where everyone in the line sees it.' },
+    { title: 'Offers play beside the menu.', body: 'The chai and samosa combo sits at the side of the screen, where everyone in the line sees it. Mark samosas sold out and it goes.' },
   ] satisfies readonly TextItem[],
 } as const;
 

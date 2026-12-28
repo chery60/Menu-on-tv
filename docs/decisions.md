@@ -60,3 +60,20 @@ Calls HQ made, which the founder can overrule:
 - **Orders get a table in the database** (an ADR in MT-90), not one JSON document, because orders are written concurrently.
 - **The orders items stay in Backlog, phase v1,** in build order. Moving them to Planned is a separate HQ call when building starts, with CLAUDE.md's "Planned holds only v0" line changed at the same time.
 - **Price of ordering (Free or Plus) is the founder's.** HQ doesn't set prices. Until the founder answers, ordering stays off the pricing page.
+
+## D4: The live demo's 3D café is rebuilt
+
+2026-12-28
+
+> "dont consider the current 3d cafe as its quality is not good at all"
+
+> "I'm giving you complete freedom—and make the best possible 3D visualization there. I mean, modify that so that it looks like it was built by a top-notch agency. […] and then update that in the website and then publish the latest version to the Netlify link."
+
+> "Once I review the 3D visualization that is present in the website, and then you can deploy it to the Netlify."
+
+> "follow 1. Procedural modeling, 2. PBR materials, 3. shadow mapping, 4. GPU instancing, 5. emissive matrials, 6. planar reflections, 7. volumetric light, 8 motion blur, 9. color grading, 10. Any other required process. So follow these steps and implement the best possible realistic 3D scene."
+
+What this means:
+- The low-poly café on a square (MT-86) is replaced by a realistic café interior on `/demo`, using all of the techniques above ([demo-cafe.md](demo-cafe.md)).
+- It goes to Netlify only after the founder has reviewed it. The founder reviewed it on 2026-12-29: "Publish it".
+- Publishing takes everything merged since the 20 October deploy with it, and moves Next.js past its security advisories first (16.4.6, #61).
