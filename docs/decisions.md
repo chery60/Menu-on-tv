@@ -76,4 +76,4 @@ Calls HQ made, which the founder can overrule:
 What this means:
 - The low-poly café on a square (MT-86) is replaced by a realistic café interior on `/demo`, using all of the techniques above ([demo-cafe.md](demo-cafe.md)).
 - It goes to Netlify only after the founder has reviewed it. The founder reviewed it on 2026-12-29: "Publish it".
-- Publishing takes everything merged since the 20 October deploy with it, and moves Next.js past its security advisories first (16.4.6, #61).
+- Publishing takes everything merged since the 25 October deploy with it, and moves Next.js past its security advisories first (16.4.6, #61).
