@@ -7,7 +7,7 @@ Written 18 October 2026. The product plan is in the [platform plan](platform-pla
 | Surface | Where | Notes |
 | --- | --- | --- |
 | Home page | `src/app/(marketing)/page.tsx` | Live TV in the hero (the real screen engine), six live layouts, pricing preview, FAQ, early access |
-| Live demo | `src/app/(marketing)/demo/page.tsx` | `/demo`: the sample café in 3D on a square, its TV playing the real loop (`src/components/demo`, `src/features/plaza`, docs/demo-plaza.md) |
+| Live demo | `src/app/(marketing)/demo/page.tsx` | `/demo`: the sample café in 3D, with an owner's phone that changes its TV (`src/components/demo`, `src/features/cafe`, docs/demo-cafe.md) |
 | Demo screen | `src/app/screen/[id]/page.tsx` | `/screen/demo` runs the sample café full screen, with a way back to the site when the pointer moves. Query: `layout`, `theme`, `lang=hi` |
 | Screen engine | `src/features/screen` | Menu model types, the wall-clock loop (`loop.ts`, tested), themes with a contrast test, layouts and the player |
 | Early access | `POST /api/waitlist` | zod validation, honeypot, rate limit, de-duplication, JSON file store |

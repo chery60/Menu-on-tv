@@ -411,74 +411,256 @@
 }
 
 /* ------------------------------------------------------------------
-   Live demo: the café on the square (three.js, src/components/demo)
+   Live demo: the café at night (three.js, src/components/demo)
 ------------------------------------------------------------------- */
 
-.mtv-plaza-section {
-  border-bottom: 1px solid var(--mt-line);
+.mtv-cafe-section {
+  background: var(--mt-night);
+  color: var(--mt-paper);
 }
 
-.mtv-plaza-stage {
+.mtv-cafe {
   position: relative;
-  height: clamp(420px, 68svh, 760px);
-  overflow: hidden;
-  background: var(--mt-paper);
-  border-bottom: 1px solid var(--mt-line);
+  display: grid;
 }
 
-.mtv-plaza-host,
-.mtv-plaza-host > .mtv-plaza-canvas {
+.mtv-cafe-copy {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding: 32px var(--mt-gutter) 28px;
+}
+
+.mtv-cafe .mtv-cafe-title {
+  color: var(--mt-paper);
+  font-size: clamp(2.2rem, 3.6vw, 3.5rem);
+}
+
+.mtv-cafe-copy .mtv-lead {
+  max-width: 34ch;
+  font-size: 1.05rem;
+  color: rgb(242 240 234 / 0.82);
+}
+
+.mtv-cafe-stage {
+  position: relative;
+  height: clamp(320px, 100vw, 62svh);
+  overflow: hidden;
+  background: #0b0a09;
+}
+
+.mtv-cafe-poster,
+.mtv-cafe-poster > img,
+.mtv-cafe-host,
+.mtv-cafe-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
 
-.mtv-plaza-canvas {
-  display: block;
-  cursor: grab;
+.mtv-cafe-poster > img {
+  object-fit: cover;
 }
 
-.mtv-plaza-canvas:active {
+.mtv-cafe-canvas {
+  display: block;
+  cursor: grab;
+  /* A sideways drag turns the room; an up or down swipe still scrolls the page. */
+  touch-action: pan-y;
+}
+
+.mtv-cafe-canvas:active {
   cursor: grabbing;
 }
 
-.mtv-plaza-note {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
+.mtv-cafe-note {
+  max-width: 44ch;
   margin: 0;
-  padding: 24px;
-  text-align: center;
-  font: 500 13px/1.5 var(--mt-mono);
+  padding: 20px var(--mt-gutter);
+}
+
+/* The owner's phone: a paper card with the three dishes to change. */
+.mtv-cafe-phone {
+  color: var(--mt-ink);
+  background: var(--mt-paper);
+}
+
+.mtv-cafe-phone > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px var(--mt-gutter) 10px;
+}
+
+.mtv-cafe-phone h2 {
+  font: 700 1.05rem/1.2 var(--mt-text);
+}
+
+.mtv-cafe-phone header p {
+  font-size: 0.9rem;
   color: var(--mt-ink-soft);
 }
 
-.mtv-plaza-bar {
+.mtv-cafe-dish {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 8px var(--mt-gutter);
+  border-top: 1px solid var(--mt-line);
+}
+
+.mtv-cafe-dish-name {
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.mtv-cafe-dish[data-sold-out='true'] .mtv-cafe-dish-name {
+  color: var(--mt-ink-soft);
+  text-decoration: line-through;
+}
+
+.mtv-cafe-stepper {
+  display: inline-grid;
+  grid-template-columns: 44px 46px 44px;
+  align-items: center;
+  border: 1px solid var(--mt-line-strong);
+  border-radius: 2px;
+}
+
+.mtv-cafe-stepper button {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  cursor: pointer;
+}
+
+.mtv-cafe-stepper svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mtv-cafe-price {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.mtv-cafe-switch {
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--mt-line-strong);
+  border-radius: 2px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mtv-cafe-stepper button:hover,
+.mtv-cafe-switch:hover {
+  background: var(--mt-paper-2);
+}
+
+.mtv-cafe-switch[aria-checked='true'] {
+  border-color: var(--mt-ink);
+  color: var(--mt-paper);
+  background: var(--mt-ink);
+}
+
+.mtv-cafe-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
-  padding: 16px var(--mt-gutter);
+  gap: 4px 20px;
+  padding: 8px var(--mt-gutter) 16px;
+  font-size: 0.92rem;
 }
 
-.mtv-plaza-hint {
-  font: 500 12px/1.4 var(--mt-mono);
-  color: var(--mt-ink-soft);
+.mtv-cafe-bar :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: underline transparent;
+  text-underline-offset: 5px;
+  cursor: pointer;
+  transition: text-decoration-color 160ms var(--mt-ease);
 }
 
-.mtv-plaza-full {
-  margin-left: auto;
+.mtv-cafe-bar :is(button, a):hover {
+  text-decoration-color: currentcolor;
 }
 
-@media (max-width: 599px) {
-  .mtv-plaza-stage {
-    height: 62svh;
-    min-height: 380px;
+.mtv-cafe-bar svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mtv-cafe-hint {
+  color: rgb(242 240 234 / 0.7);
+}
+
+/* Wide enough for the words to sit on the café's dark left wall. camera.ts uses the same width. */
+@media (min-width: 1000px) {
+  .mtv-cafe {
+    grid-template: 1fr auto auto / minmax(0, 1fr);
+    height: clamp(620px, calc(100svh - 61px), 1000px);
+    padding: clamp(24px, 4.5vh, 52px) max(var(--mt-gutter), calc((100vw - 1440px) / 2 + var(--mt-gutter))) 12px;
+    pointer-events: none;
   }
 
-  .mtv-plaza-full {
-    margin-left: 0;
+  .mtv-cafe > * {
+    position: relative;
+    z-index: 1;
+    width: clamp(340px, 29vw, 420px);
+  }
+
+  .mtv-cafe :is(a, button, .mtv-cafe-phone, .mtv-cafe-stage) {
+    pointer-events: auto;
+  }
+
+  .mtv-cafe > .mtv-cafe-stage {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    width: auto;
+    height: auto;
+  }
+
+  .mtv-cafe-stage::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgb(11 10 9 / 0.94), rgb(11 10 9 / 0.84) 20%, rgb(11 10 9 / 0.4) 32%, transparent 44%), linear-gradient(0deg, rgb(11 10 9 / 0.7), transparent 96px);
+    pointer-events: none;
+  }
+
+  /* Close up, the TV starts just past the words: the shade ends at its frame. */
+  .mtv-cafe[data-view='tv'] .mtv-cafe-stage::after {
+    background: linear-gradient(90deg, rgb(11 10 9 / 0.97) 24%, rgb(11 10 9 / 0.86) 31%, transparent 34.5%), linear-gradient(0deg, rgb(11 10 9 / 0.7), transparent 96px);
+  }
+
+  .mtv-cafe-copy {
+    align-content: start;
+    padding: 0;
+  }
+
+  .mtv-cafe-phone > header,
+  .mtv-cafe-dish {
+    padding-inline: 16px;
+  }
+
+  .mtv-cafe-note {
+    padding: 0 0 12px;
+  }
+
+  .mtv-cafe > .mtv-cafe-bar {
+    width: auto;
+    padding: 10px 0 0;
   }
 }

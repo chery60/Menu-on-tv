@@ -1,7 +1,6 @@
 import { ArrowRight } from 'lucide-react';
-import { PlazaDemo } from '@/components/demo/plaza-demo';
+import { CafeDemo } from '@/components/demo/cafe-demo';
 import { EarlyAccess } from '@/components/home/early-access';
-import { PageHead } from '@/components/pages/page-head';
 import { TextCells } from '@/components/pages/text-cells';
 import { demoPage, hero } from '@/content/site-content';
 import { pageMetadata } from '@/lib/page-metadata';
@@ -13,23 +12,22 @@ const PATH = '/demo';
 
 export const metadata = pageMetadata({ ...demoPage.meta, path: PATH });
 
-/** The live demo inside the site: the sample café in 3D, its menu playing on the TV out front. */
+/** The live demo inside the site: the sample café in 3D, with its menu on the wall TV and an owner's phone to change it from. */
 export default function DemoPage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(pageJsonLd(breadcrumbJsonLd({ name: demoPage.meta.title, path: PATH }))) }} />
-      <PageHead title={demoPage.title} lead={demoPage.lead}>
-        <div className="mtv-actions">
+      <section className="mtv-cafe-section mtv-on-night" aria-labelledby="page-title">
+        <CafeDemo labels={demoPage}>
+          <h1 id="page-title" className="mtv-h1 mtv-cafe-title">
+            {demoPage.title}
+          </h1>
+          <p className="mtv-lead">{demoPage.lead}</p>
           <a href={hero.primary.href} className="mtv-btn mtv-btn-primary">
             {hero.primary.label}
             <ArrowRight aria-hidden="true" />
           </a>
-        </div>
-      </PageHead>
-      <section className="mtv-plaza-section" aria-label={demoPage.sceneLabel}>
-        <div className="mtv-sheet">
-          <PlazaDemo labels={demoPage} />
-        </div>
+        </CafeDemo>
       </section>
       <TextCells section={NOTES} />
       <EarlyAccess />

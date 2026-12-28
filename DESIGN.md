@@ -36,7 +36,7 @@ One bar for the whole site (`site-header.tsx`, `nav-links.tsx`): a row of framed
 - **Drawings trace themselves.** The hero traces once as the page opens; other drawings trace with the reader's scroll where the browser supports scroll-driven animation, and simply show where it doesn't.
 - **Pinned scenes** are a tall section with a sticky stage; `useScene` (`src/components/site/use-scene.ts`, maths in `src/lib/scene.ts`, tested) writes the scroll progress to `--scene-p` and returns the step, so React renders only when the step changes. The statement's words light from that progress in CSS.
 - **The problems are hairline figures** (github.com/lucasmarkes/hairline, engine vendored in `src/components/home/hairline`): isometric line drawings that answer the pointer and walk their own tour while on screen. Ink strokes, chilli as the one bright stroke, the plate in paper. New figures follow the `hairline-create` skill's ten rules.
-- **The live demo is a 3D café** (`/demo`, three.js, `src/components/demo`): paper ground, ink and chilli café, a night TV that plays the real menu loop unlit. It loads after the page, runs only on screen, and stands still under reduced motion. See `docs/demo-plaza.md`.
+- **The live demo is a 3D café** (`/demo`, three.js, `src/components/demo`): a realistic café at night, bottle green and warm wood, where the TV's light brings up the room. An owner's phone beside it changes the menu. It loads after the page, runs only on screen, and stands still under reduced motion. See `docs/demo-cafe.md`.
 - **No animation library and no smooth-scroll engine.** With reduced motion every drawing is finished, every word lit, the ribbon still, and steps change without fades.
 
 ## Owner app
@@ -58,7 +58,7 @@ Rules and reasons are in [docs/screen-design.md](docs/screen-design.md). The imp
 - **Promos:** side and hero promos are framed cells with a 1cqmin accent rule along the top; the label is a filled accent box (ink for New; outlined for Festival and Scan), an ad's label an outlined one, and no label when it would only repeat the line. A deal shows the menu price struck through beside its price; a QR says "Scan with your phone camera" under it; a promo with an end shows "Ends in 40 min" in a mono box in its last three hours, counted in minutes. The ticker is a square accent band.
 - **Marks:** FSSAI veg (green circle in a green square) and non-veg (brown triangle in a brown square), always on white.
 - **Dishes:** a framed square cell (hairline, panel fill) holds the owner's photo, or the dish emoji in the demo. No glows or circles.
-- **The 3D demo's TV** (`src/components/demo/plaza/textures.ts`) draws the same Split screen on a canvas from the same sizes in cqmin, so it matches `/screen/demo?layout=split`. Change both together.
+- **The 3D demo's TV** (`src/components/demo/cafe/tv-canvas.ts`) draws the same Split screen on a canvas from the same sizes in cqmin as `/screen/demo?layout=split`. Change both together. Its side card plays only the chai and samosa combo, with a photo, so a sold-out dish visibly takes the combo down.
 - **Motion:** each new slide enters once (fade and rise); the hero dish bobs gently; the ticker scrolls. Reduced-motion settings stop all of it.
 
 ## Tracker

@@ -333,7 +333,6 @@
   z-index: 60;
   background: rgb(242 240 234 / 0.88);
   backdrop-filter: blur(10px) saturate(1.2);
-  -webkit-backdrop-filter: blur(10px) saturate(1.2);
   border-bottom: 1px solid var(--mt-line);
 }
 

@@ -132,7 +132,7 @@ export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readon
   // A featured dish with no badge is labelled with its category, which is also its line: say it once.
   const label = promo.label === promo.line ? null : promo.label;
   return (
-    <article className={`scr-promo scr-promo-${variant} scr-kind-${promo.kind} ${hindi ? 'has-hi' : ''}`}>
+    <article className={`scr-promo scr-promo-${variant} scr-kind-${promo.kind}${hindi ? ' has-hi' : ''}`}>
       <div className="scr-promo-art">
         {qrSvg ? (
           <figure className="scr-qr-wrap">

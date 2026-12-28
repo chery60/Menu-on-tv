@@ -1,5 +1,5 @@
 import { BADGE_LABELS } from '@/features/menu/labels';
-import type { TvFrame } from '@/features/plaza/tv-frame';
+import type { TvFrame } from '@/features/cafe/tv-frame';
 import { formatRupees, MENU_FRAMES, menuRowSpacing } from '@/features/screen/loop';
 import type { Badge, MenuCategory, MenuItem, Restaurant } from '@/features/screen/types';
 
@@ -14,8 +14,20 @@ export interface TvFonts {
 const PAPER = { ground: '#f2f0ea', panel: '#fbfaf7', ink: '#1d1c19', dim: '#5c5a55', price: '#c8330a', accent: '#f24a14', line: '#d9d5ca', veg: '#138a3e', nonveg: '#7a3b16' };
 export const TV_SIZE = { width: 1280, height: 720 } as const;
 
+/** A dish changing on the TV: a chilli bar runs over its row (`k` 0 to 1) and leaves the new price behind it. */
+export interface RowWipe {
+  readonly id: string;
+  readonly k: number;
+}
+
+export interface TvExtras {
+  readonly wipe?: RowWipe;
+  /** The combo's photo, once it has loaded. */
+  readonly photo?: CanvasImageSource;
+}
+
 /*
- * The plaza TV draws the real Split screen (globals.css, .scr-*) at 1280 by 720: the same zones, sizes
+ * The café's TV draws the real Split screen (globals.css, .scr-*) at 1280 by 720: the same zones, sizes
  * and shapes, in canvas pixels. CQ is one cqmin, a hundredth of the screen's short side.
  */
 const CQ = TV_SIZE.height / 100;
@@ -184,8 +196,16 @@ function drawRow(ctx: CanvasRenderingContext2D, item: MenuItem, x: number, mid: 
   ctx.setLineDash([]);
 }
 
+/** The bar grows from the left until it hides the row, then shrinks away to the right. */
+function drawWipe(ctx: CanvasRenderingContext2D, k: number, x: number, top: number, width: number, height: number): void {
+  const from = k < 0.5 ? 0 : (k - 0.5) * 2;
+  const to = k < 0.5 ? k * 2 : 1;
+  ctx.fillStyle = PAPER.accent;
+  ctx.fillRect(x + width * from, top, width * (to - from), height);
+}
+
 /** A column of whole categories: heading in Archivo set narrow, a hairline, then rows spread by the screen's own spacing. */
-function drawColumn(ctx: CanvasRenderingContext2D, column: readonly MenuCategory[], x: number, top: number, width: number, air: number, fonts: TvFonts): void {
+function drawColumn(ctx: CanvasRenderingContext2D, column: readonly MenuCategory[], x: number, top: number, width: number, air: number, fonts: TvFonts, wipe?: RowWipe): void {
   const heading = 5.2 * CQ;
   const row = 5.2 * CQ * air;
   let y = top;
@@ -198,6 +218,7 @@ function drawColumn(ctx: CanvasRenderingContext2D, column: readonly MenuCategory
     y += HAIR;
     for (const item of category.items) {
       drawRow(ctx, item, x, y + row / 2, width, fonts);
+      if (wipe?.id === item.id) drawWipe(ctx, wipe.k, x, y + row * 0.06, width, row * 0.88);
       y += row;
     }
     y += 2.6 * CQ * air;
@@ -222,16 +243,16 @@ function drawHeader(ctx: CanvasRenderingContext2D, restaurant: Restaurant, fonts
   return rule + HAIR + 2.6 * CQ;
 }
 
-function drawMenu(ctx: CanvasRenderingContext2D, frame: TvFrame, top: number, fonts: TvFonts): void {
+function drawMenu(ctx: CanvasRenderingContext2D, frame: TvFrame, top: number, fonts: TvFonts, wipe?: RowWipe): void {
   const width = (MENU_WIDTH - COLUMN_GAP) / 2;
   const air = menuRowSpacing(frame.columns.flat(), MENU_FRAMES.split);
   ctx.fillStyle = PAPER.line;
   ctx.fillRect(PAD.x + width + COLUMN_GAP / 2 - HAIR / 2, top, HAIR, TV_SIZE.height - PAD.y - top);
-  frame.columns.forEach((column, i) => drawColumn(ctx, column, PAD.x + i * (width + COLUMN_GAP), top, width, air, fonts));
+  frame.columns.forEach((column, i) => drawColumn(ctx, column, PAD.x + i * (width + COLUMN_GAP), top, width, air, fonts, wipe));
 }
 
 /** The side slide as a framed cell with the accent along its top: the dish in a framed square, its label, headline, line and price, centred. */
-function drawSide(ctx: CanvasRenderingContext2D, frame: TvFrame, restaurant: Restaurant, fonts: TvFonts): void {
+function drawSide(ctx: CanvasRenderingContext2D, frame: TvFrame, restaurant: Restaurant, fonts: TvFonts, photo?: CanvasImageSource): void {
   const { x, y, width, height } = SIDE;
   ctx.fillStyle = PAPER.panel;
   ctx.fillRect(x, y, width, height);
@@ -268,13 +289,15 @@ function drawSide(ctx: CanvasRenderingContext2D, frame: TvFrame, restaurant: Res
     const left = centre - plate / 2;
     ctx.fillStyle = PAPER.ground;
     ctx.fillRect(left, top, plate, plate);
+    const pictured = photo !== undefined && slide.kind === 'promo' && slide.promo.kind === 'combo';
+    if (pictured) ctx.drawImage(photo, left, top, plate, plate);
     ctx.strokeStyle = PAPER.line;
     ctx.strokeRect(left + HAIR / 2, top + HAIR / 2, plate - HAIR, plate - HAIR);
     crosshair(ctx, left, top);
     crosshair(ctx, left + plate, top);
     setFont(ctx, `${17 * CQ}px sans-serif`);
     ctx.textAlign = 'center';
-    ctx.fillText(card.emoji, centre, top + plate / 2 + 6 * CQ);
+    if (!pictured) ctx.fillText(card.emoji, centre, top + plate / 2 + 6 * CQ);
     ctx.textAlign = 'left';
     top += plate + 3 * CQ;
   }
@@ -317,60 +340,38 @@ function drawSide(ctx: CanvasRenderingContext2D, frame: TvFrame, restaurant: Res
   drawPrice(ctx, card.price, start + wasWidth, top - price * 0.15, price, fonts, 'left');
 }
 
-/** One frame of the plaza TV: the Split layout in the Paper theme, as /screen/demo?layout=split draws it. */
-export function drawTv(canvas: HTMLCanvasElement, frame: TvFrame, restaurant: Restaurant, fonts: TvFonts): void {
+/** Clears the canvas and sets it to draw in TV_SIZE units, however many pixels it really has. */
+function begin(canvas: HTMLCanvasElement, ground: string): CanvasRenderingContext2D | null {
   const ctx = context(canvas);
-  if (!ctx) return;
-  ctx.fillStyle = PAPER.ground;
+  if (!ctx) return null;
+  ctx.setTransform(canvas.width / TV_SIZE.width, 0, 0, canvas.height / TV_SIZE.height, 0, 0);
+  ctx.fillStyle = ground;
   ctx.fillRect(0, 0, TV_SIZE.width, TV_SIZE.height);
-  drawMenu(ctx, frame, drawHeader(ctx, restaurant, fonts), fonts);
-  drawSide(ctx, frame, restaurant, fonts);
+  return ctx;
 }
 
-/** The café's name board over the counter: paper letters on ink, a chilli rule under them. */
-export function signCanvas(name: string, fonts: TvFonts): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 176;
-  const ctx = context(canvas);
-  if (!ctx) return canvas;
-  ctx.fillStyle = PAPER.ink;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = PAPER.ground;
-  ctx.textAlign = 'center';
-  fitText(ctx, name, canvas.width / 2, 112, canvas.width - 120, 96, (px) => `800 ${px}px ${fonts.display}`);
-  ctx.fillStyle = PAPER.accent;
-  ctx.fillRect(canvas.width / 2 - 70, 136, 140, 8);
-  return canvas;
+/** One frame of the café's TV: the Split layout in the Paper theme, as /screen/demo?layout=split draws it. */
+export function drawTv(canvas: HTMLCanvasElement, frame: TvFrame, restaurant: Restaurant, fonts: TvFonts, { wipe, photo }: TvExtras = {}): void {
+  const ctx = begin(canvas, PAPER.ground);
+  if (!ctx) return;
+  drawMenu(ctx, frame, drawHeader(ctx, restaurant, fonts), fonts, wipe);
+  drawSide(ctx, frame, restaurant, fonts, photo);
 }
 
-/** The awning's stripes, chilli and paper. */
-export function awningCanvas(): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 16;
-  const ctx = context(canvas);
-  if (!ctx) return canvas;
-  for (let i = 0; i < 10; i += 1) {
-    ctx.fillStyle = i % 2 === 0 ? PAPER.accent : PAPER.panel;
-    ctx.fillRect((i * canvas.width) / 10, 0, canvas.width / 10, canvas.height);
+/** What the TV shows for a second as it wakes: the wordmark, paper and chilli on ink. */
+export function drawBoot(canvas: HTMLCanvasElement, fonts: TvFonts): void {
+  const ctx = begin(canvas, PAPER.ink);
+  if (!ctx) return;
+  setFont(ctx, `800 92px ${fonts.display}`, false, -3);
+  const parts = [
+    { text: 'Menu', fill: PAPER.ground },
+    { text: 'On', fill: PAPER.accent },
+    { text: 'TV', fill: PAPER.ground },
+  ];
+  let x = (TV_SIZE.width - parts.reduce((sum, part) => sum + ctx.measureText(part.text).width, 0)) / 2;
+  for (const part of parts) {
+    ctx.fillStyle = part.fill;
+    ctx.fillText(part.text, x, TV_SIZE.height / 2 + 32);
+    x += ctx.measureText(part.text).width;
   }
-  return canvas;
-}
-
-/** One tile of the square's paving, repeated across the ground. */
-export function pavingCanvas(): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = context(canvas);
-  if (!ctx) return canvas;
-  ctx.fillStyle = '#ebe6da';
-  ctx.fillRect(0, 0, 256, 256);
-  ctx.fillStyle = '#ddd6c7';
-  for (const at of [0, 128]) {
-    ctx.fillRect(at, 0, 3, 256);
-    ctx.fillRect(0, at, 256, 3);
-  }
-  return canvas;
 }
