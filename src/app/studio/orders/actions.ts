@@ -1,7 +1,7 @@
 'use server';
 
 import { z } from 'zod';
-import { revokeSession, type RestaurantAccess } from '@/features/accounts/session';
+import { revokeSession, sessionHash, type RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
 import { MENU_LIMITS } from '@/features/menu/schema';
 import { cancelWaiting, moveOrders } from '@/features/orders/kitchen';
@@ -143,8 +143,8 @@ export async function useThisDeviceAction(device: { kind: DeviceKind; name: stri
     const known = held ? await devices.findDevice(input.kind, held) : null;
     // Only the key this browser sent ever goes back to it: we keep no other, just hashes.
     const token = held && known?.restaurantId === restaurant.id ? held : await devices.addDevice(restaurant.id, input, new Date());
-    // Guests hold a kiosk, so Back must never reach the owner's pages.
-    if (input.kind === 'kiosk' || signOut) await revokeSession();
+    // The owner chooses. Guests hold a kiosk, so without a choice it signs out.
+    if (signOut ?? input.kind === 'kiosk') await revokeSession();
     return { status: 'ok', url: `${await requestOrigin()}${DEVICE_PATHS[input.kind]}${token}` };
   };
   // The page opens the device's own next. Refreshing it first would send a signed-out owner to sign-in instead.
@@ -171,7 +171,7 @@ export async function pairDeviceAction(device: { code: string; kind: DeviceKind;
     // Checked again when the screen collects; saying it now lets the owner fix it.
     checkDeviceRoom(ordering);
     const stationIds = readStations(ordering, parsed.data);
-    return CLAIM_MESSAGES[await getScreensRepository().claimPairingForDevice(code, { restaurantId: restaurant.id, kind, name, stationIds }, new Date())];
+    return CLAIM_MESSAGES[await getScreensRepository().claimPairingForDevice(code, { restaurantId: restaurant.id, kind, name, stationIds, claimedBy: await sessionHash() }, new Date())];
   });
 }
 

@@ -41,6 +41,7 @@ export function PairAnother({ kind, name, stations, pairAddress, initialCode = '
           On that screen, open <strong className="font-brand-mono text-night">{pairAddress}</strong>. It shows a code.
         </p>
       )}
+      <p className={hint}>Connecting signs that screen out of MenuOnTV, in every tab. A tab in this browser stays signed in, so sign out before others use it.</p>
       <div className="mt-3 flex items-end gap-2">
         <div className="min-w-0 flex-1">
           <label htmlFor={`pair-${kind}`} className={label}>

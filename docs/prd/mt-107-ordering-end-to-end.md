@@ -49,9 +49,9 @@ A pure function of the orders and the time, so every display agrees.
 Cooking times: the owner can set one per category; otherwise 8 minutes. Learned times come later.
 
 ## Setting it up (MT-110)
-A shared device never keeps the owner signed in: making it a kiosk signs that browser out, and a kitchen display does too unless the owner says it's their own.
+The owner chooses whether a device stays signed in, each time they open a kitchen display or a kiosk on it (D6). Signing out covers every tab of that browser, so the page says so before they choose. A screen connected by its code is signed out, unless it is the same browser that entered the code.
 
-One page, `/studio/orders`. "How many tables do you have?" and one button makes the tables, their QR codes and the kitchen station, and turns ordering on. Then a short checklist: print the cards, open a kitchen display ("Use this device", or pair another with the same `/pair` code as a TV), send a test order. Stations, kiosk, Pay first and the rest are optional and further down. Staff see the live orders; only owners change the setup.
+One page, `/studio/orders`. "How many tables do you have?" and one button makes the tables, their QR codes and the kitchen station, and turns ordering on. Then a short checklist: print the cards, open a kitchen display (on this device, or pair another with the same `/pair` code as a TV), send a test order. Stations, kiosk, Pay first and the rest are optional and further down. Staff see the live orders; only owners change the setup.
 
 ## Not in this version
 Sold out ending at 04:00 (it ends at midnight, on TVs too, so a dish that ran out at 23:55 is back at 00:00); billing, GST invoices, UPI and card payments, inventory, reports, staff shifts; editing an order after it's placed; combo and happy-hour prices in the cart (so a TV can show a deal the cart doesn't charge until MT-111: the owner is told on the Orders page while such a promo is on); ready numbers on the TV (MT-40); learned cooking times; wait-time promises; Hindi interface text (Hindi dish names do show).

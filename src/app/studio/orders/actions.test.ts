@@ -141,15 +141,20 @@ describe('the owner', () => {
     expect((await setupOf(restaurant)).categories[0].stationId).toBe(after.stations[0].id);
   });
 
-  it('is signed out of a device that becomes a kiosk, or a kitchen display when asked, and still gets its link', async () => {
+  it('stays signed in on a kiosk or a kitchen display when the owner chose to', async () => {
     const { owner } = await cafe();
     const signedIn = async () => (await getAccountsRepository().access(owner.token, new Date())) !== null;
-    expect((await actions.useThisDeviceAction(kitchen)).url).toContain('/k/');
     expect((await actions.useThisDeviceAction({ ...kitchen, signOut: false })).url).toContain('/k/');
+    expect((await actions.useThisDeviceAction({ kind: 'kiosk', name: 'Counter', stationIds: null, signOut: false })).url).toContain('/kiosk/');
+    expect(await signedIn()).toBe(true);
+  });
+
+  it('is signed out of a kiosk unless they chose to stay, and still gets its link', async () => {
+    const { owner } = await cafe();
+    const signedIn = async () => (await getAccountsRepository().access(owner.token, new Date())) !== null;
     expect(await actions.useThisDeviceAction({ kind: 'kiosk', name: '', stationIds: null })).toMatchObject({ status: 'error' });
     expect(await signedIn()).toBe(true);
-    // A kiosk always, whatever the page asks.
-    expect((await actions.useThisDeviceAction({ kind: 'kiosk', name: 'Counter', stationIds: null, signOut: false })).url).toContain('/kiosk/');
+    expect((await actions.useThisDeviceAction({ kind: 'kiosk', name: 'Counter', stationIds: null })).url).toContain('/kiosk/');
     expect(await signedIn()).toBe(false);
     expect(await actions.useThisDeviceAction(kitchen)).toMatchObject({ status: 'error', message: expect.stringContaining('signed out') });
   });
@@ -292,15 +297,34 @@ describe('pairing another device', () => {
     }
   });
 
-  it('signs the owner out of a browser that becomes a kiosk or a kitchen display by code', async () => {
+  it('keeps the owner signed in when the browser that typed the code is the one that shows it', async () => {
     for (const [index, kind] of (['kitchen', 'kiosk'] as const).entries()) {
       const { owner } = await cafe(`+91987650001${index}`, `+91987650002${index}`);
       const { code, deviceSecret } = await getScreensRepository().startPairing(new Date());
       await actions.pairDeviceAction({ code, kind, name: 'Tablet', stationIds: null });
-      expect(await getAccountsRepository().access(owner.token, new Date())).not.toBeNull();
       expect(await collect(code, deviceSecret, owner.token)).toMatchObject({ status: 'paired' });
-      expect(await getAccountsRepository().access(owner.token, new Date())).toBeNull();
+      expect(await getAccountsRepository().access(owner.token, new Date())).not.toBeNull();
     }
+  });
+
+  it('signs out whoever is signed in on another screen that becomes a kiosk or a kitchen display by code', async () => {
+    for (const [index, kind] of (['kitchen', 'kiosk'] as const).entries()) {
+      const { owner, staff } = await cafe(`+91987650003${index}`, `+91987650004${index}`);
+      const { code, deviceSecret } = await getScreensRepository().startPairing(new Date());
+      await actions.pairDeviceAction({ code, kind, name: 'Tablet', stationIds: null });
+      expect(await collect(code, deviceSecret, staff.token)).toMatchObject({ status: 'paired' });
+      expect(await getAccountsRepository().access(staff.token, new Date())).toBeNull();
+      expect(await getAccountsRepository().access(owner.token, new Date())).not.toBeNull();
+    }
+  });
+
+  it('keeps no session token with the code, and nothing of it once the screen has its link', async () => {
+    const { owner } = await cafe();
+    const { code, deviceSecret } = await getScreensRepository().startPairing(new Date());
+    await actions.pairDeviceAction({ code, kind: 'kitchen', name: 'Tablet', stationIds: null });
+    expect(JSON.stringify(await getScreensRepository().read())).not.toContain(owner.token);
+    await collect(code, deviceSecret);
+    expect((await getScreensRepository().read()).pairings).toEqual([]);
   });
 
   it('starts over when the display’s only station is removed before it collects', async () => {

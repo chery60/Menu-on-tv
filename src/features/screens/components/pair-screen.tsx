@@ -122,6 +122,8 @@ export function PairScreen() {
             On your phone, sign in at <strong>{new URL(view.pending.studioUrl).host}/studio</strong> and enter this code.
             <br />
             For a TV, use the <strong>TVs</strong> tab. For a kitchen display or a kiosk, use the <strong>Orders</strong> tab.
+            <br />
+            Connecting a kitchen display or a kiosk signs this screen out of MenuOnTV, in every tab.
           </p>
           <p className="scr-pair-code" aria-label={`Code ${view.pending.code.split('').join(' ')}`}>
             {view.pending.code}
