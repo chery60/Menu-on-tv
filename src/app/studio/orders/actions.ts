@@ -134,12 +134,15 @@ export async function setPrepMinutesAction(categoryId: string, minutes: number |
 
 const DEVICE_PATHS: Readonly<Record<DeviceKind, string>> = { kitchen: '/k/', kiosk: '/kiosk/' };
 
-export async function useThisDeviceAction(device: { kind: DeviceKind; name: string; stationIds: readonly string[] | null; signOut?: boolean }): Promise<DeviceActionState> {
+export async function useThisDeviceAction(device: { kind: DeviceKind; name: string; stationIds: readonly string[] | null; signOut?: boolean; held?: string }): Promise<DeviceActionState> {
   const run = async ({ restaurant }: RestaurantAccess): Promise<DeviceActionState> => {
-    const parsed = deviceSchema.extend({ signOut: z.boolean().optional() }).safeParse(device);
+    const parsed = deviceSchema.extend({ signOut: z.boolean().optional(), held: z.string().max(64).optional() }).safeParse(device);
     if (!parsed.success) return problem(parsed.error);
-    const { signOut, ...input } = parsed.data;
-    const token = await getOrderingRepository().addDevice(restaurant.id, input, new Date());
+    const { signOut, held, ...input } = parsed.data;
+    const devices = getOrderingRepository();
+    const known = held ? await devices.findDevice(input.kind, held) : null;
+    // Only the key this browser sent ever goes back to it: we keep no other, just hashes.
+    const token = held && known?.restaurantId === restaurant.id ? held : await devices.addDevice(restaurant.id, input, new Date());
     // Guests hold a kiosk, so Back must never reach the owner's pages.
     if (input.kind === 'kiosk' || signOut) await revokeSession();
     return { status: 'ok', url: `${await requestOrigin()}${DEVICE_PATHS[input.kind]}${token}` };

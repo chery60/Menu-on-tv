@@ -27,10 +27,22 @@ import type { OrderingSetup, OrderRow, OrdersToday, SetupPlace } from './setup-c
 /** Of the day's cancelled and closed orders, so a flood of them can't load without end. Completed ones all load: they are the takings. */
 const NOT_MADE_LIMIT = 2000;
 
+/** The Orders page refreshes every few seconds, and a place's address changes only when its QR code is replaced. */
+const drawnCodes = new Map<string, string>();
+const MAX_DRAWN_CODES = 1000;
+
+async function qrCode(url: string): Promise<string> {
+  const drawn = drawnCodes.get(url);
+  if (drawn) return drawn;
+  const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });
+  if (drawnCodes.size >= MAX_DRAWN_CODES) drawnCodes.clear();
+  drawnCodes.set(url, svg);
+  return svg;
+}
+
 async function setupPlace({ id, name, link, paused }: Place, origin: string, open: readonly Order[]): Promise<SetupPlace> {
   const url = `${origin}/t/${link}`;
-  const qrSvg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });
-  return { id, name, url, qrSvg, paused, waiting: open.filter((order) => order.sourceId === id && isUnclaimed(order)).length };
+  return { id, name, url, qrSvg: await qrCode(url), paused, waiting: open.filter((order) => order.sourceId === id && isUnclaimed(order)).length };
 }
 
 /** The cart charges menu prices, so an owner is told while a TV shows a lower one (MT-111 will close the gap). */

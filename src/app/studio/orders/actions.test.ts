@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import QRCode from 'qrcode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as COLLECT } from '@/app/api/pairing/[code]/route';
 import { getAccountsRepository } from '@/features/accounts/repository';
@@ -156,6 +157,37 @@ describe('the owner', () => {
     const { owner } = await cafe();
     expect((await actions.useThisDeviceAction({ ...kitchen, signOut: true })).url).toContain('/k/');
     expect(await getAccountsRepository().access(owner.token, new Date())).toBeNull();
+  });
+
+  it('gets the display this browser already has, instead of another one, when it shows it holds its key', async () => {
+    const { restaurant } = await cafe();
+    const first = await actions.useThisDeviceAction(kitchen);
+    const held = first.url?.split('/').pop();
+    expect(await actions.useThisDeviceAction({ ...kitchen, held })).toEqual(first);
+    expect((await setupOf(restaurant)).devices).toHaveLength(1);
+    // A key for another kind of device, or for nothing, gets a new one.
+    expect((await actions.useThisDeviceAction({ ...kitchen, held: 'x'.repeat(43) })).url).not.toBe(first.url);
+    expect((await actions.useThisDeviceAction({ ...kitchen, held, signOut: true })).url).toBe(first.url);
+    expect(await actions.useThisDeviceAction(kitchen)).toMatchObject({ status: 'error' });
+
+    // Another restaurant's key opens nothing here.
+    const other = await cafe('+919876500005', '+919876500006');
+    expect((await actions.useThisDeviceAction({ ...kitchen, held })).url).not.toBe(first.url);
+    expect((await setupOf(other.restaurant)).devices).toHaveLength(1);
+    expect((await setupOf(restaurant)).devices).toHaveLength(2);
+  });
+
+  it('has each QR code drawn once, however often the page refreshes', async () => {
+    const { restaurant } = await cafe();
+    await actions.turnOnOrderingAction(3);
+    const draw = vi.spyOn(QRCode, 'toString');
+    const before = await setupOf(restaurant);
+    expect(await setupOf(restaurant)).toEqual(before);
+    expect(draw).toHaveBeenCalledTimes(4);
+    await actions.replaceLinkAction(before.tables[0].id);
+    expect((await setupOf(restaurant)).tables[0].qrSvg).not.toBe(before.tables[0].qrSvg);
+    expect(draw).toHaveBeenCalledTimes(5);
+    draw.mockRestore();
   });
 
   it('never saves settings that couldn’t be read back', async () => {

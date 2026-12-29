@@ -132,8 +132,9 @@ export interface OrderingActions {
   /**
    * Makes a kitchen display or kiosk of the device the owner is holding, and gives its page to open at once.
    * A kiosk always signs the owner out on this browser; a kitchen display does with `signOut`.
+   * `held` is the token of a display this browser already has: while it works, that one is given back instead of another.
    */
-  useThisDeviceAction(device: { kind: DeviceKind; name: string; stationIds: readonly string[] | null; signOut?: boolean }): Promise<DeviceActionState>;
+  useThisDeviceAction(device: { kind: DeviceKind; name: string; stationIds: readonly string[] | null; signOut?: boolean; held?: string }): Promise<DeviceActionState>;
   /** Pairs another device by the code it shows at /pair. */
   pairDeviceAction(device: { code: string; kind: DeviceKind; name: string; stationIds: readonly string[] | null }): Promise<ActionState>;
   updateDeviceAction(deviceId: string, changes: { name: string; stationIds: readonly string[] | null }): Promise<ActionState>;

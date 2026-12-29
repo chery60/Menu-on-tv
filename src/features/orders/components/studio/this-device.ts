@@ -34,12 +34,12 @@ type UseThisDevice = OrderingActions['useThisDeviceAction'];
 
 /**
  * The address of this device's own display or kiosk, made if it doesn't have one yet or `another` is wanted.
- * Signing out needs the server, so it always makes one.
+ * Signing out needs the server, which gives back the one this browser shows it holds.
  */
 export async function deviceUrl(restaurantId: string, action: UseThisDevice, device: Parameters<UseThisDevice>[0], another = false): ReturnType<UseThisDevice> {
-  const known = another || device.signOut ? null : await remembered(restaurantId, device.kind);
-  if (known) return { status: 'ok', url: known };
-  const result = await action(device);
+  const known = another ? null : await remembered(restaurantId, device.kind);
+  if (known && !device.signOut) return { status: 'ok', url: known };
+  const result = await action(known ? { ...device, held: known.split('/').pop() } : device);
   if (result.url) remember(restaurantId, device.kind, result.url);
   return result;
 }
