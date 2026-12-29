@@ -122,6 +122,7 @@ export const toOrder = (cart: Cart, details: OrderDetails): PlaceOrderInput => (
 
 /** "₹1,240" or "₹49.50": Indian digit grouping, and paise only when there are some. */
 export function rupees(paise: number): string {
+  if (paise < 0) return `−${rupees(-paise)}`;
   const [whole, part] = formatPaise(paise).split('.');
   return `₹${Number(whole).toLocaleString('en-IN')}${part ? `.${part}` : ''}`;
 }

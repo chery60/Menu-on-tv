@@ -130,7 +130,7 @@ function PaymentFields({ way, onWay, amounts, onAmounts, given, onGiven, duePais
   );
 }
 
-function Paid({ bill, expectedPaise, changePaise }: { readonly bill: NonNullable<PaymentState['bill']>; readonly expectedPaise: number; readonly changePaise: number }) {
+function Paid({ bill, expectedPaise, changePaise, onLeave }: { readonly bill: NonNullable<PaymentState['bill']>; readonly expectedPaise: number; readonly changePaise: number; readonly onLeave: () => void }) {
   const inner = useRef<HTMLDivElement>(null);
   return (
     <div ref={inner} role="status">
@@ -142,10 +142,10 @@ function Paid({ bill, expectedPaise, changePaise }: { readonly bill: NonNullable
         <button type="button" data-autofocus className={primary} onClick={() => closeSheet(inner.current)}>
           Done
         </button>
-        <Link href={`/studio/bills/${bill.billId}`} className={`${quiet} h-12`}>
+        <Link href={`/studio/bills/${bill.billId}`} onClick={onLeave} className={`${quiet} h-12`}>
           Open or print the bill
         </Link>
-        <Link href="/studio/orders/new" className={`${quiet} h-12`}>
+        <Link href="/studio/orders/new" onClick={onLeave} className={`${quiet} h-12`}>
           New order
         </Link>
       </div>
@@ -160,10 +160,12 @@ interface TakePaymentProps {
   readonly canDiscount: boolean;
   readonly take: BillingActions['takePaymentAction'];
   readonly onClose: () => void;
+  /** Paid, and going to another page: this one stays behind it, so it lets go of the payment. */
+  readonly onLeave: () => void;
 }
 
 /** Takes the money for one order, or for a table's unpaid orders together, and makes the bill (MT-103, MT-113). */
-export function TakePayment({ title, orders, canDiscount, take, onClose }: TakePaymentProps) {
+export function TakePayment({ title, orders, canDiscount, take, onClose, onLeave }: TakePaymentProps) {
   const router = useRouter();
   const [left, setLeft] = useState<readonly string[]>([]);
   const [draft, setDraft] = useState<DiscountDraft | null>(null);
@@ -206,7 +208,7 @@ export function TakePayment({ title, orders, canDiscount, take, onClose }: TakeP
   return (
     <Sheet title={title} onClose={onClose}>
       {paid ? (
-        <Paid {...paid} />
+        <Paid {...paid} onLeave={onLeave} />
       ) : orders.length === 0 ? (
         <p className="text-night-soft">Nothing is left to pay here.</p>
       ) : (

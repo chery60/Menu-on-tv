@@ -1,6 +1,6 @@
 # Rush hour: many orders at once
 
-Status: approved (D7, HQ)
+Status: built, waiting for the founder's review (D7)
 Tracker: MT-107 (its rush part; amends the caps in [Ordering, end to end](mt-107-ordering-end-to-end.md))
 Surface: guest's phone, kiosk, kitchen display, owner app
 

@@ -93,7 +93,7 @@ function OrderSheet({ order, startWithCancel, move, onPay, onClose }: { readonly
               </button>
             )}
             {isFinished(order) || order.paid || order.test ? null : (
-              <Link href={`/studio/orders/new?order=${order.orderId}`} className={`${quiet} h-12`}>
+              <Link href={`/studio/orders/new?order=${order.orderId}`} onClick={onClose} className={`${quiet} h-12`}>
                 Add or take off dishes
               </Link>
             )}
@@ -305,11 +305,9 @@ export function LiveOrders({ orders, now, move, take, canDiscount, payFor }: Liv
           orders={tabs.find((tab) => tab.id === paying.id)?.orders ?? []}
           canDiscount={canDiscount}
           take={take}
-          onClose={() => {
-            setPaying(null);
-            // So a reload doesn't open it again.
-            if (payFor) router.replace('/studio/orders', { scroll: false });
-          }}
+          // Opened by its address, it closes with it, so a reload doesn't open it again.
+          onClose={() => (payFor ? router.replace('/studio/orders', { scroll: false }) : setPaying(null))}
+          onLeave={() => setPaying(null)}
         />
       ) : null}
     </section>

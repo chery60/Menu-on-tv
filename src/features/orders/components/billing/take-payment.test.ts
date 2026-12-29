@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));
 const { paiseFrom, readDiscount, readPayments } = await import('./take-payment');
+const { rupees } = await import('../guest/cart');
 const amounts = (change = {}) => ({ cash: '', upi: '', card: '', ...change });
+
+it('writes money below zero with the sign first, as on a day with more given back than taken', () => {
+  expect([rupees(-10_000), rupees(0)]).toEqual(['−₹100', '₹0']);
+});
 
 describe('typed money', () => {
   it('reads rupees as paise, and refuses anything else', () => {

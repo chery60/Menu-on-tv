@@ -9,16 +9,26 @@ export const sheetFooter = 'sticky bottom-0 -mx-5 -mb-6 mt-6 border-t border-hai
 /** A modal sheet: slides up from the bottom on a phone, a centred dialog on a larger screen. Esc and the X close it. */
 export function Sheet({ title, onClose, children }: { readonly title: string; readonly onClose: () => void; readonly children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const away = useRef(false);
   useEffect(() => {
     const dialog = ref.current;
+    away.current = false;
     if (dialog && !dialog.open) dialog.showModal();
     // showModal focuses the first button (Close); start on the field marked to take focus instead.
     dialog?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    // Next hides a page someone leaves instead of removing it, and a hidden modal still blocks every tap on the next one.
+    return () => {
+      away.current = true;
+      dialog?.close();
+    };
   }, []);
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={() => {
+        // Only when someone closed it, not when its page was left.
+        if (!away.current && !ref.current?.open) onClose();
+      }}
       aria-labelledby="sheet-title"
       className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-panel bg-page p-0 text-night backdrop:bg-night/50 sm:m-auto sm:max-w-xl sm:rounded-panel"
     >

@@ -2,6 +2,9 @@
 
 Written 29 December 2026 by Product, from [D5](decisions.md). It covers what comes after ordering ([MT-107](prd/mt-107-ordering-end-to-end.md)), in build order. The cards are in the tracker's Backlog, and each needs its own PRD before anyone builds it. No dates: each phase starts when the one before it has been used in a real restaurant.
 
+## Where we are
+On the branch `feature/counter-billing`, waiting for the founder's review: rush hour, counter orders (MT-111), bills by table (MT-103 without moving orders), and payments (MT-113). Bills carry no GST details yet, so MT-112 stays open. Next in phase 1: receipt printers (MT-114) and billing without internet (MT-115).
+
 ## The phases
 
 | Phase | What a restaurant gets | Cards | Depends on |
@@ -18,7 +21,7 @@ Written 29 December 2026 by Product, from [D5](decisions.md). It covers what com
 ## What has to change for billing
 - **Orders are deleted after 30 days (D3).** Bills, payments and reports need records of their own that last longer, without keeping anything about the guest that they don't need.
 - **Menu prices already include tax.** The bill has to show tax without changing what the guest pays.
-- **Combo and happy-hour prices** aren't used in the cart yet. MT-111 fixes that, so a bill never says more than the TV.
+- **Combo and happy-hour prices** are charged on the phone, the kiosk and the counter (MT-111), so a bill never says more than the TV.
 
 ## GST: what must be checked, and with whom
 We don't write tax rules from memory, and no card states one. Before MT-112's PRD is approved, a **chartered accountant who files GST for restaurants** answers these in writing, checked against the current rules on the government's GST sites. The answers go in `docs/decisions.md`.
@@ -37,7 +40,7 @@ A **lawyer** should read our terms before the first real bill: who is responsibl
 ## What only the founder can decide
 1. **What ordering costs (MT-104).** Product recommends free until our own billing (MT-33) exists, then a price per restaurant, not per screen. The rest of the POS can be priced when MT-112 has a PRD.
 2. **Two web push keys on Netlify (MT-96),** so a locked phone hears that the food is ready.
-3. **Which accountant and lawyer.** Phase 1 can start with counter orders, but bills wait for this.
+3. **Which accountant and lawyer.** Bills are built without tax details (D7). Tax details wait for this.
 4. **Do we still connect to other POS companies (MT-38, MT-105) and sell through them (MT-56)?** The Pro plan on our site promises prices and sold-out from the owner's POS. Product recommends keeping MT-38 for owners who won't switch, and doing it after phase 1.
 5. **A payment gateway account (MT-97).** Product recommends waiting until payments recorded by staff work in a real restaurant.
 6. **Two or three receipt printers to test with (MT-114),** bought or borrowed.

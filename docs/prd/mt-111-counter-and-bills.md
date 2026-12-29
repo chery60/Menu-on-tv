@@ -1,6 +1,6 @@
 # Counter orders, bills and payments
 
-Status: approved (D7, HQ)
+Status: built, waiting for the founder's review (D7)
 Tracker: MT-111, MT-103, MT-113, and MT-112 without tax
 Surface: owner app, guest's phone, kiosk, kitchen display
 

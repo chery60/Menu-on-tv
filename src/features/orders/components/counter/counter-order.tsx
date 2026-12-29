@@ -73,13 +73,15 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
         return result;
       },
       ({ sent: done }) => {
+        // Before leaving too: Next keeps this page as it was for when staff come back to it.
+        closeSheet(panel.current);
+        setCart([]);
+        setRemoved([]);
+        setDestination(TAKEAWAY);
+        setSecret(newOrderSecret());
         if (order) return router.push('/studio/orders');
         if (thenPay && done) return router.push(`/studio/orders?pay=${done.orderId}`);
         if (done) setSent({ ...done, older: done.totalPaise !== totalPaise });
-        closeSheet(panel.current);
-        setCart([]);
-        setDestination(TAKEAWAY);
-        setSecret(newOrderSecret());
         window.scrollTo({ top: 0 });
       },
     );
@@ -132,7 +134,7 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
           {WARNINGS[menu.warning]}
         </p>
       ) : null}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <DishPicker
           categories={menu.categories}
           cart={cart}

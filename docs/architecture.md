@@ -86,6 +86,8 @@ Two findings from the run changed the code: rate limits on screen routes count e
 | `play_log` | screen_id, hour, slide_ref, plays (aggregated hourly) |
 | `orders` (built, ADR-010) | id, restaurant_id, secret_hash, business_day, number, placed_at, ended_at, tick_at, push, body |
 | `device_checkins` (built, ADR-010) | device_id, restaurant_id, seen_at |
+| `bills` (built, ADR-012) | id, restaurant_id, number, business_day, key, created_at, body |
+| `bill_payments` (built, ADR-012) | id, restaurant_id, bill_id, kind, method, paise, business_day, key, at |
 | `subscriptions` | restaurant_id, plan, screens, razorpay_subscription_id, status |
 | v2: `advertisers`, `campaigns`, `bookings`, `approvals`, `ledger_entries`, `payouts` | |
 
@@ -158,7 +160,26 @@ Prices are integers in paise. Every query is scoped to a restaurant through one 
   - **Check-ins** ("this display is on") have a table of their own beside the orders, so a display's heartbeat never rewrites the settings.
   - **A dish's station** is worked out when a board is read, from its category and today's settings. Removing a station can't strand a dish.
   - **Ready alerts** use web push (the `web-push` package) with keys from the environment, and only to the push services of Chrome, Firefox, Safari and Edge. The browser's address sits with its order and goes when the order ends.
-- **Consequences:** across server instances, restaurants don't wait for each other. Within one instance their order writes still take turns (`inTurn`), each a few milliseconds; drop that queue if it ever shows. Each open guest page and display holds a stream that reads every 3 seconds, as TVs do, so the pub/sub channel in ADR-004 comes sooner. On a network that drops streams, a display still asks for its board every 25 seconds.
+- **Consequences:** across server instances, restaurants don't wait for each other. Within one instance, ADR-011 says how their writes take turns. Each open guest page and display holds a stream that reads every 3 seconds, as TVs do, so the pub/sub channel in ADR-004 comes sooner. On a network that drops streams, a display still asks for its board every 25 seconds.
+
+### ADR-011: Rush hour is a line per restaurant, with limits (29 December 2026)
+- **Context:** when many guests order at once, every write waits for the restaurant's lock, and each waiting write held a database connection. Sixty orders at one restaurant used all ten connections, so reads and every other restaurant waited too. See the [rush hour PRD](prd/mt-107-rush-hour.md) for the measurements.
+- **Decision:**
+  - **Lanes** (`src/lib/lanes.ts`): in each server, one write at a time per restaurant, at most 6 restaurants writing at once, and at most 100 writes waiting per restaurant. Waiting costs memory, not a connection, and four connections are always left for reads. Across servers, ADR-010's lock still decides.
+  - **Giving up:** a write waits 4 seconds for a lock and runs for 8 at most. Then nothing is saved and it answers "busy" (503 with `Retry-After`). Phones and kiosks try again by themselves with the same secret, so a retry never makes a second order.
+  - **Shared reads:** a guest's live page asks every 3 seconds. Pages of the same restaurant share one read for a second.
+  - **The owner's limit** on orders waiting is checked under the lock, so it holds however many guests press at once. Staff at the counter are never held to it.
+- **Consequences and limits:** orders for one restaurant are made one after another, a few milliseconds each. That is plenty for a restaurant, and not for a stadium. If the host runs one request per server instance, lanes do nothing and the lock and its 4 seconds are what protect the database. We haven't confirmed how Netlify pools connections across instances, so the total number of instances times ten is a ceiling to watch. Accounts and menus are still one document each (ADR-008), and that slows down first with hundreds of restaurants.
+
+### ADR-012: Bills are written once, beside the orders (29 December 2026)
+- **Context:** a table's bill covers several orders, two people may take its money at once, and money records must outlive the orders they came from. D7 has the product side.
+- **Decision:**
+  - **Two tables, only added to:** `bills` and `bill_payments`. A trigger refuses to change, delete or empty them. A mistake is put right with a refund, which is a row of its own on the day it was given.
+  - **A bill is a copy**, not a link: the restaurant's details, dishes, prices and discount as they were. It keeps order numbers, no guest name and no note.
+  - **One step** (`settle` in the repository): take the restaurant's lock, look for the same key, lock the chosen orders and the table's other unpaid ones, check the total, number the bill, write it with its payments and mark the orders paid. Holding the restaurant's lock means no new round comes in meanwhile and numbers have no gaps. The rules are one pure function (`settle.ts`) that both kinds of storage run.
+  - **Every way to pay goes through it,** the kitchen display's "Mark paid" too. `applyMove` can't touch money.
+  - **A discount is shared over the orders to the paise,** so what an order still owes back is what the guest really paid for it. Orders marked paid before there were bills keep the older rule and get no bill.
+- **Consequences:** a database user who owns the tables can still remove the triggers; they stop bugs and slips, not an attacker. Tax fields can be added to new bills without touching old ones. One restaurant with two tills makes one series of numbers; whether that is right for GST is question 3 in the roadmap.
 
 ## Security and privacy
 
