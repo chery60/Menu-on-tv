@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -212,6 +212,12 @@ describe('GET /api/s/[token]/events', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('asks the TV to try again when the store can’t be read, so it keeps its link', async () => {
+    const { token } = await newScreen();
+    await writeFile(join(directory, 'screens.json'), 'not json');
+    expect((await EVENTS(new Request('http://localhost', { headers: ip(10) }), params({ token }))).status).toBe(503);
   });
 
   it('refuses unknown links before opening a stream', async () => {
