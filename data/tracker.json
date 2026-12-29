@@ -3803,7 +3803,7 @@
         "orders"
       ],
       "summary": "What to make now, on a tablet or phone in the kitchen: Start, then Done. A new order arrives within 5 seconds with a chime, and nothing needs accepting.",
-      "body": "**Why.** Orders are only as good as the kitchen seeing them. Cooks need big buttons and no typing.\n\n**What.** An order goes straight into the kitchen’s queue, with no accept step: the cook’s Start is the accept (D5). Start, then Done, with Undo for a mis-tap; then Collected or Served. The kitchen can still refuse an order, or one dish (MT-101). Mark paid or refunded; pause ordering, or one place. “Pay first” is one switch, off by default. Live within seconds, with a chime after one tap turns sound on, and the screen kept awake. With no display on, ordering pauses by itself. Stations and the cooking order are MT-108; pairing is MT-102. Until bills are ours (MT-112), staff key each order into the owner’s POS for the bill.\n\n**Flagged to HQ.** Two things in the MT-91 PRD have no answer in the MT-107 PRD. The chime that repeated every 30 seconds until an order was accepted has no accept to wait for, so its check is removed. Refusing all waiting reception orders in one tap still has a check here, but the ordering contract has no such move.\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5), which wins where it differs from docs/prd/mt-91-kitchen-board.md.\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
+      "body": "**Why.** Orders are only as good as the kitchen seeing them. Cooks need big buttons and no typing.\n\n**What.** An order goes straight into the kitchen’s queue, with no accept step: the cook’s Start is the accept (D5). Start, then Done, with Undo for a mis-tap; then Collected or Served. The kitchen can still refuse an order, or one dish (MT-101). Mark paid or refunded; pause ordering, or one place. “Pay first” is one switch, off by default. Live within seconds, with a chime after one tap turns sound on, and the screen kept awake. With no display on, ordering pauses by itself. Stations and the cooking order are MT-108; pairing is MT-102. Until bills are ours (MT-112), staff key each order into the owner’s POS for the bill.\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5), which wins where it differs from docs/prd/mt-91-kitchen-board.md.\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c1",
@@ -3833,11 +3833,6 @@
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c6",
           "text": "An order waiting for payment closes after 15 minutes and stops counting toward the caps; an order waiting its turn in the kitchen does not",
-          "done": false
-        },
-        {
-          "id": "56897361-dd5c-43bd-af11-caab28708d29-c7",
-          "text": "“Refuse all waiting reception orders” is one tap: the button names the count, and only reception orders nobody has started are cancelled, as “Too busy” (see Flagged to HQ)",
           "done": false
         },
         {
@@ -3899,7 +3894,7 @@
       "rank": 92160,
       "archived": false,
       "createdAt": "2026-11-15T04:30:00.000Z",
-      "updatedAt": "2026-12-29T11:58:13.000Z"
+      "updatedAt": "2026-12-29T12:01:03.000Z"
     },
     {
       "id": "bd500c7d-861d-4908-84f7-12559d6e1215",
@@ -4786,12 +4781,17 @@
           "id": "32a0ec60-9215-48ac-87e4-fb84461cf648-c5",
           "text": "Today’s total counts Completed orders only, and never test orders",
           "done": false
+        },
+        {
+          "id": "32a0ec60-9215-48ac-87e4-fb84461cf648-c6",
+          "text": "While a combo or happy-hour promo is on, the Orders page warns the owner that guests who order are charged the menu price (deal prices in orders come with MT-111)",
+          "done": false
         }
       ],
       "rank": 93952,
       "archived": false,
       "createdAt": "2026-12-29T11:58:13.000Z",
-      "updatedAt": "2026-12-29T11:58:13.000Z"
+      "updatedAt": "2026-12-29T12:01:03.000Z"
     },
     {
       "id": "9f4ea3a0-5918-493d-ac7d-39edaba6465a",
