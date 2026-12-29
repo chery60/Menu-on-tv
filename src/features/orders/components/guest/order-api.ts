@@ -1,0 +1,91 @@
+import type { ApiResponse } from '@/lib/api-response';
+import type { GuestMenu, GuestOrder, OrderRefusal, PlacedOrder } from '../../contract';
+import type { PlaceOrderInput } from '../../schema';
+
+/** The guest's requests, for the phone and the kiosk. `base` is `/api/t/<link>` or `/api/kiosk/<token>`. */
+
+const TIMEOUT_MS = 15_000;
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+export const OFFLINE = 'You seem to be offline. Check your connection and try again.';
+
+/** The key to one order: 32 random bytes, made on the guest's device. The server keeps only its hash. */
+export function newOrderSecret(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '');
+}
+
+interface Reply<T> {
+  readonly status: number;
+  readonly body: (ApiResponse<T> & { readonly refusal?: OrderRefusal }) | null;
+}
+
+/** Status 0 means no answer: offline, too slow, or the connection dropped. */
+async function ask<T>(url: string, init: RequestInit = {}): Promise<Reply<T>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { cache: 'no-cache', ...init, signal: controller.signal });
+    const body = (await response.json().catch(() => null)) as Reply<T>['body'];
+    return { status: response.status, body };
+  } catch {
+    return { status: 0, body: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const post = <T>(url: string, body?: unknown): Promise<Reply<T>> => ask<T>(url, { method: 'POST', headers: JSON_HEADERS, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+
+/** `gone`: the link no longer works. `failed`: no useful answer this time. */
+export type Loaded<T> = { readonly kind: 'ok'; readonly data: T } | { readonly kind: 'gone' } | { readonly kind: 'failed' };
+
+const loaded = <T>({ status, body }: Reply<T>): Loaded<T> => (body?.success && body.data ? { kind: 'ok', data: body.data } : { kind: status === 404 ? 'gone' : 'failed' });
+
+/** The browser revalidates by ETag, so an unchanged menu costs a few bytes. */
+export const loadMenu = async (base: string): Promise<Loaded<GuestMenu>> => loaded(await ask<GuestMenu>(`${base}/menu`));
+export const loadOrder = async (secret: string): Promise<Loaded<GuestOrder>> => loaded(await ask<GuestOrder>(`/api/o/${secret}`));
+
+export async function cancelOrder(secret: string): Promise<{ readonly order: GuestOrder } | { readonly message: string }> {
+  const { status, body } = await post<GuestOrder>(`/api/o/${secret}/cancel`);
+  if (body?.success && body.data) return { order: body.data };
+  return { message: status === 0 ? OFFLINE : (body?.error ?? 'We couldn’t cancel it. Please ask at the counter.') };
+}
+
+export const saveNotify = async (secret: string, subscription: PushSubscriptionJSON): Promise<boolean> => (await post(`/api/o/${secret}/notify`, subscription)).body?.success === true;
+
+export type PlaceResult =
+  | { readonly kind: 'placed'; readonly number: number }
+  | { readonly kind: 'refused'; readonly refusal: OrderRefusal }
+  | { readonly kind: 'invalid'; readonly message: string }
+  | { readonly kind: 'gone' }
+  /** No answer: the order may exist. Trying again with the same secret can't make a second one. */
+  | { readonly kind: 'unsure'; readonly message: string };
+
+const UNSURE: PlaceResult = { kind: 'unsure', message: 'We couldn’t reach the kitchen. Check your connection and try again. It won’t order twice.' };
+
+/** Finds out what became of an order that got no answer. Null: it was never made. */
+export async function recoverOrder(secret: string): Promise<PlaceResult | null> {
+  const found = await loadOrder(secret);
+  if (found.kind === 'ok') return { kind: 'placed', number: found.data.number };
+  return found.kind === 'gone' ? null : UNSURE;
+}
+
+/**
+ * Places an order. After a try that got no answer (`retry`), it first asks whether that one went through: the guest may
+ * have changed the cart since, and the same secret would only return the first order.
+ */
+export async function placeOrder(base: string, order: PlaceOrderInput, retry: boolean): Promise<PlaceResult> {
+  if (retry) {
+    const earlier = await recoverOrder(order.secret);
+    if (earlier) return earlier;
+  }
+  const { status, body } = await post<PlacedOrder>(`${base}/orders`, order);
+  if (body?.success && body.data) return { kind: 'placed', number: body.data.number };
+  if (status === 409 && body?.refusal) return { kind: 'refused', refusal: body.refusal };
+  if (status === 404) return { kind: 'gone' };
+  if (status >= 400 && status < 500) return { kind: 'invalid', message: body?.details?.[0]?.replace(/^[\w.]+: /, '') ?? body?.error ?? 'We couldn’t place your order. Please ask at the counter.' };
+  return (await recoverOrder(order.secret)) ?? UNSURE;
+}

@@ -1,0 +1,51 @@
+import { describe, expect, test } from 'vitest';
+import { order, orderLine } from './fixtures';
+import { orderWords, ranOutLine, shouldRing, wasBroughtBack } from './order-copy';
+
+describe('what the status page says', () => {
+  test.each([
+    ['waiting its turn', order({ ahead: 3 }), 'waiting', 'In the queue.', '3 orders ahead of yours.'],
+    ['one ahead', order({ ahead: 1 }), 'waiting', 'In the queue.', '1 order ahead of yours.'],
+    ['next', order({ ahead: 0 }), 'waiting', 'In the queue.', 'You’re next.'],
+    ['waiting for payment', order({ awaitingPayment: true, ahead: null }), 'pay', 'Pay ₹80 at the counter.', 'Show this number. The kitchen starts once it’s paid.'],
+    ['started', order({ state: 'preparing', lines: [orderLine({ state: 'cooking' })] }), 'cooking', 'Being made.', 'The kitchen has started.'],
+    ['partly done', order({ state: 'preparing', lines: [orderLine({ state: 'done' }), orderLine(), orderLine({ state: 'unavailable' })] }), 'cooking', 'Being made.', '1 of 2 done.'],
+    ['ready to collect', order({ state: 'ready' }), 'ready', 'Ready.', 'Collect it at the counter.'],
+    ['ready for a table', order({ state: 'ready', service: 'dine-in', table: 'Table 4' }), 'ready', 'Ready.', 'It’s on its way to Table 4.'],
+    ['cancelled with a reason', order({ state: 'cancelled', reason: 'We’re closing early.' }), 'over', 'Order cancelled.', 'We’re closing early.'],
+  ])('%s', (_, given, tone, headline, line) => {
+    expect(orderWords(given)).toMatchObject({ tone, headline, line });
+  });
+
+  test('the tab names the state and the number', () => {
+    expect(orderWords(order({ state: 'ready' })).title).toBe('Ready: order 42');
+  });
+
+  test('an order the kitchen took back reads calmly', () => {
+    expect(orderWords(order({ state: 'preparing' }), true).headline).toBe('Nearly there.');
+  });
+
+  test('dishes that ran out are named with the new total, unless the whole order is over', () => {
+    const lines = [orderLine({ name: 'Idli', state: 'unavailable' }), orderLine({ name: 'Vada', state: 'unavailable' }), orderLine()];
+    expect(ranOutLine(order({ lines }))).toBe('The kitchen ran out of Idli and Vada. Your total is now ₹80.');
+    expect(ranOutLine(order({ lines, state: 'cancelled' }))).toBeNull();
+    expect(ranOutLine(order())).toBeNull();
+  });
+});
+
+describe('the ready alert', () => {
+  const cooking = order({ state: 'preparing' });
+  const ready = order({ state: 'ready' });
+
+  test('rings on the change to Ready, and again after an undo, but not on opening a ready order', () => {
+    expect(shouldRing(cooking, ready)).toBe(true);
+    expect(shouldRing(ready, ready)).toBe(false);
+    expect(shouldRing(null, ready)).toBe(false);
+  });
+
+  test('knows when the kitchen took a ready order back', () => {
+    expect(wasBroughtBack(ready, cooking)).toBe(true);
+    expect(wasBroughtBack(ready, order({ state: 'completed' }))).toBe(false);
+    expect(wasBroughtBack(null, cooking)).toBe(false);
+  });
+});
