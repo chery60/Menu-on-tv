@@ -6,12 +6,13 @@ import { OwnerFrame } from '@/components/owner/owner-frame';
 import { card, kicker } from '@/components/owner/ui';
 import { typedAddress } from '@/config/site';
 import { requireRestaurant } from '@/features/accounts/session';
+import { PausedPlaces } from '@/features/orders/components/studio/cancel-waiting';
 import { LiveOrders } from '@/features/orders/components/studio/live-orders';
 import { Checklist, OrderingOff, TurnOnOrdering } from '@/features/orders/components/studio/start';
 import { OrderingStatus } from '@/features/orders/components/studio/status';
 import { loadOrderingSetup, loadOrdersToday } from '@/features/orders/studio';
 import { requestOrigin } from '@/lib/origin';
-import { moveOrderAction, pairDeviceAction, sendTestOrderAction, setOrderingModeAction, turnOnOrderingAction, useThisDeviceAction } from './actions';
+import { cancelWaitingAction, moveOrderAction, pairDeviceAction, sendTestOrderAction, setOrderingModeAction, turnOnOrderingAction, useThisDeviceAction } from './actions';
 
 export const metadata: Metadata = {
   title: 'Orders',
@@ -38,7 +39,7 @@ async function OrdersContent() {
     <Checklist
       restaurantId={restaurant.id}
       // Only what the list needs: the page refreshes often, and every table's QR code would come along.
-      setup={{ devices: setup.devices, testOrderDone: setup.testOrderDone, kitchenOn: setup.kitchenOn, tableCount: setup.tables.length }}
+      setup={{ devices: setup.devices, testOrderDone: setup.testOrderDone, tableCount: setup.tables.length }}
       pairAddress={typedAddress(origin, '/pair')}
       actions={{ useThisDeviceAction, pairDeviceAction, sendTestOrderAction }}
     />
@@ -46,6 +47,7 @@ async function OrdersContent() {
   return (
     <div className="space-y-6 sm:space-y-8">
       <OrderingStatus restaurantId={restaurant.id} isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} dealOnTv={setup.dealOnTv} actions={{ setOrderingModeAction, useThisDeviceAction }} />
+      <PausedPlaces places={[setup.reception, ...setup.tables].filter((place) => place.paused && place.waiting > 0).map(({ id, name, waiting }) => ({ id, name, waiting }))} action={cancelWaitingAction} />
       {guestsWait ? null : checklist}
       <LiveOrders orders={orders} now={now.getTime()} move={moveOrderAction} />
       {guestsWait ? checklist : null}

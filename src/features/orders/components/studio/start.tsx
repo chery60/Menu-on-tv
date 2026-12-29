@@ -6,8 +6,8 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Busy, card, Feedback, field, heading, hint, kicker, primary, quiet, textLink } from '@/components/owner/ui';
 import { ORDERING_LIMITS, type OrderingActions, type OrderingSetup } from '../../setup-contract';
 import { PairAnother } from './devices';
-import { deviceUrl, openHere } from './this-device';
 import { useRun } from './use-run';
+import { UseThisDevice } from './use-this-device';
 
 const USUAL_TABLES = 8;
 const stepButton = 'grid h-14 w-14 shrink-0 place-items-center rounded-control border border-night hover:bg-night hover:text-mist disabled:opacity-40';
@@ -101,23 +101,12 @@ function Step({ number, done, title, children }: { readonly number: number; read
 type ChecklistActions = Pick<OrderingActions, 'useThisDeviceAction' | 'pairDeviceAction' | 'sendTestOrderAction'>;
 
 /** From "on" to a first order in the kitchen. The one-phone path is one tap: it opens the display with a test order on it. */
-export function Checklist({ restaurantId, setup, pairAddress, actions }: { readonly restaurantId: string; readonly setup: Pick<OrderingSetup, 'devices' | 'testOrderDone' | 'kitchenOn'> & { readonly tableCount: number }; readonly pairAddress: string; readonly actions: ChecklistActions }) {
+export function Checklist({ restaurantId, setup, pairAddress, actions }: { readonly restaurantId: string; readonly setup: Pick<OrderingSetup, 'devices' | 'testOrderDone'> & { readonly tableCount: number }; readonly pairAddress: string; readonly actions: ChecklistActions }) {
   const [another, setAnother] = useState(false);
-  const here = useRun();
   const test = useRun();
   const printed = useSyncExternalStore(subscribe, () => readPrinted(restaurantId), () => true);
   const hasDisplay = setup.devices.some((device) => device.kind === 'kitchen');
   if (hasDisplay && setup.testOrderDone && printed) return null;
-
-  const openDisplay = (): void =>
-    here.run(
-      () => deviceUrl(restaurantId, actions.useThisDeviceAction, { kind: 'kitchen', name: 'Kitchen display', stationIds: null }),
-      async ({ url }) => {
-        // The display opens with something to try. If the test can't be sent, an open display is still what was asked for.
-        if (!setup.testOrderDone) await actions.sendTestOrderAction().catch(() => undefined);
-        openHere(url);
-      },
-    );
 
   return (
     <section aria-labelledby="finish-title" className={`${card} border-chilli`}>
@@ -127,36 +116,25 @@ export function Checklist({ restaurantId, setup, pairAddress, actions }: { reado
       <ol className="mt-3">
         <Step number={1} done={hasDisplay} title="Open the kitchen display">
           <p className="text-night-soft">It shows the cook what to make next. Use any phone, tablet or screen in the kitchen. Guests can order while it’s open.</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className={`${primary} w-full sm:w-auto`} onClick={openDisplay} disabled={here.pending}>
-              <Busy pending={here.pending}>Use this device</Busy>
-            </button>
-            {another ? null : (
-              <button type="button" className={`${quiet} h-12 w-full sm:w-auto`} onClick={() => setAnother(true)}>
-                Use another screen
-              </button>
-            )}
+          <div className="mt-2">
+            <UseThisDevice restaurantId={restaurantId} sendTest={setup.testOrderDone ? undefined : actions.sendTestOrderAction} action={actions.useThisDeviceAction} />
           </div>
           <p className={hint}>This device opens with a test order on it, so you can try Start and Done.</p>
-          <Feedback state={here.state} />
+          {another ? null : (
+            <button type="button" className={`${quiet} mt-3 h-12 w-full sm:w-auto`} onClick={() => setAnother(true)}>
+              Use another screen
+            </button>
+          )}
           {another ? <PairAnother kind="kitchen" stations={[]} name="Kitchen display" pairAddress={pairAddress} pair={actions.pairDeviceAction} /> : null}
         </Step>
         <Step number={2} done={setup.testOrderDone} title="Send a test order">
           <p className="text-night-soft">{hasDisplay ? 'It shows on the kitchen display. Tap Start there, then Done.' : 'Once a kitchen display is open.'}</p>
           {hasDisplay ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className={`${primary} w-full sm:w-auto`} onClick={() => test.run(actions.sendTestOrderAction)} disabled={test.pending}>
-                <Busy pending={test.pending}>Send a test order</Busy>
-              </button>
-              {setup.kitchenOn ? null : (
-                <button type="button" className={`${quiet} h-12 w-full sm:w-auto`} onClick={openDisplay} disabled={here.pending}>
-                  <Busy pending={here.pending}>Open the display here</Busy>
-                </button>
-              )}
-            </div>
+            <button type="button" className={`${primary} mt-3 w-full sm:w-auto`} onClick={() => test.run(actions.sendTestOrderAction)} disabled={test.pending}>
+              <Busy pending={test.pending}>Send a test order</Busy>
+            </button>
           ) : null}
           <Feedback state={test.state} />
-          <Feedback state={hasDisplay ? here.state : { status: 'idle' }} />
         </Step>
         <Step number={3} done={printed} title="Print the cards">
           <p className="text-night-soft">{setup.tableCount > 0 ? 'One for each table and one for the counter. Guests scan them to order.' : 'One for the counter. Guests scan it to order.'}</p>

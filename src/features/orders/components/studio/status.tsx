@@ -4,8 +4,8 @@ import { TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
 import { Busy, Feedback, primary, quiet, textLink } from '@/components/owner/ui';
 import type { OrderingActions, OrderingSetup } from '../../setup-contract';
-import { deviceUrl, openHere } from './this-device';
 import { useRun } from './use-run';
+import { UseThisDevice } from './use-this-device';
 
 interface StatusProps {
   readonly restaurantId: string;
@@ -21,7 +21,6 @@ interface StatusProps {
 /** Whether guests can order right now, and the one thing to do if they can't. */
 export function OrderingStatus({ restaurantId, isOwner, mode, kitchenOn, hasDisplay, dealOnTv, actions }: StatusProps) {
   const pause = useRun();
-  const here = useRun();
   const paused = mode === 'paused';
   const live = !paused && kitchenOn;
   return (
@@ -34,16 +33,10 @@ export function OrderingStatus({ restaurantId, isOwner, mode, kitchenOn, hasDisp
           </p>
           <p className="mt-1 sm:pl-9">Open the kitchen display again and keep it on screen. Guests can order again within seconds.</p>
           {isOwner ? (
-            <button
-              type="button"
-              className={`${primary} mt-3 w-full sm:ml-9 sm:w-auto`}
-              disabled={here.pending}
-              onClick={() => here.run(() => deviceUrl(restaurantId, actions.useThisDeviceAction, { kind: 'kitchen', name: 'Kitchen display', stationIds: null }), ({ url }) => openHere(url))}
-            >
-              <Busy pending={here.pending}>Use this device</Busy>
-            </button>
+            <div className="mt-2 sm:pl-9">
+              <UseThisDevice restaurantId={restaurantId} action={actions.useThisDeviceAction} />
+            </div>
           ) : null}
-          <Feedback state={here.state} />
         </div>
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3 border-y border-hairline py-3">

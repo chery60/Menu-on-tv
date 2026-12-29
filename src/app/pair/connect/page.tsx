@@ -23,19 +23,28 @@ async function Choices({ searchParams }: ConnectPageProps) {
   const { code } = await searchParams;
   const safe = typeof code === 'string' ? code.replace(/[^A-Za-z0-9]/g, '').slice(0, 8) : '';
   return (
-    <ul className="mt-6 border-t border-hairline">
-      {KINDS.map(({ href, name, line }) => (
-        <li key={name} className="border-b border-hairline">
-          <Link href={`${href}${safe}`} className="flex min-h-20 items-center justify-between gap-4 px-1 py-4 hover:bg-telly-soft">
-            <span>
-              <span className="block text-lg font-semibold">{name}</span>
-              <span className="block text-night-soft">{line}</span>
-            </span>
-            <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <>
+      {safe ? (
+        <div className="mt-6 border-l-4 border-chilli bg-masala-soft p-4">
+          <p className="font-brand-mono text-[2.6rem] leading-none font-bold tracking-[0.12em]">{safe.toUpperCase()}</p>
+          <p className="mt-3 font-semibold">Connect only a screen in front of you that shows this same code.</p>
+          <p className="mt-1">If someone sent you this link, close it.</p>
+        </div>
+      ) : null}
+      <ul className="mt-6 border-t border-hairline">
+        {KINDS.map(({ href, name, line }) => (
+          <li key={name} className="border-b border-hairline">
+            <Link href={`${href}${safe}`} className="flex min-h-20 items-center justify-between gap-4 px-1 py-4 hover:bg-telly-soft">
+              <span>
+                <span className="block text-lg font-semibold">{name}</span>
+                <span className="block text-night-soft">{line}</span>
+              </span>
+              <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

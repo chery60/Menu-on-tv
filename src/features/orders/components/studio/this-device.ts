@@ -32,19 +32,22 @@ function remember(restaurantId: string, kind: DeviceKind, url: string): void {
 
 type UseThisDevice = OrderingActions['useThisDeviceAction'];
 
-/** The address of this device's own display or kiosk, made if it doesn't have one yet. `asked` skips the remembered one. */
-export async function deviceUrl(restaurantId: string, action: UseThisDevice, device: Parameters<UseThisDevice>[0], asked = false): ReturnType<UseThisDevice> {
-  const known = asked ? null : await remembered(restaurantId, device.kind);
+/**
+ * The address of this device's own display or kiosk, made if it doesn't have one yet or `another` is wanted.
+ * Signing out needs the server, so it always makes one.
+ */
+export async function deviceUrl(restaurantId: string, action: UseThisDevice, device: Parameters<UseThisDevice>[0], another = false): ReturnType<UseThisDevice> {
+  const known = another || device.signOut ? null : await remembered(restaurantId, device.kind);
   if (known) return { status: 'ok', url: known };
   const result = await action(device);
   if (result.url) remember(restaurantId, device.kind, result.url);
   return result;
 }
 
-/** `?from=orders` lets the display offer a way back to the owner who opened it here. */
-export function openHere(url: string | undefined): void {
+/** Takes the Orders page's place in the history, so Back can't reach it. `staysSignedIn` lets the display offer the owner a way back. */
+export function openHere(url: string | undefined, staysSignedIn: boolean): void {
   if (!url) return;
   const address = new URL(url, window.location.origin);
-  address.searchParams.set('from', 'orders');
-  window.location.assign(address.pathname + address.search);
+  if (staysSignedIn) address.searchParams.set('from', 'orders');
+  window.location.replace(address.pathname + address.search);
 }

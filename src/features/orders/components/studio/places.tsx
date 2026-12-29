@@ -5,13 +5,14 @@ import { useState } from 'react';
 import { Busy, card, Feedback, field, heading, hint, label, primary, quiet } from '@/components/owner/ui';
 import { Sheet } from '@/features/menu/components/sheet';
 import { ORDERING_LIMITS, type OrderingActions, type SetupPlace } from '../../setup-contract';
+import { CancelWaiting } from './cancel-waiting';
 import { AskFirst, SaveField, Toggle } from './controls';
 import { useRun } from './use-run';
 
 interface PlacesProps {
   readonly reception: SetupPlace;
   readonly tables: readonly SetupPlace[];
-  readonly actions: Pick<OrderingActions, 'addTablesAction' | 'renameTableAction' | 'removeTableAction' | 'replaceLinkAction' | 'pausePlaceAction'>;
+  readonly actions: Pick<OrderingActions, 'addTablesAction' | 'renameTableAction' | 'removeTableAction' | 'replaceLinkAction' | 'pausePlaceAction' | 'cancelWaitingAction'>;
 }
 
 function PlaceSheet({ place, isTable, actions, onClose }: { readonly place: SetupPlace; readonly isTable: boolean; readonly onClose: () => void } & Pick<PlacesProps, 'actions'>) {
@@ -34,6 +35,11 @@ function PlaceSheet({ place, isTable, actions, onClose }: { readonly place: Setu
       <ul className="mt-4 border-y border-hairline">
         <Toggle name="Take orders here" line="Turn off to pause this card and keep the others going." on={!place.paused} action={(on) => actions.pausePlaceAction(place.id, !on)} />
       </ul>
+      {place.paused && place.waiting > 0 ? (
+        <div className="mt-4">
+          <CancelWaiting place={place} action={actions.cancelWaitingAction} />
+        </div>
+      ) : null}
       <div className="mt-5 flex flex-wrap gap-2">
         <AskFirst label="Make a new QR code" question={`Make a new QR code for ${place.name}? The printed card stops working, so print the new one.`} yes="Yes, make a new one" action={() => actions.replaceLinkAction(place.id)} />
         {isTable ? <AskFirst label="Remove table" question={`Remove ${place.name}? Its card stops working.`} yes="Yes, remove it" action={() => actions.removeTableAction(place.id)} done={onClose} /> : null}

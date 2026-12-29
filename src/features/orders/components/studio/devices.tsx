@@ -6,8 +6,8 @@ import { Busy, card, Feedback, field, heading, hint, label, primary, quiet } fro
 import { Sheet } from '@/features/menu/components/sheet';
 import { ORDERING_LIMITS, type DeviceKind, type OrderingActions, type SetupDevice, type SetupStation } from '../../setup-contract';
 import { AskFirst, codeField, StationChoice } from './controls';
-import { deviceUrl, openHere } from './this-device';
 import { useRun } from './use-run';
+import { UseThisDevice } from './use-this-device';
 
 const WORDS: Readonly<Record<DeviceKind, { readonly name: string; readonly add: string; readonly line: string }>> = {
   kitchen: { name: 'Kitchen display', add: 'Add a kitchen display', line: 'Shows the cook what to make next.' },
@@ -34,9 +34,13 @@ export function PairAnother({ kind, name, stations, pairAddress, initialCode = '
         run(() => pair({ code, kind, name, stationIds: stations.length > 0 ? stations : null }), done);
       }}
     >
-      <p className="text-night-soft">
-        On that screen, open <strong className="font-brand-mono text-night">{pairAddress}</strong>. It shows a code.
-      </p>
+      {initialCode ? (
+        <p className="font-semibold">Connect it only if the screen is in front of you and shows this same code.</p>
+      ) : (
+        <p className="text-night-soft">
+          On that screen, open <strong className="font-brand-mono text-night">{pairAddress}</strong>. It shows a code.
+        </p>
+      )}
       <div className="mt-3 flex items-end gap-2">
         <div className="min-w-0 flex-1">
           <label htmlFor={`pair-${kind}`} className={label}>
@@ -57,7 +61,6 @@ function AddDevice({ restaurantId, kind, count, stations, pairAddress, initialCo
   const words = WORDS[kind];
   const [name, setName] = useState(count === 0 ? words.name : `${words.name} ${count + 1}`);
   const [stationIds, setStationIds] = useState<readonly string[] | null>(null);
-  const here = useRun();
   return (
     <Sheet title={words.add} onClose={onClose}>
       <p className="text-night-soft">{words.line}</p>
@@ -72,10 +75,7 @@ function AddDevice({ restaurantId, kind, count, stations, pairAddress, initialCo
       </div>
       {initialCode ? null : (
         <div className="mt-5 border-t border-hairline pt-5">
-          <button type="button" className={`${primary} w-full`} disabled={here.pending || !name.trim()} onClick={() => here.run(() => deviceUrl(restaurantId, actions.useThisDeviceAction, { kind, name: name.trim(), stationIds }, true), ({ url }) => openHere(url))}>
-            <Busy pending={here.pending}>Use this device</Busy>
-          </button>
-          <Feedback state={here.state} />
+          <UseThisDevice restaurantId={restaurantId} kind={kind} name={name.trim()} stationIds={stationIds} another action={actions.useThisDeviceAction} />
           <p className={`${hint} mt-3!`}>Or connect another screen:</p>
         </div>
       )}
