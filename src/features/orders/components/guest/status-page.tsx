@@ -126,6 +126,7 @@ export function OrderSlip({ order }: { readonly order: GuestOrder }) {
               <span className="od-price">{rupees(line.paise * line.quantity)}</span>
             </p>
             <Hindi text={line.nameHi} />
+            {line.deal ? <p className="od-slip-deal">{line.deal}</p> : null}
             {line.note ? <p className="od-slip-note">{line.note}</p> : null}
             {showProgress || line.state === 'unavailable' ? <p className="od-slip-state">{LINE_WORDS[line.state]}</p> : null}
           </li>

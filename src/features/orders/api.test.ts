@@ -218,7 +218,7 @@ describe('junk and floods', () => {
       () => STOP_NOTIFY(get(), params({ secret: key })),
       () => ORDER_EVENTS(get(), params({ secret: key })),
       () => BOARD(get(), params({ token: key })),
-      () => move(key, { type: 'paid', orderId: 'x', amountPaise: 12_000 }),
+      () => move(key, { type: 'paid', orderId: 'x', amountPaise: 12_000, method: 'cash', key: 'k' }),
       () => KITCHEN_EVENTS(get(), params({ token: key })),
     ];
     const take = vi.spyOn(RateLimiter.prototype, 'take');

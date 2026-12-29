@@ -6,6 +6,7 @@ import { applyEdit, MenuEditError } from '@/features/menu/edit';
 import { getMenusRepository } from '@/features/menu/repository';
 import { localDate } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
+import { moveMoney } from './billing';
 import { kitchenBoard, onceEach, RECENT } from './board';
 import type { KitchenBoard } from './contract';
 import { dayStart } from './day';
@@ -15,7 +16,7 @@ import type { Change } from './orders-repository';
 import { getOrdersRepository } from './orders-store';
 import { orderIdOf } from './pricing';
 import { sendReadyAlert } from './push';
-import type { KitchenMove, Order } from './schema';
+import type { KitchenMove, Order, OrderMove } from './schema';
 
 /** What a kitchen display does: say it is on, show its board and move orders. The owner app moves orders the same way. */
 
@@ -42,7 +43,7 @@ export async function loadBoard({ restaurant, ordering, device }: Kitchen, now: 
   return kitchenBoard({ restaurant: restaurant.name, ordering, device, checkIns, orders: onceEach([...open.filter((order) => order.endedAt === null || order.endedAt >= since.toISOString()), ...finished]), now: now.getTime() });
 }
 
-function ordersIn(move: KitchenMove): readonly string[] {
+function ordersIn(move: OrderMove): readonly string[] {
   if ('lineIds' in move) return [...new Set(move.lineIds.map(orderIdOf))];
   return ['lineId' in move ? orderIdOf(move.lineId) : move.orderId];
 }
@@ -70,6 +71,7 @@ export async function announceReady(restaurant: Restaurant, changes: readonly Ch
 
 /** One tap from a kitchen display or the owner app, on this restaurant's orders only. Throws when nothing could move. */
 export async function moveOrders(restaurant: Restaurant, move: KitchenMove, now: Date): Promise<void> {
+  if (move.type === 'paid' || move.type === 'refunded') return moveMoney(restaurant, move, now);
   const changes = await getOrdersRepository().change(restaurant.id, ordersIn(move), (order) => applyMove(order, move, now), now);
   // "We're out" may be sent again after a lost reply: the order is done with it, but the menu may not be.
   if (move.type !== 'unavailable' && !changes.some(({ before, after }) => after !== before)) throw new OrderingError(ALREADY_MOVED);

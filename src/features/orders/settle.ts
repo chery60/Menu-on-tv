@@ -1,0 +1,132 @@
+import { z } from 'zod';
+import { discountPaise, discountSchema, PAY_METHODS, shareOut, type Bill, type BillDetails, type BillLine, type BillPayment, type PayMethod } from './bill';
+import { ALREADY_MOVED, OrderingError, refundPaise, rupeesText, sameAmount } from './lifecycle';
+import type { Order, OrderLine } from './schema';
+
+/** Taking the money for orders and giving it back (MT-103, MT-113), as pure functions. Storage runs them while it holds the orders. */
+
+const id = z.string().min(1).max(64);
+const MOST_ORDERS = 50;
+
+export const payRequestSchema = z.object({
+  /** Made by the page for this one payment. */
+  key: id,
+  orderIds: z.array(id).min(1, { error: 'Pick an order to take payment for.' }).max(MOST_ORDERS),
+  /** The table's other unpaid orders staff saw and left out. */
+  leftOutIds: z.array(id).max(MOST_ORDERS),
+  /** What the orders came to, before any discount. */
+  seenTotalPaise: z.number().int().min(0),
+  discount: discountSchema.nullable(),
+  payments: z.array(z.object({ method: z.enum(PAY_METHODS), paise: z.number().int().positive() })).max(PAY_METHODS.length),
+});
+export type PayRequest = z.infer<typeof payRequestSchema>;
+
+/** Food the guest has had or will get, not paid for yet. */
+export const isUnpaid = (order: Pick<Order, 'paidAt' | 'test' | 'state'>): boolean => order.paidAt === null && !order.test && order.state !== 'cancelled' && order.state !== 'closed';
+
+const sameDish = (a: BillLine, b: BillLine): boolean => a.name === b.name && a.size === b.size && a.paise === b.paise && a.deal?.name === b.deal?.name;
+
+/** The dishes of these orders, the same ones together. No notes: a bill says nothing about the guest. */
+export function billLines(lines: readonly OrderLine[]): readonly BillLine[] {
+  return lines
+    .filter((line) => line.state !== 'unavailable')
+    .map(({ name, size, quantity, paise, deal }): BillLine => ({ name, size, quantity, paise, ...(deal ? { deal: { name: deal.name, menuPaise: deal.menuPaise } } : {}) }))
+    .reduce<readonly BillLine[]>((all, line) => {
+      const at = all.findIndex((other) => sameDish(other, line));
+      return at < 0 ? [...all, line] : all.map((other, index) => (index === at ? { ...other, quantity: other.quantity + line.quantity } : other));
+    }, []);
+}
+
+export interface SettleParts {
+  readonly billId: string;
+  readonly restaurantId: string;
+  readonly restaurant: BillDetails & { readonly name: string };
+  readonly businessDay: string;
+  readonly now: Date;
+}
+
+export interface Settlement {
+  readonly bill: Omit<Bill, 'number'>;
+  readonly payments: readonly BillPayment[];
+  readonly orders: readonly Order[];
+}
+
+/** The orders to pay for, or why they can't be. `held` also has the table's other unpaid orders, so a new round is noticed. */
+function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[]): readonly Order[] {
+  const orders = held.filter((order) => orderIds.includes(order.id)).sort((a, b) => a.placedAt.localeCompare(b.placedAt) || a.number - b.number);
+  if (orders.length !== new Set(orderIds).size) throw new OrderingError(ALREADY_MOVED);
+  const paid = orders.find((order) => order.paidAt !== null);
+  if (paid) throw new OrderingError(`Order ${paid.number} is already paid.`);
+  const over = orders.find((order) => !isUnpaid(order));
+  if (over) throw new OrderingError(over.test ? 'A test order isn’t paid for.' : `Order ${over.number} was cancelled or closed, so there’s nothing to pay.`);
+  const [{ table }] = orders;
+  if (orders.length > 1 && (!table || orders.some((order) => order.table?.id !== table.id))) throw new OrderingError('Only orders from one table can go on one bill.');
+  const fresh = held.find((order) => !orderIds.includes(order.id) && !leftOutIds.includes(order.id) && isUnpaid(order) && order.table?.id === table?.id);
+  if (fresh) throw new OrderingError(`${fresh.table?.name ?? 'The guest'} has another order, ${fresh.number}. Check the new total, then take the payment.`);
+  return orders;
+}
+
+/** One bill for these orders, its payments, and the orders marked paid. Throws, changing nothing, when anything differs from what staff saw. */
+export function settle(request: PayRequest, held: readonly Order[], { billId, restaurantId, restaurant, businessDay, now }: SettleParts): Settlement {
+  const orders = ordersToPay(request, held);
+  const subtotalPaise = orders.reduce((sum, order) => sum + order.totalPaise, 0);
+  sameAmount(orders.length === 1 ? 'This order' : 'The total', request.seenTotalPaise, subtotalPaise);
+  const off = discountPaise(request.discount, subtotalPaise);
+  const totalPaise = subtotalPaise - off;
+  const givenPaise = request.payments.reduce((sum, payment) => sum + payment.paise, 0);
+  if (givenPaise !== totalPaise) throw new OrderingError(`The payments come to ${rupeesText(givenPaise)}, and the total is ${rupeesText(totalPaise)}. Make them match.`);
+
+  const at = now.toISOString();
+  const shares = shareOut(totalPaise, orders.map((order) => order.totalPaise));
+  return {
+    bill: {
+      id: billId,
+      restaurantId,
+      businessDay,
+      createdAt: at,
+      restaurant,
+      table: orders[0].table?.name ?? null,
+      orderNumbers: orders.map((order) => order.number),
+      lines: [...billLines(orders.flatMap((order) => order.lines))],
+      subtotalPaise,
+      discount: request.discount ? { paise: off, percent: request.discount.kind === 'percent' ? request.discount.value : null, reason: request.discount.reason } : null,
+      totalPaise,
+    },
+    payments: request.payments.map(({ method, paise }, index) => ({ id: `${billId}:${index + 1}`, restaurantId, billId, kind: 'payment', method, paise, businessDay, key: `${request.key}:${index + 1}`, at })),
+    orders: orders.map((order, index) => ({
+      ...order,
+      paidAt: at,
+      // With Pay first on, the kitchen's clock starts now.
+      queuedAt: order.queuedAt ?? at,
+      updatedAt: at,
+      payment: { billId, billedPaise: order.totalPaise, paidPaise: shares[index], refundedPaise: 0 },
+    })),
+  };
+}
+
+export interface RefundRequest {
+  readonly key: string;
+  readonly method: PayMethod;
+  /** What the button said. */
+  readonly amountPaise: number;
+}
+
+export interface Refund {
+  readonly order: Order;
+  /** Null for an order marked paid before there were bills. */
+  readonly payment: BillPayment | null;
+}
+
+/** Records that what is owed on this order was given back. */
+export function giveBack(order: Order, { key, method, amountPaise }: RefundRequest, { refundId, businessDay, now }: { readonly refundId: string; readonly businessDay: string; readonly now: Date }): Refund {
+  const owed = refundPaise(order);
+  if (owed === 0) throw new OrderingError(ALREADY_MOVED);
+  sameAmount('The refund', amountPaise, owed);
+  const at = now.toISOString();
+  const refunded: Order = { ...order, refundedAt: at, updatedAt: at };
+  if (!order.payment) return { order: refunded, payment: null };
+  return {
+    order: { ...refunded, payment: { ...order.payment, refundedPaise: order.payment.refundedPaise + owed } },
+    payment: { id: refundId, restaurantId: order.restaurantId, billId: order.payment.billId, kind: 'refund', method, paise: owed, businessDay, key, at },
+  };
+}

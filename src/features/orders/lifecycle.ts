@@ -1,5 +1,5 @@
 import { formatRupees } from '@/features/screen/loop';
-import { isOver, type KitchenMove, type Order, type OrderLine } from './schema';
+import { isOver, type Order, type OrderLine, type OrderMove } from './schema';
 
 /** How an order moves (MT-107): every tap and every clock rule, as pure functions that return a new order. */
 
@@ -36,11 +36,19 @@ export const isUnclaimed = (order: Order): boolean => order.state === 'placed' &
  */
 export function refundPaise(order: Order): number {
   if (!order.paidAt) return 0;
+  if (order.payment) return owedOf(order, order.payment);
   const settledAt = order.refundedAt ?? order.paidAt;
   const dropped = order.lines.filter((line) => line.state === 'unavailable' && line.doneAt !== null && line.doneAt > settledAt);
-  const notMade = order.state === 'cancelled' || (order.state === 'closed' && !order.startedAt);
-  const unsettled = notMade && (order.refundedAt === null || (order.endedAt ?? '') > order.refundedAt);
+  const unsettled = isNotMade(order) && (order.refundedAt === null || (order.endedAt ?? '') > order.refundedAt);
   return totalOf(dropped) + (unsettled ? order.totalPaise : 0);
+}
+
+const isNotMade = (order: Order): boolean => order.state === 'cancelled' || (order.state === 'closed' && !order.startedAt);
+
+/** What they paid, less what the food they still get was worth at the price they paid, less what they already have back. */
+function owedOf(order: Order, { billedPaise, paidPaise, refundedPaise }: NonNullable<Order['payment']>): number {
+  const kept = isNotMade(order) || billedPaise === 0 ? 0 : Math.round((order.totalPaise * paidPaise) / billedPaise);
+  return Math.max(0, paidPaise - kept - refundedPaise);
 }
 
 export const totalOf = (lines: readonly OrderLine[]): number => lines.reduce((sum, line) => sum + line.paise * line.quantity, 0);
@@ -73,15 +81,18 @@ function dropLine(order: Order, lineId: string, at: string): Order {
   return withLines(order, order.lines.map((entry) => (ranOut(entry) ? { ...entry, state: 'unavailable', doneAt: at } : entry)), at);
 }
 
-function sameAmount(what: string, seen: number, now: number): void {
-  if (seen !== now) throw new OrderingError(`${what} is now ₹${formatRupees(now / 100)}. Check it, then tap again.`);
+export const rupeesText = (paise: number): string => `₹${formatRupees(paise / 100)}`;
+
+/** Refuses when the amount changed after staff saw it. */
+export function sameAmount(what: string, seen: number, now: number): void {
+  if (seen !== now) throw new OrderingError(`${what} is now ${rupeesText(now)}. Check it, then tap again.`);
 }
 
 /**
  * One tap on one order. Start, done and undo cover many orders at once, so they leave an order they can't change as
  * it is (over, waiting for payment, or already there); the rest say the order has already moved.
  */
-export function applyMove(order: Order, move: KitchenMove, now: Date): Order {
+export function applyMove(order: Order, move: OrderMove, now: Date): Order {
   const at = now.toISOString();
   const over = isOver(order.state);
   switch (move.type) {
@@ -101,14 +112,6 @@ export function applyMove(order: Order, move: KitchenMove, now: Date): Order {
       if (order.state !== 'completed') throw new OrderingError(ALREADY_MOVED);
       // Ready from now, or the 45-minute rule would complete it again at once.
       return { ...order, state: 'ready', readyAt: at, endedAt: null, updatedAt: at };
-    case 'paid':
-      if (order.paidAt || order.state === 'cancelled' || order.state === 'closed') throw new OrderingError(ALREADY_MOVED);
-      sameAmount('This order', move.amountPaise, order.totalPaise);
-      return { ...order, paidAt: at, queuedAt: order.queuedAt ?? at, updatedAt: at };
-    case 'refunded':
-      if (refundPaise(order) === 0) throw new OrderingError(ALREADY_MOVED);
-      sameAmount('The refund', move.amountPaise, refundPaise(order));
-      return { ...order, refundedAt: at, updatedAt: at };
     case 'cancel':
       if (over) throw new OrderingError(ALREADY_MOVED);
       return cancelled(order, move.reason, at);

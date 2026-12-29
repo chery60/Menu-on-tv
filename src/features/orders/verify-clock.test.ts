@@ -1,9 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as NOTIFY } from '@/app/api/o/[secret]/notify/route';
 import sweepOrders from '../../../netlify/functions/sweep-orders';
-import type { KitchenMove } from './schema';
 import { loadOrdersToday } from './studio';
-import { boardOf, cart, changeOrdering, dishes, linesOf, menuAt, openCafe, orderAt, pass, placed, post, setClock, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
+import { boardOf, cart, changeOrdering, dishes, linesOf, menuAt, openCafe, orderAt, pass, placed, post, setClock, START, statusOf, tap, type Tap, ticketOf, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, storedOrders, STORES } from './verify-storage';
 
 /** QA's checks of what the clock does to an order (MT-107's order model, D3 and D5): the 04:00 day, 15 minutes unpaid, 45 minutes Ready, 6 hours unfinished, 24 hours for names and notes, 30 days for orders. On both kinds of storage. */
@@ -38,7 +37,7 @@ describe.each(STORES)('the clock, on %s', (store) => {
 
   const board = async () => (await boardOf(cafe.kitchen)).data;
   const state = async (secret: string) => (await statusOf(secret)).data?.state;
-  const press = async (move: KitchenMove) => tap(cafe.kitchen, move);
+  const press = async (move: Tap) => tap(cafe.kitchen, move);
   const today = () => loadOrdersToday(cafe.restaurant, new Date());
   /** The display is seen first, as it would be all day, so ordering is open. */
   const orderNow = async (...wanted: string[]) => {

@@ -1,0 +1,98 @@
+/*
+ * A bill, or the amount to pay (MT-103). 72 mm of print fits an 80 mm receipt roll, and sits at the top left of an A4 sheet.
+ */
+@page bill {
+  margin: 4mm;
+}
+
+.bill {
+  page: bill;
+  width: 72mm;
+  max-width: 100%;
+  background: #fff;
+  color: #111;
+  font-size: 3.5mm;
+  line-height: 1.4;
+}
+
+.bill h2 {
+  font-family: var(--font-archivo), sans-serif;
+  font-size: 5.4mm;
+  font-weight: 800;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.bill-address {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.bill-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 3mm;
+}
+
+.bill-row > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bill-row > :last-child {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.bill-part {
+  margin-top: 2.5mm;
+  padding-top: 2.5mm;
+  border-top: 0.3mm dashed #111;
+}
+
+.bill-small {
+  font-size: 3mm;
+}
+
+.bill-total {
+  font-size: 5mm;
+  font-weight: 800;
+}
+
+@media screen {
+  .bill {
+    width: 22rem;
+    padding: 1.5rem;
+    border: 1px solid var(--color-hairline);
+    font-size: 0.95rem;
+  }
+
+  .bill h2,
+  .bill-total {
+    font-size: 1.4rem;
+  }
+
+  .bill-small {
+    font-size: 0.85rem;
+  }
+}
+
+@media print {
+  html,
+  body,
+  .site {
+    background: #fff !important;
+  }
+
+  .bill-hide,
+  .site > header,
+  .site > nav {
+    display: none !important;
+  }
+
+  .site > main {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+}

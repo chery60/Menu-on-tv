@@ -3,8 +3,10 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatRupees } from '@/features/screen/loop';
+import { METHOD_NAMES, PAY_METHODS } from '../../bill';
 import type { BoardOrder, BoardTicket } from '../../contract';
 import type { KitchenMove } from '../../schema';
+import { newOrderSecret } from '../guest/order-api';
 import { CANCEL_REASONS, agoText, openLines, where } from './board-view';
 
 /** A kitchen dialog: big targets, and Esc, the X or a tap outside closes it. */
@@ -111,6 +113,25 @@ function ShelfRow({ order, shelf, now, onAct }: { readonly order: BoardOrder; re
       </li>
     );
   }
+  if (asking === 'paid') {
+    return (
+      <li className="kds-shelf-row is-asking">
+        <p className="kds-ask">
+          Order {number}: how did they pay {price}?
+        </p>
+        <div className="kds-choices">
+          {PAY_METHODS.map((method) => (
+            <button key={method} type="button" className="kds-choice" onClick={() => act({ type: 'paid', orderId, amountPaise: order.totalPaise, method, key: newOrderSecret() }, `Order ${number} is paid.`)}>
+              {METHOD_NAMES[method]}
+            </button>
+          ))}
+          <button type="button" className="kds-button is-plain" onClick={() => setAsking(null)}>
+            Not paid yet
+          </button>
+        </div>
+      </li>
+    );
+  }
   return (
     <li className="kds-shelf-row">
       <span className="kds-number">{number}</span>
@@ -136,15 +157,6 @@ function ShelfRow({ order, shelf, now, onAct }: { readonly order: BoardOrder; re
           <button type="button" className="kds-button is-plain" onClick={() => act({ type: 'reopen', orderId }, `Order ${number} is ready again.`)}>
             Bring back
           </button>
-        ) : asking === 'paid' ? (
-          <>
-            <button type="button" className="kds-button is-plain" onClick={() => setAsking(null)}>
-              Not yet
-            </button>
-            <button type="button" className="kds-button is-done" onClick={() => act({ type: 'paid', orderId, amountPaise: order.totalPaise }, `Order ${number} is paid.`)}>
-              Yes, {price} paid
-            </button>
-          </>
         ) : (
           <>
             <button type="button" className="kds-button is-plain" onClick={() => setAsking('cancel')}>

@@ -4,11 +4,15 @@ import { z } from 'zod';
 import { revokeSession, sessionHash, type RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
 import { MENU_LIMITS } from '@/features/menu/schema';
+import { billDetailsSchema, type BillDetails } from '@/features/orders/bill';
+import { takePayment } from '@/features/orders/billing';
+import type { PaymentState } from '@/features/orders/billing-contract';
 import { changeCounterOrder, placeCounterOrder } from '@/features/orders/counter';
 import { orderChangeSchema, type CounterState, type OrderChange } from '@/features/orders/counter-contract';
 import { cancelWaiting, moveOrders } from '@/features/orders/kitchen';
 import { getOrderingRepository, mint } from '@/features/orders/ordering-repository';
 import { kitchenMoveSchema, placeOrderSchema, type KitchenMove, type Order, type PlaceOrderInput } from '@/features/orders/schema';
+import { payRequestSchema, type PayRequest } from '@/features/orders/settle';
 import { addTypedTables, checkDeviceRoom, GONE, pausePlace, readStations, removeDevice, removeStation, removeTable, renameTable, replaceLink, saveStation, setMode, setPrepMinutes, turnOn, updateDevice, type Ordering } from '@/features/orders/settings';
 import { DEVICE_KINDS, MIN_WAITING, ORDERING_LIMITS, type DeviceActionState, type DeviceKind, type OrderingMode } from '@/features/orders/setup-contract';
 import { sendTestOrder } from '@/features/orders/studio';
@@ -219,4 +223,21 @@ export async function changeOrderAction(change: OrderChange): Promise<CounterSta
     if (!parsed.success) return problem(parsed.error);
     return sentOrder(await changeCounterOrder(restaurant, parsed.data, new Date()));
   });
+}
+
+export async function takePaymentAction(request: PayRequest): Promise<PaymentState> {
+  return guarded(EVERYONE, 'bills.payment_failed', async ({ restaurant, role }): Promise<PaymentState> => {
+    const parsed = payRequestSchema.safeParse(request);
+    if (!parsed.success) return problem(parsed.error);
+    const { id: billId, number, totalPaise } = await takePayment(restaurant, parsed.data, role === 'owner', new Date());
+    return { status: 'ok', bill: { billId, number, totalPaise } };
+  });
+}
+
+export async function saveBillDetailsAction(details: BillDetails): Promise<ActionState> {
+  return changeSetup('bills.details_failed', billDetailsSchema, details, (ordering, bill) => ({ ...ordering, bill }), 'Saved. It shows on new bills.');
+}
+
+export async function setStaffDiscountsAction(allowed: boolean): Promise<ActionState> {
+  return changeSetup('bills.staff_discounts_failed', z.boolean(), allowed, (ordering, staffDiscounts) => ({ ...ordering, staffDiscounts }), 'Saved.');
 }

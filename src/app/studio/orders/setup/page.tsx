@@ -7,6 +7,7 @@ import { OwnerFrame } from '@/components/owner/owner-frame';
 import { textLink } from '@/components/owner/ui';
 import { typedAddress } from '@/config/site';
 import { requireRestaurant } from '@/features/accounts/session';
+import { BillSettings } from '@/features/orders/components/billing/bill-settings';
 import { Devices } from '@/features/orders/components/studio/devices';
 import { CookingTimes, Options, Stations } from '@/features/orders/components/studio/kitchen-setup';
 import { Places } from '@/features/orders/components/studio/places';
@@ -42,6 +43,7 @@ async function SetupContent({ searchParams }: PageProps<'/studio/orders/setup'>)
         actions={{ addTablesAction: actions.addTablesAction, renameTableAction: actions.renameTableAction, removeTableAction: actions.removeTableAction, replaceLinkAction: actions.replaceLinkAction, pausePlaceAction: actions.pausePlaceAction, cancelWaitingAction: actions.cancelWaitingAction }}
       />
       <Options setup={{ dineIn: setup.dineIn, takeaway: setup.takeaway, payFirst: setup.payFirst, startNumber: setup.startNumber, maxWaiting: setup.maxWaiting, mode: setup.mode }} actions={{ updateOrderingAction: actions.updateOrderingAction, setOrderingModeAction: actions.setOrderingModeAction }} />
+      <BillSettings details={setup.bill} staffDiscounts={setup.staffDiscounts} actions={{ saveBillDetailsAction: actions.saveBillDetailsAction, setStaffDiscountsAction: actions.setStaffDiscountsAction }} />
       <CookingTimes categories={setup.categories} usual={setup.defaultPrepMinutes} save={actions.setPrepMinutesAction} />
       <Stations stations={setup.stations} categories={setup.categories} actions={{ saveStationAction: actions.saveStationAction, removeStationAction: actions.removeStationAction }} />
     </div>

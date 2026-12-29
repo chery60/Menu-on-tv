@@ -12,14 +12,15 @@ import { Checklist, OrderingOff, TurnOnOrdering } from '@/features/orders/compon
 import { OrderingStatus } from '@/features/orders/components/studio/status';
 import { loadOrderingSetup, loadOrdersToday } from '@/features/orders/studio';
 import { requestOrigin } from '@/lib/origin';
-import { cancelWaitingAction, moveOrderAction, pairDeviceAction, sendTestOrderAction, setOrderingModeAction, turnOnOrderingAction, useThisDeviceAction } from './actions';
+import { cancelWaitingAction, moveOrderAction, pairDeviceAction, sendTestOrderAction, setOrderingModeAction, takePaymentAction, turnOnOrderingAction, useThisDeviceAction } from './actions';
 
 export const metadata: Metadata = {
   title: 'Orders',
   robots: { index: false, follow: false },
 };
 
-async function OrdersContent() {
+async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
+  const { pay } = await searchParams;
   const { restaurant, role } = await requireRestaurant('/studio/orders');
   const now = new Date();
   const [setup, origin] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin()]);
@@ -49,13 +50,20 @@ async function OrdersContent() {
       <OrderingStatus restaurantId={restaurant.id} isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} waiting={orders.waiting} maxWaiting={setup.maxWaiting} actions={{ setOrderingModeAction, useThisDeviceAction }} />
       <PausedPlaces places={[setup.reception, ...setup.tables].filter((place) => place.paused && place.waiting > 0).map(({ id, name, waiting }) => ({ id, name, waiting }))} action={cancelWaitingAction} />
       {guestsWait ? null : checklist}
-      <LiveOrders orders={orders} now={now.getTime()} move={moveOrderAction} />
+      <LiveOrders orders={orders} now={now.getTime()} move={moveOrderAction} take={takePaymentAction} canDiscount={isOwner || setup.staffDiscounts} payFor={typeof pay === 'string' ? pay : null} />
+      <Link href="/studio/bills" className={`${card} flex items-center justify-between gap-4 hover:border-night`}>
+        <span>
+          <span className="block font-semibold">Bills and takings</span>
+          <span className="block text-night-soft">Today’s cash, UPI and card, and every bill to open or print.</span>
+        </span>
+        <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+      </Link>
       {guestsWait ? checklist : null}
       {isOwner ? (
         <Link href="/studio/orders/setup" className={`${card} flex items-center justify-between gap-4 hover:border-night`}>
           <span>
             <span className="block font-semibold">Change the setup</span>
-            <span className="block text-night-soft">Tables and cards, kitchen displays, kiosk, stations, cooking times and Pay first.</span>
+            <span className="block text-night-soft">Tables and cards, kitchen displays, kiosk, stations, cooking times, Pay first and what bills say.</span>
           </span>
           <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
         </Link>
@@ -65,13 +73,13 @@ async function OrdersContent() {
 }
 
 /** Orders at the counter: whether guests can order, what to finish setting up, and today's orders as they move. */
-export default function OrdersPage() {
+export default function OrdersPage(props: PageProps<'/studio/orders'>) {
   return (
     <OwnerFrame current="orders">
       <p className={kicker}>Tables, takeaway and kiosk</p>
       <h1 className="mt-1 mb-6 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">Orders.</h1>
       <Suspense fallback={<div className="h-96 animate-pulse bg-page" aria-label="Loading" />}>
-        <OrdersContent />
+        <OrdersContent {...props} />
       </Suspense>
     </OwnerFrame>
   );

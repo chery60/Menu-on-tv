@@ -1,7 +1,9 @@
+import type { Bill, BillPayment } from './bill';
 import type { CheckIns } from './board';
 import type { OrderRefusal } from './contract';
 import { capRefusal, nextNumber, waitingFor } from './day';
 import type { PushTarget } from './push-target';
+import type { Refund, Settlement } from './settle';
 import { isOver, type Order, type OrderState } from './schema';
 
 /**
@@ -20,6 +22,13 @@ export interface OrdersRepository {
   owed(restaurantId: string, now: Date): Promise<readonly Order[]>;
   /** Changes these orders together, or none if the change throws. Ids from another restaurant are skipped. */
   change(restaurantId: string, orderIds: readonly string[], change: (order: Order) => Order, now: Date): Promise<readonly Change[]>;
+  /** Makes one bill, its payments and its paid orders together, or none of it. The same key again gives back the first bill. */
+  settle(request: SettleRequest, now: Date): Promise<Bill>;
+  /** Records a refund with its order, or neither. The same key again changes nothing. False when there is no such order. */
+  refund(restaurantId: string, orderId: string, key: string, giveBack: (order: Order) => Refund, now: Date): Promise<boolean>;
+  bill(restaurantId: string, billId: string): Promise<BillWithPayments | null>;
+  /** One ordering day's bills, newest first, and the money that moved that day, for whichever day's bill. */
+  billDay(restaurantId: string, day: string): Promise<BillDay>;
   /** Where to send the ready alert; null stops it. False once the order is over or unknown. */
   setPush(secretHash: string, push: PushTarget | null): Promise<boolean>;
   checkIn(restaurantId: string, deviceId: string, now: Date): Promise<void>;
@@ -34,6 +43,26 @@ export interface PlaceRequest {
   readonly startNumber: number;
   /** Orders that may wait before guests are asked to hold on. Null for staff, whose orders no limit stops. */
   readonly maxWaiting: number | null;
+}
+
+export interface SettleRequest {
+  readonly restaurantId: string;
+  readonly key: string;
+  readonly orderIds: readonly string[];
+  /** Also hold this table's other unpaid orders, open or finished since then, so a new round is noticed. */
+  readonly table: { readonly id: string; readonly since: Date } | null;
+  /** Runs while the orders are held and nobody can place another. */
+  readonly settle: (held: readonly Order[]) => Settlement;
+}
+
+export interface BillWithPayments {
+  readonly bill: Bill;
+  readonly payments: readonly BillPayment[];
+}
+
+export interface BillDay {
+  readonly bills: readonly Bill[];
+  readonly payments: readonly BillPayment[];
 }
 
 export type PlaceOutcome = { readonly ok: true; readonly order: Order } | { readonly ok: false; readonly refusal: OrderRefusal };

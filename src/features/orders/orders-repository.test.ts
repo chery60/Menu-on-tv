@@ -10,8 +10,8 @@ import { applyMove } from './lifecycle';
 import { FileOrdersRepository } from './orders-file';
 import { PostgresOrdersRepository } from './orders-postgres';
 import type { OrdersRepository, PlaceOutcome } from './orders-repository';
-import type { KitchenMove, Order } from './schema';
-import { later, line, NOW, order } from './test-fixtures';
+import type { Order } from './schema';
+import { later, line, NOW, order, play, type AnyMove } from './test-fixtures';
 
 /** One contract, both kinds of storage. PGlite is a single session, so row locks between server instances rest on the SQL. */
 
@@ -93,7 +93,7 @@ describe.each(stores)('orders in %s', (_name, open) => {
     const { id } = await placed({ payFirst: true, queuedAt: null });
     await placed({ id: 'unpaid' });
     await placed({ id: 'other', restaurantId: 'r2' });
-    const move = (orderId: string, ...moves: readonly KitchenMove[]) => orders.change('r1', [orderId], (current) => moves.reduce((entry, next) => applyMove(entry, next, later(1)), current), later(1));
+    const move = (orderId: string, ...moves: readonly AnyMove[]) => orders.change('r1', [orderId], (current) => moves.reduce((entry, next) => play(entry, next, later(1)), current), later(1));
     await move(id, { type: 'paid', orderId: id, amountPaise: 24_000 });
     expect(await orders.owed('r1', later(2))).toEqual([]);
     await move(id, { type: 'cancel', orderId: id, reason: 'x' });

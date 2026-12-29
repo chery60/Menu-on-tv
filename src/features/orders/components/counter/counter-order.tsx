@@ -3,7 +3,7 @@
 import { TriangleAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { aboveTabBar, Busy, card, Feedback, primary } from '@/components/owner/ui';
+import { aboveTabBar, Busy, card, Feedback, primary, quiet } from '@/components/owner/ui';
 import { closeSheet, Sheet } from '@/features/menu/components/sheet';
 import { withoutLines } from '../../amend';
 import type { CounterActions, CounterMenu, CounterOrder as OpenOrder, CounterSent } from '../../counter-contract';
@@ -63,7 +63,7 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
           ? 'Pick the guest’s table.'
           : null;
 
-  const send = (): void => {
+  const send = (thenPay = false): void => {
     const input = toOrder(cart, { secret, service: destination.service, tableId: destination.service === 'dine-in' ? destination.tableId : null, pickupName: destination.service === 'takeaway' ? destination.name.trim() : '', seenTotalPaise: totalPaise });
     run(
       async () => {
@@ -74,6 +74,7 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
       },
       ({ sent: done }) => {
         if (order) return router.push('/studio/orders');
+        if (thenPay && done) return router.push(`/studio/orders?pay=${done.orderId}`);
         if (done) setSent({ ...done, older: done.totalPaise !== totalPaise });
         closeSheet(panel.current);
         setCart([]);
@@ -98,9 +99,14 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
       totalPaise={totalPaise}
     >
       <div>
-        <button type="button" className={`${primary} w-full disabled:cursor-not-allowed`} disabled={pending || missing !== null} onClick={send}>
+        <button type="button" className={`${primary} w-full disabled:cursor-not-allowed`} disabled={pending || missing !== null} onClick={() => send()}>
           <Busy pending={pending}>{order ? 'Save the order' : 'Send to kitchen'}</Busy>
         </button>
+        {order ? null : (
+          <button type="button" className={`${quiet} mt-2 h-12 w-full disabled:cursor-not-allowed`} disabled={pending || missing !== null} onClick={() => send(true)}>
+            Send and take payment
+          </button>
+        )}
         {missing && (cart.length > 0 || order) ? <p className="mt-2 text-sm text-night-soft">{missing}</p> : null}
         {menu.payFirst && !order ? <p className="mt-2 text-sm text-night-soft">Pay first is on, so the kitchen starts once it’s paid.</p> : null}
         <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />

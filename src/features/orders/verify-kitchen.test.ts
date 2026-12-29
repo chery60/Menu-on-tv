@@ -4,10 +4,9 @@ import { GET as ORDER_EVENTS } from '@/app/api/o/[secret]/events/route';
 import { GET as TV_BUNDLE } from '@/app/api/s/[token]/bundle/route';
 import { getScreensRepository } from '@/features/screens/repository';
 import { getOrderingRepository } from './ordering-repository';
-import type { KitchenMove } from './schema';
 import { loadOrdersToday } from './studio';
 import type { OrderRow } from './setup-contract';
-import { addDisplay, boardOf, cancelOf, cart, changeOrdering, dishes, get, kioskMenu, linesOf, menuAt, MINUTE, openCafe, orderAt, pass, placed, START, statusOf, tap, ticketOf, withStations, type Cafe } from './verify-harness';
+import { addDisplay, boardOf, cancelOf, cart, changeOrdering, dishes, get, kioskMenu, linesOf, menuAt, MINUTE, openCafe, orderAt, pass, placed, START, statusOf, tap, type Tap, ticketOf, withStations, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, STORES } from './verify-storage';
 
 /** QA's checks of the kitchen display and the money it moves (MT-107 "How we'll know it works" 3, 4, 5, 7, 8 and 11), through the real routes, on both kinds of storage. */
@@ -43,7 +42,7 @@ describe.each(STORES)('the kitchen, on %s', (store) => {
   const board = async (token = cafe.kitchen) => (await boardOf(token)).data;
   const state = async (secret: string) => (await statusOf(secret)).data.state;
   /** One tap a few seconds after the last, as a cook makes them. */
-  const press = async (move: KitchenMove, token = cafe.kitchen) => {
+  const press = async (move: Tap, token = cafe.kitchen) => {
     pass(0.1);
     return tap(token, move);
   };
@@ -140,7 +139,7 @@ describe.each(STORES)('the kitchen, on %s', (store) => {
       expect((await press({ type: 'complete', orderId })).status).toBe(409);
       await press({ type: 'done', lineIds });
       expect((await Promise.all([tap(cafe.kitchen, { type: 'complete', orderId }), tap(cafe.kitchen, { type: 'complete', orderId })])).map((reply) => reply.status).sort()).toEqual([200, 409]);
-      for (const move of [{ type: 'undo', lineIds }, { type: 'start', lineIds }, { type: 'unavailable', lineId: lineIds[0] }, { type: 'cancel', orderId, reason: 'Mistake' }] as const) expect((await press({ ...move } as KitchenMove)).status).toBe(409);
+      for (const move of [{ type: 'undo', lineIds }, { type: 'start', lineIds }, { type: 'unavailable', lineId: lineIds[0] }, { type: 'cancel', orderId, reason: 'Mistake' }] as const) expect((await press({ ...move } as Tap)).status).toBe(409);
       expect(await state(secret)).toBe('completed');
     });
 
@@ -426,7 +425,7 @@ describe.each(STORES)('the kitchen, on %s', (store) => {
       const { orderId, lines } = (await board()).tickets[0];
       const lineIds = lines.map((line) => line.id);
       expect((await board(other.kitchen)).tickets).toHaveLength(1);
-      for (const move of [{ type: 'start', lineIds }, { type: 'done', lineIds }, { type: 'unavailable', lineId: lineIds[0] }, { type: 'paid', orderId, amountPaise: 15_000 }, { type: 'cancel', orderId, reason: 'x' }] as KitchenMove[]) {
+      for (const move of [{ type: 'start', lineIds }, { type: 'done', lineIds }, { type: 'unavailable', lineId: lineIds[0] }, { type: 'paid', orderId, amountPaise: 15_000 }, { type: 'cancel', orderId, reason: 'x' }] as Tap[]) {
         const reply = await press(move, other.kitchen);
         expect(reply.status).toBe(409);
         expect(reply.text).not.toContain('Table 1');
@@ -439,7 +438,7 @@ describe.each(STORES)('the kitchen, on %s', (store) => {
     it('a kiosk’s link is no kitchen display, a display’s is no kiosk, and a removed display does nothing at once', async () => {
       const { secret } = await placed(table, cart(dishes('dosa')));
       const { orderId } = (await board()).tickets[0];
-      const move: KitchenMove = { type: 'cancel', orderId, reason: 'x' };
+      const move: Tap = { type: 'cancel', orderId, reason: 'x' };
       expect((await tap(cafe.kiosk, move)).status).toBe(404);
       expect((await kioskMenu(cafe.kitchen)).status).toBe(404);
       expect((await menuAt(cafe.kitchen)).status).toBe(404);

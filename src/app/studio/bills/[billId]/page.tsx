@@ -1,0 +1,48 @@
+import { ArrowLeft } from 'lucide-react';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
+import { OwnerFrame } from '@/components/owner/owner-frame';
+import { textLink } from '@/components/owner/ui';
+import { requireRestaurant } from '@/features/accounts/session';
+import { loadBill } from '@/features/orders/billing';
+import { PrintBill } from '@/features/orders/components/billing/print';
+import { Receipt } from '@/features/orders/components/billing/receipt';
+
+export const metadata: Metadata = {
+  title: 'Bill',
+  robots: { index: false, follow: false },
+};
+
+async function BillContent({ params }: PageProps<'/studio/bills/[billId]'>) {
+  const { billId } = await params;
+  const { restaurant } = await requireRestaurant(`/studio/bills/${encodeURIComponent(billId)}`);
+  const found = await loadBill(restaurant, billId);
+  if (!found) notFound();
+  const { bill, payments, timeZone } = found;
+  return (
+    <>
+      <div className="bill-hide mb-6">
+        <Link href={`/studio/bills?day=${bill.businessDay}`} className={`${textLink} inline-flex min-h-11 items-center gap-2`}>
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Bills
+        </Link>
+        <h1 className="mt-1 mb-4 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">Bill {bill.number}.</h1>
+        <PrintBill />
+      </div>
+      <Receipt {...bill} at={bill.createdAt} payments={payments} timeZone={timeZone} />
+    </>
+  );
+}
+
+/** One bill, as it was made. It prints on a receipt roll or A4. */
+export default function BillPage(props: PageProps<'/studio/bills/[billId]'>) {
+  return (
+    <OwnerFrame current="orders">
+      <Suspense fallback={<div className="h-96 animate-pulse bg-page" aria-label="Loading" />}>
+        <BillContent {...props} />
+      </Suspense>
+    </OwnerFrame>
+  );
+}

@@ -1,3 +1,4 @@
+import type { BillDetails } from './bill';
 import type { ActionState } from '@/app/studio/action-state';
 import type { KitchenMove, OrderService, OrderSource, OrderState } from './schema';
 
@@ -76,6 +77,8 @@ export interface OrderingSetup {
   readonly devices: readonly SetupDevice[];
   /** Checklist: a test order has reached Ready at least once. */
   readonly testOrderDone: boolean;
+  readonly bill: BillDetails;
+  readonly staffDiscounts: boolean;
 }
 
 export interface OrderRow {
@@ -84,6 +87,7 @@ export interface OrderRow {
   readonly source: OrderSource;
   readonly service: OrderService;
   readonly table: string | null;
+  readonly tableId: string | null;
   readonly pickupName: string;
   readonly state: OrderState;
   readonly awaitingPayment: boolean;

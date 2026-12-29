@@ -1174,6 +1174,7 @@ html:has(.od-panel[open]) {
   border-bottom: 1px dotted var(--od-line-strong);
 }
 
+.od-slip-deal,
 .od-slip-note {
   color: var(--od-soft);
   overflow-wrap: anywhere;

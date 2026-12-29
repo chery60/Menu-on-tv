@@ -345,7 +345,7 @@ describe('cancelling a flood of fake orders', () => {
     await add('paid', { payFirst: true, queuedAt: null });
     await add('elsewhere', { sourceId: two.id });
     await actions.moveOrderAction({ type: 'start', lineIds: ['started:1'] });
-    await actions.moveOrderAction({ type: 'paid', orderId: 'paid', amountPaise: 12_000 });
+    await actions.moveOrderAction({ type: 'paid', orderId: 'paid', amountPaise: 12_000, method: 'cash', key: 'k' });
     expect((await setupOf(restaurant)).tables.map((table) => table.waiting)).toEqual([2, 1]);
 
     signInAs(staff.token);
@@ -392,7 +392,7 @@ describe('who else', () => {
     expect(await actions.setOrderingModeAction('paused')).toMatchObject({ status: 'ok' });
     expect(await actions.setOrderingModeAction('on')).toMatchObject({ status: 'ok' });
     expect(await actions.pausePlaceAction(reception.id, true)).toMatchObject({ status: 'ok' });
-    expect(await actions.moveOrderAction({ type: 'paid', orderId: 'nothing', amountPaise: 12_000 })).toMatchObject({ status: 'error' });
+    expect(await actions.moveOrderAction({ type: 'paid', orderId: 'nothing', amountPaise: 12_000, method: 'cash', key: 'k' })).toMatchObject({ status: 'error' });
     expect(await getOrderingRepository().get(restaurant.id)).toMatchObject({ mode: 'on', tables: [], devices: [], payFirst: false, reception: { paused: true } });
   });
 
@@ -400,7 +400,7 @@ describe('who else', () => {
     const { restaurant } = await cafe();
     const before = await getOrderingRepository().get(restaurant.id);
     signInAs(null);
-    const everyone = [() => actions.setOrderingModeAction('on'), () => actions.pausePlaceAction(before.reception.id, true), () => actions.moveOrderAction({ type: 'paid', orderId: 'x', amountPaise: 12_000 })];
+    const everyone = [() => actions.setOrderingModeAction('on'), () => actions.pausePlaceAction(before.reception.id, true), () => actions.moveOrderAction({ type: 'paid', orderId: 'x', amountPaise: 12_000, method: 'cash', key: 'k' })];
     for (const run of [...ownerOnly(before.reception.id), ...everyone]) expect(await run()).toMatchObject({ status: 'error', message: expect.stringContaining('signed out') });
     expect(await getOrderingRepository().get(restaurant.id)).toEqual(before);
   });

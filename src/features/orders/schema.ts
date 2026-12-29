@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MENU_LIMITS } from '@/features/menu/schema';
+import { PAY_METHODS } from './bill';
 
 /** Orders as stored, and what guests and kitchens may send (MT-107). Money is in paise; times are ISO strings. Safe to import in the browser. */
 
@@ -71,6 +72,8 @@ export const orderSchema = z.object({
   /** Pay first was on when it was placed: the kitchen doesn't see it until `paidAt` is set. */
   payFirst: z.boolean(),
   paidAt: time.nullable(),
+  /** What the guest paid for this order, after its share of any discount. Orders marked paid before there were bills have none. */
+  payment: z.object({ billId: id, billedPaise: paise, paidPaise: paise, refundedPaise: paise }).optional(),
   refundedAt: time.nullable(),
   /** Sent by the owner to try things out; never counted in sales. */
   test: z.boolean(),
@@ -132,9 +135,12 @@ export const kitchenMoveSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('complete'), orderId }),
   /** A completed order back to Ready, for a mis-tap. */
   z.object({ type: z.literal('reopen'), orderId }),
-  /** `amountPaise` is what the button said: if the order changed since, nothing is marked and staff look again. */
-  z.object({ type: z.literal('paid'), orderId, amountPaise: paise }),
-  z.object({ type: z.literal('refunded'), orderId, amountPaise: paise }),
+  /** `amountPaise` is what the button said: if the order changed since, nothing is marked and staff look again. `key` is made for the one tap. */
+  z.object({ type: z.literal('paid'), orderId, amountPaise: paise, method: z.enum(PAY_METHODS), key: id }),
+  z.object({ type: z.literal('refunded'), orderId, amountPaise: paise, method: z.enum(PAY_METHODS), key: id }),
   z.object({ type: z.literal('cancel'), orderId, reason: z.string().trim().min(1).max(ORDER_LIMITS.reason) }),
 ]);
 export type KitchenMove = z.infer<typeof kitchenMoveSchema>;
+/** The moves that touch money: they go through a bill (`billing.ts`), never `applyMove`. */
+export type MoneyMove = Extract<KitchenMove, { type: 'paid' | 'refunded' }>;
+export type OrderMove = Exclude<KitchenMove, MoneyMove>;

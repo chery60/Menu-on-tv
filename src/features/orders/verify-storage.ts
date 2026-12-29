@@ -65,6 +65,12 @@ export async function storedText(): Promise<string> {
   return JSON.stringify(tables.map((table) => table.rows));
 }
 
+/** One statement straight at Postgres, past the app. */
+export async function query(statement: string): Promise<readonly Record<string, unknown>[]> {
+  if (!current) throw new Error('Only for Postgres.');
+  return (await current.query(statement)).rows;
+}
+
 /** Makes every later read and write fail, as when the store is down. */
 export function breakStorage(): void {
   const down = async (): Promise<never> => {

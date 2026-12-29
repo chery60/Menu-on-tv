@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { billDetailsSchema, NO_DETAILS } from './bill';
 import { OrderingError } from './lifecycle';
 import { DEFAULT_PREP_MINUTES } from './sequence';
 import { DEFAULT_WAITING, DEVICE_KINDS, MIN_WAITING, ORDERING_LIMITS, type OrderingMode } from './setup-contract';
@@ -48,6 +49,9 @@ export const orderingSchema = z.object({
   devices: z.array(deviceSchema).max(ORDERING_LIMITS.devices),
   /** A test order has been Ready once. Kept here because orders are deleted after 30 days. */
   testOrderDone: z.boolean(),
+  /** What the owner puts on every bill, and whether staff may give a discount. Settings saved before there were bills have neither. */
+  bill: billDetailsSchema.default(NO_DETAILS),
+  staffDiscounts: z.boolean().default(false),
 });
 
 export const orderingFileSchema = z.object({ version: z.literal(1), restaurants: z.record(z.string(), orderingSchema) });
@@ -82,6 +86,8 @@ export function newOrdering(mint: Mint): Ordering {
     prepMinutes: {},
     devices: [],
     testOrderDone: false,
+    bill: NO_DETAILS,
+    staffDiscounts: false,
   };
 }
 

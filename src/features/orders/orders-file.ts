@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { JsonFileStore } from '@/lib/json-file-store';
+import { billPaymentSchema, billSchema, type Bill } from './bill';
 import type { CheckIns } from './board';
 import { DELETE_AFTER_MS, refundPaise, tick } from './lifecycle';
-import { admit, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest } from './orders-repository';
+import { admit, type BillDay, type BillWithPayments, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SettleRequest } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
+import { isUnpaid, type Refund } from './settle';
 import { isOver, ORDER_RATE_WINDOW_MS, orderSchema, type Order, type OrderState } from './schema';
 
 const recordSchema = z.object({ secretHash: z.string(), push: pushTargetSchema.nullable(), order: orderSchema });
@@ -12,6 +14,9 @@ const ordersFileSchema = z.object({
   orders: z.array(recordSchema),
   /** By restaurant, then device. */
   checkIns: z.record(z.string(), z.record(z.string(), z.string())),
+  /** Only ever added to. */
+  bills: z.array(z.object({ key: z.string(), bill: billSchema })).default([]),
+  payments: z.array(billPaymentSchema).default([]),
 });
 type OrdersFile = z.infer<typeof ordersFileSchema>;
 type OrderRecord = z.infer<typeof recordSchema>;
@@ -29,7 +34,7 @@ export class FileOrdersRepository implements OrdersRepository {
   private readonly store: JsonFileStore<OrdersFile>;
 
   constructor(filePath: string) {
-    this.store = new JsonFileStore<OrdersFile>({ filePath, createInitial: () => ({ version: 1, orders: [], checkIns: {} }), parse: (raw) => ordersFileSchema.parse(raw) });
+    this.store = new JsonFileStore<OrdersFile>({ filePath, createInitial: () => ({ version: 1, orders: [], checkIns: {}, bills: [], payments: [] }), parse: (raw) => ordersFileSchema.parse(raw) });
   }
 
   async place(request: PlaceRequest, now: Date): Promise<PlaceOutcome> {
@@ -86,6 +91,56 @@ export class FileOrdersRepository implements OrdersRepository {
       return swept({ ...file, orders: file.orders.map((record) => saved(record, after.get(record.order.id) ?? record.order)) }, now);
     });
     return changes;
+  }
+
+  async settle({ restaurantId, key, orderIds, table, settle }: SettleRequest, now: Date): Promise<Bill> {
+    let bill: Bill | null = null;
+    await this.store.update((file) => {
+      const mine = file.bills.filter((entry) => entry.bill.restaurantId === restaurantId);
+      const existing = mine.find((entry) => entry.key === key);
+      if (existing) {
+        bill = existing.bill;
+        return file;
+      }
+      const isAtTable = (order: Order): boolean => table !== null && order.table?.id === table.id && isUnpaid(order) && (order.endedAt === null || order.endedAt >= table.since.toISOString());
+      const held = file.orders.map((record) => record.order).filter((order) => order.restaurantId === restaurantId && (orderIds.includes(order.id) || isAtTable(order)));
+      const made = settle(held.map((order) => tick(order, now)));
+      const numbered: Bill = { ...made.bill, number: Math.max(0, ...mine.map((entry) => entry.bill.number)) + 1 };
+      bill = numbered;
+      const paid = new Map(made.orders.map((order) => [order.id, order]));
+      return { ...file, orders: file.orders.map((record) => saved(record, paid.get(record.order.id) ?? record.order)), bills: [...file.bills, { key, bill: numbered }], payments: [...file.payments, ...made.payments] };
+    });
+    if (!bill) throw new Error('The bill was not made.');
+    return bill;
+  }
+
+  async refund(restaurantId: string, orderId: string, key: string, giveBack: (order: Order) => Refund, now: Date): Promise<boolean> {
+    let found = false;
+    await this.store.update((file) => {
+      const record = file.orders.find(({ order }) => order.restaurantId === restaurantId && order.id === orderId);
+      found = record !== undefined;
+      if (!record || file.payments.some((payment) => payment.restaurantId === restaurantId && payment.key === key)) return file;
+      const { order, payment } = giveBack(tick(record.order, now));
+      return { ...file, orders: file.orders.map((entry) => (entry === record ? saved(entry, order) : entry)), payments: payment ? [...file.payments, payment] : file.payments };
+    });
+    return found;
+  }
+
+  async bill(restaurantId: string, billId: string): Promise<BillWithPayments | null> {
+    const file = await this.store.read();
+    const found = file.bills.find(({ bill }) => bill.restaurantId === restaurantId && bill.id === billId);
+    return found ? { bill: found.bill, payments: file.payments.filter((payment) => payment.billId === billId) } : null;
+  }
+
+  async billDay(restaurantId: string, day: string): Promise<BillDay> {
+    const file = await this.store.read();
+    return {
+      bills: file.bills
+        .map((entry) => entry.bill)
+        .filter((bill) => bill.restaurantId === restaurantId && bill.businessDay === day)
+        .sort((a, b) => b.number - a.number),
+      payments: file.payments.filter((payment) => payment.restaurantId === restaurantId && payment.businessDay === day),
+    };
   }
 
   async setPush(secretHash: string, push: PushTarget | null): Promise<boolean> {

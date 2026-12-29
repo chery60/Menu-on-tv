@@ -1,10 +1,12 @@
 import type { DocumentClient, DocumentPool } from '@/lib/document-store';
 import { BusyError, Lanes } from '@/lib/lanes';
 import { logger } from '@/lib/logger';
+import { billPaymentSchema, billSchema, type Bill, type BillPayment } from './bill';
 import type { CheckIns } from './board';
 import { DELETE_AFTER_MS, nextTickAt, refundPaise, tick } from './lifecycle';
-import { admit, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest } from './orders-repository';
+import { admit, type BillDay, type BillWithPayments, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SettleRequest } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
+import type { Refund } from './settle';
 import { ORDER_RATE_WINDOW_MS, orderSchema, type Order, type OrderState } from './schema';
 
 /** How many orders are closed or cleared in one transaction. */
@@ -28,6 +30,17 @@ const SWEEP_EVERY_MS = 60_000;
 const SWEEP_LANE = 'sweep';
 let sweptAt = 0;
 
+/** One at a time per restaurant, across server instances, until the transaction ends: placing an order, and taking payment. */
+const holdRestaurant = (client: DocumentClient, restaurantId: string): Promise<unknown> => client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`orders/${restaurantId}`]);
+
+const PAYMENT_COLUMNS = 'id, restaurant_id, bill_id, kind, method, paise, business_day::text AS business_day, key, at';
+
+const toPayment = (row: Record<string, unknown>): BillPayment =>
+  billPaymentSchema.parse({ id: row.id, restaurantId: row.restaurant_id, billId: row.bill_id, kind: row.kind, method: row.method, paise: row.paise, businessDay: row.business_day, key: row.key, at: new Date(row.at as string | Date).toISOString() });
+
+const addPayment = (client: DocumentClient, { id, restaurantId, billId, kind, method, paise, businessDay, key, at }: BillPayment): Promise<unknown> =>
+  client.query('INSERT INTO bill_payments (id, restaurant_id, bill_id, kind, method, paise, business_day, key, at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [id, restaurantId, billId, kind, method, paise, businessDay, key, at]);
+
 const toOrder = (row: Record<string, unknown>): Order => orderSchema.parse(row.body);
 
 /** Orders in Netlify Database. Placing takes a lock per restaurant; a move locks its own rows. */
@@ -37,8 +50,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
   async place(request: PlaceRequest, now: Date): Promise<PlaceOutcome> {
     const { order, secretHash } = request;
     const outcome = await this.transaction(order.restaurantId, async (client): Promise<PlaceOutcome> => {
-      // One placement at a time per restaurant, across server instances, until this transaction ends.
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`orders/${order.restaurantId}`]);
+      await holdRestaurant(client, order.restaurantId);
       // Asked in one go, and only once the lock is held: a query sees what was saved before it began.
       const { rows } = await client.query(
         `SELECT
@@ -105,6 +117,55 @@ export class PostgresOrdersRepository implements OrdersRepository {
     });
     await this.sweepQuietly(now);
     return changes;
+  }
+
+  async settle({ restaurantId, key, orderIds, table, settle }: SettleRequest, now: Date): Promise<Bill> {
+    return this.transaction(restaurantId, async (client) => {
+      // First the restaurant, so no new round comes in and bill numbers follow each other; then the orders, as a move takes them.
+      await holdRestaurant(client, restaurantId);
+      const existing = await client.query('SELECT body FROM bills WHERE restaurant_id = $1 AND key = $2', [restaurantId, key]);
+      if (existing.rows.length > 0) return billSchema.parse(existing.rows[0].body);
+      const { rows } = await client.query(
+        `SELECT body FROM orders WHERE restaurant_id = $1 AND (id = ANY($2) OR (body->'table'->>'id' = $3 AND body->>'paidAt' IS NULL AND (ended_at IS NULL OR ended_at >= $4))) ORDER BY id FOR UPDATE`,
+        [restaurantId, orderIds, table?.id ?? null, table?.since.toISOString() ?? null],
+      );
+      const made = settle(rows.map((row) => tick(toOrder(row), now)));
+      const last = await client.query('SELECT COALESCE(MAX(number), 0) AS number FROM bills WHERE restaurant_id = $1', [restaurantId]);
+      const bill: Bill = { ...made.bill, number: Number(last.rows[0].number) + 1 };
+      await client.query('INSERT INTO bills (id, restaurant_id, number, business_day, key, created_at, body) VALUES ($1, $2, $3, $4, $5, $6, $7)', [bill.id, restaurantId, bill.number, bill.businessDay, key, bill.createdAt, JSON.stringify(bill)]);
+      for (const payment of made.payments) await addPayment(client, payment);
+      for (const order of made.orders) await save(client, order);
+      return bill;
+    });
+  }
+
+  async refund(restaurantId: string, orderId: string, key: string, giveBack: (order: Order) => Refund, now: Date): Promise<boolean> {
+    return this.transaction(restaurantId, async (client) => {
+      const { rows } = await client.query('SELECT body FROM orders WHERE restaurant_id = $1 AND id = $2 FOR UPDATE', [restaurantId, orderId]);
+      if (rows.length === 0) return false;
+      const { rows: again } = await client.query('SELECT 1 FROM bill_payments WHERE restaurant_id = $1 AND key = $2', [restaurantId, key]);
+      if (again.length > 0) return true;
+      const { order, payment } = giveBack(tick(toOrder(rows[0]), now));
+      if (payment) await addPayment(client, payment);
+      await save(client, order);
+      return true;
+    });
+  }
+
+  async bill(restaurantId: string, billId: string): Promise<BillWithPayments | null> {
+    const [bills, payments] = await Promise.all([
+      this.pool.query('SELECT body FROM bills WHERE restaurant_id = $1 AND id = $2', [restaurantId, billId]),
+      this.pool.query(`SELECT ${PAYMENT_COLUMNS} FROM bill_payments WHERE restaurant_id = $1 AND bill_id = $2 ORDER BY at, id`, [restaurantId, billId]),
+    ]);
+    return bills.rows.length > 0 ? { bill: billSchema.parse(bills.rows[0].body), payments: payments.rows.map(toPayment) } : null;
+  }
+
+  async billDay(restaurantId: string, day: string): Promise<BillDay> {
+    const [bills, payments] = await Promise.all([
+      this.pool.query('SELECT body FROM bills WHERE restaurant_id = $1 AND business_day = $2 ORDER BY number DESC', [restaurantId, day]),
+      this.pool.query(`SELECT ${PAYMENT_COLUMNS} FROM bill_payments WHERE restaurant_id = $1 AND business_day = $2 ORDER BY at, id`, [restaurantId, day]),
+    ]);
+    return { bills: bills.rows.map((row) => billSchema.parse(row.body)), payments: payments.rows.map(toPayment) };
   }
 
   async setPush(secretHash: string, push: PushTarget | null): Promise<boolean> {

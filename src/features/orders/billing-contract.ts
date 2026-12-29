@@ -1,0 +1,49 @@
+import type { ActionState } from '@/app/studio/action-state';
+import type { Bill, BillDetails, BillPayment, PayMethod, Takings } from './bill';
+import type { PayRequest } from './settle';
+
+/** What the bill pages and the payment sheet read and call. Types only. */
+
+export interface BillRow {
+  readonly billId: string;
+  readonly number: number;
+  readonly table: string | null;
+  readonly orderNumbers: readonly number[];
+  readonly totalPaise: number;
+  readonly createdAt: string;
+  readonly methods: readonly PayMethod[];
+  /** Given back that same day. */
+  readonly refundedPaise: number;
+}
+
+export interface BillsPage {
+  readonly day: string;
+  readonly today: string;
+  readonly takings: Takings;
+  readonly bills: readonly BillRow[];
+}
+
+export interface BillPage {
+  readonly bill: Bill;
+  readonly payments: readonly Pick<BillPayment, 'kind' | 'method' | 'paise' | 'at'>[];
+  readonly timeZone: string;
+}
+
+/** Before payment: no number, and not a bill. */
+export interface AmountToPay extends Pick<Bill, 'restaurant' | 'table' | 'orderNumbers' | 'totalPaise'> {
+  readonly lines: readonly Bill['lines'][number][];
+  readonly at: string;
+  readonly timeZone: string;
+}
+
+export interface PaymentState extends ActionState {
+  readonly bill?: { readonly billId: string; readonly number: number; readonly totalPaise: number };
+}
+
+export interface BillingActions {
+  /** Owners and staff; a discount needs an owner, or the owner's permission. */
+  takePaymentAction(request: PayRequest): Promise<PaymentState>;
+  /** Owners only. */
+  saveBillDetailsAction(details: BillDetails): Promise<ActionState>;
+  setStaffDiscountsAction(allowed: boolean): Promise<ActionState>;
+}

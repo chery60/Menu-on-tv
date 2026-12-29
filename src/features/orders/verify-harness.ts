@@ -15,7 +15,7 @@ import type { Menu } from '@/features/menu/schema';
 import { generateToken } from '@/features/screens/tokens';
 import type { BoardTicket, GuestMenu, GuestOrder, KitchenBoard, OrderRefusal } from './contract';
 import { getOrderingRepository, mint } from './ordering-repository';
-import type { KitchenMove, PlaceOrderInput } from './schema';
+import type { KitchenMove, MoneyMove, PlaceOrderInput } from './schema';
 import { saveStation, setPrepMinutes, turnOn, type Ordering } from './settings';
 import { dish } from './test-fixtures';
 
@@ -59,7 +59,10 @@ export const statusOf = async (secret: string): Promise<Reply<GuestOrder>> => re
 export const cancelOf = async (secret: string): Promise<Reply<GuestOrder>> => read(await CANCEL(post({}), params({ secret })));
 /** What a display does every time it loads: it also says the display is on. */
 export const boardOf = async (token: string): Promise<Reply<KitchenBoard>> => read(await BOARD(get(), params({ token })));
-export const tap = async (token: string, move: KitchenMove): Promise<Reply<KitchenBoard>> => read(await MOVE(post(move), params({ token })));
+/** A money tap in cash, unless the check says how. */
+export type Tap = KitchenMove | (Pick<MoneyMove, 'type' | 'orderId' | 'amountPaise'> & Partial<Pick<MoneyMove, 'method' | 'key'>>);
+const inFull = (move: Tap): object => (move.type === 'paid' || move.type === 'refunded' ? { method: 'cash', key: generateToken(), ...move } : move);
+export const tap = async (token: string, move: Tap): Promise<Reply<KitchenBoard>> => read(await MOVE(post(inFull(move)), params({ token })));
 
 export const linesOf = (ticket: BoardTicket): string[] => ticket.lines.map((line) => line.id);
 export function ticketOf(board: KitchenBoard, number: number, station?: string): BoardTicket {
