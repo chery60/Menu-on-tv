@@ -16,8 +16,8 @@ export function businessDay(now: Date, timeZone: string): string {
 /** When the ordering day at `now` began. An order counts in the day it ends in. */
 export const dayStart = (now: Date, timeZone: string): Date => new Date(instantAt(`${businessDay(now, timeZone)}T04:00`, timeZone));
 
-/** An order that isn't paid for stays in view at least this long, so a table that ate before 4 am can pay after it. */
-const PAYABLE_MS = 12 * 60 * 60_000;
+/** An unpaid order stays in view at least this long, so a table that ate before 4 am can pay after it. Short enough that last night's dinner is never on this morning's bill. */
+const PAYABLE_MS = 6 * 60 * 60_000;
 
 /** Finished orders from then on can still be paid for. */
 export const payableSince = (now: Date, timeZone: string): Date => new Date(Math.min(dayStart(now, timeZone).getTime(), now.getTime() - PAYABLE_MS));

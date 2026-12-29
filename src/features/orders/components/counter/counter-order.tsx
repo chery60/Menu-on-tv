@@ -44,7 +44,7 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
   const [sent, setSent] = useState<Sent | null>(null);
   // Kept until the order goes through, so sending it again after a lost reply never makes a second one.
   const [secret, setSecret] = useState(newOrderSecret);
-  /** Everything different that was sent with this secret. */
+  /** Everything different that was sent with this secret and may have gone through: what the server refused did not. */
   const tries = useRef<ReadonlySet<string>>(new Set());
   const { pending, state, run } = useRun();
   const panel = useRef<HTMLDivElement>(null);
@@ -69,12 +69,16 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
 
   const send = (thenPay = false): void => {
     const input = toOrder(cart, { secret, service: destination.service, tableId: destination.service === 'dine-in' ? destination.tableId : null, pickupName: destination.service === 'takeaway' ? destination.name.trim() : '', seenTotalPaise: totalPaise });
-    tries.current = new Set([...tries.current, JSON.stringify([input, takenOff])]);
+    const before = tries.current;
+    tries.current = new Set([...before, JSON.stringify([input, takenOff])]);
     run(
       async () => {
         const result = await (order ? actions.changeOrderAction({ orderId: order.orderId, key: secret, add: input.lines, remove: takenOff, seenTotalPaise: totalPaise }) : actions.placeCounterOrderAction(input));
         // Refused because something changed: show the menu and the order as they are now.
-        if (result.status === 'error') router.refresh();
+        if (result.status === 'error') {
+          tries.current = before;
+          router.refresh();
+        }
         return result;
       },
       ({ sent: done }) => {

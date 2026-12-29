@@ -21,7 +21,7 @@ Owners and staff, on a phone, tablet or computer at the counter.
 While such a promo is on the TV, the same price is charged on the phone, the kiosk and the counter. The saving is put into the dishes' own prices, so every total, refund and bill adds up from its lines. If several fit, the biggest saving goes first. The price is fixed when the order is placed. If a combo dish runs out, the others keep their price. If staff take one off, only the combos it breaks go back to the menu price.
 
 ## Taking payment
-- For one order, or for a table's unpaid orders together, served ones included. A served order can be paid for until 4 am, and for at least 12 hours. A table shows its rounds in one group with one total.
+- For one order, or for a table's unpaid orders together, served ones included. A served order can be paid for until 4 am, and for at least 6 hours. A table shows its rounds in one group with one total.
 - Cash, UPI or card, or a mix. For cash, typing what the guest gave shows the change. The parts must add up to the total.
 - **Discount:** a percentage or an amount, with a reason. Owners, and staff if the owner allows it. It shows on the bill.
 - **If anything changed** since staff saw the total, nothing is taken and they see the new amount.

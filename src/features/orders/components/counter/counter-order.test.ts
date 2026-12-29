@@ -80,3 +80,22 @@ it('lets go of a dish marked to take off once the kitchen has started it', async
   await waitFor(() => expect(router.push).toHaveBeenCalledWith('/studio/orders'));
   expect(change).toHaveBeenCalledWith(expect.objectContaining({ remove: [], seenTotalPaise: 9_000 }));
 });
+
+it('says nothing is missing when what came before was refused, not lost', async () => {
+  const place = vi
+    .fn()
+    .mockResolvedValueOnce({ status: 'error', message: 'Chai has sold out.' })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ status: 'ok', sent: { ...sent, again: true } });
+  show(place);
+  tap(/Veg ?Chai/);
+  tap('Send to kitchen');
+  await screen.findAllByText('Chai has sold out.');
+  await waitFor(() => expect(document.querySelector('[inert]')).toBeNull());
+  tap(/Veg ?Masala dosa/);
+  tap('Send to kitchen');
+  await lost();
+  tap('Send to kitchen');
+  await screen.findByText(/is with the kitchen/);
+  expect(screen.queryByText(/Your first try/)).toBeNull();
+});

@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getPromosRepository } from '@/features/promos/repository';
+import { promoInputSchema } from '@/features/promos/schema';
 import { POST as MOVE } from '@/app/api/kitchen/[token]/moves/route';
 import { loadAmount, loadBill, loadBills, takePayment } from './billing';
 import { changeCounterOrder, placeCounterOrder } from './counter';
@@ -70,6 +72,30 @@ describe.each(STORES)('bills, on %s', (store) => {
     await expect(pay(ask([late]))).rejects.toThrow(`has another order, ${early.number}`);
     expect(await pay(ask([early, late]))).toMatchObject({ orderNumbers: [early.number, late.number], totalPaise: early.totalPaise + late.totalPaise });
     expect((await loadOrdersToday(cafe.restaurant, now())).done).toEqual([]);
+  });
+
+  it('leaves last night’s unpaid order off this morning’s bill', async () => {
+    setClock('2026-12-29T17:00:00.000Z'); // 10:30 pm in Bengaluru
+    const dinner = await order('dosa');
+    await tap(cafe.kitchen, { type: 'done', lineIds: linesOf(ticketOf((await boardOf(cafe.kitchen)).data, dinner.number)) });
+    await tap(cafe.kitchen, { type: 'complete', orderId: dinner.id });
+    setClock('2026-12-30T02:30:00.000Z'); // 8:00 am
+    const breakfast = await order('chai');
+    expect((await loadOrdersToday(cafe.restaurant, now())).done).toEqual([]);
+    expect(await pay(ask([breakfast]))).toMatchObject({ orderNumbers: [breakfast.number], totalPaise: 3_000 });
+  });
+
+  it('adds up when staff broke one of two combos: the kitchen cooks every dish and the guest pays', async () => {
+    await getPromosRepository().create(cafe.id, promoInputSchema.parse({ template: 'combo', dishes: [{ itemId: 'dosa', size: '' }, { itemId: 'chai', size: '' }], dealPaise: 13_000, headline: 'Morning combo' }), now());
+    const lines = [...dishes('2 dosa', 'chai'), ...dishes('chai: no sugar')];
+    const taken = await placeCounterOrder(cafe.restaurant, cart(lines, { service: 'takeaway', seenTotalPaise: 26_000 }), now());
+    const off = taken.lines.filter((line) => line.note === 'no sugar').map((line) => line.id);
+    const changed = await changeCounterOrder(cafe.restaurant, { orderId: taken.id, key: 'off', add: [], remove: off, seenTotalPaise: 25_000 }, now());
+    expect(changed.lines).toHaveLength(3);
+    const ids = changed.lines.map((line) => line.id);
+    expect((await tap(cafe.kitchen, { type: 'start', lineIds: ids })).status).toBe(200);
+    expect((await tap(cafe.kitchen, { type: 'done', lineIds: ids })).data.ready).toMatchObject([{ orderId: taken.id }]);
+    expect(await pay(ask([changed]))).toMatchObject({ totalPaise: 25_000 });
   });
 
   it('refuses a payment that differs from the one that went through, so the bill says what was entered', async () => {
