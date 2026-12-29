@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Busy, card, Feedback, field, heading, hint, label, primary, quiet } from '@/components/owner/ui';
 import { Sheet } from '@/features/menu/components/sheet';
@@ -52,7 +53,7 @@ export function PairAnother({ kind, name, stations, pairAddress, initialCode = '
   );
 }
 
-function AddDevice({ kind, count, stations, pairAddress, initialCode, actions, onClose }: { readonly kind: DeviceKind; readonly count: number; readonly initialCode: string; readonly onClose: () => void } & Pick<DevicesProps, 'stations' | 'pairAddress' | 'actions'>) {
+function AddDevice({ kind, count, stations, pairAddress, initialCode, actions, onPaired, onClose }: { readonly kind: DeviceKind; readonly count: number; readonly initialCode: string; readonly onPaired: (name: string) => void; readonly onClose: () => void } & Pick<DevicesProps, 'stations' | 'pairAddress' | 'actions'>) {
   const words = WORDS[kind];
   const [name, setName] = useState(count === 0 ? words.name : `${words.name} ${count + 1}`);
   const [stationIds, setStationIds] = useState<readonly string[] | null>(null);
@@ -78,7 +79,7 @@ function AddDevice({ kind, count, stations, pairAddress, initialCode, actions, o
           <p className={`${hint} mt-3!`}>Or connect another screen:</p>
         </div>
       )}
-      <PairAnother kind={kind} name={name.trim() || words.name} stations={stationIds ?? []} pairAddress={pairAddress} initialCode={initialCode} pair={actions.pairDeviceAction} done={onClose} />
+      <PairAnother kind={kind} name={name.trim() || words.name} stations={stationIds ?? []} pairAddress={pairAddress} initialCode={initialCode} pair={actions.pairDeviceAction} done={() => onPaired(name.trim() || words.name)} />
     </Sheet>
   );
 }
@@ -115,6 +116,9 @@ function ChangeDevice({ device, stations, actions, onClose }: { readonly device:
   );
 }
 
+/** A paired screen collects its link within a few seconds, and joins the list then. */
+const COLLECTED_AFTER_MS = 6_000;
+
 interface DevicesProps {
   readonly devices: readonly SetupDevice[];
   readonly stations: readonly SetupStation[];
@@ -128,7 +132,13 @@ interface DevicesProps {
 export function Devices({ devices, stations, pairAddress, pairing, actions }: DevicesProps) {
   const [adding, setAdding] = useState<{ readonly kind: DeviceKind; readonly code: string } | null>(pairing);
   const [changing, setChanging] = useState<string | null>(null);
+  const [paired, setPaired] = useState<string | null>(null);
+  const router = useRouter();
   const device = devices.find((entry) => entry.id === changing);
+  const closeAdd = (): void => {
+    setAdding(null);
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+  };
   const names = (entry: SetupDevice): string => {
     if (entry.kind === 'kiosk') return 'Kiosk';
     if (!entry.stationIds || stations.length < 2) return stations.length < 2 ? 'Kitchen display' : 'Kitchen display, all stations';
@@ -160,6 +170,7 @@ export function Devices({ devices, stations, pairAddress, pairing, actions }: De
           ))}
         </ul>
       )}
+      <Feedback state={paired ? { status: 'ok', message: `${paired} is connected. It opens on that screen in a few seconds.` } : { status: 'idle' }} />
       <div className="mt-4 flex flex-wrap gap-2">
         {(['kitchen', 'kiosk'] as const).map((kind) => (
           <button key={kind} type="button" className={quiet} onClick={() => setAdding({ kind, code: '' })}>
@@ -176,10 +187,12 @@ export function Devices({ devices, stations, pairAddress, pairing, actions }: De
           pairAddress={pairAddress}
           initialCode={adding.code}
           actions={actions}
-          onClose={() => {
-            setAdding(null);
-            if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+          onPaired={(name) => {
+            closeAdd();
+            setPaired(name);
+            setTimeout(() => router.refresh(), COLLECTED_AFTER_MS);
           }}
+          onClose={closeAdd}
         />
       ) : null}
       {device ? <ChangeDevice key={device.id} device={device} stations={stations} actions={actions} onClose={() => setChanging(null)} /> : null}

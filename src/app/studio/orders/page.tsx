@@ -32,18 +32,22 @@ async function OrdersContent() {
   }
 
   const orders = await loadOrdersToday(restaurant, now);
+  // Guests' orders come before anything left to set up.
+  const guestsWait = orders.open.some((order) => !order.test);
+  const checklist = isOwner ? (
+    <Checklist
+      // Only what the list needs: the page refreshes often, and every table's QR code would come along.
+      setup={{ devices: setup.devices, testOrderDone: setup.testOrderDone, kitchenOn: setup.kitchenOn, tableCount: setup.tables.length }}
+      pairAddress={typedAddress(origin, '/pair')}
+      actions={{ useThisDeviceAction, pairDeviceAction, sendTestOrderAction }}
+    />
+  ) : null;
   return (
     <div className="space-y-6 sm:space-y-8">
       <OrderingStatus isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} dealOnTv={setup.dealOnTv} actions={{ setOrderingModeAction, useThisDeviceAction }} />
-      {isOwner ? (
-        <Checklist
-          // Only what the list needs: the page refreshes often, and every table's QR code would come along.
-          setup={{ devices: setup.devices, testOrderDone: setup.testOrderDone, kitchenOn: setup.kitchenOn, tableCount: setup.tables.length }}
-          pairAddress={typedAddress(origin, '/pair')}
-          actions={{ useThisDeviceAction, pairDeviceAction, sendTestOrderAction }}
-        />
-      ) : null}
+      {guestsWait ? null : checklist}
       <LiveOrders orders={orders} now={now.getTime()} move={moveOrderAction} />
+      {guestsWait ? checklist : null}
       {isOwner ? (
         <Link href="/studio/orders/setup" className={`${card} flex items-center justify-between gap-4 hover:border-night`}>
           <span>

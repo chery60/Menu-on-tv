@@ -128,7 +128,7 @@ export function Ticket({ ticket, board, now, place, settled, nameStation, onMove
           <Dish key={line.id} line={line} ticket={ticket} alone={alone} settled={settled} onMove={onMove} />
         ))}
       </ul>
-      {ticket.waitingOn.length > 0 && !settled ? <p className="kds-also">Also being made at {ticket.waitingOn.join(' and ')}</p> : null}
+      {ticket.waitingOn.length > 0 && !settled ? <p className="kds-also">The rest is at {ticket.waitingOn.join(' and ')}</p> : null}
       <footer className="kds-ticket-foot">
         {settled === 'finished' ? (
           <button type="button" className="kds-button is-plain" onClick={onUndo}>

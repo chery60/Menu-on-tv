@@ -72,7 +72,7 @@ export function Stations({ stations, categories, actions }: { readonly stations:
       <h2 id="stations-title" className={heading}>
         Stations.
       </h2>
-      <p className="mt-2 max-w-[44rem] text-night-soft">Only for kitchens that split the work, like a grill and a drinks counter. Each station’s display shows only its own dishes, and an order is ready when all of them are done.</p>
+      <p className="mt-2 max-w-[44rem] text-night-soft">Only for kitchens that split the work, like a grill and a drinks counter. After you add one, choose what each kitchen display shows above. An order is ready when every station has finished its dishes.</p>
       <ul className="mt-4 divide-y divide-hairline border-y border-hairline">
         {stations.map((entry) => (
           <li key={entry.id} className="flex items-center justify-between gap-3 py-3">
