@@ -61,6 +61,18 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **One layout for every screen.** All sizes are in rem and the root size grows with the screen; every target is 64px or more. A phone stacks it: next, cooking, then the rest.
 - **Cancel, "We're out of this" and payment ask first.** The cancel reasons are written for the guest, who reads them.
 
+## The guest's phone and the kiosk
+
+`/t/<link>`, `/o/<secret>` and `/kiosk/<token>` (`src/features/orders/components/{guest,kiosk}`, `guest.css`, `kiosk.css`). A guest orders in under a minute on their own phone, then puts it down until the food is ready.
+
+- **The order is a paper slip.** Slip white on paper, dotted leaders between dish and price, a torn edge at the foot. The same slip carries the order, its progress and, on the kiosk's start screen, dishes printing from the restaurant's own menu. The page itself stays paper and hairlines.
+- **The number is the picture.** On the order page it fills the width, because the guest reads it across a counter. The rule under each dish fills as the kitchen works.
+- **Ready turns the page on.** The page fills with leaf from one bright line, like a TV switching on, and the browser's bar follows. Leaf means done everywhere, so chilli stays for the one action. If the kitchen undoes Ready, the page goes back to paper and says "Nearly there."
+- **One chilli action a screen.** "Add" is outlined. Bestseller is outlined with a small chilli square here, not filled as on the TV, so it never competes with "See your order".
+- **Trouble sits where it happened.** A sold-out dish is struck through in the slip with Remove beside it; a new total is on the button ("Place order for ₹85"); a pause takes the place of the bar at the foot.
+- **Say only what the phone can do.** Sound and staying awake are offered as what they are; a notification only where the browser allows one.
+- **The kiosk is the same menu, grown.** `kiosk.css` raises the root size so every target is 64px or more. Categories stand on the left; the slip stands on the right on a wide screen and behind a bar on a tall one. "Still there?" comes after 60 seconds, and nothing about a guest is ever stored.
+
 ## Screen
 
 Rules and reasons are in [docs/screen-design.md](docs/screen-design.md). The implementation:
