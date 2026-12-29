@@ -16,7 +16,7 @@ function NoteEditor({ line, ordering }: { readonly line: PricedLine; readonly or
   };
   if (!editing) {
     return (
-      <button type="button" className="od-text-button" onClick={() => setEditing(true)} aria-label={`${line.note ? 'Change' : 'Add'} the note for ${line.name}`}>
+      <button type="button" className="od-text-button" onClick={() => setEditing(true)} aria-label={`${line.note ? 'Change note' : 'Add a note'} for ${line.name}`}>
         {line.note ? 'Change note' : 'Add a note'}
       </button>
     );

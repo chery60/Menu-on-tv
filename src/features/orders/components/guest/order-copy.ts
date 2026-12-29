@@ -1,4 +1,5 @@
 import type { GuestOrder } from '../../contract';
+import { isOver } from '../../schema';
 import { plural, rupees } from './cart';
 
 /** What the status page says for each state of an order. */
@@ -57,7 +58,7 @@ export function orderWords(order: GuestOrder, broughtBack = false): OrderWords {
 /** Dishes the kitchen ran out of, as one sentence; null when there are none or the whole order is over. */
 export function ranOutLine(order: GuestOrder): string | null {
   const names = order.lines.filter((line) => line.state === 'unavailable').map((line) => line.name);
-  if (names.length === 0 || order.state === 'cancelled' || order.state === 'closed') return null;
+  if (names.length === 0 || isOver(order.state)) return null;
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
   return `The kitchen ran out of ${list}. Your total is now ${rupees(order.totalPaise)}.`;
 }

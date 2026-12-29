@@ -1,40 +1,11 @@
 'use client';
 
 import { Bell, BellRing, Volume2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { allowSound } from './chime';
 import { saveNotify } from './order-api';
 import { findOrder, updateOrder } from './phone-storage';
-
-/** The browser keeps the screen awake while the page is open, so the chime isn't lost to a sleeping phone. */
-function useAwake(on: boolean): boolean {
-  const [held, setHeld] = useState(false);
-  useEffect(() => {
-    if (!on || !('wakeLock' in navigator)) return;
-    let lock: WakeLockSentinel | null = null;
-    let stopped = false;
-    const hold = async (): Promise<void> => {
-      if (document.visibilityState !== 'visible') return;
-      try {
-        lock = await navigator.wakeLock.request('screen');
-        if (stopped) return void lock.release();
-        setHeld(true);
-      } catch {
-        // Low battery, or not allowed: the page then says only what it can still do.
-        setHeld(false);
-      }
-    };
-    void hold();
-    // The browser lets go whenever the page is hidden.
-    document.addEventListener('visibilitychange', hold);
-    return () => {
-      stopped = true;
-      document.removeEventListener('visibilitychange', hold);
-      void lock?.release();
-    };
-  }, [on]);
-  return held;
-}
+import { useAwake } from './use-awake';
 
 const canNotify = (): boolean => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
@@ -43,9 +14,11 @@ function keyBytes(key: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(text, (character) => character.charCodeAt(0));
 }
 
-/** Its own scope, so it never replaces the TV's service worker (/s/). */
+const scopeOf = (secret: string): string => `/o/${secret}`;
+
+/** The scope is this order's own page: that's how the worker knows what to open when the notification is tapped. */
 async function subscribe(secret: string, pushKey: string): Promise<boolean> {
-  const registration = await navigator.serviceWorker.register('/order-sw.js', { scope: '/o/' });
+  const registration = await navigator.serviceWorker.register('/order-sw.js', { scope: scopeOf(secret) });
   const existing = await registration.pushManager.getSubscription();
   // A new worker can't be subscribed until it is active.
   if (!registration.active) await becameActive(registration);
@@ -59,6 +32,13 @@ const becameActive = (registration: ServiceWorkerRegistration): Promise<void> =>
     if (!worker) return resolve();
     worker.addEventListener('statechange', () => worker.state === 'activated' && resolve());
   });
+
+/** A finished order needs no worker on the guest's phone. */
+export async function stopNotify(secret: string): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  const registrations = await navigator.serviceWorker.getRegistrations();
+  await Promise.all(registrations.filter((one) => new URL(one.scope).pathname === scopeOf(secret)).map((one) => one.unregister()));
+}
 
 type NotifyState = 'off' | 'asking' | 'on' | 'blocked' | 'failed';
 

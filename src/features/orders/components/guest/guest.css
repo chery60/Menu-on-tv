@@ -251,7 +251,7 @@ html:has(.od-panel[open]) {
 
 .od-stepper {
   display: inline-grid;
-  grid-template-columns: 1fr 2rem 1fr;
+  grid-template-columns: 1fr 1.6rem 1fr;
   align-items: center;
   width: 8rem;
   height: 2.75rem;
@@ -682,7 +682,7 @@ html:has(.od-panel[open]) {
 
 .od-dish {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 8rem;
+  grid-template-columns: minmax(0, 1fr) 7.25rem;
   gap: 0.75rem;
   align-items: end;
   padding: 1rem var(--od-gutter);
@@ -850,7 +850,7 @@ html:has(.od-panel[open]) {
   margin-top: 1rem;
 }
 
-.od-special-foot > :last-child {
+.od-special-foot > :is(.od-add, .od-stepper, .od-sold-out) {
   width: 8rem;
   margin-left: auto;
 }
@@ -1290,12 +1290,12 @@ html:has(.od-panel[open]) {
 .od-number {
   margin: 0.1em 0 0.12em -0.04em;
   font-family: var(--od-display);
-  font-size: min(calc(139cqi / max(var(--digits), 2)), 40svh);
+  font-size: min(calc(134cqi / max(var(--digits), 2)), 40svh);
   font-weight: 800;
   font-stretch: 125%;
   font-variant-numeric: tabular-nums;
   line-height: 0.74;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.035em;
 }
 
 [data-tone='ready'] .od-number {
@@ -1523,7 +1523,7 @@ html:has(.od-panel[open]) {
 
 .od-ghost-row {
   display: grid;
-  grid-template-columns: 1fr 8rem;
+  grid-template-columns: 1fr 7.25rem;
   gap: 3rem;
   padding-block: 1.5rem;
   border-bottom: 1px solid var(--od-line);

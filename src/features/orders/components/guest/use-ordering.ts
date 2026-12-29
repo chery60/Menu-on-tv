@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { GuestDish, GuestMenu, GuestTable, OrderRefusal } from '../../contract';
 import type { OrderService } from '../../schema';
 import { addLine, plural, priceCart, removeProblems, rupees, setNote, setQuantity, takeOne, toOrder, type Cart, type CartLine, type PricedCart } from './cart';
@@ -17,6 +17,7 @@ export interface Problem {
 export interface Placed {
   readonly secret: string;
   readonly number: number;
+  readonly totalPaise: number;
 }
 
 export interface Ordering {
@@ -101,6 +102,7 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
     [change, onPlaced],
   );
 
+  const recovered = useEffectEvent((attempt: string, number: number) => finish({ secret: attempt, number, totalPaise: priced.totalPaise }));
   // An order that was sent just before the page closed or reloaded may have been made.
   useEffect(() => {
     alive.current = true;
@@ -110,14 +112,14 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
       void recoverOrder(attempt).then((result) => {
         busy.current = false;
         if (!alive.current) return;
-        if (result?.kind === 'placed') finish({ secret: attempt, number: result.number });
+        if (result?.kind === 'placed') recovered(attempt, result.number);
         else if (!result) change({ attempt: null });
       });
     }
     return () => {
       alive.current = false;
     };
-  }, [change, finish]);
+  }, [change]);
 
   const place = async (): Promise<void> => {
     if (busy.current || !service || priced.lines.length === 0) return;
@@ -139,7 +141,7 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
     busy.current = false;
     if (!alive.current) return;
     setSending(false);
-    if (result.kind === 'placed') return finish({ secret, number: result.number });
+    if (result.kind === 'placed') return finish({ secret, number: result.number, totalPaise });
     if (result.kind === 'unsure') return setProblem({ kind: 'other', message: result.message });
     change({ attempt: null });
     if (result.kind === 'refused') setProblem(result.refusal);

@@ -9,6 +9,8 @@ import type { Ordering } from './use-ordering';
 /** Which category is being read, and a way to jump to one. `top` is how much of the page the sticky row covers. */
 export function useCategories(categories: readonly GuestCategory[], top: number) {
   const [current, setCurrent] = useState(categories[0]?.id ?? '');
+  // A tapped category stays current until the guest scrolls: a short last one never reaches the top.
+  const tapped = useRef(false);
   const ids = categories.map((category) => category.id).join(' ');
   useEffect(() => {
     const sections = ids.split(' ').flatMap((id) => document.getElementById(`c-${id}`) ?? []);
@@ -16,15 +18,31 @@ export function useCategories(categories: readonly GuestCategory[], top: number)
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => seen.set(entry.target.id, entry.isIntersecting));
-        const first = sections.find((section) => seen.get(section.id));
-        if (first) setCurrent(first.id.slice(2));
+        // Above the first category (the name, the special) nothing is in view yet: that still reads as the first.
+        const first = sections.find((section) => seen.get(section.id)) ?? (window.scrollY < window.innerHeight ? sections[0] : undefined);
+        if (first && !tapped.current) setCurrent(first.id.slice(2));
       },
       { rootMargin: `-${top + 8}px 0px -60% 0px` },
     );
     sections.forEach((section) => observer.observe(section));
     return () => observer.disconnect();
   }, [ids, top]);
-  const jump = (id: string): void => document.getElementById(`c-${id}`)?.scrollIntoView();
+  useEffect(() => {
+    const scrolling = (): void => {
+      tapped.current = false;
+    };
+    window.addEventListener('wheel', scrolling, { passive: true });
+    window.addEventListener('touchmove', scrolling, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', scrolling);
+      window.removeEventListener('touchmove', scrolling);
+    };
+  }, []);
+  const jump = (id: string): void => {
+    tapped.current = true;
+    setCurrent(id);
+    document.getElementById(`c-${id}`)?.scrollIntoView();
+  };
   return { current, jump };
 }
 

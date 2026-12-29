@@ -12,7 +12,7 @@ import { orderWords, ranOutLine } from './order-copy';
 import { Panel } from './panel';
 import { Hindi } from './parts';
 import { findOrder, forgetOrder } from './phone-storage';
-import { ReadyAlerts } from './ready-alerts';
+import { ReadyAlerts, stopNotify } from './ready-alerts';
 import { LoadingMenu, Message } from './states';
 import { useLiveOrder } from './use-live-order';
 
@@ -48,8 +48,13 @@ export function StatusPage({ secret }: { readonly secret: string }) {
     if (gone) forgetOrder(secret);
   }, [gone, secret]);
 
+  const finished = gone || (order !== null && isOver(order.state));
+  useEffect(() => {
+    if (finished) stopNotify(secret).catch(() => undefined);
+  }, [finished, secret]);
+
   if (gone) return <Message title="This order link no longer works." line="Ask the staff if you need help." />;
-  if (!order || !words) return <LoadingMenu />;
+  if (!order || !words) return reconnecting ? <Message title="Your order didn’t load." line="Check your connection. We’ll keep trying." /> : <LoadingMenu />;
 
   const menuLink = findOrder(secret)?.link;
   const ranOut = ranOutLine(order);
