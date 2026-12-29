@@ -69,6 +69,27 @@ describe('the cooking order, through a kitchen display', () => {
     expect(await queue(6)).toEqual([1, 3]);
   });
 
+  it.each([
+    [7, [2, 1]],
+    [8, [1, 2]],
+  ])('a dish of %i minutes is quick only under 8', async (minutes, expected) => {
+    await changeOrdering(cafe, (ordering) => setPrepMinutes(ordering, 'drinks', minutes));
+    await orderAtMinute(0, 'biryani');
+    await orderAtMinute(0.1, 'chai');
+    expect(await queue(1)).toEqual(expected);
+  });
+
+  it('with Pay first, an order’s place counts from when it was paid', async () => {
+    await changeOrdering(cafe, { payFirst: true });
+    for (const minutes of [0, 1, 2]) await orderAtMinute(minutes, 'dosa');
+    const unpaid = (await board(3)).awaitingPayment;
+    for (const [minutes, number] of [[3, 2], [4, 3], [10, 1]]) {
+      setClock(at(minutes));
+      await tap(cafe.kitchen, { type: 'paid', orderId: unpaid.find((ticket) => ticket.number === number)!.orderId });
+    }
+    expect(await queue(10)).toEqual([2, 3, 1]);
+  });
+
   it('the dish on now pulls the same dish up by at most 4 minutes, and says why', async () => {
     await orderAtMinute(0, 'dosa');
     await orderAtMinute(1, 'idli');

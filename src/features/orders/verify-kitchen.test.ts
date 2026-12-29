@@ -117,6 +117,22 @@ describe.each(STORES)('the kitchen, on %s', (store) => {
       expect(await state(secret)).toBe('ready');
     });
 
+    it('undo never lets the guest cancel an order the kitchen had started, however often it is tapped', async () => {
+      const cooked = await placed(table, cart(dishes('dosa')));
+      const begun = await placed(table, cart(dishes('dosa', 'chai')));
+      const [one, two] = (await board()).tickets.map(linesOf);
+      await press({ type: 'done', lineIds: one });
+      await press({ type: 'start', lineIds: [two[0]] });
+      expect((await statusOf(cooked.secret)).data.canCancel).toBe(false);
+      for (const lineIds of [one, one, [two[0]]]) await press({ type: 'undo', lineIds });
+      for (const { secret } of [cooked, begun]) {
+        expect((await statusOf(secret)).data.canCancel).toBe(false);
+        expect((await cancelOf(secret)).status).toBe(409);
+        expect(await state(secret)).not.toBe('cancelled');
+      }
+      expect((await board()).tickets.map((ticket) => ticket.number)).toEqual([1, 2]);
+    });
+
     it('collected comes only after Ready, once; and nothing moves a finished order', async () => {
       const { secret } = await placed(table, cart(dishes('dosa')));
       const { orderId, lines } = (await board()).tickets[0];

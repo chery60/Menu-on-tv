@@ -172,6 +172,24 @@ describe.each(STORES)('the setup, on %s', (store) => {
     });
   });
 
+  it.each(['kitchen', 'kiosk'] as const)('a %s paired by code signs the owner out of that browser once it is paired, and nobody else', async (kind) => {
+    const signedIn = async (): Promise<boolean> => (await actions.setOrderingModeAction('on')).status === 'ok';
+    const phone = session.token;
+    await signIn(cafe.phone);
+    const shared = session.token;
+    const { code, deviceSecret } = await getScreensRepository().startPairing(new Date());
+    const collect = (secret: string) => COLLECT(new Request('http://localhost/api', { method: 'POST', headers: { 'content-type': 'application/json', cookie: `mt_session=${shared}` }, body: JSON.stringify({ deviceSecret: secret }) }), { params: Promise.resolve({ code }) });
+    await collect(deviceSecret);
+    expect(await signedIn()).toBe(true);
+    session.token = phone;
+    expect(await actions.pairDeviceAction({ code, kind, name: 'Counter', stationIds: null })).toMatchObject({ status: 'ok' });
+    const { data } = (await (await collect(deviceSecret)).json()) as { data: { token: string } };
+    expect((await (kind === 'kiosk' ? kioskMenu : boardOf)(data.token)).status).toBe(200);
+    expect(await signedIn()).toBe(true);
+    session.token = shared;
+    expect(await signedIn()).toBe(false);
+  });
+
   describe('a flood of fake orders', () => {
     it('staff clear everything from one table that nobody has started or paid for, and nothing else', async () => {
       const [flooded, next] = cafe.tables;

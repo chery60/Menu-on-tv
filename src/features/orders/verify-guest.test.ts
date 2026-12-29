@@ -274,10 +274,11 @@ describe.each(STORES)('a guest ordering, on %s', (store) => {
       expect(await place()).toBe(201);
     });
 
-    it('a flood of orders on one link gets 429 while its menu still loads, at 60 a minute (MT-90, D3)', async () => {
+    it('a busy link is told so, never turned away by the minute, and its menu still loads', async () => {
       const replies = [];
-      for (let index = 0; index < 70; index += 1) replies.push(await orderAt(table, cart(dishes('chai'))));
-      expect(replies.filter((reply) => reply.status === 429).length).toBeGreaterThan(0);
+      for (let index = 0; index < 150; index += 1) replies.push(await orderAt(table, cart(dishes('chai'))));
+      expect(replies.map((reply) => reply.status)).toEqual([...Array<number>(10).fill(201), ...Array<number>(140).fill(409)]);
+      expect(replies.at(-1)?.refusal.kind).toBe('busy');
       expect((await menuAt(table)).status).toBe(200);
       expect((await orderAt(cafe.tables[1].link, cart(dishes('chai')))).status).toBe(201);
     });
@@ -290,12 +291,16 @@ describe.each(STORES)('a guest ordering, on %s', (store) => {
       expect(statuses.at(-1)).toBe(429);
     }, 30_000);
 
-    it('a menu that hasn’t changed (304) counts against no limit (MT-89)', async () => {
+    it('one address reads the menu 3,000 times a minute, unchanged ones included, and no more', async () => {
       const ask = (etag = '') => MENU(new Request('http://localhost/', { headers: { 'x-forwarded-for': `203.0.113.8 ${store}`, 'if-none-match': etag } }), { params: Promise.resolve({ link: table }) });
       const etag = (await ask()).headers.get('etag') ?? '';
-      const statuses = new Set<number>();
-      for (let index = 0; index < 3100; index += 1) statuses.add((await ask(etag)).status);
-      expect([...statuses]).toEqual([304]);
+      const statuses = [];
+      for (let index = 0; index < 2999; index += 1) statuses.push((await ask(etag)).status);
+      expect(new Set(statuses)).toEqual(new Set([304]));
+      expect([(await ask(etag)).status, (await ask()).status]).toEqual([429, 429]);
+      expect((await menuAt(table)).status).toBe(200);
+      pass(1.1);
+      expect((await ask(etag)).status).toBe(304);
     }, 60_000);
 
     it('retries and refused orders don’t use up a table’s 20', async () => {

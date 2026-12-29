@@ -119,6 +119,57 @@ describe.each(STORES)('the clock, on %s', (store) => {
     });
   });
 
+  describe('an order counts in the ordering day it ends in', () => {
+    it('one placed before 04:00 and served after it is in the new day’s takings and lists, and can be brought back on the display', async () => {
+      setClock(ist('03:50', 30));
+      const { number } = await orderNow('2 dosa');
+      setClock(ist('04:10', 30));
+      const orderId = await finish(number);
+      expect((await today()).completedPaise).toBe(0);
+      const { recent } = (await press({ type: 'complete', orderId })).data;
+      expect(recent.map((ticket) => ticket.orderId)).toEqual([orderId]);
+      expect(await today()).toMatchObject({ completedCount: 1, completedPaise: 24_000, done: [{ orderId }] });
+    });
+
+    it.each([
+      ['a tap', '03:50', true],
+      ['the clock', '03:10', false],
+    ])('one that %s ended before 04:00 stays in the day before, also when nobody looked until after', async (_name, readyAt, tapped) => {
+      setClock(ist(readyAt, 30));
+      const orderId = await finish((await orderNow('2 dosa')).number);
+      if (tapped) {
+        await press({ type: 'complete', orderId });
+        expect(await today()).toMatchObject({ completedCount: 1, completedPaise: 24_000 });
+      }
+      setClock(ist('04:10', 30));
+      expect(await today()).toMatchObject({ completedCount: 0, completedPaise: 0, done: [] });
+      expect((await board()).recent).toEqual([]);
+    });
+
+    it('one the clock completes after 04:00 is the new day’s', async () => {
+      setClock(ist('03:30', 30));
+      await finish((await orderNow('2 dosa')).number);
+      setClock(ist('04:20', 30));
+      expect(await today()).toMatchObject({ completedCount: 1, completedPaise: 24_000 });
+    });
+  });
+
+  it('a refund owed is still on the Orders page days later, is no sale, and goes once marked refunded', async () => {
+    await changeOrdering(cafe, { payFirst: true });
+    await orderNow('2 dosa', 'chai');
+    const [{ orderId }] = (await board()).awaitingPayment;
+    await press({ type: 'paid', orderId });
+    const [{ lines }] = (await board()).tickets;
+    pass(1);
+    await press({ type: 'done', lineIds: [lines[0].id] });
+    await press({ type: 'unavailable', lineId: lines[1].id });
+    await press({ type: 'complete', orderId });
+    pass(3 * DAY);
+    expect(await today()).toMatchObject({ completedCount: 0, completedPaise: 0, done: [{ orderId, refundDue: true, refundPaise: 3_000 }] });
+    expect((await press({ type: 'refunded', orderId })).status).toBe(200);
+    expect((await today()).done).toEqual([]);
+  });
+
   it('a paid order the kitchen never started, ended by the clock at 6 hours, shows the refund it owes (MT-91)', async () => {
     await changeOrdering(cafe, { payFirst: true });
     await orderNow('2 dosa');
