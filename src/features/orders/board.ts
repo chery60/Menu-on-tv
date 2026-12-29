@@ -11,6 +11,9 @@ import { prepFor, stationFor, type Device, type Ordering, type Station } from '.
 export const DEVICE_ON_WITHIN_MS = 2 * 60_000;
 export const RECENT = 5;
 
+/** Each order once: a sweep can save an order between two reads, which then both return it. */
+export const onceEach = (orders: readonly Order[]): readonly Order[] => [...new Map(orders.map((order) => [order.id, order])).values()];
+
 /** When each device was last seen, by its id. */
 export type CheckIns = Readonly<Record<string, string>>;
 

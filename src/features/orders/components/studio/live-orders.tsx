@@ -20,7 +20,8 @@ const SHOWN_DONE = 20;
 
 type Move = OrderingActions['moveOrderAction'];
 const rupees = (paise: number): string => `₹${formatRupees(paise / 100)}`;
-const refund = (order: OrderRow): string => rupees(order.refundPaise ?? order.totalPaise);
+const owedPaise = (order: OrderRow): number => order.refundPaise ?? order.totalPaise;
+const refund = (order: OrderRow): string => rupees(owedPaise(order));
 
 /** Keeps the page current while someone is looking at it and nothing is open on top of it. */
 function useFresh(paused: boolean): void {
@@ -56,8 +57,15 @@ function Dishes({ order }: { readonly order: OrderRow }) {
 /** Asks first: cancelling and money can't be taken back. */
 function OrderSheet({ order, startWithCancel, move, onClose }: { readonly order: OrderRow; readonly startWithCancel: boolean; readonly move: Move; readonly onClose: () => void }) {
   const [cancelling, setCancelling] = useState(startWithCancel);
+  const router = useRouter();
   const { pending, state, run } = useRun();
-  const act = (next: KitchenMove): void => run(() => move(next), onClose);
+  const act = (next: KitchenMove): void =>
+    run(async () => {
+      const result = await move(next);
+      // Refused because the order changed: show what it is now, since nothing refreshes while this is open.
+      if (result.status === 'error') router.refresh();
+      return result;
+    }, onClose);
   return (
     <Sheet title={`Order ${order.number}, ${where(order)}`} onClose={onClose}>
       <p className="font-semibold">
@@ -83,13 +91,13 @@ function OrderSheet({ order, startWithCancel, move, onClose }: { readonly order:
             {order.refundDue ? (
               <>
                 <p>Give the guest {refund(order)} back first. This can’t be undone here.</p>
-                <button type="button" className={primary} disabled={pending} onClick={() => act({ type: 'refunded', orderId: order.orderId })}>
+                <button type="button" className={primary} disabled={pending} onClick={() => act({ type: 'refunded', orderId: order.orderId, amountPaise: owedPaise(order) })}>
                   <Busy pending={pending}>{refund(order)} given back</Busy>
                 </button>
               </>
             ) : null}
             {order.paid ? null : (
-              <button type="button" className={primary} disabled={pending} onClick={() => act({ type: 'paid', orderId: order.orderId })}>
+              <button type="button" className={primary} disabled={pending} onClick={() => act({ type: 'paid', orderId: order.orderId, amountPaise: order.totalPaise })}>
                 <Busy pending={pending}>{rupees(order.totalPaise)} paid</Busy>
               </button>
             )}
@@ -229,7 +237,7 @@ export function LiveOrders({ orders, now, move }: { readonly orders: OrdersToday
                     Take payment
                   </button>
                 ) : null}
-                {entry.state === 'completed' ? (
+                {entry.canReopen ? (
                   <button type="button" className={quiet} disabled={back.pending} onClick={() => bringBack(entry.orderId)} aria-label={`Bring back order ${entry.number}`}>
                     Bring back
                   </button>

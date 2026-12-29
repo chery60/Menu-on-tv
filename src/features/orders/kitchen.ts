@@ -6,7 +6,7 @@ import { applyEdit, MenuEditError } from '@/features/menu/edit';
 import { getMenusRepository } from '@/features/menu/repository';
 import { localDate } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
-import { kitchenBoard, RECENT } from './board';
+import { kitchenBoard, onceEach, RECENT } from './board';
 import type { KitchenBoard } from './contract';
 import { dayStart } from './day';
 import { ALREADY_MOVED, applyMove, isUnclaimed, OrderingError } from './lifecycle';
@@ -38,7 +38,7 @@ export async function loadBoard({ restaurant, ordering, device }: Kitchen, now: 
     orders.finished(restaurant.id, since, ['completed'], RECENT, now),
     orders.checkIns(restaurant.id),
   ]);
-  return kitchenBoard({ restaurant: restaurant.name, ordering, device, checkIns, orders: [...open.filter((order) => order.endedAt === null || order.endedAt >= since.toISOString()), ...finished], now: now.getTime() });
+  return kitchenBoard({ restaurant: restaurant.name, ordering, device, checkIns, orders: onceEach([...open.filter((order) => order.endedAt === null || order.endedAt >= since.toISOString()), ...finished]), now: now.getTime() });
 }
 
 function ordersIn(move: KitchenMove): readonly string[] {

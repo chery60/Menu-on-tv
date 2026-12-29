@@ -91,6 +91,8 @@ export interface OrderRow {
   readonly reason: string | null;
   readonly placedAt: string;
   readonly totalPaise: number;
+  /** Completed today. An older one would count as today's sale when it was completed again. */
+  readonly canReopen: boolean;
   /** "2 × Masala dosa (Large)", with the note when there is one. */
   readonly dishes: readonly { readonly text: string; readonly note: string; readonly unavailable: boolean }[];
 }

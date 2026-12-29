@@ -110,7 +110,7 @@ describe.each(STORES)('the clock, on %s', (store) => {
       setClock(ist('03:50', 30));
       const { number } = await orderNow('2 dosa');
       const [{ orderId }] = (await board()).awaitingPayment;
-      await press({ type: 'paid', orderId });
+      await press({ type: 'paid', orderId, amountPaise: 24_000 });
       setClock(ist(cancelledAt, 30));
       await press({ type: 'cancel', orderId, reason: 'Ran out of gas' });
       setClock(ist('04:15', 30));
@@ -158,7 +158,7 @@ describe.each(STORES)('the clock, on %s', (store) => {
     await changeOrdering(cafe, { payFirst: true });
     await orderNow('2 dosa', 'chai');
     const [{ orderId }] = (await board()).awaitingPayment;
-    await press({ type: 'paid', orderId });
+    await press({ type: 'paid', orderId, amountPaise: 27_000 });
     const [{ lines }] = (await board()).tickets;
     pass(1);
     await press({ type: 'done', lineIds: [lines[0].id] });
@@ -166,7 +166,7 @@ describe.each(STORES)('the clock, on %s', (store) => {
     await press({ type: 'complete', orderId });
     pass(3 * DAY);
     expect(await today()).toMatchObject({ completedCount: 0, completedPaise: 0, done: [{ orderId, refundDue: true, refundPaise: 3_000 }] });
-    expect((await press({ type: 'refunded', orderId })).status).toBe(200);
+    expect((await press({ type: 'refunded', orderId, amountPaise: 3_000 })).status).toBe(200);
     expect((await today()).done).toEqual([]);
   });
 
@@ -174,7 +174,7 @@ describe.each(STORES)('the clock, on %s', (store) => {
     await changeOrdering(cafe, { payFirst: true });
     await orderNow('2 dosa');
     const [{ orderId }] = (await board()).awaitingPayment;
-    await press({ type: 'paid', orderId });
+    await press({ type: 'paid', orderId, amountPaise: 24_000 });
     setClock(START + 6 * 60 * 60_000 + 1_000);
     const { open, done } = await today();
     expect([...open, ...done].find((row) => row.orderId === orderId)).toMatchObject({ state: 'closed', refundDue: true, refundPaise: 24_000 });
@@ -193,7 +193,7 @@ describe.each(STORES)('the clock, on %s', (store) => {
       setClock(START + 15 * 60_000);
       expect((await statusOf(orders[0].secret)).data).toMatchObject({ state: 'closed', awaitingPayment: false, refundDue: false });
       expect((await board()).awaitingPayment).toEqual([]);
-      expect((await press({ type: 'paid', orderId })).status).toBe(409);
+      expect((await press({ type: 'paid', orderId, amountPaise: 12_000 })).status).toBe(409);
       expect((await orderAt(table, cart(dishes('dosa')))).status).toBe(201);
     });
 
@@ -202,7 +202,7 @@ describe.each(STORES)('the clock, on %s', (store) => {
       await changeOrdering(cafe, { payFirst: true });
       const paid = await orderNow('idli');
       pass(14);
-      await press({ type: 'paid', orderId: (await board()).awaitingPayment[0].orderId });
+      await press({ type: 'paid', orderId: (await board()).awaitingPayment[0].orderId, amountPaise: 6_000 });
       pass(120);
       expect([await state(ordinary.secret), await state(paid.secret)]).toEqual(['placed', 'placed']);
       expect((await board()).tickets.map((ticket) => ticket.number)).toEqual([1, 2]);

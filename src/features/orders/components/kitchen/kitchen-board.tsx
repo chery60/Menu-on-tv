@@ -241,7 +241,7 @@ export function KitchenBoardView({ kitchen, board, fromOrders = false }: { reado
           <p>No orders to make.</p>
           <p>{fromOrders && made.length > 0 && made.every((order) => order.test) ? 'Your test order is done. Guests’ orders arrive the same way, with a chime. Keep this page open and on screen.' : 'New orders show here with a chime. Keep this page open and on screen.'}</p>
           {fromOrders ? (
-            <Link href="/studio/orders" className="kds-button is-light">
+            <Link href="/studio/orders" replace className="kds-button is-light">
               Go back to Orders
             </Link>
           ) : null}

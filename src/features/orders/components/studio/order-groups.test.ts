@@ -17,6 +17,7 @@ const row = (number: number, more: Partial<OrderRow> = {}): OrderRow => ({
   reason: null,
   placedAt: '2026-12-29T07:00:00.000Z',
   totalPaise: 24_000,
+  canReopen: false,
   dishes: [{ text: '1 × Masala dosa', note: '', unavailable: false }],
   ...more,
 });

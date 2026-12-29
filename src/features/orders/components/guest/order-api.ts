@@ -57,7 +57,8 @@ export async function cancelOrder(secret: string): Promise<{ readonly order: Gue
 export const saveNotify = async (secret: string, subscription: PushSubscriptionJSON): Promise<boolean> => (await post(`/api/o/${secret}/notify`, subscription)).body?.success === true;
 
 export type PlaceResult =
-  | { readonly kind: 'placed'; readonly number: number }
+  /** `totalPaise` is what that order costs, which isn't the cart's total if the guest changed it after a lost reply. */
+  | { readonly kind: 'placed'; readonly number: number; readonly totalPaise: number }
   | { readonly kind: 'refused'; readonly refusal: OrderRefusal }
   | { readonly kind: 'invalid'; readonly message: string }
   | { readonly kind: 'gone' }
@@ -69,7 +70,7 @@ const UNSURE: PlaceResult = { kind: 'unsure', message: 'We couldn’t reach the 
 /** Finds out what became of an order that got no answer. Null: it was never made. */
 export async function recoverOrder(secret: string): Promise<PlaceResult | null> {
   const found = await loadOrder(secret);
-  if (found.kind === 'ok') return { kind: 'placed', number: found.data.number };
+  if (found.kind === 'ok') return { kind: 'placed', number: found.data.number, totalPaise: found.data.totalPaise };
   return found.kind === 'gone' ? null : UNSURE;
 }
 
@@ -83,7 +84,7 @@ export async function placeOrder(base: string, order: PlaceOrderInput, retry: bo
     if (earlier) return earlier;
   }
   const { status, body } = await post<PlacedOrder>(`${base}/orders`, order);
-  if (body?.success && body.data) return { kind: 'placed', number: body.data.number };
+  if (body?.success && body.data) return { kind: 'placed', number: body.data.number, totalPaise: order.seenTotalPaise };
   if (status === 409 && body?.refusal) return { kind: 'refused', refusal: body.refusal };
   if (status === 404) return { kind: 'gone' };
   if (status >= 400 && status < 500) return { kind: 'invalid', message: body?.details?.[0]?.replace(/^[\w.]+: /, '') ?? body?.error ?? 'We couldn’t place your order. Please ask at the counter.' };

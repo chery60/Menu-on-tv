@@ -199,7 +199,7 @@ describe.each(STORES)('the setup, on %s', (store) => {
       const [paid, unpaid, elsewhere] = [await from(flooded.link), await from(flooded.link), await from(next.link)];
       const { tickets, awaitingPayment } = (await boardOf(cafe.kitchen)).data;
       await tap(cafe.kitchen, { type: 'start', lineIds: linesOf(tickets[0]) });
-      await tap(cafe.kitchen, { type: 'paid', orderId: awaitingPayment[0].orderId });
+      await tap(cafe.kitchen, { type: 'paid', orderId: awaitingPayment[0].orderId, amountPaise: 12_000 });
       await asStaff();
       await actions.pausePlaceAction(flooded.id, true);
       expect((await setup()).tables.slice(0, 2).map((table) => table.waiting)).toEqual([2, 1]);

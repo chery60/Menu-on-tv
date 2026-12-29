@@ -141,7 +141,7 @@ function ShelfRow({ order, shelf, now, onAct }: { readonly order: BoardOrder; re
             <button type="button" className="kds-button is-plain" onClick={() => setAsking(null)}>
               Not yet
             </button>
-            <button type="button" className="kds-button is-done" onClick={() => act({ type: 'paid', orderId }, `Order ${number} is paid.`)}>
+            <button type="button" className="kds-button is-done" onClick={() => act({ type: 'paid', orderId, amountPaise: order.totalPaise }, `Order ${number} is paid.`)}>
               Yes, {price} paid
             </button>
           </>

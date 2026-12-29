@@ -93,12 +93,12 @@ describe.each(stores)('orders in %s', (_name, open) => {
     await placed({ id: 'unpaid' });
     await placed({ id: 'other', restaurantId: 'r2' });
     const move = (orderId: string, ...moves: readonly KitchenMove[]) => orders.change('r1', [orderId], (current) => moves.reduce((entry, next) => applyMove(entry, next, later(1)), current), later(1));
-    await move(id, { type: 'paid', orderId: id });
+    await move(id, { type: 'paid', orderId: id, amountPaise: 24_000 });
     expect(await orders.owed('r1', later(2))).toEqual([]);
     await move(id, { type: 'cancel', orderId: id, reason: 'x' });
     await move('unpaid', { type: 'cancel', orderId: 'unpaid', reason: 'x' });
     expect((await orders.owed('r1', later(26 * 60))).map((entry) => entry.id)).toEqual([id]);
-    await move(id, { type: 'refunded', orderId: id });
+    await move(id, { type: 'refunded', orderId: id, amountPaise: 24_000 });
     expect(await orders.owed('r1', later(26 * 60))).toEqual([]);
   });
 

@@ -50,7 +50,7 @@ describe('undo', () => {
   });
 
   it('has nothing to offer for a payment or a cancelled order', () => {
-    expect(reverse(board, { type: 'paid', orderId: 'o1' })).toEqual([]);
+    expect(reverse(board, { type: 'paid', orderId: 'o1', amountPaise: 12_000 })).toEqual([]);
     expect(reverse(board, { type: 'cancel', orderId: 'o1', reason: 'x' })).toEqual([]);
   });
 });

@@ -339,41 +339,42 @@ describe.each(STORES)('the kitchen, on %s', (store) => {
       for (const type of ['start', 'done', 'undo'] as const) await press({ type, lineIds: order.lineIds });
       expect((await press({ type: 'complete', orderId: order.orderId })).status).toBe(409);
       expect(await state(order.secret)).toBe('placed');
-      const paid = (await press({ type: 'paid', orderId: order.orderId })).data;
+      const paid = (await press({ type: 'paid', orderId: order.orderId, amountPaise: 12_000 })).data;
       expect(paid.tickets.map((ticket) => ticket.number)).toEqual([order.number]);
       expect(paid.awaitingPayment).toEqual([]);
       expect((await statusOf(order.secret)).data).toMatchObject({ awaitingPayment: false, paid: true });
-      expect((await press({ type: 'paid', orderId: order.orderId })).status).toBe(409);
+      expect((await press({ type: 'paid', orderId: order.orderId, amountPaise: 12_000 })).status).toBe(409);
     });
 
     it('owes the whole total when a paid order is cancelled by staff or by the guest, until it is marked refunded, once', async () => {
       const [byStaff, byGuest] = [await unpaid('2 dosa'), await unpaid('chai')];
-      for (const { orderId } of [byStaff, byGuest]) await press({ type: 'paid', orderId });
+      await press({ type: 'paid', orderId: byStaff.orderId, amountPaise: 24_000 });
+      await press({ type: 'paid', orderId: byGuest.orderId, amountPaise: 3_000 });
       expect(await due(byStaff.number)).toEqual([false, 0]);
-      expect((await press({ type: 'refunded', orderId: byStaff.orderId })).status).toBe(409);
+      expect((await press({ type: 'refunded', orderId: byStaff.orderId, amountPaise: 24_000 })).status).toBe(409);
       await press({ type: 'cancel', orderId: byStaff.orderId, reason: 'Too busy' });
       pass(0.1);
       await cancelOf(byGuest.secret);
       expect(await due(byStaff.number)).toEqual([true, 24_000]);
       expect(await due(byGuest.number)).toEqual([true, 3_000]);
       expect((await statusOf(byGuest.secret)).data).toMatchObject({ paid: true, refundDue: true });
-      expect((await press({ type: 'refunded', orderId: byStaff.orderId })).status).toBe(200);
+      expect((await press({ type: 'refunded', orderId: byStaff.orderId, amountPaise: 24_000 })).status).toBe(200);
       expect(await due(byStaff.number)).toEqual([false, 0]);
       expect((await statusOf(byStaff.secret)).data.refundDue).toBe(false);
-      expect((await press({ type: 'refunded', orderId: byStaff.orderId })).status).toBe(409);
+      expect((await press({ type: 'refunded', orderId: byStaff.orderId, amountPaise: 24_000 })).status).toBe(409);
     });
 
     it('owes nothing for an order cancelled before it was paid, and can’t take money for it after', async () => {
       const order = await unpaid('dosa');
       await press({ type: 'cancel', orderId: order.orderId, reason: 'Guest left' });
       expect(await due(order.number)).toEqual([false, 0]);
-      expect((await press({ type: 'paid', orderId: order.orderId })).status).toBe(409);
+      expect((await press({ type: 'paid', orderId: order.orderId, amountPaise: 12_000 })).status).toBe(409);
     });
 
     it('owes only the dish that ran out after paying, and never one dropped before', async () => {
       const order = await unpaid('dosa', '2 idli', 'chai');
       await press({ type: 'unavailable', lineId: order.lineIds[2] });
-      await press({ type: 'paid', orderId: order.orderId });
+      await press({ type: 'paid', orderId: order.orderId, amountPaise: 24_000 });
       expect(await due(order.number)).toEqual([false, 0]);
       await press({ type: 'unavailable', lineId: order.lineIds[1] });
       expect(await due(order.number)).toEqual([true, 12_000]);
@@ -382,23 +383,23 @@ describe.each(STORES)('the kitchen, on %s', (store) => {
 
     it('a part refund, then a cancel, give back exactly what was paid', async () => {
       const order = await unpaid('dosa', 'idli', 'chai');
-      await press({ type: 'paid', orderId: order.orderId });
+      await press({ type: 'paid', orderId: order.orderId, amountPaise: 21_000 });
       await press({ type: 'unavailable', lineId: order.lineIds[1] });
       const first = (await due(order.number))[1] as number;
-      await press({ type: 'refunded', orderId: order.orderId });
+      await press({ type: 'refunded', orderId: order.orderId, amountPaise: 6_000 });
       expect(await due(order.number)).toEqual([false, 0]);
       await press({ type: 'unavailable', lineId: order.lineIds[2] });
       await press({ type: 'cancel', orderId: order.orderId, reason: 'Guest left' });
       const second = (await due(order.number))[1] as number;
       expect(first).toBe(6_000);
       expect(first + second).toBe(21_000);
-      await press({ type: 'refunded', orderId: order.orderId });
+      await press({ type: 'refunded', orderId: order.orderId, amountPaise: 15_000 });
       expect(await due(order.number)).toEqual([false, 0]);
     });
 
     it('every dish running out after paying owes everything', async () => {
       const order = await unpaid('dosa', 'chai');
-      await press({ type: 'paid', orderId: order.orderId });
+      await press({ type: 'paid', orderId: order.orderId, amountPaise: 15_000 });
       for (const lineId of order.lineIds) await press({ type: 'unavailable', lineId });
       expect(await state(order.secret)).toBe('cancelled');
       expect(await due(order.number)).toEqual([true, 15_000]);
@@ -406,7 +407,8 @@ describe.each(STORES)('the kitchen, on %s', (store) => {
 
     it('today’s takings are completed orders at what was left of them, without cancelled ones', async () => {
       const [kept, dropped] = [await unpaid('dosa', 'chai'), await unpaid('kebab')];
-      for (const { orderId } of [kept, dropped]) await press({ type: 'paid', orderId });
+      await press({ type: 'paid', orderId: kept.orderId, amountPaise: 15_000 });
+      await press({ type: 'paid', orderId: dropped.orderId, amountPaise: 22_000 });
       await press({ type: 'cancel', orderId: dropped.orderId, reason: 'Mistake' });
       await press({ type: 'unavailable', lineId: kept.lineIds[1] });
       await press({ type: 'done', lineIds: [kept.lineIds[0]] });
@@ -424,7 +426,7 @@ describe.each(STORES)('the kitchen, on %s', (store) => {
       const { orderId, lines } = (await board()).tickets[0];
       const lineIds = lines.map((line) => line.id);
       expect((await board(other.kitchen)).tickets).toHaveLength(1);
-      for (const move of [{ type: 'start', lineIds }, { type: 'done', lineIds }, { type: 'unavailable', lineId: lineIds[0] }, { type: 'paid', orderId }, { type: 'cancel', orderId, reason: 'x' }] as KitchenMove[]) {
+      for (const move of [{ type: 'start', lineIds }, { type: 'done', lineIds }, { type: 'unavailable', lineId: lineIds[0] }, { type: 'paid', orderId, amountPaise: 15_000 }, { type: 'cancel', orderId, reason: 'x' }] as KitchenMove[]) {
         const reply = await press(move, other.kitchen);
         expect(reply.status).toBe(409);
         expect(reply.text).not.toContain('Table 1');

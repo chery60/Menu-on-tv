@@ -85,7 +85,7 @@ describe('the cooking order, through a kitchen display', () => {
     const unpaid = (await board(3)).awaitingPayment;
     for (const [minutes, number] of [[3, 2], [4, 3], [10, 1]]) {
       setClock(at(minutes));
-      await tap(cafe.kitchen, { type: 'paid', orderId: unpaid.find((ticket) => ticket.number === number)!.orderId });
+      await tap(cafe.kitchen, { type: 'paid', orderId: unpaid.find((ticket) => ticket.number === number)!.orderId, amountPaise: 12_000 });
     }
     expect(await queue(10)).toEqual([2, 3, 1]);
   });

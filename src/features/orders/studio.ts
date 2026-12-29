@@ -10,7 +10,7 @@ import { generateToken, hashSecret } from '@/features/screens/tokens';
 import { tvStatus } from '@/features/screens/status';
 import { localClock } from '@/lib/local-date';
 import { requestOrigin } from '@/lib/origin';
-import { DEVICE_ON_WITHIN_MS, displaysOn, shows } from './board';
+import { DEVICE_ON_WITHIN_MS, displaysOn, onceEach, shows } from './board';
 import { dayStart } from './day';
 import { draftOrder } from './guest';
 import { isAwaitingPayment, isUnclaimed, OrderingError, refundPaise } from './lifecycle';
@@ -84,7 +84,7 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
   };
 }
 
-function toRow(order: Order): OrderRow {
+function toRow(order: Order, since: Date): OrderRow {
   const owed = refundPaise(order);
   return {
     orderId: order.id,
@@ -102,6 +102,7 @@ function toRow(order: Order): OrderRow {
     reason: order.reason,
     placedAt: order.placedAt,
     totalPaise: order.totalPaise,
+    canReopen: order.state === 'completed' && (order.endedAt ?? '') >= since.toISOString(),
     dishes: order.lines.map(({ quantity, name, size, note, state }) => ({ text: `${quantity} × ${name}${size ? ` (${size})` : ''}`, note, unavailable: state === 'unavailable' })),
   };
 }
@@ -117,14 +118,14 @@ export async function loadOrdersToday(restaurant: Restaurant, now: Date): Promis
   ]);
   // The clock may have just ended an order that no write has saved as ended yet.
   const justEnded = open.filter((order) => isOver(order.state));
-  const ended = [...justEnded.filter((order) => (order.endedAt ?? '') >= since.toISOString()), ...completed, ...notMade];
+  const ended = onceEach([...justEnded.filter((order) => (order.endedAt ?? '') >= since.toISOString()), ...completed, ...notMade]);
   // A refund stays in view until staff mark it given back, past 04:00 too (MT-91), but only what ended today counts as today's sales.
-  const refunds = [...justEnded, ...owed].filter((order) => refundPaise(order) > 0);
+  const refunds = onceEach([...justEnded, ...owed]).filter((order) => refundPaise(order) > 0);
   const done = [...refunds, ...ended.filter((order) => refundPaise(order) === 0)].sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
   const sales = ended.filter((order) => order.state === 'completed' && !order.test);
   return {
-    open: open.filter((order) => !isOver(order.state)).map(toRow),
-    done: done.map(toRow),
+    open: open.filter((order) => !isOver(order.state)).map((order) => toRow(order, since)),
+    done: done.map((order) => toRow(order, since)),
     completedCount: sales.length,
     completedPaise: sales.reduce((sum, order) => sum + order.totalPaise, 0),
   };

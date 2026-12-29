@@ -30,7 +30,7 @@ test('a secret is 43 base64url characters and never repeats', () => {
 describe('placing an order', () => {
   test('answers with its number', async () => {
     serve([200, { success: true, data: { number: 42 } }]);
-    expect(await placeOrder('/api/t/x', order, false)).toEqual({ kind: 'placed', number: 42 });
+    expect(await placeOrder('/api/t/x', order, false)).toEqual({ kind: 'placed', number: 42, totalPaise: 8000 });
   });
 
   test('passes on why it was refused, or what was wrong', async () => {
@@ -42,8 +42,8 @@ describe('placing an order', () => {
   });
 
   test('when the reply is lost, it finds the order that was made', async () => {
-    serve('drop', [200, { success: true, data: guestOrder({ number: 42 }) }]);
-    expect(await placeOrder('/api/t/x', order, false)).toEqual({ kind: 'placed', number: 42 });
+    serve('drop', [200, { success: true, data: guestOrder({ number: 42, totalPaise: 5000 }) }]);
+    expect(await placeOrder('/api/t/x', order, false)).toEqual({ kind: 'placed', number: 42, totalPaise: 5000 });
   });
 
   test('when nothing answers, it says so and sends nothing again by itself', async () => {
@@ -54,13 +54,13 @@ describe('placing an order', () => {
 
   test('a retry asks about the first try before sending', async () => {
     const calls = serve([404, { success: false }], [200, { success: true, data: { number: 43 } }]);
-    expect(await placeOrder('/api/t/x', order, true)).toEqual({ kind: 'placed', number: 43 });
+    expect(await placeOrder('/api/t/x', order, true)).toEqual({ kind: 'placed', number: 43, totalPaise: 8000 });
     expect(calls()).toEqual(['GET /api/o/SECRET', 'POST /api/t/x/orders']);
   });
 
-  test('a retry whose first try went through sends nothing', async () => {
-    const calls = serve([200, { success: true, data: guestOrder({ number: 42 }) }]);
-    expect(await placeOrder('/api/t/x', order, true)).toEqual({ kind: 'placed', number: 42 });
+  test('a retry whose first try went through sends nothing, and answers with what that order costs', async () => {
+    const calls = serve([200, { success: true, data: guestOrder({ number: 42, totalPaise: 5000 }) }]);
+    expect(await placeOrder('/api/t/x', order, true)).toEqual({ kind: 'placed', number: 42, totalPaise: 5000 });
     expect(calls()).toEqual(['GET /api/o/SECRET']);
   });
 });

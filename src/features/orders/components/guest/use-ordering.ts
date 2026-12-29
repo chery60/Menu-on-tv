@@ -18,6 +18,11 @@ export interface Placed {
   readonly secret: string;
   readonly number: number;
   readonly totalPaise: number;
+  /**
+   * The cart was changed after a try whose reply was lost, and that first try is the order.
+   * shortcut: told by the total, so a swap at the same price is missed; compare the dishes if that ever matters.
+   */
+  readonly earlier: boolean;
 }
 
 export interface Ordering {
@@ -109,7 +114,7 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
     [change, onPlaced],
   );
 
-  const recovered = useEffectEvent((attempt: string, number: number) => finish({ secret: attempt, number, totalPaise: priced.totalPaise }));
+  const recovered = useEffectEvent((attempt: string, number: number, paise: number) => finish({ secret: attempt, number, totalPaise: paise, earlier: paise !== priced.totalPaise }));
   // An order that was sent just before the page closed or reloaded may have been made.
   useEffect(() => {
     alive.current = true;
@@ -119,7 +124,7 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
       void recoverOrder(attempt).then((result) => {
         busy.current = false;
         if (!alive.current) return;
-        if (result?.kind === 'placed') recovered(attempt, result.number);
+        if (result?.kind === 'placed') recovered(attempt, result.number, result.totalPaise);
         else if (!result) change({ attempt: null });
       });
     }
@@ -148,7 +153,7 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
     busy.current = false;
     if (!alive.current) return;
     setSending(false);
-    if (result.kind === 'placed') return finish({ secret, number: result.number, totalPaise });
+    if (result.kind === 'placed') return finish({ secret, number: result.number, totalPaise: result.totalPaise, earlier: result.totalPaise !== totalPaise });
     if (result.kind === 'unsure') return setProblem({ kind: 'other', message: result.message });
     change({ attempt: null });
     if (result.kind === 'refused') setProblem(result.refusal);

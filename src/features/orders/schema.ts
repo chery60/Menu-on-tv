@@ -122,8 +122,9 @@ export const kitchenMoveSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('complete'), orderId }),
   /** A completed order back to Ready, for a mis-tap. */
   z.object({ type: z.literal('reopen'), orderId }),
-  z.object({ type: z.literal('paid'), orderId }),
-  z.object({ type: z.literal('refunded'), orderId }),
+  /** `amountPaise` is what the button said: if the order changed since, nothing is marked and staff look again. */
+  z.object({ type: z.literal('paid'), orderId, amountPaise: paise }),
+  z.object({ type: z.literal('refunded'), orderId, amountPaise: paise }),
   z.object({ type: z.literal('cancel'), orderId, reason: z.string().trim().min(1).max(ORDER_LIMITS.reason) }),
 ]);
 export type KitchenMove = z.infer<typeof kitchenMoveSchema>;

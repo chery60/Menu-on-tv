@@ -41,6 +41,7 @@ export function KioskDone({ placed, payFirst, onDone }: KioskDoneProps) {
         <div role="status">
           <h1 className="od-h1">{payFirst ? `Pay ${payFirst} at the counter.` : 'Your order is in.'}</h1>
           <p>{payFirst ? 'Tell them your number. The kitchen starts once it’s paid.' : 'Remember your number, and collect it at the counter.'}</p>
+          {placed.earlier ? <p>Your first try went through, so changes you made after it aren’t in this order.</p> : null}
         </div>
       </div>
       <div className="ok-done-side">

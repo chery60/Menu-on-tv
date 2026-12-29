@@ -1,3 +1,4 @@
+import { formatRupees } from '@/features/screen/loop';
 import { isOver, type KitchenMove, type Order, type OrderLine } from './schema';
 
 /** How an order moves (MT-107): every tap and every clock rule, as pure functions that return a new order. */
@@ -72,6 +73,10 @@ function dropLine(order: Order, lineId: string, at: string): Order {
   return withLines(order, order.lines.map((entry) => (ranOut(entry) ? { ...entry, state: 'unavailable', doneAt: at } : entry)), at);
 }
 
+function sameAmount(what: string, seen: number, now: number): void {
+  if (seen !== now) throw new OrderingError(`${what} is now ₹${formatRupees(now / 100)}. Check it, then tap again.`);
+}
+
 /**
  * One tap on one order. Start, done and undo cover many orders at once, so they leave an order they can't change as
  * it is (over, waiting for payment, or already there); the rest say the order has already moved.
@@ -98,9 +103,11 @@ export function applyMove(order: Order, move: KitchenMove, now: Date): Order {
       return { ...order, state: 'ready', readyAt: at, endedAt: null, updatedAt: at };
     case 'paid':
       if (order.paidAt || order.state === 'cancelled' || order.state === 'closed') throw new OrderingError(ALREADY_MOVED);
+      sameAmount('This order', move.amountPaise, order.totalPaise);
       return { ...order, paidAt: at, queuedAt: order.queuedAt ?? at, updatedAt: at };
     case 'refunded':
       if (refundPaise(order) === 0) throw new OrderingError(ALREADY_MOVED);
+      sameAmount('The refund', move.amountPaise, refundPaise(order));
       return { ...order, refundedAt: at, updatedAt: at };
     case 'cancel':
       if (over) throw new OrderingError(ALREADY_MOVED);

@@ -79,30 +79,38 @@ describe('finishing, payment and refunds', () => {
   it('keeps an unpaid pay-first order out of the kitchen until it is paid', () => {
     const unpaid = two({ payFirst: true, queuedAt: null });
     expect(applyMove(unpaid, start('o1:1'), later(1))).toBe(unpaid);
-    const paid = applyMove(unpaid, { type: 'paid', orderId }, later(3));
+    const paid = applyMove(unpaid, { type: 'paid', orderId, amountPaise: 18_000 }, later(3));
     expect(paid).toMatchObject({ paidAt: later(3).toISOString(), queuedAt: later(3).toISOString() });
     expect(applyMove(paid, start('o1:1'), later(4)).state).toBe('preparing');
-    expect(() => applyMove(paid, { type: 'paid', orderId }, later(5))).toThrow(ALREADY_MOVED);
+    expect(() => applyMove(paid, { type: 'paid', orderId, amountPaise: 18_000 }, later(5))).toThrow(ALREADY_MOVED);
   });
 
   it('owes all of a paid order the clock closed before anyone started it, and nothing once one was started', () => {
-    const paid = run(two(), { type: 'paid', orderId });
+    const paid = run(two(), { type: 'paid', orderId, amountPaise: 18_000 });
     expect(refundPaise(tick(paid, later(359)))).toBe(0);
     const closed = tick(paid, later(361));
     expect([closed.state, refundPaise(closed)]).toEqual(['closed', 18_000]);
-    expect(refundPaise(applyMove(closed, { type: 'refunded', orderId }, later(362)))).toBe(0);
+    expect(refundPaise(applyMove(closed, { type: 'refunded', orderId, amountPaise: 18_000 }, later(362)))).toBe(0);
     expect(refundPaise(tick(run(paid, start('o1:1'), undo('o1:1')), later(361)))).toBe(0);
     expect(refundPaise(tick(two(), later(361)))).toBe(0);
   });
 
+  it('takes or gives back only the amount staff saw, so a dish that ran out meanwhile can’t hide money', () => {
+    const cheaper = run(two(), { type: 'unavailable', lineId: 'o1:1' });
+    expect(() => applyMove(cheaper, { type: 'paid', orderId, amountPaise: 18_000 }, later(2))).toThrow('This order is now ₹60. Check it, then tap again.');
+    const owing = run(two(), { type: 'paid', orderId, amountPaise: 18_000 }, { type: 'unavailable', lineId: 'o1:1' }, { type: 'cancel', orderId, reason: 'Guest left' });
+    expect(() => applyMove(owing, { type: 'refunded', orderId, amountPaise: 12_000 }, later(5))).toThrow('The refund is now ₹180. Check it, then tap again.');
+    expect(refundPaise(owing)).toBe(18_000);
+  });
+
   it('owes only what was dropped or cancelled after the guest paid, until refunded', () => {
-    const beforePaying = run(two(), { type: 'unavailable', lineId: 'o1:1' }, { type: 'paid', orderId });
+    const beforePaying = run(two(), { type: 'unavailable', lineId: 'o1:1' }, { type: 'paid', orderId, amountPaise: 6_000 });
     expect(refundPaise(beforePaying)).toBe(0);
-    const afterPaying = run(two(), { type: 'paid', orderId }, { type: 'unavailable', lineId: 'o1:1' });
+    const afterPaying = run(two(), { type: 'paid', orderId, amountPaise: 18_000 }, { type: 'unavailable', lineId: 'o1:1' });
     expect(refundPaise(afterPaying)).toBe(12_000);
-    const refunded = applyMove(afterPaying, { type: 'refunded', orderId }, later(5));
+    const refunded = applyMove(afterPaying, { type: 'refunded', orderId, amountPaise: 12_000 }, later(5));
     expect(refundPaise(refunded)).toBe(0);
-    expect(() => applyMove(refunded, { type: 'refunded', orderId }, later(6))).toThrow(ALREADY_MOVED);
+    expect(() => applyMove(refunded, { type: 'refunded', orderId, amountPaise: 12_000 }, later(6))).toThrow(ALREADY_MOVED);
     const cancelled = applyMove(refunded, { type: 'cancel', orderId, reason: 'Guest left' }, later(7));
     expect(refundPaise(cancelled)).toBe(6_000);
     expect(refundPaise(applyMove(afterPaying, { type: 'cancel', orderId, reason: 'Guest left' }, later(7)))).toBe(18_000);

@@ -31,6 +31,7 @@ A guest orders from a QR code or a kiosk, the right kitchen display shows the co
 ## Stations and displays
 - Every restaurant starts with one station, "Kitchen", that gets everything. An owner can add stations (Grill, Drinks) and pick which menu categories each cooks. A category with no station goes to the first.
 - A kitchen display shows one station, several, or all. If a station has no display on right now, its dishes appear on every display that is, marked with the station's name, so nothing goes unseen.
+- **Paid and refunded** carry the amount staff saw. If the order changed since, nothing is marked and staff see the new amount.
 - **Late** means needing attention now: a waiting ticket is late once it should already have been finished, and a cooking one once it has cooked longer than its time. Starting a late ticket clears the mark until then.
 - **One chime per new order.** The 30-second repeat in MT-91 went with the accept step: a waiting order is on the display, and a late one stands out.
 - **Stopping a flood of fake orders.** Staff pause the table or reception it comes from and cancel everything from it that nobody has started, in one confirmed tap; paid orders stay. A source can also place only so many orders in 10 minutes, cancelled ones included: 20 for a table, 60 for reception and for each kiosk.
