@@ -231,11 +231,18 @@ describe('who else', () => {
     const { orderId } = (await openBoard(url)).tickets[0];
     const setup = await setupOf(mine.restaurant);
 
-    await cafe('+919876500003', '+919876500004');
-    expect(await actions.removeTableAction(setup.tables[0].id)).toMatchObject({ status: 'error' });
-    expect(await actions.replaceLinkAction(setup.reception.id)).toMatchObject({ status: 'error' });
-    expect(await actions.removeDeviceAction(setup.devices[0].id)).toMatchObject({ status: 'error' });
-    expect(await actions.moveOrderAction({ type: 'cancel', orderId, reason: 'x' })).toMatchObject({ status: 'error' });
+    const other = await cafe('+919876500003', '+919876500004');
+    const answers = [
+      await actions.removeTableAction(setup.tables[0].id),
+      await actions.replaceLinkAction(setup.reception.id),
+      await actions.pausePlaceAction(setup.reception.id, true),
+      await actions.removeDeviceAction(setup.devices[0].id),
+      await actions.moveOrderAction({ type: 'cancel', orderId, reason: 'x' }),
+    ];
+    for (const answer of answers) expect(answer).toMatchObject({ status: 'error' });
+    // D3: nothing they can call or load carries this restaurant's links.
+    const seen = JSON.stringify([answers, await setupOf(other.restaurant), await loadOrdersToday(other.restaurant, new Date())]);
+    for (const place of [setup.reception, ...setup.tables]) expect(seen).not.toContain(tokenIn(place.url));
     expect((await setupOf(mine.restaurant)).tables).toEqual(setup.tables);
     expect((await openBoard(url)).tickets).toHaveLength(1);
   });

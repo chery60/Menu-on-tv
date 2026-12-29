@@ -6,8 +6,10 @@ import { logger } from '@/lib/logger';
 const CHECK_MS = 3_000;
 /** A comment line now and then keeps proxies from closing a quiet stream. */
 const PING_MS = 20_000;
-/** Streams end before Netlify's 60-second function limit; the page reconnects on its own 5 seconds later. */
+/** Streams end before Netlify's 60-second function limit, and the page reconnects on its own. */
 const MAX_STREAM_MS = 50_000;
+/** Soon, because an order placed between two streams still has to reach the kitchen within 5 seconds. */
+const RECONNECT_MS = 1_000;
 
 export interface VersionStream {
   readonly request: Request;
@@ -79,7 +81,7 @@ export async function versionStream({ request, version, beat = async () => undef
       const pinger = setInterval(ping, PING_MS);
       const ender = setTimeout(close, MAX_STREAM_MS);
       request.signal.addEventListener('abort', close);
-      send('retry: 5000\n\n');
+      send(`retry: ${RECONNECT_MS}\n\n`);
       announce(opening);
     },
   });
