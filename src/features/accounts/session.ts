@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { cache } from 'react';
+import { hashSecret } from '@/features/screens/tokens';
 import { SESSION_COOKIE } from './cookie';
 import { getAccountsRepository, type Access } from './repository';
 import type { Restaurant, Role } from './schema';
@@ -55,6 +56,12 @@ export async function startSession(token: string, expiresAt: string): Promise<vo
 export async function revokeSession(sent?: string): Promise<void> {
   const token = sent ?? (await cookies()).get(SESSION_COOKIE)?.value;
   if (token && TOKEN_SHAPE.test(token)) await getAccountsRepository().endSession(token);
+}
+
+/** This browser's session as we store it, to recognise the same browser when it comes back. */
+export async function sessionHash(): Promise<string | undefined> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  return token && hashSecret(token);
 }
 
 /** Signs this browser out: the cookie goes too, so a failed write can't leave someone signed in. */

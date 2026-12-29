@@ -220,7 +220,7 @@ describe.each(STORES)('the setup, on %s', (store) => {
     });
   });
 
-  it('making this device a kiosk signs the owner out there; a kitchen display does when asked', async () => {
+  it('making this device a kiosk signs the owner out there unless they chose to stay; a kitchen display does when asked', async () => {
     const signedIn = async (): Promise<boolean> => (await actions.setOrderingModeAction('on')).status === 'ok';
     const kitchen = { kind: 'kitchen', name: 'Mine', stationIds: null } as const;
     expect((await actions.useThisDeviceAction(kitchen)).url).toContain('/k/');
@@ -229,7 +229,10 @@ describe.each(STORES)('the setup, on %s', (store) => {
     expect((await boardOf(keyIn(shared.url))).status).toBe(200);
     expect(await signedIn()).toBe(false);
     await signIn(cafe.phone);
-    const { url } = await actions.useThisDeviceAction({ kind: 'kiosk', name: 'Counter', stationIds: null, signOut: false });
+    const kiosk = { kind: 'kiosk', name: 'Counter', stationIds: null } as const;
+    expect((await kioskMenu(keyIn((await actions.useThisDeviceAction({ ...kiosk, signOut: false })).url))).status).toBe(200);
+    expect(await signedIn()).toBe(true);
+    const { url } = await actions.useThisDeviceAction(kiosk);
     expect((await kioskMenu(keyIn(url))).status).toBe(200);
     expect(await signedIn()).toBe(false);
   });

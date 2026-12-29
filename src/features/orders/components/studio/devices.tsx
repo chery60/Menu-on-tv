@@ -38,7 +38,7 @@ export function PairAnother({ kind, name, stations, pairAddress, initialCode = '
         <p className="font-semibold">Connect it only if the screen is in front of you and shows this same code.</p>
       ) : (
         <p className="text-night-soft">
-          On that screen, open <strong className="font-brand-mono text-night">{pairAddress}</strong>. It shows a code.
+          On that screen, open <strong className="font-brand-mono text-night">{pairAddress}</strong>. It shows a code. If it’s a tab in this same browser, you stay signed in, so sign out before others use it.
         </p>
       )}
       <div className="mt-3 flex items-end gap-2">

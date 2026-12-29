@@ -44,7 +44,7 @@ export async function deviceUrl(restaurantId: string, action: UseThisDevice, dev
   return result;
 }
 
-/** Takes the Orders page's place in the history, so Back can't reach it. `staysSignedIn` lets the display offer the owner a way back. */
+/** Takes the Orders page's place in the history, so Back can't reach it. `staysSignedIn` lets a kitchen display offer the owner a way back. */
 export function openHere(url: string | undefined, staysSignedIn: boolean): void {
   if (!url) return;
   const address = new URL(url, window.location.origin);

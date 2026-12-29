@@ -106,3 +106,18 @@ Calls HQ made, which the founder can overrule ([the PRD](prd/mt-107-ordering-end
 - **No go-live flag.** Ordering is off for each restaurant until its owner turns it on.
 - **Privacy still holds:** no guest accounts, no phone numbers, no tracking. A guest who asks to be notified gives their browser's push address, which is kept with that order only and deleted when the order ends.
 - **Web push needs two keys on Netlify,** which only the founder can add. The code is built and stays quiet without them; the guest's open page still rings.
+
+## D6: The owner chooses when a device signs them out
+
+2026-12-29
+
+> "After some time the actual portal is getting signed out. It's taking me back to this page. So please check the root cause and then rectify the issue. Then we can proceed with publishing the code."
+
+The cause: opening a kitchen display or a kiosk ended that browser's session, and a session is shared by every tab. A kiosk always did it, a kitchen display did it by a box ticked in advance, and a screen connected by its code did it without saying so.
+
+What this means:
+- Opening a display or a kiosk on this device offers two buttons: stay signed in, or sign out. The page says that signing out covers every tab.
+- A screen connected by its code is still signed out, except when it is a tab of the same browser that entered the code.
+
+Call HQ made, which the founder can overrule:
+- **A kiosk may stay signed in,** so an owner can try it on their own computer. The page warns that guests could then open the account. A kiosk that stays signed in must not be left with guests.

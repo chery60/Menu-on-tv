@@ -1,9 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { Busy, Feedback, hint, primary } from '@/components/owner/ui';
+import { Busy, Feedback, hint, primary, quiet } from '@/components/owner/ui';
 import type { DeviceKind, OrderingActions } from '../../setup-contract';
-import { Check } from './controls';
 import { deviceUrl, openHere } from './this-device';
 import { useRun } from './use-run';
 
@@ -20,29 +18,35 @@ interface UseThisDeviceProps {
 }
 
 /**
- * Turns this device into a kitchen display or a kiosk. It asks who else uses the device first: a kitchen tablet left
- * signed in is the owner's account in everyone's hands. A kiosk is always signed out by the server.
+ * Turns this device into a kitchen display or a kiosk. Signing out reaches every tab of the browser, so the owner
+ * chooses it by name each time: a ticked box or a rule of ours would throw them out of the tab they work in.
  */
 export function UseThisDevice({ restaurantId, kind = 'kitchen', name = 'Kitchen display', stationIds = null, another = false, sendTest, action }: UseThisDeviceProps) {
-  const [shared, setShared] = useState(true);
   const { pending, state, run } = useRun();
   const kiosk = kind === 'kiosk';
-  const open = (): void =>
+  const open = (signOut: boolean): void =>
     run(
       async () => {
         // An open display is what was asked for, so a test order that can't be sent doesn't stop it.
         await sendTest?.().catch(() => undefined);
-        return deviceUrl(restaurantId, action, { kind, name, stationIds, signOut: kiosk || shared }, another);
+        return deviceUrl(restaurantId, action, { kind, name, stationIds, signOut }, another);
       },
-      ({ url }) => openHere(url, !kiosk && !shared),
+      ({ url }) => openHere(url, !signOut),
     );
+  const disabled = pending || !name.trim();
   return (
     <div>
-      {kiosk ? <p className="mb-3 font-semibold">This tablet will be signed out of your account.</p> : <Check name="Other people use this device. Sign me out here." checked={shared} onChange={setShared} />}
-      {!kiosk && !shared ? <p className={`${hint} mb-2`}>You stay signed in, so keep this device to yourself.</p> : null}
-      <button type="button" className={`${primary} w-full sm:w-auto`} onClick={open} disabled={pending || !name.trim()}>
-        <Busy pending={pending}>Use this device</Busy>
-      </button>
+      <p className={hint}>
+        {kiosk ? 'Just trying it? Stay signed in. Leaving it with guests? Sign out, or they could open your account.' : 'Your own device? Stay signed in. Shared with the kitchen? Sign out, or they could open your account.'} Signing out covers every tab in this browser.
+      </p>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <button type="button" className={primary} onClick={() => open(false)} disabled={disabled}>
+          <Busy pending={pending}>Open it and stay signed in</Busy>
+        </button>
+        <button type="button" className={`${quiet} h-12!`} onClick={() => open(true)} disabled={disabled}>
+          Open it and sign me out
+        </button>
+      </div>
       <Feedback state={state} />
     </div>
   );

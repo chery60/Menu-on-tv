@@ -55,6 +55,8 @@ const pairedDeviceSchema = z.object({
   kind: z.enum(DEVICE_KINDS),
   name: z.string(),
   stationIds: z.array(z.string()).nullable(),
+  /** The hash of the session that entered the code, so an owner pairing a tab of their own browser stays signed in. */
+  claimedBy: z.string().optional(),
 });
 
 export const pairingSchema = z.object({

@@ -10,7 +10,7 @@ import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { rateLimited } from '@/features/screens/live';
 import { getScreensRepository } from '@/features/screens/repository';
 import type { PairedDevice } from '@/features/screens/schema';
-import { isPairingCode } from '@/features/screens/tokens';
+import { isPairingCode, secretMatches } from '@/features/screens/tokens';
 
 const limiter = new RateLimiter(120, 60 * 1000);
 // The secret travels in the body, never the URL, so it doesn't land in access logs.
@@ -20,9 +20,10 @@ type Collected = { readonly status: 'waiting' | 'expired' | 'unknown' } | { read
 
 const paired = (token: string, path: string): Collected => ({ status: 'paired', token, path: `${path}${token}` });
 
-async function addDevice({ restaurantId, ...device }: PairedDevice, session: string | undefined, now: Date): Promise<Collected> {
-  // Guests and cooks use this browser from now on, so nobody stays signed in to the owner app on it.
-  if (session) await revokeSession(session);
+async function addDevice({ restaurantId, claimedBy, ...device }: PairedDevice, session: string | undefined, now: Date): Promise<Collected> {
+  // Guests and cooks use another screen from now on, so nobody stays signed in on it. The browser that entered the code
+  // is the owner's own: ending its session would sign them out of the Orders page they are looking at.
+  if (session && !(claimedBy && secretMatches(session, claimedBy))) await revokeSession(session);
   try {
     return paired(await getOrderingRepository().addDevice(restaurantId, device, now), device.kind === 'kiosk' ? '/kiosk/' : '/k/');
   } catch (error) {
