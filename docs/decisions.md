@@ -117,7 +117,7 @@ The cause: opening a kitchen display or a kiosk ended that browser's session, an
 
 What this means:
 - Opening a display or a kiosk on this device offers two buttons: stay signed in, or sign out. The page says that signing out covers every tab.
-- A screen connected by its code is still signed out, except when it is a tab of the same browser that entered the code.
+- A screen connected by its code is still signed out, except when it is a tab of the same browser that entered the code. Both screens say so before it happens.
 
 Call HQ made, which the founder can overrule:
 - **A kiosk may stay signed in,** so an owner can try it on their own computer. The page warns that guests could then open the account. A kiosk that stays signed in must not be left with guests.

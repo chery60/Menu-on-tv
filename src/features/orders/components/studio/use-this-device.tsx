@@ -1,9 +1,13 @@
 'use client';
 
+import { useState } from 'react';
 import { Busy, Feedback, hint, primary, quiet } from '@/components/owner/ui';
 import type { DeviceKind, OrderingActions } from '../../setup-contract';
 import { deviceUrl, openHere } from './this-device';
 import { useRun } from './use-run';
+
+/** Guests hold a kiosk, so neither of its buttons stands out: staying signed in must be a choice. */
+const equal = `${quiet} h-12!`;
 
 interface UseThisDeviceProps {
   readonly restaurantId: string;
@@ -23,8 +27,10 @@ interface UseThisDeviceProps {
  */
 export function UseThisDevice({ restaurantId, kind = 'kitchen', name = 'Kitchen display', stationIds = null, another = false, sendTest, action }: UseThisDeviceProps) {
   const { pending, state, run } = useRun();
+  const [leaving, setLeaving] = useState(false);
   const kiosk = kind === 'kiosk';
-  const open = (signOut: boolean): void =>
+  const open = (signOut: boolean): void => {
+    setLeaving(signOut);
     run(
       async () => {
         // An open display is what was asked for, so a test order that can't be sent doesn't stop it.
@@ -33,6 +39,7 @@ export function UseThisDevice({ restaurantId, kind = 'kitchen', name = 'Kitchen 
       },
       ({ url }) => openHere(url, !signOut),
     );
+  };
   const disabled = pending || !name.trim();
   return (
     <div>
@@ -40,11 +47,11 @@ export function UseThisDevice({ restaurantId, kind = 'kitchen', name = 'Kitchen 
         {kiosk ? 'Just trying it? Stay signed in. Leaving it with guests? Sign out, or they could open your account.' : 'Your own device? Stay signed in. Shared with the kitchen? Sign out, or they could open your account.'} Signing out covers every tab in this browser.
       </p>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <button type="button" className={primary} onClick={() => open(false)} disabled={disabled}>
-          <Busy pending={pending}>Open it and stay signed in</Busy>
+        <button type="button" className={kiosk ? equal : primary} onClick={() => open(false)} disabled={disabled}>
+          <Busy pending={pending && !leaving}>Open it and stay signed in</Busy>
         </button>
-        <button type="button" className={`${quiet} h-12!`} onClick={() => open(true)} disabled={disabled}>
-          Open it and sign me out
+        <button type="button" className={equal} onClick={() => open(true)} disabled={disabled}>
+          <Busy pending={pending && leaving}>Open it and sign me out</Busy>
         </button>
       </div>
       <Feedback state={state} />
