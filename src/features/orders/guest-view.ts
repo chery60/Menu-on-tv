@@ -7,6 +7,7 @@ import { photoUrl } from '@/features/menu/to-screen';
 import { emojiFor } from '@/features/screen/visitor-menu';
 import type { LocalClock } from '@/lib/local-date';
 import type { GuestCategory, GuestDish, GuestMenu, GuestOrder, GuestTable, OrderRefusal } from './contract';
+import { capRefusal, waitingFor } from './day';
 import { isAwaitingPayment, refundPaise } from './lifecycle';
 import { isOver, type Order, type OrderService, type PlaceOrderInput } from './schema';
 import type { Device, Ordering, Place } from './settings';
@@ -80,32 +81,46 @@ const guestCategory = (category: MenuCategoryData, today: string, fssai: boolean
   dishes: category.items.filter((item) => !item.hidden).map((item) => guestDish(item, today, fssai)),
 });
 
+export const sourceIdOf = (source: GuestSource): string => (source.kind === 'kiosk' ? source.device.id : source.place.id);
+
+/** The kitchen has it and hasn't finished it. */
+const isInKitchen = (order: Order): boolean => order.queuedAt !== null && (order.state === 'placed' || order.state === 'preparing');
+
+const ROUND_TO = 5;
+/** Rounded down to fives, so a short queue says nothing and the menu's version doesn't change with every order. */
+const roughly = (count: number): number => Math.floor(count / ROUND_TO) * ROUND_TO;
+
 export interface GuestMenuParts {
   readonly restaurant: Pick<Restaurant, 'name' | 'fssai'>;
   readonly menu: Menu;
   readonly ordering: Ordering;
   readonly source: GuestSource;
   readonly kitchenOn: boolean;
+  /** The restaurant's open orders. */
+  readonly open: readonly Order[];
   readonly clock: LocalClock;
   readonly businessDay: string;
 }
 
 /** The same dishes, prices and sold-out marks as the TV shows at this moment, in paise. */
-export function guestMenu({ restaurant, menu, ordering, source, kitchenOn, clock, businessDay }: GuestMenuParts): GuestMenu {
+export function guestMenu({ restaurant, menu, ordering, source, kitchenOn, open, clock, businessDay }: GuestMenuParts): GuestMenu {
   const categories = menu.categories
     .filter((category) => showsAt(category.daypart ?? null, clock))
     .map((category) => guestCategory(category, clock.today, restaurant.fssai))
     .filter((category) => category.dishes.length > 0);
   const special = todaysSpecial(menu, clock.today)?.item.id;
   const specialOn = categories.some((category) => category.dishes.some((dish) => dish.id === special && !dish.soldOut));
-  const closed = closedMessage(ordering, source, kitchenOn);
+  // Said before they choose, not after: a full kitchen would refuse the order.
+  const full = capRefusal(source.kind, { ...waitingFor(sourceIdOf(source), open), recent: 0 }, ordering.maxWaiting);
+  const closed = closedMessage(ordering, source, kitchenOn) ?? full?.message ?? null;
+  const ahead = roughly(open.filter(isInKitchen).length);
   return {
     restaurant: restaurant.name,
     source: source.kind,
     table: source.kind === 'table' ? { id: source.place.id, name: source.place.name } : null,
     tables: source.kind === 'reception' && ordering.dineIn ? openTables(ordering) : [],
     services: servicesFor(ordering, source),
-    ordering: closed === null ? { open: true } : { open: false, message: closed },
+    ordering: closed === null ? { open: true, ...(ahead > 0 ? { ahead } : {}) } : { open: false, message: closed },
     payFirst: ordering.payFirst,
     specialId: special && specialOn ? special : null,
     fssai: restaurant.fssai,
@@ -119,7 +134,7 @@ function ordersAhead(order: Order, open: readonly Order[]): number | null {
   const { queuedAt } = order;
   if (order.state !== 'placed' || queuedAt === null) return null;
   const isBefore = (other: Order): boolean => other.queuedAt !== null && (other.queuedAt < queuedAt || (other.queuedAt === queuedAt && other.number < order.number));
-  return open.filter((other) => (other.state === 'placed' || other.state === 'preparing') && isBefore(other)).length;
+  return open.filter((other) => isInKitchen(other) && isBefore(other)).length;
 }
 
 export function guestOrder(restaurant: string, order: Order, open: readonly Order[], pushKey: string | null): GuestOrder {

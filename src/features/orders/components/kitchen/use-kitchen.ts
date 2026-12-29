@@ -17,6 +17,8 @@ const LEAVING_MS = 5_000;
 /** An old Undo is a trap: after this it goes away. */
 const UNDO_MS = 30_000;
 const PROBLEM_MS = 8_000;
+/** A tap the restaurant was too busy to save is sent once more after this. */
+const BUSY_WAIT_MS = 1_500;
 
 interface Envelope<T> {
   readonly success: boolean;
@@ -89,11 +91,17 @@ export function useKitchen(token: string): Kitchen {
 
   const request = useCallback(
     async (path: 'board' | 'moves', move?: KitchenMove): Promise<KitchenBoard> => {
-      const response = await fetch(`${base}/${path}`, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        ...(move ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(move) } : {}),
-      });
+      const ask = (): Promise<Response> =>
+        fetch(`${base}/${path}`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          ...(move ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(move) } : {}),
+        });
+      let response = await ask();
+      if (response.status === 503) {
+        await new Promise((resolve) => setTimeout(resolve, BUSY_WAIT_MS));
+        response = await ask();
+      }
       const body = (await response.json().catch(() => null)) as Envelope<KitchenBoard> | null;
       if (response.status === 404 && path === 'board') setGone(true);
       if (!response.ok || !body?.data) throw response.status >= 400 && response.status < 500 && body?.error ? new RefusedError(body.error) : new Error(`HTTP ${response.status}`);

@@ -125,6 +125,7 @@ export function PlaceOrder({ ordering }: { readonly ordering: Ordering }) {
           {message}
         </p>
       ) : null}
+      {menu.ordering.ahead && !blocked ? <p className="od-place-hint">About {menu.ordering.ahead} orders are ahead of yours.</p> : null}
       {menu.payFirst && !blocked ? <p className="od-place-hint">Pay at the counter after you order. The kitchen starts once it’s paid.</p> : null}
       <p className="od-total">
         <span>Total</span>

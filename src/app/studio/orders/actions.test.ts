@@ -131,6 +131,8 @@ describe('the owner', () => {
     expect(await actions.setPrepMinutesAction(category, 0)).toEqual({ status: 'error', message: 'Use 1 to 120 minutes.' });
     expect(await actions.setPrepMinutesAction('made-up', 5)).toMatchObject({ status: 'error' });
     await actions.updateOrderingAction({ payFirst: true, startNumber: 501 });
+    for (const maxWaiting of [4, 201, 10.5]) expect((await actions.updateOrderingAction({ maxWaiting })).status).toBe('error');
+    expect(await actions.updateOrderingAction({ maxWaiting: 10 })).toEqual({ status: 'ok', message: 'Saved.' });
     expect(await actions.updateOrderingAction({ startNumber: 0 })).toEqual({ status: 'error', message: 'Start from 1 or more.' });
     const after = await setupOf(restaurant);
     expect(after.tables.map((table) => table.name)).toEqual(['Window', 'Table 2', 'Table 3']);
@@ -348,7 +350,7 @@ describe('cancelling a flood of fake orders', () => {
     const repository = getOrdersRepository();
     const now = new Date();
     const add = (id: string, change: Partial<Order> = {}) =>
-      repository.place({ order: order({ id, restaurantId: restaurant.id, sourceId: one.id, businessDay: businessDay(now, 'Asia/Kolkata'), placedAt: now.toISOString(), lines: [line({ id: `${id}:1` })], ...change }), secretHash: id, startNumber: 1 }, now);
+      repository.place({ order: order({ id, restaurantId: restaurant.id, sourceId: one.id, businessDay: businessDay(now, 'Asia/Kolkata'), placedAt: now.toISOString(), lines: [line({ id: `${id}:1` })], ...change }), secretHash: id, startNumber: 1, maxWaiting: 60 }, now);
     await add('fake-1');
     await add('fake-2', { payFirst: true, queuedAt: null });
     await add('started');

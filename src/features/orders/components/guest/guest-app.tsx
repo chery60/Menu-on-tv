@@ -159,6 +159,7 @@ function MenuPage({ link, ordering, where, onOpenDish, onOpenOrder }: MenuPagePr
       <header className="od-menu-head">
         <h1 className="od-h1">{menu.restaurant}</h1>
         {menu.ordering.open ? where : null}
+        {menu.ordering.open && menu.ordering.ahead ? <p className="od-ahead">The kitchen is busy, with about {menu.ordering.ahead} orders ahead of yours.</p> : null}
         {/* With an order started, the bar at the bottom says it. */}
         {!menu.ordering.open && priced.dishes === 0 ? (
           <p className="od-closed" role="status">

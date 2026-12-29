@@ -8,6 +8,7 @@ import { PhotoRejectedError } from '@/features/menu/photos';
 import { OrderingError } from '@/features/orders/lifecycle';
 import { PromoError } from '@/features/promos/repository';
 import { ScreensLimitError } from '@/features/screens/repository';
+import { BusyError } from '@/lib/lanes';
 import { logger } from '@/lib/logger';
 import type { ActionState } from './action-state';
 
@@ -35,7 +36,7 @@ export async function gate(roles: readonly Role[]): Promise<Gate> {
 
 /** The message for an error the owner can act on, or null for a fault, which is logged. */
 export function userMessage(error: unknown): string | null {
-  const known = error instanceof ScreensLimitError || error instanceof AccountsLimitError || error instanceof MenuEditError || error instanceof PhotoRejectedError || error instanceof PromoError || error instanceof OrderingError;
+  const known = error instanceof ScreensLimitError || error instanceof AccountsLimitError || error instanceof MenuEditError || error instanceof PhotoRejectedError || error instanceof PromoError || error instanceof OrderingError || error instanceof BusyError;
   return known ? error.message : null;
 }
 

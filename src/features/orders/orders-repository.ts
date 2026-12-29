@@ -1,6 +1,6 @@
 import type { CheckIns } from './board';
 import type { OrderRefusal } from './contract';
-import { capRefusal, nextNumber } from './day';
+import { capRefusal, nextNumber, waitingFor } from './day';
 import type { PushTarget } from './push-target';
 import { isOver, type Order, type OrderState } from './schema';
 
@@ -32,6 +32,8 @@ export interface PlaceRequest {
   readonly order: Omit<Order, 'number'>;
   readonly secretHash: string;
   readonly startNumber: number;
+  /** Orders that may wait before guests are asked to hold on. Null for staff, whose orders no limit stops. */
+  readonly maxWaiting: number | null;
 }
 
 export type PlaceOutcome = { readonly ok: true; readonly order: Order } | { readonly ok: false; readonly refusal: OrderRefusal };
@@ -51,10 +53,9 @@ export interface PlacedSoFar {
 }
 
 /** The new order with its number, or a refusal at a cap. Both kinds of storage call this while nobody else can place. */
-export function admit({ order, startNumber }: PlaceRequest, { orders, highestToday, recent }: PlacedSoFar): PlaceOutcome {
+export function admit({ order, startNumber, maxWaiting }: PlaceRequest, { orders, highestToday, recent }: PlacedSoFar): PlaceOutcome {
   const open = orders.filter((other) => !isOver(other.state));
-  const waiting = open.filter((other) => other.state === 'placed');
-  const refusal = capRefusal(order.source, { here: waiting.filter((other) => other.sourceId === order.sourceId).length, restaurant: waiting.length, recent: order.test ? 0 : recent });
+  const refusal = maxWaiting === null ? null : capRefusal(order.source, { ...waitingFor(order.sourceId, open), recent: order.test ? 0 : recent }, maxWaiting);
   if (refusal) return { ok: false, refusal };
   return { ok: true, order: { ...order, number: nextNumber(startNumber, highestToday, open.map((other) => other.number)) } };
 }

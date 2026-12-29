@@ -60,16 +60,18 @@ describe('the ordering day', () => {
   });
 
   it('caps orders nobody has started, by where they came from and in all', () => {
-    expect(capRefusal('table', { here: 9, restaurant: 59, recent: 9 })).toBeNull();
-    expect(capRefusal('table', { here: 10, restaurant: 10, recent: 10 })?.kind).toBe('busy');
-    expect(capRefusal('reception', { here: 39, restaurant: 39, recent: 39 })).toBeNull();
-    expect(capRefusal('kiosk', { here: 40, restaurant: 40, recent: 40 })?.kind).toBe('busy');
-    expect(capRefusal('table', { here: 0, restaurant: 60, recent: 0 })?.kind).toBe('busy');
+    expect(capRefusal('table', { here: 9, restaurant: 59, recent: 9 }, 60)).toBeNull();
+    expect(capRefusal('table', { here: 10, restaurant: 10, recent: 10 }, 60)?.kind).toBe('busy');
+    expect(capRefusal('reception', { here: 39, restaurant: 39, recent: 39 }, 60)).toBeNull();
+    expect(capRefusal('kiosk', { here: 40, restaurant: 40, recent: 40 }, 60)?.kind).toBe('busy');
+    expect(capRefusal('table', { here: 0, restaurant: 60, recent: 0 }, 60)?.kind).toBe('busy');
+    expect(capRefusal('table', { here: 0, restaurant: 5, recent: 0 }, 5)?.kind).toBe('busy');
+    expect(capRefusal('table', { here: 0, restaurant: 60, recent: 0 }, 200)).toBeNull();
   });
 
   it('caps how many one place can order in 10 minutes', () => {
-    expect(capRefusal('table', { here: 0, restaurant: 0, recent: 19 })).toBeNull();
-    expect(capRefusal('table', { here: 0, restaurant: 0, recent: 20 })?.kind).toBe('busy');
-    expect(capRefusal('kiosk', { here: 0, restaurant: 0, recent: 60 })?.kind).toBe('busy');
+    expect(capRefusal('table', { here: 0, restaurant: 0, recent: 19 }, 60)).toBeNull();
+    expect(capRefusal('table', { here: 0, restaurant: 0, recent: 20 }, 60)?.kind).toBe('busy');
+    expect(capRefusal('kiosk', { here: 0, restaurant: 0, recent: 60 }, 60)?.kind).toBe('busy');
   });
 });

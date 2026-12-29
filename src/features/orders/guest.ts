@@ -5,10 +5,11 @@ import type { Restaurant } from '@/features/accounts/schema';
 import { getMenusRepository } from '@/features/menu/repository';
 import { hashSecret } from '@/features/screens/tokens';
 import { localClock } from '@/lib/local-date';
+import { sharedRead } from '@/lib/shared-read';
 import { displaysOn } from './board';
 import type { GuestMenu, GuestOrder } from './contract';
 import { businessDay } from './day';
-import { closedMessage, guestMenu, guestOrder, readService, type GuestSource } from './guest-view';
+import { closedMessage, guestMenu, guestOrder, readService, sourceIdOf, type GuestSource } from './guest-view';
 import { cancelByGuest } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
 import type { PlaceOutcome, PlaceRequest } from './orders-repository';
@@ -52,9 +53,9 @@ async function isKitchenOn({ restaurant, ordering }: Pick<Guest, 'restaurant' | 
 
 export async function loadGuestMenu(guest: Guest, now: Date): Promise<GuestMenu> {
   const { restaurant, ordering, source } = guest;
-  const [menu, kitchenOn] = await Promise.all([getMenusRepository().get(restaurant.id, now), isKitchenOn(guest, now)]);
+  const [menu, kitchenOn, open] = await Promise.all([getMenusRepository().get(restaurant.id, now), isKitchenOn(guest, now), getOrdersRepository().open(restaurant.id, now)]);
   const timeZone = timeZoneOf(restaurant);
-  return guestMenu({ restaurant, menu, ordering, source, kitchenOn, clock: localClock(now, timeZone), businessDay: businessDay(now, timeZone) });
+  return guestMenu({ restaurant, menu, ordering, source, kitchenOn, open, clock: localClock(now, timeZone), businessDay: businessDay(now, timeZone) });
 }
 
 export type NewOrder = Pick<Order, 'source' | 'sourceId' | 'service' | 'table' | 'pickupName' | 'lines' | 'totalPaise' | 'payFirst' | 'test'>;
@@ -104,7 +105,7 @@ export async function placeGuestOrder(guest: Guest, input: PlaceOrderInput, now:
     restaurant,
     {
       source: source.kind,
-      sourceId: source.kind === 'kiosk' ? source.device.id : source.place.id,
+      sourceId: sourceIdOf(source),
       service: served.service,
       table: served.table,
       pickupName: input.pickupName,
@@ -115,7 +116,7 @@ export async function placeGuestOrder(guest: Guest, input: PlaceOrderInput, now:
     },
     now,
   );
-  return orders.place({ order, secretHash, startNumber: ordering.startNumber }, now);
+  return orders.place({ order, secretHash, startNumber: ordering.startNumber, maxWaiting: ordering.maxWaiting }, now);
 }
 
 interface OwnOrder {
@@ -124,33 +125,50 @@ interface OwnOrder {
   readonly restaurant: Restaurant;
 }
 
+type ReadRestaurant = (restaurantId: string) => Promise<Restaurant | null>;
+type ReadOpen = (restaurantId: string) => Promise<readonly Order[]>;
+
+const readRestaurant: ReadRestaurant = (restaurantId) => getAccountsRepository().restaurant(restaurantId);
+
 /** The order behind a status link. It works until the 04:00 after the order ends (MT-90). */
-async function findOwnOrder(secret: string, now: Date): Promise<OwnOrder | null> {
+async function findOwnOrder(secret: string, now: Date, restaurantOf = readRestaurant): Promise<OwnOrder | null> {
   if (!orderSecretSchema.safeParse(secret).success) return null;
   const secretHash = hashSecret(secret);
   const order = await getOrdersRepository().bySecret(secretHash, now);
-  const restaurant = order && (await getAccountsRepository().restaurant(order.restaurantId));
+  const restaurant = order && (await restaurantOf(order.restaurantId));
   if (!restaurant) return null;
   const timeZone = timeZoneOf(restaurant);
   const expired = order.endedAt !== null && businessDay(new Date(order.endedAt), timeZone) !== businessDay(now, timeZone);
   return expired ? null : { secretHash, order, restaurant };
 }
 
-async function toGuestOrder({ order, restaurant }: Pick<OwnOrder, 'order' | 'restaurant'>, now: Date): Promise<GuestOrder> {
-  const open = order.state === 'placed' ? await getOrdersRepository().open(restaurant.id, now) : [];
+const readOpen = (now: Date): ReadOpen => (restaurantId) => getOrdersRepository().open(restaurantId, now);
+
+async function toGuestOrder({ order, restaurant }: Pick<OwnOrder, 'order' | 'restaurant'>, openOf: ReadOpen): Promise<GuestOrder> {
+  const open = order.state === 'placed' ? await openOf(restaurant.id) : [];
   return guestOrder(restaurant.name, order, open, pushPublicKey());
 }
 
 export async function loadGuestOrder(secret: string, now: Date): Promise<GuestOrder | null> {
   const own = await findOwnOrder(secret, now);
-  return own ? toGuestOrder(own, now) : null;
+  return own ? toGuestOrder(own, readOpen(now)) : null;
+}
+
+/** How long the live pages of one restaurant share what they read about it. Shorter than the time between two checks. */
+const SHARE_MS = 1_000;
+
+/** What `loadGuestOrder` would answer, as a version, for a page that asks every few seconds. Its own order is always read afresh. */
+export async function guestOrderVersion(secret: string, now: Date): Promise<string | null> {
+  const own = await findOwnOrder(secret, now, (id) => sharedRead(`restaurant/${id}`, SHARE_MS, () => readRestaurant(id)));
+  if (!own) return null;
+  return (await toGuestOrder(own, (id) => sharedRead(`open-orders/${id}`, SHARE_MS, () => readOpen(now)(id)))).version;
 }
 
 export async function cancelGuestOrder(secret: string, now: Date): Promise<GuestOrder | null> {
   const own = await findOwnOrder(secret, now);
   if (!own) return null;
   const [cancelled] = await getOrdersRepository().change(own.restaurant.id, [own.order.id], (order) => cancelByGuest(order, now), now);
-  return cancelled ? toGuestOrder({ order: cancelled.after, restaurant: own.restaurant }, now) : null;
+  return cancelled ? toGuestOrder({ order: cancelled.after, restaurant: own.restaurant }, readOpen(now)) : null;
 }
 
 /** Starts or stops the ready alert for one order. Null for a dead link; false when the order is already over. */

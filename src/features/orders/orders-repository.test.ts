@@ -5,6 +5,7 @@ import { getDatabase } from '@netlify/database';
 import { NetlifyDB } from '@netlify/database-dev';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { DocumentPool } from '@/lib/document-store';
+import { BusyError } from '@/lib/lanes';
 import { applyMove } from './lifecycle';
 import { FileOrdersRepository } from './orders-file';
 import { PostgresOrdersRepository } from './orders-postgres';
@@ -57,7 +58,7 @@ describe.each(stores)('orders in %s', (_name, open) => {
   /** Places one order whose lines are named after it, as the server does. */
   const place = (change: Partial<Order> = {}, secret = `secret-${(next += 1)}`, now = NOW): Promise<PlaceOutcome> => {
     const id = change.id ?? `order-${(next += 1)}`;
-    return orders.place({ order: order({ id, lines: [line({ id: `${id}:1` }), line({ id: `${id}:2`, itemId: 'chai' })], placedAt: now.toISOString(), ...change }), secretHash: secret, startNumber: 501 }, now);
+    return orders.place({ order: order({ id, lines: [line({ id: `${id}:1` }), line({ id: `${id}:2`, itemId: 'chai' })], placedAt: now.toISOString(), ...change }), secretHash: secret, startNumber: 501, maxWaiting: 60 }, now);
   };
   const placed = async (...args: Parameters<typeof place>): Promise<Order> => {
     const outcome = await place(...args);
@@ -120,6 +121,14 @@ describe.each(stores)('orders in %s', (_name, open) => {
     expect((await place({}, 'ten-minutes-on', later(10))).ok).toBe(true);
     for (const source of ['reception', 'kiosk'] as const) expect((await spam({ source, sourceId: source }, 62)).filter(Boolean)).toHaveLength(60);
   }, 20_000);
+
+  it('stops at the owner’s limit for the whole restaurant, and never for staff', async () => {
+    const ask = (sourceId: string, maxWaiting: number | null) => orders.place({ order: order({ id: sourceId, sourceId }), secretHash: sourceId, startNumber: 1, maxWaiting }, NOW);
+    for (let index = 0; index < 5; index += 1) expect((await ask(`t${index}`, 5)).ok).toBe(true);
+    expect(await ask('t5', 5)).toMatchObject({ ok: false, refusal: { kind: 'busy' } });
+    expect((await ask('counter', null)).ok).toBe(true);
+    expect((await ask('t6', 7)).ok).toBe(true);
+  });
 
   it('never counts test orders toward a place’s limit', async () => {
     for (let index = 0; index < 25; index += 1) {
@@ -215,10 +224,30 @@ describe.each(stores)('orders in %s', (_name, open) => {
 });
 
 describe('the orders table', () => {
+  it('says busy, with nothing saved and the connection given back, when the database gives up waiting', async () => {
+    let released = 0;
+    const asked: string[] = [];
+    const stuck = (code: string) => {
+      const query = async (text: string) => {
+        asked.push(text);
+        if (text.includes('advisory_xact_lock') || text.includes('FOR UPDATE')) throw Object.assign(new Error('gave up'), { code });
+        return { rows: [] };
+      };
+      return new PostgresOrdersRepository({ query, connect: async () => ({ query, release: () => void (released += 1) }) });
+    };
+    const request = { order: order(), secretHash: 'x', startNumber: 1, maxWaiting: 60 };
+    await expect(stuck('55P03').place(request, NOW)).rejects.toBeInstanceOf(BusyError);
+    await expect(stuck('40P01').change('r1', ['o1'], (current) => current, NOW)).rejects.toBeInstanceOf(BusyError);
+    await expect(stuck('23505').place(request, NOW)).rejects.toThrow('gave up');
+    expect(released).toBe(3);
+    expect(asked.filter((text) => text === 'ROLLBACK')).toHaveLength(3);
+    expect(asked).not.toContain('COMMIT');
+  });
+
   it('clears every name that is due in one sweep, however many there are', async () => {
     await pool.query('DELETE FROM orders');
     const orders = new PostgresOrdersRepository(pool);
-    await orders.place({ order: order({ id: 'first', pickupName: 'Asha' }), secretHash: 'first', startNumber: 1 }, NOW);
+    await orders.place({ order: order({ id: 'first', pickupName: 'Asha' }), secretHash: 'first', startNumber: 1, maxWaiting: 60 }, NOW);
     await pool.query(`INSERT INTO orders (id, restaurant_id, secret_hash, business_day, number, placed_at, tick_at, body)
       SELECT 'copy-' || n, restaurant_id, 'copy-' || n, business_day, number + n, placed_at, tick_at, body || jsonb_build_object('id', 'copy-' || n) FROM orders, generate_series(1, 450) AS n`);
     await orders.sweep(later(24 * 60));
@@ -228,7 +257,7 @@ describe('the orders table', () => {
   it('sweeps past an order it can’t read', async () => {
     await pool.query('DELETE FROM orders');
     const orders = new PostgresOrdersRepository(pool);
-    for (const id of ['bad', 'good']) await orders.place({ order: order({ id, sourceId: id }), secretHash: id, startNumber: 1 }, NOW);
+    for (const id of ['bad', 'good']) await orders.place({ order: order({ id, sourceId: id }), secretHash: id, startNumber: 1, maxWaiting: 60 }, NOW);
     await pool.query(`UPDATE orders SET body = '{}' WHERE id = 'bad'`);
     await orders.sweep(later(7 * 60));
     expect(await orders.bySecret('good', NOW)).toMatchObject({ state: 'closed' });

@@ -18,6 +18,13 @@ export function fail(error: string, status: number, details?: readonly string[])
   return Response.json(body, { status });
 }
 
+/** Nothing was saved because too much was going on: the same request can be sent again in a moment. */
+export function busy(error: string): Response {
+  const response = fail(error, 503);
+  response.headers.set('Retry-After', '2');
+  return response;
+}
+
 /** Turns zod issues into short, field-named messages safe to show to a person. */
 export function describeIssues(error: z.ZodError): readonly string[] {
   return error.issues.map((issue) => {

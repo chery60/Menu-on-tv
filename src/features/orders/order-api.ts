@@ -1,5 +1,6 @@
 import 'server-only';
-import { fail, ok } from '@/lib/api-response';
+import { busy, fail, ok } from '@/lib/api-response';
+import { BusyError } from '@/lib/lanes';
 import { logger } from '@/lib/logger';
 import { OrderingError } from './lifecycle';
 
@@ -16,6 +17,10 @@ export async function answer<T>(event: string, gone: string, run: () => Promise<
     return response;
   } catch (error) {
     if (error instanceof OrderingError) return fail(error.message, 409);
+    if (error instanceof BusyError) {
+      logger.warn('orders.busy', { event });
+      return busy(error.message);
+    }
     logger.error(event, error);
     return fail('Something went wrong. Try again in a moment.', 500);
   }

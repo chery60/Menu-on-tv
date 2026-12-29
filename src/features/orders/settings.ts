@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { OrderingError } from './lifecycle';
 import { DEFAULT_PREP_MINUTES } from './sequence';
-import { DEVICE_KINDS, ORDERING_LIMITS, type OrderingMode } from './setup-contract';
+import { DEFAULT_WAITING, DEVICE_KINDS, MIN_WAITING, ORDERING_LIMITS, type OrderingMode } from './setup-contract';
 
 /** A restaurant's ordering settings, places, stations and devices, and the changes an owner makes to them. All pure. */
 
@@ -38,6 +38,8 @@ export const orderingSchema = z.object({
   takeaway: z.boolean(),
   payFirst: z.boolean(),
   startNumber: z.number().int().min(1).max(ORDERING_LIMITS.startNumber),
+  /** Settings saved before this limit was the owner's have none. */
+  maxWaiting: z.number().int().min(MIN_WAITING).max(ORDERING_LIMITS.maxWaiting).default(DEFAULT_WAITING),
   reception: placeSchema,
   tables: z.array(placeSchema).max(ORDERING_LIMITS.tables),
   stations: z.array(stationSchema).min(1).max(ORDERING_LIMITS.stations),
@@ -73,6 +75,7 @@ export function newOrdering(mint: Mint): Ordering {
     takeaway: true,
     payFirst: false,
     startNumber: 1,
+    maxWaiting: DEFAULT_WAITING,
     reception: newPlace('Reception', mint),
     tables: [],
     stations: [{ id: mint.id(), name: 'Kitchen', categoryIds: [] }],

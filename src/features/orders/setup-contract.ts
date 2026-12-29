@@ -11,7 +11,11 @@ export const DEVICE_KINDS = ['kitchen', 'kiosk'] as const;
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
 export type OrderingMode = 'off' | 'on' | 'paused';
 
-export const ORDERING_LIMITS = { tables: 100, tableName: 40, stations: 8, stationName: 24, devices: 12, deviceName: 40, prepMinutes: 120, startNumber: 9000 } as const;
+export const ORDERING_LIMITS = { tables: 100, tableName: 40, stations: 8, stationName: 24, devices: 12, deviceName: 40, prepMinutes: 120, startNumber: 9000, maxWaiting: 200 } as const;
+
+/** Orders that may wait at once: the fewest an owner can set, and what a new restaurant starts with. */
+export const MIN_WAITING = 5;
+export const DEFAULT_WAITING = 60;
 
 export interface SetupPlace {
   readonly id: string;
@@ -58,6 +62,8 @@ export interface OrderingSetup {
   readonly takeaway: boolean;
   readonly payFirst: boolean;
   readonly startNumber: number;
+  /** Orders nobody has started that may wait before guests are asked to hold on. */
+  readonly maxWaiting: number;
   readonly defaultPrepMinutes: number;
   /** The restaurant has at least one dish a guest could order. */
   readonly hasMenu: boolean;
@@ -105,6 +111,8 @@ export interface OrdersToday {
   /** Completed orders only, never test orders. */
   readonly completedCount: number;
   readonly completedPaise: number;
+  /** Orders nobody has started: what the owner's limit counts. */
+  readonly waiting: number;
 }
 
 /** With `url`: the device's own page, to open on this device. Shown once. */
@@ -117,7 +125,7 @@ export interface OrderingActions {
   turnOnOrderingAction(tableCount: number): Promise<ActionState>;
   /** Staff may only switch between on and paused; everything else here is for owners. */
   setOrderingModeAction(mode: OrderingMode): Promise<ActionState>;
-  updateOrderingAction(changes: { dineIn?: boolean; takeaway?: boolean; payFirst?: boolean; startNumber?: number }): Promise<ActionState>;
+  updateOrderingAction(changes: { dineIn?: boolean; takeaway?: boolean; payFirst?: boolean; startNumber?: number; maxWaiting?: number }): Promise<ActionState>;
   /** One name ("Terrace 2") or a range ("Tables 13 to 20"). */
   addTablesAction(typed: string): Promise<ActionState>;
   renameTableAction(tableId: string, name: string): Promise<ActionState>;

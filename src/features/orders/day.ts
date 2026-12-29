@@ -1,6 +1,6 @@
 import { instantAt, localClock } from '@/lib/local-date';
 import type { OrderRefusal } from './contract';
-import { ORDER_CAPS, ORDER_RATES, type OrderSource } from './schema';
+import { ORDER_CAPS, ORDER_RATES, type Order, type OrderSource } from './schema';
 
 /** The ordering day, order numbers and caps (D3). Pure, so both kinds of storage count the same way. */
 
@@ -23,7 +23,7 @@ export function nextNumber(startNumber: number, highestToday: number, stillOpen:
   return number;
 }
 
-const BUSY: OrderRefusal = { kind: 'busy', message: 'Lots of orders are waiting right now. Please order at the counter.' };
+const BUSY: OrderRefusal = { kind: 'busy', message: 'Lots of orders are waiting right now. You can order here again in a few minutes, or ask at the counter.' };
 
 export interface OrderCounts {
   /** Orders nobody has started, from the same table, reception or kiosk. */
@@ -34,6 +34,13 @@ export interface OrderCounts {
   readonly recent: number;
 }
 
-export function capRefusal(source: OrderSource, { here, restaurant, recent }: OrderCounts): OrderRefusal | null {
-  return here >= ORDER_CAPS[source] || restaurant >= ORDER_CAPS.restaurant || recent >= ORDER_RATES[source] ? BUSY : null;
+/** How many orders nobody has started, from one place and in all. */
+export function waitingFor(sourceId: string, orders: readonly Order[]): Pick<OrderCounts, 'here' | 'restaurant'> {
+  const waiting = orders.filter((order) => order.state === 'placed');
+  return { here: waiting.filter((order) => order.sourceId === sourceId).length, restaurant: waiting.length };
+}
+
+/** `maxWaiting` is the owner's limit for the whole restaurant. */
+export function capRefusal(source: OrderSource, { here, restaurant, recent }: OrderCounts, maxWaiting: number): OrderRefusal | null {
+  return here >= ORDER_CAPS[source] || restaurant >= maxWaiting || recent >= ORDER_RATES[source] ? BUSY : null;
 }

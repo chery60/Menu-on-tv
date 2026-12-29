@@ -1,5 +1,5 @@
 import type { DocumentClient, DocumentPool } from '@/lib/document-store';
-import { inTurn } from '@/lib/in-turn';
+import { BusyError, Lanes } from '@/lib/lanes';
 import { logger } from '@/lib/logger';
 import type { CheckIns } from './board';
 import { DELETE_AFTER_MS, nextTickAt, refundPaise, tick } from './lifecycle';
@@ -10,6 +10,24 @@ import { ORDER_RATE_WINDOW_MS, orderSchema, type Order, type OrderState } from '
 /** How many orders are closed or cleared in one transaction. */
 const SWEEP_BATCH = 200;
 
+/**
+ * Writes on this server: one restaurant's wait for each other, and at most six restaurants write at once, so reads
+ * always find one of the pool's ten connections free.
+ */
+const lanes = new Lanes({ width: 6, depth: 100, waitMs: 6_000 });
+
+/** How long a write waits for a row or the restaurant's lock, and for any one query, before it gives up and says busy. */
+const BEGIN = `BEGIN; SET LOCAL lock_timeout = '4s'; SET LOCAL statement_timeout = '8s'`;
+
+/** Postgres gave up before anything was saved: a lock or a query took too long, two writes crossed, or it has no room for another connection. */
+const GAVE_UP: ReadonlySet<unknown> = new Set(['55P03', '57014', '40P01', '40001', '53300']);
+const gaveUp = (error: unknown): boolean => error instanceof Error && 'code' in error && GAVE_UP.has(error.code);
+
+/** Reads show what the clock did without it, so the clean-up only has to run now and then. The hourly function does all of it. */
+const SWEEP_EVERY_MS = 60_000;
+const SWEEP_LANE = 'sweep';
+let sweptAt = 0;
+
 const toOrder = (row: Record<string, unknown>): Order => orderSchema.parse(row.body);
 
 /** Orders in Netlify Database. Placing takes a lock per restaurant; a move locks its own rows. */
@@ -18,19 +36,21 @@ export class PostgresOrdersRepository implements OrdersRepository {
 
   async place(request: PlaceRequest, now: Date): Promise<PlaceOutcome> {
     const { order, secretHash } = request;
-    const outcome = await this.transaction(async (client): Promise<PlaceOutcome> => {
+    const outcome = await this.transaction(order.restaurantId, async (client): Promise<PlaceOutcome> => {
       // One placement at a time per restaurant, across server instances, until this transaction ends.
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`orders/${order.restaurantId}`]);
-      const existing = await client.query('SELECT body FROM orders WHERE secret_hash = $1', [secretHash]);
-      if (existing.rows.length > 0) return { ok: true, order: tick(toOrder(existing.rows[0]), now) };
-      const open = await client.query('SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at IS NULL', [order.restaurantId]);
-      const highest = await client.query('SELECT COALESCE(MAX(number), 0) AS number FROM orders WHERE restaurant_id = $1 AND business_day = $2', [order.restaurantId, order.businessDay]);
-      const recent = await client.query(`SELECT COUNT(*) AS count FROM orders WHERE restaurant_id = $1 AND placed_at > $2 AND body->>'sourceId' = $3 AND NOT (body->>'test')::boolean`, [
-        order.restaurantId,
-        new Date(now.getTime() - ORDER_RATE_WINDOW_MS).toISOString(),
-        order.sourceId,
-      ]);
-      const admitted = admit(request, { orders: open.rows.map((row) => tick(toOrder(row), now)), highestToday: Number(highest.rows[0].number), recent: Number(recent.rows[0].count) });
+      // Asked in one go, and only once the lock is held: a query sees what was saved before it began.
+      const { rows } = await client.query(
+        `SELECT
+          (SELECT body FROM orders WHERE secret_hash = $1) AS existing,
+          (SELECT COALESCE(jsonb_agg(body), '[]') FROM orders WHERE restaurant_id = $2 AND ended_at IS NULL) AS open,
+          (SELECT COALESCE(MAX(number), 0) FROM orders WHERE restaurant_id = $2 AND business_day = $3) AS highest,
+          (SELECT COUNT(*) FROM orders WHERE restaurant_id = $2 AND placed_at > $4 AND body->>'sourceId' = $5 AND NOT (body->>'test')::boolean) AS recent`,
+        [secretHash, order.restaurantId, order.businessDay, new Date(now.getTime() - ORDER_RATE_WINDOW_MS).toISOString(), order.sourceId],
+      );
+      const [{ existing, open, highest, recent }] = rows;
+      if (existing) return { ok: true, order: tick(orderSchema.parse(existing), now) };
+      const admitted = admit(request, { orders: (open as unknown[]).map((body) => tick(orderSchema.parse(body), now)), highestToday: Number(highest), recent: Number(recent) });
       if (!admitted.ok) return admitted;
       await client.query('INSERT INTO orders (id, restaurant_id, secret_hash, business_day, number, placed_at, tick_at, body) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [
         order.id,
@@ -73,7 +93,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
   }
 
   async change(restaurantId: string, orderIds: readonly string[], change: (order: Order) => Order, now: Date): Promise<readonly Change[]> {
-    const changes = await this.transaction(async (client) => {
+    const changes = await this.transaction(restaurantId, async (client) => {
       // Always locked in the same order, so two displays moving the same orders wait for each other and never deadlock.
       const { rows } = await client.query('SELECT body, push FROM orders WHERE restaurant_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE', [restaurantId, orderIds]);
       const made = rows.map((row): Change => {
@@ -108,7 +128,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
   /** One batch; true when there may be more. Every order it takes has nothing due afterwards, so repeating it ends. */
   private async sweepBatch(now: Date): Promise<boolean> {
     const oldest = new Date(now.getTime() - DELETE_AFTER_MS).toISOString();
-    return this.transaction(async (client) => {
+    return this.transaction(SWEEP_LANE, async (client) => {
       await client.query('DELETE FROM orders WHERE placed_at <= $1', [oldest]);
       await client.query('DELETE FROM device_checkins WHERE seen_at <= $1', [oldest]);
       // Rows another write holds are left for the next sweep.
@@ -127,27 +147,37 @@ export class PostgresOrdersRepository implements OrdersRepository {
     });
   }
 
-  /** After an order write: one batch, so a guest never waits for a long one. The order is already saved, so a failure is only logged. */
+  /** After an order write, at most once a minute: one batch, so a guest never waits for a long one. The order is already saved, so a failure is only logged. */
   private async sweepQuietly(now: Date): Promise<void> {
+    if (Math.abs(now.getTime() - sweptAt) < SWEEP_EVERY_MS) return;
+    sweptAt = now.getTime();
     await this.sweepBatch(now).catch((error: unknown) => logger.error('orders.sweep_failed', error));
   }
 
-  /** Queued within this server instance, as the document store is; the locks above hold across instances. */
-  private transaction<R>(run: (client: DocumentClient) => Promise<R>): Promise<R> {
-    return inTurn('orders', async () => {
-      const client = await this.pool.connect();
+  /** One at a time per restaurant on this server; the locks above hold across servers. A `BusyError` means nothing was saved. */
+  private transaction<R>(lane: string, run: (client: DocumentClient) => Promise<R>): Promise<R> {
+    return lanes.run(lane, async () => {
       try {
-        await client.query('BEGIN');
-        const result = await run(client);
-        await client.query('COMMIT');
-        return result;
+        return await this.commit(run);
       } catch (error) {
-        await client.query('ROLLBACK').catch(() => undefined);
-        throw error;
-      } finally {
-        client.release();
+        throw gaveUp(error) ? new BusyError({ cause: error }) : error;
       }
     });
+  }
+
+  private async commit<R>(run: (client: DocumentClient) => Promise<R>): Promise<R> {
+    const client = await this.pool.connect();
+    try {
+      await client.query(BEGIN);
+      const result = await run(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 }
 

@@ -17,7 +17,7 @@ const menu = menuOf(
   { id: 'night', name: 'Late', nameHi: '', daypart: { from: 22 * 60, to: 60, days: [0, 1, 2, 3, 4, 5, 6] }, items: [dish('maggi')] },
 );
 const seen = (source: GuestSource, ordering = settings, fssai = false) =>
-  guestMenu({ restaurant: { name: 'Chai Point', fssai }, menu, ordering, source, kitchenOn: true, clock: localClock(NOW, 'Asia/Kolkata'), businessDay: '2026-12-29' });
+  guestMenu({ restaurant: { name: 'Chai Point', fssai }, menu, ordering, source, kitchenOn: true, open: [], clock: localClock(NOW, 'Asia/Kolkata'), businessDay: '2026-12-29' });
 
 describe('guestMenu', () => {
   it('opens a table’s own QR with its table, and shows only what is served now', () => {

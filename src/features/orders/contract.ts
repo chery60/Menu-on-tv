@@ -64,7 +64,8 @@ export interface GuestMenu {
   readonly tables: readonly GuestTable[];
   /** What this guest may choose; one entry means don't ask. */
   readonly services: readonly OrderService[];
-  readonly ordering: { readonly open: true } | { readonly open: false; readonly message: string };
+  /** `ahead`: about how many orders the kitchen has, once there are enough to be worth saying. */
+  readonly ordering: { readonly open: true; readonly ahead?: number } | { readonly open: false; readonly message: string };
   readonly payFirst: boolean;
   readonly specialId: string | null;
   readonly fssai: boolean;

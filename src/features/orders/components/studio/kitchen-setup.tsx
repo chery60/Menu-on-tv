@@ -140,7 +140,7 @@ export function CookingTimes({ categories, usual, save }: { readonly categories:
 
 type OptionActions = Pick<OrderingActions, 'updateOrderingAction' | 'setOrderingModeAction'>;
 
-export function Options({ setup, actions }: { readonly setup: Pick<OrderingSetup, 'dineIn' | 'takeaway' | 'payFirst' | 'startNumber' | 'mode'>; readonly actions: OptionActions }) {
+export function Options({ setup, actions }: { readonly setup: Pick<OrderingSetup, 'dineIn' | 'takeaway' | 'payFirst' | 'startNumber' | 'maxWaiting' | 'mode'>; readonly actions: OptionActions }) {
   return (
     <section aria-labelledby="options-title" className={card}>
       <h2 id="options-title" className={heading}>
@@ -151,7 +151,16 @@ export function Options({ setup, actions }: { readonly setup: Pick<OrderingSetup
         <Toggle name="Takeaway" line="Guests can order from the counter card and collect." on={setup.takeaway} action={(takeaway) => actions.updateOrderingAction({ takeaway })} />
         <Toggle name="Pay first" line="The kitchen sees an order only after you mark it paid." on={setup.payFirst} action={(payFirst) => actions.updateOrderingAction({ payFirst })} />
       </ul>
-      <div className="mt-4 max-w-sm">
+      <div className="mt-4 max-w-sm space-y-4">
+        <SaveField
+          id="max-waiting"
+          name="Most orders waiting at once"
+          value={String(setup.maxWaiting)}
+          numeric
+          maxLength={3}
+          action={(value) => actions.updateOrderingAction({ maxWaiting: Number(value) })}
+          help="When this many wait for the kitchen to start them, guests are asked to hold on. Ordering opens again by itself, and the counter can always send orders."
+        />
         <SaveField id="start-number" name="First order number each day" value={String(setup.startNumber)} numeric maxLength={4} action={(value) => actions.updateOrderingAction({ startNumber: Number(value) })} />
       </div>
       {setup.mode === 'off' ? null : (

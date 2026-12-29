@@ -41,7 +41,7 @@ async function SetupContent({ searchParams }: PageProps<'/studio/orders/setup'>)
         tables={setup.tables}
         actions={{ addTablesAction: actions.addTablesAction, renameTableAction: actions.renameTableAction, removeTableAction: actions.removeTableAction, replaceLinkAction: actions.replaceLinkAction, pausePlaceAction: actions.pausePlaceAction, cancelWaitingAction: actions.cancelWaitingAction }}
       />
-      <Options setup={{ dineIn: setup.dineIn, takeaway: setup.takeaway, payFirst: setup.payFirst, startNumber: setup.startNumber, mode: setup.mode }} actions={{ updateOrderingAction: actions.updateOrderingAction, setOrderingModeAction: actions.setOrderingModeAction }} />
+      <Options setup={{ dineIn: setup.dineIn, takeaway: setup.takeaway, payFirst: setup.payFirst, startNumber: setup.startNumber, maxWaiting: setup.maxWaiting, mode: setup.mode }} actions={{ updateOrderingAction: actions.updateOrderingAction, setOrderingModeAction: actions.setOrderingModeAction }} />
       <CookingTimes categories={setup.categories} usual={setup.defaultPrepMinutes} save={actions.setPrepMinutesAction} />
       <Stations stations={setup.stations} categories={setup.categories} actions={{ saveStationAction: actions.saveStationAction, removeStationAction: actions.removeStationAction }} />
     </div>

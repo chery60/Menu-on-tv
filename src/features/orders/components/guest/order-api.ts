@@ -65,7 +65,23 @@ export type PlaceResult =
   /** No answer: the order may exist. Trying again with the same secret can't make a second one. */
   | { readonly kind: 'unsure'; readonly message: string };
 
-const UNSURE: PlaceResult = { kind: 'unsure', message: 'We couldn’t reach the kitchen. Check your connection and try again. It won’t order twice.' };
+const UNSURE = { kind: 'unsure', message: 'We couldn’t reach the kitchen. Check your connection and try again. It won’t order twice.' } as const satisfies PlaceResult;
+
+/** The restaurant is taking so many orders at once that ours wasn't saved: wait a little longer each time. */
+const BUSY_WAITS_MS: readonly number[] = [1_000, 2_500, 5_000];
+/** Apart from each other, or every phone in the room would come back at the same moment. */
+const spread = (ms: number): number => ms * (0.5 + Math.random());
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Sends the order, and again while the answer is "busy". The same secret can only ever make one order. */
+async function send(base: string, order: PlaceOrderInput): Promise<Reply<PlacedOrder>> {
+  for (const wait of BUSY_WAITS_MS) {
+    const reply = await post<PlacedOrder>(`${base}/orders`, order);
+    if (reply.status !== 503) return reply;
+    await pause(spread(wait));
+  }
+  return post<PlacedOrder>(`${base}/orders`, order);
+}
 
 /** Finds out what became of an order that got no answer. Null: it was never made. */
 export async function recoverOrder(secret: string): Promise<PlaceResult | null> {
@@ -83,10 +99,10 @@ export async function placeOrder(base: string, order: PlaceOrderInput, retry: bo
     const earlier = await recoverOrder(order.secret);
     if (earlier) return earlier;
   }
-  const { status, body } = await post<PlacedOrder>(`${base}/orders`, order);
+  const { status, body } = await send(base, order);
   if (body?.success && body.data) return { kind: 'placed', number: body.data.number, totalPaise: order.seenTotalPaise };
   if (status === 409 && body?.refusal) return { kind: 'refused', refusal: body.refusal };
   if (status === 404) return { kind: 'gone' };
   if (status >= 400 && status < 500) return { kind: 'invalid', message: body?.details?.[0]?.replace(/^[\w.]+: /, '') ?? body?.error ?? 'We couldn’t place your order. Please ask at the counter.' };
-  return (await recoverOrder(order.secret)) ?? UNSURE;
+  return (await recoverOrder(order.secret)) ?? (status === 503 && body?.error ? { ...UNSURE, message: body.error } : UNSURE);
 }

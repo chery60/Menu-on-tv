@@ -61,13 +61,14 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
     requestOrigin(),
   ]);
   const on = displaysOn(ordering, checkIns, now.getTime());
-  const { mode, dineIn, takeaway, payFirst, startNumber, testOrderDone } = ordering;
+  const { mode, dineIn, takeaway, payFirst, startNumber, maxWaiting, testOrderDone } = ordering;
   return {
     mode,
     dineIn,
     takeaway,
     payFirst,
     startNumber,
+    maxWaiting,
     defaultPrepMinutes: DEFAULT_PREP_MINUTES,
     hasMenu: menu.categories.some((category) => category.items.some((item) => !item.hidden)),
     kitchenOn: on.length > 0,
@@ -128,6 +129,7 @@ export async function loadOrdersToday(restaurant: Restaurant, now: Date): Promis
     done: done.map((order) => toRow(order, since)),
     completedCount: sales.length,
     completedPaise: sales.reduce((sum, order) => sum + order.totalPaise, 0),
+    waiting: open.filter((order) => order.state === 'placed').length,
   };
 }
 
@@ -143,7 +145,7 @@ export async function sendTestOrder(restaurant: Restaurant, now: Date): Promise<
     const priced = priceCart(menu, [{ itemId: item.id, size, quantity: 1, note: '' }], clock, id);
     if (!priced.ok) continue;
     const order = draftOrder(id, restaurant, { source: 'reception', sourceId: ordering.reception.id, service: 'takeaway', table: null, pickupName: '', lines: [...priced.lines], totalPaise: priced.totalPaise, payFirst: false, test: true }, now);
-    const placed = await getOrdersRepository().place({ order, secretHash: hashSecret(generateToken()), startNumber: ordering.startNumber }, now);
+    const placed = await getOrdersRepository().place({ order, secretHash: hashSecret(generateToken()), startNumber: ordering.startNumber, maxWaiting: ordering.maxWaiting }, now);
     if (!placed.ok) throw new OrderingError(placed.refusal.message);
     return;
   }
