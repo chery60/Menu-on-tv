@@ -66,9 +66,10 @@ function place(ticket: SequenceTicket, tickets: readonly SequenceTicket[]): Plac
   const others = siblings.filter((other) => other.id !== ticket.id);
   const restReady = others.length > 0 && others.every((other) => !other.lines.some(isOpen));
   const prep = minutesFor(ticket) * MINUTE;
-  // Only slower tickets are worth waiting for: a chai started late must not push back its order's biryani.
-  const slower = others.filter((other) => minutesFor(other) > minutesFor(ticket));
-  const target = restReady ? ticket.queuedAt + prep : Math.max(ticket.queuedAt + prep, ...slower.map((other) => (other.startedAt ?? other.queuedAt) + minutesFor(other) * MINUTE));
+  // Its own start counts, so a dish begun late isn't called late at once. Of the others, only slower tickets are worth waiting for:
+  // a chai started late must not push back its order's biryani.
+  const waitsFor = siblings.filter((other) => other.id === ticket.id || minutesFor(other) > minutesFor(ticket));
+  const target = restReady ? ticket.queuedAt + prep : Math.max(...waitsFor.map((other) => (other.startedAt ?? other.queuedAt) + minutesFor(other) * MINUTE));
   return { ticket, startBy: Math.max(ticket.queuedAt, target - prep), dueAt: Math.max(target, ticket.queuedAt + prep), restReady };
 }
 

@@ -49,10 +49,11 @@ export async function startSession(token: string, expiresAt: string): Promise<vo
 
 /**
  * Ends this browser's session and leaves its cookie, which no longer opens anything. For an action whose answer must
- * arrive: deleting a cookie makes Next.js re-render the page with it, and that redirects to sign-in.
+ * arrive: deleting a cookie makes Next.js re-render the page with it, and that redirects to sign-in. A route handler
+ * passes the token from its request.
  */
-export async function revokeSession(): Promise<void> {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+export async function revokeSession(sent?: string): Promise<void> {
+  const token = sent ?? (await cookies()).get(SESSION_COOKIE)?.value;
   if (token && TOKEN_SHAPE.test(token)) await getAccountsRepository().endSession(token);
 }
 

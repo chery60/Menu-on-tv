@@ -253,8 +253,8 @@ describe('the owner', () => {
 });
 
 describe('pairing another device', () => {
-  const collect = async (code: string, deviceSecret: string) => {
-    const request = new Request('http://localhost/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ deviceSecret }) });
+  const collect = async (code: string, deviceSecret: string, session = '') => {
+    const request = new Request('http://localhost/api', { method: 'POST', headers: { 'content-type': 'application/json', cookie: `mt_session=${session}` }, body: JSON.stringify({ deviceSecret }) });
     return ((await (await COLLECT(request, { params: Promise.resolve({ code }) })).json()) as { data: { status: string; token?: string; path?: string } }).data;
   };
 
@@ -270,6 +270,17 @@ describe('pairing another device', () => {
       expect(paired).toMatchObject({ status: 'paired', path: `${path}${paired.token}` });
       expect(await getOrderingRepository().findDevice(kind, paired.token ?? '')).toMatchObject({ restaurantId: restaurant.id });
       expect(await collect(code, deviceSecret)).toEqual({ status: 'unknown' });
+    }
+  });
+
+  it('signs the owner out of a browser that becomes a kiosk or a kitchen display by code', async () => {
+    for (const [index, kind] of (['kitchen', 'kiosk'] as const).entries()) {
+      const { owner } = await cafe(`+91987650001${index}`, `+91987650002${index}`);
+      const { code, deviceSecret } = await getScreensRepository().startPairing(new Date());
+      await actions.pairDeviceAction({ code, kind, name: 'Tablet', stationIds: null });
+      expect(await getAccountsRepository().access(owner.token, new Date())).not.toBeNull();
+      expect(await collect(code, deviceSecret, owner.token)).toMatchObject({ status: 'paired' });
+      expect(await getAccountsRepository().access(owner.token, new Date())).toBeNull();
     }
   });
 
