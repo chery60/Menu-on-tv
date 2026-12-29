@@ -1,0 +1,54 @@
+import { ArrowRight } from 'lucide-react';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Suspense } from 'react';
+import { OwnerFrame } from '@/components/owner/owner-frame';
+
+export const metadata: Metadata = {
+  title: 'Connect a screen',
+  robots: { index: false, follow: false },
+};
+
+interface ConnectPageProps {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+const KINDS = [
+  { href: '/studio/tvs?code=', name: 'A TV for guests', line: 'Shows your menu.' },
+  { href: '/studio/orders/setup?kind=kitchen&code=', name: 'A kitchen display', line: 'Shows orders to make.' },
+  { href: '/studio/orders/setup?kind=kiosk&code=', name: 'A kiosk', line: 'Guests order takeaway on it.' },
+] as const;
+
+async function Choices({ searchParams }: ConnectPageProps) {
+  const { code } = await searchParams;
+  const safe = typeof code === 'string' ? code.replace(/[^A-Za-z0-9]/g, '').slice(0, 8) : '';
+  return (
+    <ul className="mt-6 border-t border-hairline">
+      {KINDS.map(({ href, name, line }) => (
+        <li key={name} className="border-b border-hairline">
+          <Link href={`${href}${safe}`} className="flex min-h-20 items-center justify-between gap-4 px-1 py-4 hover:bg-telly-soft">
+            <span>
+              <span className="block text-lg font-semibold">{name}</span>
+              <span className="block text-night-soft">{line}</span>
+            </span>
+            <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Where a screen's pairing QR lands on the owner's phone: say what the screen is, and its code goes along. */
+export default function ConnectPage(props: ConnectPageProps) {
+  return (
+    <OwnerFrame>
+      <div className="mx-auto max-w-lg">
+        <h1 className="font-display text-[clamp(2rem,6vw,3rem)] leading-[0.95]">What is this screen?</h1>
+        <Suspense fallback={<div className="mt-6 h-60 animate-pulse bg-page" aria-label="Loading" />}>
+          <Choices {...props} />
+        </Suspense>
+      </div>
+    </OwnerFrame>
+  );
+}

@@ -39,9 +39,15 @@ function savePending(pending: Pending | null): void {
   }
 }
 
+/** The page this screen opens once paired: the server says which, since the owner chose what the screen is. */
+export function pairedPath(data: { readonly token?: string; readonly path?: string } | undefined): string | null {
+  if (data?.path && /^\/(?!\/)/.test(data.path)) return data.path;
+  return data?.token ? `/s/${data.token}` : null;
+}
+
 /**
- * The TV side of pairing: show a code and a QR, then wait. Once the owner enters the code, this TV
- * receives its own screen link and opens it. The TV's secret stays in this browser.
+ * The screen's side of pairing: show a code and a QR, then wait. Once the owner enters the code as a TV, a kitchen
+ * display or a kiosk, this screen receives its own link and opens it. Its secret stays in this browser.
  */
 export function PairScreen() {
   const [view, setView] = useState<View>({ kind: 'starting' });
@@ -80,11 +86,12 @@ export function PairScreen() {
           body: JSON.stringify({ deviceSecret: pending.deviceSecret }),
           cache: 'no-store',
         });
-        const body = (await response.json()) as Envelope<{ status: string; token?: string }>;
+        const body = (await response.json()) as Envelope<{ status: string; token?: string; path?: string }>;
         const status = body.data?.status;
-        if (status === 'paired' && body.data?.token) {
+        const paired = status === 'paired' ? pairedPath(body.data) : null;
+        if (paired) {
           savePending(null);
-          window.location.replace(`/s/${body.data.token}`);
+          window.location.replace(paired);
           return;
         }
         if (status === 'expired' || status === 'unknown') {
@@ -108,17 +115,19 @@ export function PairScreen() {
 
   return (
     <main className="scr-message">
-      <p className="scr-message-title">Connect this TV to MenuOnTV.</p>
+      <p className="scr-message-title">Connect this screen to MenuOnTV.</p>
       {view.kind === 'waiting' ? (
         <>
           <p className="scr-message-body">
-            On your phone, open the TVs tab in MenuOnTV (<strong>{view.pending.studioUrl.replace(/^https?:\/\//, '')}</strong>) and enter this code:
+            On your phone, sign in at <strong>{new URL(view.pending.studioUrl).host}/studio</strong> and enter this code.
+            <br />
+            For a TV, use the <strong>TVs</strong> tab. For a kitchen display or a kiosk, use the <strong>Orders</strong> tab.
           </p>
           <p className="scr-pair-code" aria-label={`Code ${view.pending.code.split('').join(' ')}`}>
             {view.pending.code}
           </p>
           <span className="scr-pair-qr" role="img" aria-label="Or scan this QR code with your phone" dangerouslySetInnerHTML={{ __html: view.pending.qrSvg }} />
-          <p className="scr-message-body">Or scan the code with your phone. This code works for 10 minutes.</p>
+          <p className="scr-message-body">Or scan the QR code with your phone. This code works for 10 minutes.</p>
         </>
       ) : view.kind === 'error' ? (
         <p className="scr-message-body" role="alert">
