@@ -121,3 +121,24 @@ What this means:
 
 Call HQ made, which the founder can overrule:
 - **A kiosk may stay signed in,** so an owner can try it on their own computer. The page warns that guests could then open the account. A kiosk that stays signed in must not be left with guests.
+
+## D7: Counter orders, bills and rush hour
+
+2026-12-29
+
+> "start building counter orders and billing, and also proceed with multiple orders getting placed at once. Like when n number of orders are placed at a given point of time, how we will handle those particular requests. Think from a CTO standpoint and then add all those guardrails and management development, and then proceed with the rest of the development. So scope this end-to-end and then implement this with top-notch quality."
+
+What this means:
+- **Rush hour first** ([PRD](prd/mt-107-rush-hour.md)): what happens when many guests order at the same moment, and what the owner can do about it.
+- **Counter orders** (MT-111), then **bills by table and payments** (MT-103, MT-113 and the part of MT-112 that has no tax in it) ([PRD](prd/mt-111-counter-and-bills.md)).
+- The work is on the branch `feature/counter-billing`. Merging and publishing wait for the founder's review.
+
+Calls HQ made, which the founder can overrule:
+- **Bills carry no GST details yet.** D5 says no tax rule is built from memory, and an accountant hasn't answered the questions in [the roadmap](roadmap-pos.md). So the document is called "Bill": no GSTIN, no tax lines, never "tax invoice". Bills made now are kept whole, so tax details can be added to later ones.
+- **A bill gets its number when it is paid.** Before that, the counter shows and prints the amount to pay, without a number. So no numbered bill is ever unpaid, edited or thrown away.
+- **Bills and payments can't be changed or deleted,** by the app or by a bug: the database refuses. A refund is its own record beside the bill.
+- **Bills hold nothing about the guest:** no name and no notes. They stay after their orders are deleted (D3), until the accountant says how long to keep them.
+- **We record how a guest paid; we never check it.** No screen says a payment was verified.
+- **Staff can take orders, payments and give refunds. Discounts are for owners,** unless an owner lets staff give them.
+- **Combo and happy-hour prices are charged everywhere:** the QR menu, the kiosk and the counter.
+- **Not for real restaurants yet.** The live site still shows sign-in codes on screen (MT-14), so anyone who knows an owner's email could open their takings. That has to be fixed before billing is published.
