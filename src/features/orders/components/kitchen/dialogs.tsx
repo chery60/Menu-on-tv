@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatRupees } from '@/features/screen/loop';
 import type { BoardOrder, BoardTicket } from '../../contract';
 import type { KitchenMove } from '../../schema';
-import { minutesSince, openLines, where } from './board-view';
+import { CANCEL_REASONS, minutesSince, openLines, where } from './board-view';
 
 /** A kitchen dialog: big targets, and Esc, the X or a tap outside closes it. */
 function KitchenDialog({ title, onClose, children }: { readonly title: string; readonly onClose: () => void; readonly children: ReactNode }) {
@@ -27,9 +27,6 @@ function KitchenDialog({ title, onClose, children }: { readonly title: string; r
     </dialog>
   );
 }
-
-/** Written for the guest, who reads the one the cook picks. */
-export const CANCEL_REASONS = ['Sorry, we’ve run out of what you ordered.', 'Sorry, the kitchen is closing.', 'Sorry, we’re too busy to make this now.', 'Cancelled at the counter.'] as const;
 
 function CancelReasons({ number, onPick, onKeep }: { readonly number: number; readonly onPick: (reason: string) => void; readonly onKeep: () => void }) {
   return (

@@ -1,6 +1,7 @@
 'use client';
 
 import { AlertTriangle, LoaderCircle, Undo2, Volume2, VolumeX } from 'lucide-react';
+import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BoardTicket, BoardTotal, KitchenBoard } from '../../contract';
 import type { KitchenMove } from '../../schema';
@@ -128,7 +129,7 @@ function Message({ kitchen }: { readonly kitchen: Kitchen }) {
 }
 
 /** The kitchen display: what to make next on the left, what is on now beside it, and how many of each along the foot. */
-export function KitchenBoardView({ kitchen, board }: { readonly kitchen: Kitchen; readonly board: KitchenBoard }) {
+export function KitchenBoardView({ kitchen, board, fromOrders = false }: { readonly kitchen: Kitchen; readonly board: KitchenBoard; /** Opened by the owner on their own device, so there is somewhere to go back to. */ readonly fromOrders?: boolean }) {
   const { leaving, act, undo, lastTap } = kitchen;
   const held = useHeld();
   const now = useNow(kitchen.clockOffset);
@@ -237,7 +238,12 @@ export function KitchenBoardView({ kitchen, board }: { readonly kitchen: Kitchen
       {quiet ? (
         <div className="kds-quiet">
           <p>No orders to make.</p>
-          <p>New orders show here with a chime. Keep this page open and on screen.</p>
+          <p>{fromOrders && [...board.ready, ...board.recent].some((order) => order.test) ? 'Your test order is done. Guests’ orders arrive the same way, with a chime. Keep this page open and on screen.' : 'New orders show here with a chime. Keep this page open and on screen.'}</p>
+          {fromOrders ? (
+            <Link href="/studio/orders" className="kds-button is-light">
+              Go back to Orders
+            </Link>
+          ) : null}
         </div>
       ) : (
         <div className="kds-rail">

@@ -28,5 +28,5 @@ export function KitchenDisplay({ token }: { readonly token: string }) {
       </main>
     );
   }
-  return <KitchenBoardView kitchen={kitchen} board={kitchen.board} />;
+  return <KitchenBoardView kitchen={kitchen} board={kitchen.board} fromOrders={new URLSearchParams(window.location.search).get('from') === 'orders'} />;
 }

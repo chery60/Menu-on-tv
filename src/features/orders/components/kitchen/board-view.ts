@@ -46,6 +46,9 @@ export function reasonText(ticket: BoardTicket, board: KitchenBoard, now: number
   }
 }
 
+/** Written for the guest, who reads the one the cook picks. */
+export const CANCEL_REASONS = ['Sorry, we’ve run out of what you ordered.', 'Sorry, the kitchen is closing.', 'Sorry, we’re too busy to make this now.', 'Cancelled at the counter.'] as const;
+
 /* ---------- Taps ---------- */
 
 const advance = (board: KitchenBoard, ids: ReadonlySet<string>, change: (line: BoardLine) => BoardLine): readonly BoardTicket[] =>

@@ -1,0 +1,221 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { Busy, card, Feedback, heading, kicker, primary, quiet } from '@/components/owner/ui';
+import { Sheet } from '@/features/menu/components/sheet';
+import { formatRupees } from '@/features/screen/loop';
+import type { KitchenMove } from '../../schema';
+import type { OrderingActions, OrderRow, OrdersToday } from '../../setup-contract';
+import { CANCEL_REASONS, minutesSince, where } from '../kitchen/board-view';
+import { groupOrders, stateText } from './order-groups';
+import { useRun } from './use-run';
+
+/** shortcut: the counter asks for the page again every few seconds; give it the kitchen's event stream if that gets slow or costly. */
+const REFRESH_MS = 6_000;
+
+type Move = OrderingActions['moveOrderAction'];
+const rupees = (paise: number): string => `₹${formatRupees(paise / 100)}`;
+
+/** Keeps the page current while someone is looking at it and nothing is open on top of it. */
+function useFresh(paused: boolean): void {
+  const router = useRouter();
+  useEffect(() => {
+    if (paused) return;
+    const look = (): void => {
+      if (!document.hidden) router.refresh();
+    };
+    const timer = setInterval(look, REFRESH_MS);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, [paused, router]);
+}
+
+function Dishes({ order }: { readonly order: OrderRow }) {
+  return (
+    <ul className="mt-2 space-y-0.5">
+      {order.dishes.map((dish, index) => (
+        <li key={index} className="break-words">
+          <span className={dish.unavailable ? 'text-night-dim line-through' : ''}>{dish.text}</span>
+          {dish.unavailable ? <span className="text-night-dim"> Ran out</span> : null}
+          {dish.note ? <span className="block text-sm text-night-soft">Note: {dish.note}</span> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Asks first: cancelling and money can't be taken back. */
+function OrderSheet({ order, move, onClose }: { readonly order: OrderRow; readonly move: Move; readonly onClose: () => void }) {
+  const [cancelling, setCancelling] = useState(false);
+  const { pending, state, run } = useRun();
+  const act = (next: KitchenMove): void => run(() => move(next), onClose);
+  return (
+    <Sheet title={`Order ${order.number}, ${where(order)}`} onClose={onClose}>
+      <p className="font-semibold">
+        {stateText(order)}, {rupees(order.totalPaise)}
+        {order.paid ? ', paid' : ''}
+      </p>
+      <Dishes order={order} />
+      <div className="mt-5 grid gap-2 border-t border-hairline pt-5">
+        {cancelling ? (
+          <>
+            <p className="font-semibold">Cancel order {order.number}? Pick what the guest is told.</p>
+            {CANCEL_REASONS.map((reason) => (
+              <button key={reason} type="button" className={`${quiet} h-auto! min-h-12 justify-start! py-2 text-left`} disabled={pending} onClick={() => act({ type: 'cancel', orderId: order.orderId, reason })}>
+                {reason}
+              </button>
+            ))}
+            <button type="button" className={`${primary}`} onClick={() => setCancelling(false)}>
+              Keep the order
+            </button>
+          </>
+        ) : (
+          <>
+            {order.paid ? null : (
+              <button type="button" className={primary} disabled={pending} onClick={() => act({ type: 'paid', orderId: order.orderId })}>
+                <Busy pending={pending}>{rupees(order.totalPaise)} paid</Busy>
+              </button>
+            )}
+            <button type="button" className={`${quiet} h-12`} onClick={() => setCancelling(true)}>
+              Cancel this order
+            </button>
+          </>
+        )}
+      </div>
+      <Feedback state={state} />
+    </Sheet>
+  );
+}
+
+function OrderCard({ order, now, move, onOpen, onMoved }: { readonly order: OrderRow; readonly now: number; readonly move: Move; readonly onOpen: () => void; readonly onMoved: (order: OrderRow) => void }) {
+  const { pending, state, run } = useRun();
+  const { orderId } = order;
+  const next: { readonly text: string; readonly move: KitchenMove } | null = order.refundDue
+    ? { text: 'Mark refunded', move: { type: 'refunded', orderId } }
+    : order.state === 'ready'
+      ? { text: order.service === 'takeaway' ? 'Collected' : 'Served', move: { type: 'complete', orderId } }
+      : null;
+  return (
+    <li className="flex flex-col border border-hairline bg-page p-4">
+      <div className="flex items-start gap-3">
+        <span className="tabular font-display text-[2.4rem] leading-none">{order.number}</span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold break-words">
+            {where(order)}
+            {order.pickupName ? `, ${order.pickupName}` : ''}
+          </p>
+          <p className="text-sm text-night-soft">
+            {stateText(order)}, {minutesSince(order.placedAt, now)} min ago
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="tabular font-semibold">{rupees(order.totalPaise)}</p>
+          <p className={`text-sm ${order.paid ? 'text-chutney-deep' : 'text-night-soft'}`}>{order.paid ? 'Paid' : 'Not paid'}</p>
+        </div>
+      </div>
+      {order.test ? <p className={`${kicker} mt-2`}>Test order, not counted in today’s total</p> : null}
+      {order.reason ? <p className="mt-2 text-sm text-night-soft">Guest was told: {order.reason}</p> : null}
+      <Dishes order={order} />
+      <div className="mt-auto flex gap-2 pt-4">
+        {next ? (
+          <button type="button" className={`${primary} flex-1`} disabled={pending} onClick={() => run(() => move(next.move), () => onMoved(order))}>
+            <Busy pending={pending}>{next.text}</Busy>
+          </button>
+        ) : order.awaitingPayment ? (
+          <button type="button" className={`${primary} flex-1`} onClick={onOpen}>
+            Take payment
+          </button>
+        ) : null}
+        {order.refundDue && order.state !== 'ready' && order.state !== 'preparing' && order.state !== 'placed' ? null : (
+          <button type="button" className={`${quiet} h-12 ${next || order.awaitingPayment ? '' : 'flex-1'}`} onClick={onOpen} aria-label={`Pay or cancel order ${order.number}`}>
+            {order.paid ? 'Cancel' : 'Pay or cancel'}
+          </button>
+        )}
+      </div>
+      <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
+    </li>
+  );
+}
+
+/** Today's orders at the counter, live, for owners and staff. */
+export function LiveOrders({ orders, now, move }: { readonly orders: OrdersToday; readonly now: number; readonly move: Move }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [last, setLast] = useState<OrderRow | null>(null);
+  const back = useRun();
+  useFresh(open !== null || back.pending);
+  const groups = groupOrders(orders);
+  const order = orders.open.find((entry) => entry.orderId === open);
+  const bringBack = (orderId: string): void => back.run(() => move({ type: 'reopen', orderId }), () => setLast(null));
+
+  return (
+    <section aria-labelledby="live-title" className="space-y-5">
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id="live-title" className={heading}>
+          Orders now.
+        </h2>
+        <div role="status" className="flex items-center gap-3 text-sm">
+          {last ? (
+            <>
+              Order {last.number} {last.service === 'takeaway' ? 'collected' : 'served'}.
+              <button type="button" className={quiet} disabled={back.pending} onClick={() => bringBack(last.orderId)}>
+                <Busy pending={back.pending}>Undo</Busy>
+              </button>
+            </>
+          ) : null}
+        </div>
+      </div>
+      <Feedback state={back.state.status === 'error' ? back.state : { status: 'idle' }} />
+      {groups.length === 0 ? <p className={`${card} text-night-soft`}>No orders right now. New ones show here by themselves.</p> : null}
+      {groups.map((group) => (
+        <div key={group.id}>
+          <h3 className="mb-2 font-semibold">
+            {group.title} <span className="tabular text-night-dim">{group.orders.length}</span>
+          </h3>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {group.orders.map((entry) => (
+              <OrderCard key={entry.orderId} order={entry} now={now} move={move} onOpen={() => setOpen(entry.orderId)} onMoved={(moved) => setLast(moved.refundDue ? null : moved)} />
+            ))}
+          </ul>
+        </div>
+      ))}
+      <details className={card}>
+        <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 font-semibold">
+          Finished today
+          <span className="tabular text-right font-normal text-night-soft">
+            {orders.completedCount === 1 ? '1 order' : `${orders.completedCount} orders`}, {rupees(orders.completedPaise)}
+          </span>
+        </summary>
+        {orders.done.length === 0 ? (
+          <p className="mt-2 text-night-soft">Nothing has finished yet today.</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-hairline border-t border-hairline">
+            {orders.done.map((entry) => (
+              <li key={entry.orderId} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="font-semibold">
+                    {entry.number}, {where(entry)}
+                    {entry.test ? ', test' : ''}
+                  </p>
+                  <p className="text-sm text-night-soft">
+                    {stateText(entry)}, {rupees(entry.totalPaise)}
+                    {entry.reason ? `. ${entry.reason}` : ''}
+                  </p>
+                </div>
+                {entry.state === 'completed' ? (
+                  <button type="button" className={quiet} disabled={back.pending} onClick={() => bringBack(entry.orderId)} aria-label={`Bring back order ${entry.number}`}>
+                    Bring back
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
+      {order ? <OrderSheet key={order.orderId} order={order} move={move} onClose={() => setOpen(null)} /> : null}
+    </section>
+  );
+}
