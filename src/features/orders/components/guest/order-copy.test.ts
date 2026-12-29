@@ -41,6 +41,7 @@ describe('the ready alert', () => {
     expect(shouldRing(cooking, ready)).toBe(true);
     expect(shouldRing(ready, ready)).toBe(false);
     expect(shouldRing(null, ready)).toBe(false);
+    expect(shouldRing(order({ state: 'completed' }), ready)).toBe(false);
   });
 
   test('knows when the kitchen took a ready order back', () => {

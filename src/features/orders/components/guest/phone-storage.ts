@@ -19,7 +19,8 @@ const visitSchema = z.object({
         note: z.string().max(ORDER_LIMITS.note),
       }),
     )
-    .max(ORDER_LIMITS.lines),
+    .max(ORDER_LIMITS.lines)
+    .readonly(),
   service: z.enum(SERVICES).nullable(),
   tableId: z.string().nullable(),
   pickupName: z.string().max(ORDER_LIMITS.pickupName),

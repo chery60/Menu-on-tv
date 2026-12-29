@@ -13,8 +13,8 @@ export interface OrderWords {
   readonly title: string;
 }
 
-/** Rings only on the change to Ready, not when an order that is already ready is opened. */
-export const shouldRing = (before: GuestOrder | null, after: GuestOrder): boolean => before !== null && before.state !== 'ready' && after.state === 'ready';
+/** Rings when the kitchen finishes, not when an order that is already ready is opened, or brought back after it was collected. */
+export const shouldRing = (before: GuestOrder | null, after: GuestOrder): boolean => (before?.state === 'placed' || before?.state === 'preparing') && after.state === 'ready';
 
 /** The kitchen took a Ready order back to finish something. */
 export const wasBroughtBack = (before: GuestOrder | null, after: GuestOrder): boolean => before?.state === 'ready' && (after.state === 'preparing' || after.state === 'placed');
@@ -44,7 +44,7 @@ function words(order: GuestOrder, broughtBack: boolean): Omit<OrderWords, 'title
     case 'cancelled':
       return { tone: 'over', headline: 'Order cancelled.', line: order.reason ?? 'The kitchen won’t make this order.' };
     case 'closed':
-      return { tone: 'over', headline: 'Order closed.', line: order.reason ?? 'It wasn’t paid for in time, so the kitchen didn’t start it.' };
+      return { tone: 'over', headline: 'Order closed.', line: order.reason ?? 'Ask the staff if you need help.' };
   }
 }
 
