@@ -28,6 +28,7 @@ export const menu = (dishes: readonly GuestDish[], changes: Partial<GuestMenu> =
   specialId: null,
   fssai: false,
   categories: [{ id: 'c1', name: 'Dosas', nameHi: '', dishes }],
+  deals: [],
   businessDay: '2026-12-29',
   ...changes,
 });

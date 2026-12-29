@@ -1,8 +1,7 @@
 'use client';
 
 import { TriangleAlert } from 'lucide-react';
-import Link from 'next/link';
-import { Busy, Feedback, primary, quiet, textLink } from '@/components/owner/ui';
+import { Busy, Feedback, primary, quiet } from '@/components/owner/ui';
 import type { OrderingActions, OrderingSetup } from '../../setup-contract';
 import { useRun } from './use-run';
 import { UseThisDevice } from './use-this-device';
@@ -14,7 +13,6 @@ interface StatusProps {
   readonly kitchenOn: boolean;
   /** False before the first kitchen display is set up, while the checklist is asking for one. */
   readonly hasDisplay: boolean;
-  readonly dealOnTv: string | null;
   /** Orders nobody has started, and how many may wait before guests are held. */
   readonly waiting: number;
   readonly maxWaiting: number;
@@ -22,7 +20,7 @@ interface StatusProps {
 }
 
 /** Whether guests can order right now, and the one thing to do if they can't. */
-export function OrderingStatus({ restaurantId, isOwner, mode, kitchenOn, hasDisplay, dealOnTv, waiting, maxWaiting, actions }: StatusProps) {
+export function OrderingStatus({ restaurantId, isOwner, mode, kitchenOn, hasDisplay, waiting, maxWaiting, actions }: StatusProps) {
   const pause = useRun();
   const paused = mode === 'paused';
   const live = !paused && kitchenOn;
@@ -65,20 +63,6 @@ export function OrderingStatus({ restaurantId, isOwner, mode, kitchenOn, hasDisp
         </button>
       </div>
       <Feedback state={pause.state.status === 'error' ? pause.state : { status: 'idle' }} />
-      {dealOnTv ? (
-        <p className="border-l-4 border-night bg-telly-soft p-4">
-          Your TV is showing <strong>{dealOnTv}</strong>, but orders charge the menu price. Give guests the deal price at the counter
-          {isOwner ? (
-            <>
-              , or{' '}
-              <Link href="/studio/promos" className={textLink}>
-                change it in Promos
-              </Link>
-            </>
-          ) : null}
-          .
-        </p>
-      ) : null}
     </div>
   );
 }

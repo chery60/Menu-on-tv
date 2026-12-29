@@ -1,0 +1,42 @@
+import { OrderingError, totalOf, withLines } from './lifecycle';
+import { isOver, type Order, type OrderLine } from './schema';
+
+/** Staff changing an order that is already placed (MT-111). Pure; the page uses `withoutLines` to show the new total first. */
+
+/** Every line an order may hold after dishes are added to it. */
+const MOST_LINES = 100;
+/** Enough to know a change that is sent again after a lost reply. */
+const KEYS_KEPT = 20;
+
+export interface Amendment {
+  /** Made by the page for this one change, so sending it twice makes it once. */
+  readonly key: string;
+  readonly add: readonly OrderLine[];
+  readonly remove: readonly string[];
+  /** What staff saw the order come to after the change. */
+  readonly seenTotalPaise: number;
+}
+
+/**
+ * The lines left after taking some off. A combo with a dish gone isn't a combo: its other dishes go back to the menu
+ * price. (When the kitchen runs out instead, the guest keeps the deal.)
+ */
+export function withoutLines<L extends Pick<OrderLine, 'id' | 'itemId' | 'paise' | 'deal'>>(lines: readonly L[], remove: readonly string[]): readonly L[] {
+  const gone = lines.filter((line) => remove.includes(line.id));
+  const isBroken = (line: L): boolean => gone.some((other) => other.deal && other.deal.id === line.deal?.id && other.itemId !== line.itemId);
+  return lines.filter((line) => !gone.includes(line)).map((line) => (line.deal && isBroken(line) ? { ...line, paise: line.deal.menuPaise, deal: undefined } : line));
+}
+
+export function amendOrder(order: Order, { key, add, remove, seenTotalPaise }: Amendment, now: Date): Order {
+  if (order.changeKeys?.includes(key)) return order;
+  if (isOver(order.state)) throw new OrderingError(`Order ${order.number} has finished. Start a new order instead.`);
+  if (order.paidAt) throw new OrderingError(`Order ${order.number} is already paid. Start a new order for more dishes.`);
+  const started = order.lines.find((line) => remove.includes(line.id) && line.state !== 'waiting');
+  if (started) throw new OrderingError(`The kitchen has already started ${started.name}, so it stays on the order.`);
+  const at = now.toISOString();
+  const lines = [...withoutLines(order.lines, remove), ...add.map((line) => ({ ...line, addedAt: at }))];
+  if (!lines.some((line) => line.state !== 'unavailable')) throw new OrderingError('That takes everything off. Cancel the order instead.');
+  if (lines.length > MOST_LINES) throw new OrderingError(`Order ${order.number} is full. Start a new order for more dishes.`);
+  if (totalOf(lines.filter((line) => line.state !== 'unavailable')) !== seenTotalPaise) throw new OrderingError('This order or its prices just changed. Check the new total, then send it again.');
+  return { ...withLines(order, lines, at), changeKeys: [...(order.changeKeys ?? []), key].slice(-KEYS_KEPT) };
+}

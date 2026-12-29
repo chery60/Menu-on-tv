@@ -4,6 +4,7 @@ import { getAccountsRepository } from '@/features/accounts/repository';
 import { getScreensRepository } from '@/features/screens/repository';
 import { getOrderingRepository } from './ordering-repository';
 import type { KitchenMove } from './schema';
+import type { CounterActions } from './counter-contract';
 import type { OrderingActions, OrderingSetup } from './setup-contract';
 import { newOrdering } from './settings';
 import { loadOrderingSetup, loadOrdersToday } from './studio';
@@ -23,7 +24,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (name: string) => (session.token && name === 'mt_session' ? { name, value: session.token } : undefined), set: () => undefined, delete: () => undefined }),
 }));
 
-const actions: OrderingActions = await import('@/app/studio/orders/actions');
+const actions: OrderingActions & CounterActions = await import('@/app/studio/orders/actions');
 
 beforeAll(startPostgres, 60_000);
 afterAll(stopPostgres);
@@ -239,7 +240,7 @@ describe.each(STORES)('the setup, on %s', (store) => {
 
   describe('who may do what (11)', () => {
     /** Every action the page has, aimed at a restaurant's real ids. A new action fails the check until it is listed. */
-    const calls = (of: Cafe, deviceId: string, stationId: string, orderId: string): Record<keyof OrderingActions, () => Promise<{ status: string }>> => ({
+    const calls = (of: Cafe, deviceId: string, stationId: string, orderId: string): Record<keyof OrderingActions | keyof CounterActions, () => Promise<{ status: string }>> => ({
       turnOnOrderingAction: () => actions.turnOnOrderingAction(20),
       setOrderingModeAction: () => actions.setOrderingModeAction('off'),
       updateOrderingAction: () => actions.updateOrderingAction({ payFirst: true, dineIn: false, startNumber: 700 }),
@@ -258,8 +259,10 @@ describe.each(STORES)('the setup, on %s', (store) => {
       removeDeviceAction: () => actions.removeDeviceAction(deviceId),
       sendTestOrderAction: () => actions.sendTestOrderAction(),
       moveOrderAction: () => actions.moveOrderAction({ type: 'cancel', orderId, reason: 'x' }),
+      placeCounterOrderAction: () => actions.placeCounterOrderAction(cart(dishes('dosa'), { service: 'dine-in', tableId: of.tables[0].id })),
+      changeOrderAction: () => actions.changeOrderAction({ orderId, key: 'k', add: dishes('chai'), remove: [], seenTotalPaise: 15_000 }),
     });
-    const STAFF_TOO = ['pausePlaceAction', 'cancelWaitingAction', 'moveOrderAction'];
+    const STAFF_TOO = ['pausePlaceAction', 'cancelWaitingAction', 'moveOrderAction', 'placeCounterOrderAction', 'changeOrderAction'];
     async function targets() {
       await actions.saveStationAction({ id: null, name: 'Grill', categoryIds: ['tandoor'] });
       const { secret } = await placed(cafe.tables[1].link, cart(dishes('dosa')));

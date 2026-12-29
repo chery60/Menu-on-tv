@@ -6,6 +6,7 @@ import type { Menu, MenuCategoryData, MenuItemData } from '@/features/menu/schem
 import { photoUrl } from '@/features/menu/to-screen';
 import { emojiFor } from '@/features/screen/visitor-menu';
 import type { LocalClock } from '@/lib/local-date';
+import type { Deal } from './deals';
 import type { GuestCategory, GuestDish, GuestMenu, GuestOrder, GuestTable, OrderRefusal } from './contract';
 import { capRefusal, waitingFor } from './day';
 import { isAwaitingPayment, refundPaise } from './lifecycle';
@@ -98,16 +99,27 @@ export interface GuestMenuParts {
   readonly kitchenOn: boolean;
   /** The restaurant's open orders. */
   readonly open: readonly Order[];
+  readonly deals: readonly Deal[];
   readonly clock: LocalClock;
   readonly businessDay: string;
 }
 
-/** The same dishes, prices and sold-out marks as the TV shows at this moment, in paise. */
-export function guestMenu({ restaurant, menu, ordering, source, kitchenOn, open, clock, businessDay }: GuestMenuParts): GuestMenu {
-  const categories = menu.categories
+/** What is served at this moment. */
+export const servedNow = (menu: Menu, clock: LocalClock, fssai: boolean): readonly GuestCategory[] =>
+  menu.categories
     .filter((category) => showsAt(category.daypart ?? null, clock))
-    .map((category) => guestCategory(category, clock.today, restaurant.fssai))
+    .map((category) => guestCategory(category, clock.today, fssai))
     .filter((category) => category.dishes.length > 0);
+
+/** The deals whose every dish is served at this moment. */
+export function dealsServed(deals: readonly Deal[], categories: readonly GuestCategory[]): readonly Deal[] {
+  const served = new Set(categories.flatMap((category) => category.dishes.map((dish) => dish.id)));
+  return deals.filter((deal) => deal.dishes.every((dish) => served.has(dish.itemId)));
+}
+
+/** The same dishes, prices and sold-out marks as the TV shows at this moment, in paise. */
+export function guestMenu({ restaurant, menu, ordering, source, kitchenOn, open, deals, clock, businessDay }: GuestMenuParts): GuestMenu {
+  const categories = servedNow(menu, clock, restaurant.fssai);
   const special = todaysSpecial(menu, clock.today)?.item.id;
   const specialOn = categories.some((category) => category.dishes.some((dish) => dish.id === special && !dish.soldOut));
   // Said before they choose, not after: a full kitchen would refuse the order.
@@ -125,6 +137,7 @@ export function guestMenu({ restaurant, menu, ordering, source, kitchenOn, open,
     specialId: special && specialOn ? special : null,
     fssai: restaurant.fssai,
     categories,
+    deals: dealsServed(deals, categories),
     businessDay,
   };
 }
@@ -149,7 +162,7 @@ export function guestOrder(restaurant: string, order: Order, open: readonly Orde
     paid: order.paidAt !== null,
     refundDue: refundPaise(order) > 0,
     reason: order.reason,
-    lines: order.lines.map(({ name, nameHi, size, quantity, paise, note, state }) => ({ name, nameHi, size, quantity, paise, note, state })),
+    lines: order.lines.map(({ name, nameHi, size, quantity, paise, note, state, deal }) => ({ name, nameHi, size, quantity, paise, note, state, ...(deal ? { deal: deal.name } : {}) })),
     totalPaise: order.totalPaise,
     ahead: ordersAhead(order, open),
     canCancel: order.state === 'placed',

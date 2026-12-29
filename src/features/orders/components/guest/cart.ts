@@ -1,5 +1,6 @@
 import { formatPaise } from '@/features/menu/money';
 import type { GuestDish, GuestMenu } from '../../contract';
+import { applyDeals } from '../../deals';
 import { ORDER_LIMITS, type OrderService, type PlaceOrderInput } from '../../schema';
 
 /**
@@ -23,8 +24,12 @@ export type LineProblem = 'sold-out' | 'gone';
 export interface PricedLine extends CartLine {
   readonly key: string;
   readonly dish: GuestDish | null;
-  /** For one; 0 while the line can't be ordered. */
+  /** On the menu, for one; 0 while the line can't be ordered. */
   readonly paise: number;
+  /** For all of them, with any deal. */
+  readonly totalPaise: number;
+  /** The deals that lowered it, by name. */
+  readonly deals: readonly string[];
   readonly problem: LineProblem | null;
 }
 
@@ -78,17 +83,23 @@ export function setNote(cart: Cart, key: string, note: string): Cart {
   return cart.filter((candidate) => candidate !== line).map((candidate) => (candidate === twin ? { ...twin, quantity: twin.quantity + line.quantity } : candidate));
 }
 
-export function priceCart(cart: Cart, menu: Pick<GuestMenu, 'categories'>): PricedCart {
+export function priceCart(cart: Cart, menu: Pick<GuestMenu, 'categories' | 'deals'>): PricedCart {
   const dishes = new Map(menu.categories.flatMap((category) => category.dishes.map((dish) => [dish.id, dish] as const)));
-  const lines = cart.map((line): PricedLine => {
+  const found = cart.map((line) => {
     const dish = dishes.get(line.itemId) ?? null;
     const price = dish?.prices.find((candidate) => candidate.size === line.size);
     const problem: LineProblem | null = !dish || !price ? 'gone' : dish.soldOut ? 'sold-out' : null;
     return { ...line, key: lineKey(line), dish, paise: problem || !price ? 0 : price.paise, problem };
   });
+  const parts = applyDeals(found.map((line) => (line.problem ? { ...line, quantity: 0 } : line)), menu.deals);
+  const lines = found.map((line, index): PricedLine => ({
+    ...line,
+    totalPaise: parts[index].reduce((sum, part) => sum + part.paise * part.quantity, 0),
+    deals: parts[index].flatMap((part) => part.deal?.name ?? []),
+  }));
   return {
     lines,
-    totalPaise: lines.reduce((sum, line) => sum + line.paise * line.quantity, 0),
+    totalPaise: lines.reduce((sum, line) => sum + line.totalPaise, 0),
     dishes: lines.reduce((sum, line) => sum + line.quantity, 0),
     blocked: lines.some((line) => line.problem !== null),
   };

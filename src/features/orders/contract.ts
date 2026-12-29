@@ -1,5 +1,6 @@
 import type { Allergen } from '@/features/menu/schema';
 import type { Badge } from '@/features/screen/types';
+import type { Deal } from './deals';
 import type { LineState, OrderService, OrderSource, OrderState } from './schema';
 import type { TicketReason } from './sequence';
 
@@ -70,6 +71,8 @@ export interface GuestMenu {
   readonly specialId: string | null;
   readonly fssai: boolean;
   readonly categories: readonly GuestCategory[];
+  /** Combo and happy-hour prices on the TV now, which the cart charges too. */
+  readonly deals: readonly Deal[];
   readonly businessDay: string;
 }
 
@@ -94,6 +97,8 @@ export interface GuestOrderLine {
   readonly paise: number;
   readonly note: string;
   readonly state: LineState;
+  /** The promo whose price this is. */
+  readonly deal?: string;
 }
 
 export interface GuestOrder {

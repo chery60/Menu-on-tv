@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import type { Restaurant } from '@/features/accounts/schema';
 import { getMenusRepository } from '@/features/menu/repository';
+import { getPromosRepository } from '@/features/promos/repository';
 import { hashSecret } from '@/features/screens/tokens';
 import { localClock } from '@/lib/local-date';
 import { sharedRead } from '@/lib/shared-read';
@@ -14,7 +15,7 @@ import { cancelByGuest } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
 import type { PlaceOutcome, PlaceRequest } from './orders-repository';
 import { getOrdersRepository } from './orders-store';
-import { priceCart } from './pricing';
+import { dealsOnAir, priceCart } from './pricing';
 import { pushPublicKey } from './push';
 import type { PushTarget } from './push-target';
 import { isOver, orderSecretSchema, type Order, type PlaceOrderInput } from './schema';
@@ -29,7 +30,7 @@ export interface Guest {
   readonly source: GuestSource;
 }
 
-const timeZoneOf = (restaurant: Restaurant): string => restaurant.outlets[0].timeZone;
+export const timeZoneOf = (restaurant: Restaurant): string => restaurant.outlets[0].timeZone;
 
 /** The guest behind a table's or the reception's link, or null when it no longer works. */
 export async function guestByLink(link: string): Promise<Guest | null> {
@@ -47,15 +48,16 @@ export async function guestAtKiosk(token: string, now: Date): Promise<Guest | nu
   return { restaurant, ordering: found.ordering, source: { kind: 'kiosk', device: found.device } };
 }
 
-async function isKitchenOn({ restaurant, ordering }: Pick<Guest, 'restaurant' | 'ordering'>, now: Date): Promise<boolean> {
+export async function isKitchenOn({ restaurant, ordering }: Pick<Guest, 'restaurant' | 'ordering'>, now: Date): Promise<boolean> {
   return displaysOn(ordering, await getOrdersRepository().checkIns(restaurant.id), now.getTime()).length > 0;
 }
 
 export async function loadGuestMenu(guest: Guest, now: Date): Promise<GuestMenu> {
   const { restaurant, ordering, source } = guest;
-  const [menu, kitchenOn, open] = await Promise.all([getMenusRepository().get(restaurant.id, now), isKitchenOn(guest, now), getOrdersRepository().open(restaurant.id, now)]);
+  const [menu, promos, kitchenOn, open] = await Promise.all([getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id), isKitchenOn(guest, now), getOrdersRepository().open(restaurant.id, now)]);
   const timeZone = timeZoneOf(restaurant);
-  return guestMenu({ restaurant, menu, ordering, source, kitchenOn, open, clock: localClock(now, timeZone), businessDay: businessDay(now, timeZone) });
+  const clock = localClock(now, timeZone);
+  return guestMenu({ restaurant, menu, ordering, source, kitchenOn, open, deals: dealsOnAir(promos, menu, clock), clock, businessDay: businessDay(now, timeZone) });
 }
 
 export type NewOrder = Pick<Order, 'source' | 'sourceId' | 'service' | 'table' | 'pickupName' | 'lines' | 'totalPaise' | 'payFirst' | 'test'>;
@@ -83,10 +85,8 @@ export function draftOrder(id: string, restaurant: Restaurant, parts: NewOrder, 
 /** Places the guest's order at today's prices, or says why not. The same secret always gives back the same order. */
 export async function placeGuestOrder(guest: Guest, input: PlaceOrderInput, now: Date): Promise<PlaceOutcome> {
   const { restaurant, ordering, source } = guest;
-  const orders = getOrdersRepository();
-  const secretHash = hashSecret(input.secret);
   // Before any check: a retry after a lost reply must find its order, even if a dish has sold out since.
-  const existing = await orders.bySecret(secretHash, now);
+  const existing = await getOrdersRepository().bySecret(hashSecret(input.secret), now);
   if (existing) return { ok: true, order: existing };
 
   const closed = closedMessage(ordering, source, await isKitchenOn(guest, now));
@@ -94,29 +94,21 @@ export async function placeGuestOrder(guest: Guest, input: PlaceOrderInput, now:
   const served = readService(ordering, source, input);
   if (!served.ok) return served;
 
+  return placePriced(restaurant, ordering, input, { source: source.kind, sourceId: sourceIdOf(source), service: served.service, table: served.table }, now);
+}
+
+/** Prices the order from the menu and today's deals, and places it if that is the total they saw. */
+export async function placePriced(restaurant: Restaurant, ordering: Ordering, input: PlaceOrderInput, from: Pick<Order, 'source' | 'sourceId' | 'service' | 'table'>, now: Date): Promise<PlaceOutcome> {
   const id = randomUUID();
-  const priced = priceCart(await getMenusRepository().get(restaurant.id, now), input.lines, localClock(now, timeZoneOf(restaurant)), id);
+  const clock = localClock(now, timeZoneOf(restaurant));
+  const [menu, promos] = await Promise.all([getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id)]);
+  const priced = priceCart(menu, input.lines, clock, id, dealsOnAir(promos, menu, clock));
   if (!priced.ok) return priced;
   if (priced.totalPaise !== input.seenTotalPaise) {
     return { ok: false, refusal: { kind: 'total', message: 'Prices changed while you were choosing. Check the new total, then order.', totalPaise: priced.totalPaise } };
   }
-  const order = draftOrder(
-    id,
-    restaurant,
-    {
-      source: source.kind,
-      sourceId: sourceIdOf(source),
-      service: served.service,
-      table: served.table,
-      pickupName: input.pickupName,
-      lines: [...priced.lines],
-      totalPaise: priced.totalPaise,
-      payFirst: ordering.payFirst,
-      test: false,
-    },
-    now,
-  );
-  return orders.place({ order, secretHash, startNumber: ordering.startNumber, maxWaiting: ordering.maxWaiting }, now);
+  const order = draftOrder(id, restaurant, { ...from, pickupName: input.pickupName, lines: [...priced.lines], totalPaise: priced.totalPaise, payFirst: ordering.payFirst, test: false }, now);
+  return getOrdersRepository().place({ order, secretHash: hashSecret(input.secret), startNumber: ordering.startNumber, maxWaiting: from.source === 'counter' ? null : ordering.maxWaiting }, now);
 }
 
 interface OwnOrder {

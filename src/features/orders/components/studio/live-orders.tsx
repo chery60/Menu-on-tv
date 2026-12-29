@@ -1,8 +1,9 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Busy, card, Feedback, heading, kicker, primary, quiet } from '@/components/owner/ui';
 import { Sheet } from '@/features/menu/components/sheet';
 import { formatRupees } from '@/features/screen/loop';
@@ -10,10 +11,8 @@ import type { KitchenMove } from '../../schema';
 import type { OrderingActions, OrderRow, OrdersToday } from '../../setup-contract';
 import { CANCEL_REASONS, agoText, where } from '../kitchen/board-view';
 import { groupOrders, isFinished, isOwed, stateText } from './order-groups';
+import { useFresh } from './use-fresh';
 import { useRun } from './use-run';
-
-/** shortcut: the counter asks for the page again every few seconds; give it the kitchen's event stream if that gets slow or costly. */
-const REFRESH_MS = 6_000;
 
 /** The count and total cover the whole day; the list starts with the latest. */
 const SHOWN_DONE = 20;
@@ -22,23 +21,6 @@ type Move = OrderingActions['moveOrderAction'];
 const rupees = (paise: number): string => `₹${formatRupees(paise / 100)}`;
 const owedPaise = (order: OrderRow): number => order.refundPaise ?? order.totalPaise;
 const refund = (order: OrderRow): string => rupees(owedPaise(order));
-
-/** Keeps the page current while someone is looking at it and nothing is open on top of it. */
-function useFresh(paused: boolean): void {
-  const router = useRouter();
-  useEffect(() => {
-    if (paused) return;
-    const look = (): void => {
-      if (!document.hidden) router.refresh();
-    };
-    const timer = setInterval(look, REFRESH_MS);
-    document.addEventListener('visibilitychange', look);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', look);
-    };
-  }, [paused, router]);
-}
 
 function Dishes({ order }: { readonly order: OrderRow }) {
   return (
@@ -101,6 +83,11 @@ function OrderSheet({ order, startWithCancel, move, onClose }: { readonly order:
                 <Busy pending={pending}>{rupees(order.totalPaise)} paid</Busy>
               </button>
             )}
+            {isFinished(order) || order.paid || order.test ? null : (
+              <Link href={`/studio/orders/new?order=${order.orderId}`} className={`${quiet} h-12`}>
+                Add or take off dishes
+              </Link>
+            )}
             {isFinished(order) ? null : (
               <button type="button" className={`${quiet} h-12`} onClick={() => setCancelling(true)}>
                 Cancel this order
@@ -152,8 +139,8 @@ function OrderCard({ order, now, move, onOpen, onMoved }: { readonly order: Orde
           </button>
         ) : null}
         {isFinished(order) ? null : (
-          <button type="button" className={`${quiet} h-12 ${handOver || opens ? '' : 'flex-1'}`} onClick={() => onOpen(order.paid || order.awaitingPayment)} aria-label={`${order.paid || order.awaitingPayment ? 'Cancel' : 'Pay or cancel'} order ${order.number}`}>
-            {order.paid || order.awaitingPayment ? 'Cancel' : 'Pay or cancel'}
+          <button type="button" className={`${quiet} h-12 ${handOver || opens ? '' : 'flex-1'}`} onClick={() => onOpen(order.paid)} aria-label={`${order.paid ? 'Cancel' : 'Change'} order ${order.number}`}>
+            {order.paid ? 'Cancel' : opens ? 'Change' : 'Pay or change'}
           </button>
         )}
       </div>
@@ -180,6 +167,9 @@ export function LiveOrders({ orders, now, move }: { readonly orders: OrdersToday
         <h2 id="live-title" className={heading}>
           Orders now.
         </h2>
+        <Link href="/studio/orders/new" className={`${primary} order-last`}>
+          New order
+        </Link>
         <div role="status" className="flex items-center gap-3 text-sm">
           {last ? (
             <>

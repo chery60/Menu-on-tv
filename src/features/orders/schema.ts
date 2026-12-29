@@ -10,11 +10,15 @@ export const ORDER_CAPS = { table: 10, reception: 40, kiosk: 40 } as const;
 export const ORDER_RATES = { table: 20, reception: 60, kiosk: 60 } as const;
 export const ORDER_RATE_WINDOW_MS = 10 * 60_000;
 
+/** Lines as stored: more than a guest may send, because a deal can split one and staff can add dishes. */
+const STORED_LINES = 200;
+
 const id = z.string().min(1).max(64);
 const time = z.string();
 const paise = z.number().int().min(0);
 
-export const SOURCES = ['table', 'reception', 'kiosk'] as const;
+/** `counter`: staff took it for a guest (MT-111). */
+export const SOURCES = ['table', 'reception', 'kiosk', 'counter'] as const;
 export const SERVICES = ['dine-in', 'takeaway'] as const;
 /** Placed: nothing started. Preparing: at least one dish started. The last three are over. */
 export const ORDER_STATES = ['placed', 'preparing', 'ready', 'completed', 'cancelled', 'closed'] as const;
@@ -41,6 +45,10 @@ export const orderLineSchema = z.object({
   state: z.enum(LINE_STATES),
   startedAt: time.nullable(),
   doneAt: time.nullable(),
+  /** The promo whose price this is, by its headline then, and what the menu charged. */
+  deal: z.object({ id, name: z.string(), menuPaise: paise }).optional(),
+  /** When staff added it to an order already placed: the kitchen counts from here. */
+  addedAt: time.optional(),
 });
 
 export const orderSchema = z.object({
@@ -55,7 +63,7 @@ export const orderSchema = z.object({
   businessDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   number: z.number().int().positive(),
   pickupName: z.string().max(ORDER_LIMITS.pickupName),
-  lines: z.array(orderLineSchema).min(1).max(ORDER_LIMITS.lines),
+  lines: z.array(orderLineSchema).min(1).max(STORED_LINES),
   totalPaise: paise,
   state: z.enum(ORDER_STATES),
   /** Why it was cancelled, in words a guest can read. */
@@ -74,6 +82,8 @@ export const orderSchema = z.object({
   readyAt: time.nullable(),
   endedAt: time.nullable(),
   updatedAt: time,
+  /** The last few changes staff sent to it, so one that is sent again is made once. */
+  changeKeys: z.array(z.string()).optional(),
 });
 
 export type OrderLine = z.infer<typeof orderLineSchema>;

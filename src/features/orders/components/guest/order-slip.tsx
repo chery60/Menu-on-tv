@@ -47,8 +47,13 @@ function SlipLine({ line, ordering }: { readonly line: PricedLine; readonly orde
           {line.size ? <span className="od-size">{line.size}</span> : null}
         </span>
         <span className="od-leader" aria-hidden="true" />
-        <span className="od-price">{problem ? '' : rupees(line.paise * line.quantity)}</span>
+        <span className="od-price">{problem ? '' : rupees(line.totalPaise)}</span>
       </p>
+      {line.deals.length > 0 ? (
+        <p className="od-slip-deal">
+          {line.deals.join(', ')}, instead of {rupees(line.paise * line.quantity)}
+        </p>
+      ) : null}
       {line.dish ? <Hindi text={line.dish.nameHi} /> : null}
       {line.note ? <p className="od-slip-note">{line.note}</p> : null}
       {problem ? (

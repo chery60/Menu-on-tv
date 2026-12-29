@@ -43,10 +43,10 @@ export function refundPaise(order: Order): number {
   return totalOf(dropped) + (unsettled ? order.totalPaise : 0);
 }
 
-const totalOf = (lines: readonly OrderLine[]): number => lines.reduce((sum, line) => sum + line.paise * line.quantity, 0);
+export const totalOf = (lines: readonly OrderLine[]): number => lines.reduce((sum, line) => sum + line.paise * line.quantity, 0);
 
 /** The order's state, total and times after its lines changed. A line that ran out counts for nothing. */
-function withLines(order: Order, lines: readonly OrderLine[], at: string): Order {
+export function withLines(order: Order, lines: readonly OrderLine[], at: string): Order {
   const left = lines.filter((line) => line.state !== 'unavailable');
   const startedAt = order.startedAt ?? (left.some((line) => line.state !== 'waiting') ? at : undefined);
   const changed = { ...order, lines: [...lines], totalPaise: totalOf(left), startedAt, updatedAt: at };

@@ -4,9 +4,11 @@ import { z } from 'zod';
 import { revokeSession, sessionHash, type RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
 import { MENU_LIMITS } from '@/features/menu/schema';
+import { changeCounterOrder, placeCounterOrder } from '@/features/orders/counter';
+import { orderChangeSchema, type CounterState, type OrderChange } from '@/features/orders/counter-contract';
 import { cancelWaiting, moveOrders } from '@/features/orders/kitchen';
 import { getOrderingRepository, mint } from '@/features/orders/ordering-repository';
-import { kitchenMoveSchema, type KitchenMove } from '@/features/orders/schema';
+import { kitchenMoveSchema, placeOrderSchema, type KitchenMove, type Order, type PlaceOrderInput } from '@/features/orders/schema';
 import { addTypedTables, checkDeviceRoom, GONE, pausePlace, readStations, removeDevice, removeStation, removeTable, renameTable, replaceLink, saveStation, setMode, setPrepMinutes, turnOn, updateDevice, type Ordering } from '@/features/orders/settings';
 import { DEVICE_KINDS, MIN_WAITING, ORDERING_LIMITS, type DeviceActionState, type DeviceKind, type OrderingMode } from '@/features/orders/setup-contract';
 import { sendTestOrder } from '@/features/orders/studio';
@@ -198,5 +200,23 @@ export async function moveOrderAction(move: KitchenMove): Promise<ActionState> {
     if (!parsed.success) return failed('That didn’t work. Reload the page and try again.');
     await moveOrders(restaurant, parsed.data, new Date());
     return { status: 'ok' };
+  });
+}
+
+const sentOrder = ({ id: orderId, number, totalPaise, table }: Order): CounterState => ({ status: 'ok', sent: { orderId, number, totalPaise, table: table?.name ?? null } });
+
+export async function placeCounterOrderAction(order: PlaceOrderInput): Promise<CounterState> {
+  return guarded(EVERYONE, 'orders.counter_failed', async ({ restaurant }): Promise<CounterState> => {
+    const parsed = placeOrderSchema.safeParse(order);
+    if (!parsed.success) return problem(parsed.error);
+    return sentOrder(await placeCounterOrder(restaurant, parsed.data, new Date()));
+  });
+}
+
+export async function changeOrderAction(change: OrderChange): Promise<CounterState> {
+  return guarded(EVERYONE, 'orders.change_failed', async ({ restaurant }): Promise<CounterState> => {
+    const parsed = orderChangeSchema.safeParse(change);
+    if (!parsed.success) return problem(parsed.error);
+    return sentOrder(await changeCounterOrder(restaurant, parsed.data, new Date()));
   });
 }

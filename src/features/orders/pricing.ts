@@ -2,7 +2,10 @@ import { showsAt } from '@/features/menu/dayparts';
 import { findItem, isSoldOut } from '@/features/menu/edit';
 import type { Menu } from '@/features/menu/schema';
 import type { LocalClock } from '@/lib/local-date';
+import { promoDishes, promoStatus } from '@/features/promos/status';
+import type { Promo } from '@/features/promos/schema';
 import type { OrderRefusal } from './contract';
+import { applyDeals, type Deal } from './deals';
 import { ORDER_LIMITS, type OrderLine, type PlaceOrderInput } from './schema';
 
 /** A cart priced from the menu as it is now. The phone never sends a price; anything it can't order is refused by name. */
@@ -11,13 +14,24 @@ export type PricedCart = { readonly ok: true; readonly lines: readonly OrderLine
 
 const refuse = (itemId: string, message: string): PricedCart => ({ ok: false, refusal: { kind: 'dish', message, itemId } });
 
+/** The promos on the TV at this moment that have their own price, with each dish's size as an order names it. */
+export function dealsOnAir(promos: readonly Promo[], menu: Menu, clock: LocalClock): readonly Deal[] {
+  return promos.flatMap((promo): readonly Deal[] => {
+    if (promo.dealPaise === null || promoStatus(promo, menu, clock).state !== 'on-air') return [];
+    const found = promoDishes(promo, menu);
+    if (!found.ok) return [];
+    const dishes = found.dishes.map(({ item, size }) => ({ itemId: item.id, size: item.prices.length === 1 ? '' : size }));
+    return [{ id: promo.id, name: promo.headline, dishes, dealPaise: promo.dealPaise }];
+  });
+}
+
 /** A line's id starts with its order's, so a tap that names lines finds their orders. */
-export const lineIdFor = (orderId: string, index: number): string => `${orderId}:${index + 1}`;
 export const orderIdOf = (lineId: string): string => lineId.split(':')[0];
 
-export function priceCart(menu: Menu, cart: PlaceOrderInput['lines'], clock: LocalClock, orderId: string): PricedCart {
-  const lines: OrderLine[] = [];
-  for (const [index, wanted] of cart.entries()) {
+/** `group` sets lines added later apart from the ones already on the order. */
+export function priceCart(menu: Menu, cart: PlaceOrderInput['lines'], clock: LocalClock, orderId: string, deals: readonly Deal[] = [], group = ''): PricedCart {
+  const lines: Omit<OrderLine, 'id'>[] = [];
+  for (const wanted of cart) {
     const found = findItem(menu, wanted.itemId);
     if (!found || found.item.hidden) return refuse(wanted.itemId, 'A dish in your order is no longer on the menu. Remove it to place your order.');
     const { item, category } = found;
@@ -29,7 +43,6 @@ export function priceCart(menu: Menu, cart: PlaceOrderInput['lines'], clock: Loc
     const ordered = cart.filter((entry) => entry.itemId === item.id).reduce((sum, entry) => sum + entry.quantity, 0);
     if (ordered > ORDER_LIMITS.perDish) return refuse(item.id, `You can order up to ${ORDER_LIMITS.perDish} of one dish.`);
     lines.push({
-      id: lineIdFor(orderId, index),
       itemId: item.id,
       categoryId: category.id,
       name: item.name,
@@ -44,5 +57,9 @@ export function priceCart(menu: Menu, cart: PlaceOrderInput['lines'], clock: Loc
       doneAt: null,
     });
   }
-  return { ok: true, lines, totalPaise: lines.reduce((sum, line) => sum + line.paise * line.quantity, 0) };
+  const parts = applyDeals(lines, deals);
+  const priced = lines
+    .flatMap((line, index) => parts[index].map(({ paise, quantity, deal }) => ({ ...line, paise, quantity, ...(deal ? { deal: { id: deal.id, name: deal.name, menuPaise: line.paise } } : {}) })))
+    .map((line, index): OrderLine => ({ id: `${orderId}:${group}${index + 1}`, ...line }));
+  return { ok: true, lines: priced, totalPaise: priced.reduce((sum, line) => sum + line.paise * line.quantity, 0) };
 }

@@ -122,8 +122,10 @@ export function reverse(board: KitchenBoard, move: KitchenMove): readonly Kitche
   return [open, waiting].filter((ids) => ids.length > 0).map((ids) => ({ type: 'undo', lineIds: [...ids] }));
 }
 
-/** Tickets this display hasn't shown before: what the chime is for. */
-export const arrivals = (seen: ReadonlySet<string>, board: KitchenBoard): readonly string[] => board.tickets.map((ticket) => ticket.id).filter((id) => !seen.has(id));
+export const lineIdsOn = (board: KitchenBoard): readonly string[] => board.tickets.flatMap((ticket) => ticket.lines.map((line) => line.id));
+
+/** Dishes this display hasn't shown before, in a new order or added to one: what the chime is for. */
+export const arrivals = (seen: ReadonlySet<string>, board: KitchenBoard): readonly string[] => lineIdsOn(board).filter((id) => !seen.has(id));
 
 /* ---------- Places ---------- */
 

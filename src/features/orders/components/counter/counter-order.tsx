@@ -1,0 +1,155 @@
+'use client';
+
+import { TriangleAlert } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useRef, useState } from 'react';
+import { aboveTabBar, Busy, card, Feedback, primary } from '@/components/owner/ui';
+import { closeSheet, Sheet } from '@/features/menu/components/sheet';
+import { withoutLines } from '../../amend';
+import type { CounterActions, CounterMenu, CounterOrder as OpenOrder, CounterSent } from '../../counter-contract';
+import { addLine, plural, priceCart, rupees, toOrder, type Cart } from '../guest/cart';
+import { newOrderSecret } from '../guest/order-api';
+import { useFresh } from '../studio/use-fresh';
+import { useRun } from '../studio/use-run';
+import { DishPicker } from './dish-picker';
+import { OrderPanel, type Destination } from './order-panel';
+
+const TAKEAWAY: Destination = { service: 'takeaway', tableId: '', name: '' };
+/** Prices, sold out and the kitchen's state while an order is being taken. */
+const MENU_REFRESH_MS = 20_000;
+
+const WARNINGS: Readonly<Record<NonNullable<CounterMenu['warning']>, string>> = {
+  'no-display': 'No kitchen display is on. The order is kept and shows when one is opened, so tell the kitchen yourself.',
+  full: 'The kitchen is full and guests are asked to hold on. You can still send orders; tell the guest it may take a while.',
+};
+
+interface CounterOrderProps {
+  readonly menu: CounterMenu;
+  readonly order: OpenOrder | null;
+  readonly actions: CounterActions;
+}
+
+interface Sent extends CounterSent {
+  /** An earlier try had already gone through, without what was changed since. */
+  readonly older: boolean;
+}
+
+/** Staff take an order at the counter, or add dishes to one (MT-111). */
+export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
+  const router = useRouter();
+  const [cart, setCart] = useState<Cart>([]);
+  const [removed, setRemoved] = useState<readonly string[]>([]);
+  const [destination, setDestination] = useState(TAKEAWAY);
+  const [reviewing, setReviewing] = useState(false);
+  const [sent, setSent] = useState<Sent | null>(null);
+  // Kept until the order goes through, so sending it again after a lost reply never makes a second one.
+  const [secret, setSecret] = useState(newOrderSecret);
+  const { pending, state, run } = useRun();
+  const panel = useRef<HTMLDivElement>(null);
+  useFresh(pending, MENU_REFRESH_MS);
+
+  const priced = priceCart(cart, menu);
+  const kept = order ? withoutLines(order.lines, removed) : [];
+  const totalPaise = priced.totalPaise + kept.reduce((sum, line) => sum + line.paise * line.quantity, 0);
+  const missing = priced.blocked
+    ? 'Remove the dishes you can’t sell now.'
+    : order
+      ? cart.length + removed.length === 0
+        ? 'Add or take off a dish first.'
+        : null
+      : cart.length === 0
+        ? 'Add a dish first.'
+        : destination.service === 'dine-in' && destination.tableId === ''
+          ? 'Pick the guest’s table.'
+          : null;
+
+  const send = (): void => {
+    const input = toOrder(cart, { secret, service: destination.service, tableId: destination.service === 'dine-in' ? destination.tableId : null, pickupName: destination.service === 'takeaway' ? destination.name.trim() : '', seenTotalPaise: totalPaise });
+    run(
+      async () => {
+        const result = await (order ? actions.changeOrderAction({ orderId: order.orderId, key: secret, add: input.lines, remove: [...removed], seenTotalPaise: totalPaise }) : actions.placeCounterOrderAction(input));
+        // Refused because something changed: show the menu and the order as they are now.
+        if (result.status === 'error') router.refresh();
+        return result;
+      },
+      ({ sent: done }) => {
+        if (order) return router.push('/studio/orders');
+        if (done) setSent({ ...done, older: done.totalPaise !== totalPaise });
+        closeSheet(panel.current);
+        setCart([]);
+        setDestination(TAKEAWAY);
+        setSecret(newOrderSecret());
+        window.scrollTo({ top: 0 });
+      },
+    );
+  };
+
+  const contents = (
+    <OrderPanel
+      menu={menu}
+      cart={cart}
+      priced={priced}
+      onCart={setCart}
+      order={order}
+      removed={removed}
+      onRemove={(lineId, off) => setRemoved(off ? [...removed, lineId] : removed.filter((id) => id !== lineId))}
+      destination={destination}
+      onDestination={setDestination}
+      totalPaise={totalPaise}
+    >
+      <div>
+        <button type="button" className={`${primary} w-full disabled:cursor-not-allowed`} disabled={pending || missing !== null} onClick={send}>
+          <Busy pending={pending}>{order ? 'Save the order' : 'Send to kitchen'}</Busy>
+        </button>
+        {missing && (cart.length > 0 || order) ? <p className="mt-2 text-sm text-night-soft">{missing}</p> : null}
+        {menu.payFirst && !order ? <p className="mt-2 text-sm text-night-soft">Pay first is on, so the kitchen starts once it’s paid.</p> : null}
+        <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
+      </div>
+    </OrderPanel>
+  );
+
+  return (
+    <div className="space-y-5 pb-20 lg:pb-0">
+      <div role="status">
+        {sent ? (
+          <div className="border-l-4 border-chutney bg-telly-soft p-4">
+            <p className="text-lg font-bold">
+              Order {sent.number} {menu.payFirst ? 'is waiting for its payment' : 'is with the kitchen'}, {rupees(sent.totalPaise)}.
+            </p>
+            {sent.older ? <p className="mt-1">It had already been sent the first time. What you changed after that isn’t on it: open it in Orders to add it.</p> : null}
+          </div>
+        ) : null}
+      </div>
+      {menu.warning ? (
+        <p className="flex items-start gap-3 border-l-4 border-masala bg-masala-soft p-4">
+          <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          {WARNINGS[menu.warning]}
+        </p>
+      ) : null}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <DishPicker
+          categories={menu.categories}
+          cart={cart}
+          onAdd={(dish, size) => {
+            setSent(null);
+            setCart(addLine(cart, { itemId: dish.id, name: dish.name, size, quantity: 1, note: '' }));
+          }}
+        />
+        <aside aria-label="This order" className={`${card} sticky top-20 hidden max-h-[calc(100dvh-6rem)] overflow-y-auto lg:block`}>
+          {contents}
+        </aside>
+      </div>
+      <div className={`fixed inset-x-0 z-20 border-t border-night bg-page p-3 lg:hidden ${aboveTabBar}`}>
+        <button type="button" className={`${primary} w-full justify-between!`} onClick={() => setReviewing(true)}>
+          <span>{order ? `Order ${order.number}: ${cart.length + removed.length === 0 ? 'see it' : 'check and save'}` : cart.length === 0 ? 'See the order' : `Check the order, ${plural(priced.dishes, 'dish', 'dishes')}`}</span>
+          <span className="tabular">{rupees(totalPaise)}</span>
+        </button>
+      </div>
+      {reviewing ? (
+        <Sheet title={order ? `Order ${order.number}` : 'New order'} onClose={() => setReviewing(false)}>
+          <div ref={panel}>{contents}</div>
+        </Sheet>
+      ) : null}
+    </div>
+  );
+}

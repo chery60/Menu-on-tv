@@ -1,0 +1,180 @@
+'use client';
+
+import { Minus, Plus, X } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
+import { field, label } from '@/components/owner/ui';
+import type { CounterMenu, CounterOrder } from '../../counter-contract';
+import { ORDER_LIMITS } from '../../schema';
+import { roomFor, rupees, setNote, setQuantity, type Cart, type PricedCart, type PricedLine } from '../guest/cart';
+
+const step = 'grid size-11 place-items-center border border-night/30 hover:border-night disabled:opacity-40';
+
+function Line({ line, canAdd, onQuantity, onNote }: { readonly line: PricedLine; readonly canAdd: boolean; readonly onQuantity: (quantity: number) => void; readonly onNote: (note: string) => void }) {
+  const [writing, setWriting] = useState(false);
+  const name = `${line.name}${line.size ? ` (${line.size})` : ''}`;
+  return (
+    <li className="py-3">
+      <div className="flex items-start justify-between gap-3">
+        <p className="min-w-0 font-semibold break-words">{name}</p>
+        <p className="tabular shrink-0 font-semibold">{line.problem ? '' : rupees(line.totalPaise)}</p>
+      </div>
+      {line.deals.length > 0 ? (
+        <p className="text-sm text-chutney-deep">
+          {line.deals.join(', ')}, instead of {rupees(line.paise * line.quantity)}
+        </p>
+      ) : null}
+      {line.problem ? <p className="text-sm font-semibold text-masala">{line.problem === 'sold-out' ? 'Sold out. Remove it to send the order.' : 'Not on the menu right now. Remove it to send the order.'}</p> : null}
+      <div className="mt-2 flex items-center gap-2">
+        <button type="button" className={step} onClick={() => onQuantity(line.quantity - 1)} aria-label={line.quantity === 1 ? `Remove ${name}` : `One less ${name}`}>
+          {line.quantity === 1 ? <X className="size-4" aria-hidden="true" /> : <Minus className="size-4" aria-hidden="true" />}
+        </button>
+        <span className="tabular min-w-8 text-center font-semibold">{line.quantity}</span>
+        <button type="button" className={step} disabled={!canAdd} onClick={() => onQuantity(line.quantity + 1)} aria-label={`One more ${name}`}>
+          <Plus className="size-4" aria-hidden="true" />
+        </button>
+        {writing ? null : (
+          <button type="button" className="ml-auto min-h-11 min-w-0 px-2 text-right text-sm font-semibold break-words underline underline-offset-4" onClick={() => setWriting(true)}>
+            {line.note ? `Note: ${line.note}` : 'Add a note'}
+          </button>
+        )}
+      </div>
+      {writing ? (
+        <input
+          type="text"
+          autoFocus
+          defaultValue={line.note}
+          maxLength={ORDER_LIMITS.note}
+          aria-label={`Note for the kitchen about ${name}`}
+          placeholder="Less spicy"
+          autoComplete="off"
+          enterKeyHint="done"
+          className={field}
+          onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+          onBlur={(event) => {
+            setWriting(false);
+            onNote(event.target.value.trim());
+          }}
+        />
+      ) : null}
+    </li>
+  );
+}
+
+/** Who the order is for. */
+export interface Destination {
+  readonly service: 'takeaway' | 'dine-in';
+  readonly tableId: string;
+  readonly name: string;
+}
+
+function DestinationFields({ tables, value, onChange }: { readonly tables: CounterMenu['tables']; readonly value: Destination; readonly onChange: (value: Destination) => void }) {
+  const id = useId();
+  const choice = (service: Destination['service'], text: string): ReactNode => (
+    <button type="button" aria-pressed={value.service === service} onClick={() => onChange({ ...value, service })} className={`h-12 flex-1 border font-semibold ${value.service === service ? 'border-night bg-night text-mist' : 'border-night/30 hover:border-night'}`}>
+      {text}
+    </button>
+  );
+  return (
+    <div className="space-y-3">
+      {tables.length > 0 ? (
+        <div role="group" aria-label="Where it goes" className="flex">
+          {choice('takeaway', 'Takeaway')}
+          {choice('dine-in', 'Table')}
+        </div>
+      ) : null}
+      {value.service === 'dine-in' ? (
+        <div>
+          <label htmlFor={`${id}-table`} className={label}>
+            Table
+          </label>
+          <select id={`${id}-table`} value={value.tableId} onChange={(event) => onChange({ ...value, tableId: event.target.value })} className={field}>
+            <option value="">Pick a table</option>
+            {tables.map((table) => (
+              <option key={table.id} value={table.id}>
+                {table.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : (
+        <div>
+          <label htmlFor={`${id}-name`} className={label}>
+            Guest’s name, if you want one
+          </label>
+          <input id={`${id}-name`} type="text" value={value.name} maxLength={ORDER_LIMITS.pickupName} onChange={(event) => onChange({ ...value, name: event.target.value })} autoComplete="off" className={field} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CurrentLines({ order, removed, onRemove }: { readonly order: CounterOrder; readonly removed: readonly string[]; readonly onRemove: (lineId: string, off: boolean) => void }) {
+  return (
+    <ul className="divide-y divide-hairline border-b border-hairline">
+      {order.lines.map((line) => {
+        const off = removed.includes(line.id);
+        const name = `${line.name}${line.size ? ` (${line.size})` : ''}`;
+        return (
+          <li key={line.id} className="flex min-h-13 items-center justify-between gap-3 py-1">
+            <span className="min-w-0">
+              <span className={`block break-words ${off ? 'text-night-dim line-through' : ''}`}>
+                {line.quantity} × {name}
+              </span>
+              {line.note ? <span className="block text-sm text-night-soft">Note: {line.note}</span> : null}
+            </span>
+            {line.state === 'waiting' ? (
+              <button type="button" className="min-h-11 shrink-0 px-2 text-sm font-semibold underline underline-offset-4" onClick={() => onRemove(line.id, !off)} aria-label={`${off ? 'Keep' : 'Take off'} ${name}`}>
+                {off ? 'Keep it' : 'Take off'}
+              </button>
+            ) : (
+              <span className="shrink-0 text-sm text-night-dim">{line.state === 'done' ? 'Done' : 'Being made'}</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+interface PanelProps {
+  readonly menu: CounterMenu;
+  readonly cart: Cart;
+  readonly priced: PricedCart;
+  readonly onCart: (cart: Cart) => void;
+  /** Adding to an order that is already placed. */
+  readonly order: CounterOrder | null;
+  readonly removed: readonly string[];
+  readonly onRemove: (lineId: string, off: boolean) => void;
+  readonly destination: Destination;
+  readonly onDestination: (value: Destination) => void;
+  readonly totalPaise: number;
+  /** The send buttons and what they answered. */
+  readonly children: ReactNode;
+}
+
+/** The order being taken: its dishes, where it goes, the total and the send button. */
+export function OrderPanel({ menu, cart, priced, onCart, order, removed, onRemove, destination, onDestination, totalPaise, children }: PanelProps) {
+  return (
+    <div className="space-y-4">
+      {order ? (
+        <CurrentLines order={order} removed={removed} onRemove={onRemove} />
+      ) : (
+        <DestinationFields tables={menu.tables} value={destination} onChange={onDestination} />
+      )}
+      {priced.lines.length > 0 ? (
+        <ul className="divide-y divide-hairline border-y border-hairline">
+          {priced.lines.map((line) => (
+            <Line key={line.key} line={line} canAdd={!line.problem && roomFor(cart, line.itemId) > 0} onQuantity={(quantity) => onCart(setQuantity(cart, line.key, quantity))} onNote={(note) => onCart(setNote(cart, line.key, note))} />
+          ))}
+        </ul>
+      ) : (
+        <p className="border-y border-hairline py-5 text-night-soft">{order ? 'Tap dishes to add them to this order.' : 'Tap dishes to start the order.'}</p>
+      )}
+      <p className="flex items-baseline justify-between gap-3">
+        <span className="font-semibold">Total</span>
+        <span className="tabular font-display text-[1.9rem] leading-none">{rupees(totalPaise)}</span>
+      </p>
+      {children}
+    </div>
+  );
+}

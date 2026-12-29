@@ -1,0 +1,124 @@
+'use client';
+
+import { Search } from 'lucide-react';
+import { useState } from 'react';
+import { fieldBox } from '@/components/owner/ui';
+import { DietMark } from '@/features/menu/components/item-row';
+import { closeSheet, Sheet } from '@/features/menu/components/sheet';
+import type { GuestCategory, GuestDish } from '../../contract';
+import { quantityOf, roomFor, rupees, type Cart } from '../guest/cart';
+
+type Add = (dish: GuestDish, size: string) => void;
+
+interface PickerProps {
+  readonly categories: readonly GuestCategory[];
+  readonly cart: Cart;
+  readonly onAdd: Add;
+}
+
+const matches = (dish: GuestDish, typed: string): boolean => `${dish.name} ${dish.nameHi}`.toLowerCase().includes(typed);
+
+function DishTile({ dish, count, full, onPick }: { readonly dish: GuestDish; readonly count: number; readonly full: boolean; readonly onPick: () => void }) {
+  const [first] = dish.prices;
+  const price = dish.prices.length > 1 ? `from ${rupees(Math.min(...dish.prices.map((entry) => entry.paise)))}` : rupees(first?.paise ?? 0);
+  return (
+    <button
+      type="button"
+      disabled={dish.soldOut || full}
+      onClick={onPick}
+      className={`flex min-h-22 w-full flex-col items-start justify-between gap-2 border bg-page p-3 text-left transition-colors enabled:hover:border-night enabled:active:bg-telly-soft disabled:opacity-60 ${count > 0 ? 'border-night' : 'border-hairline'}`}
+    >
+      <span className="flex w-full items-start gap-2">
+        <span className="mt-0.5">
+          <DietMark diet={dish.diet} />
+        </span>
+        <span className="min-w-0 flex-1 leading-snug font-semibold break-words">{dish.name}</span>
+        {count > 0 ? (
+          <span className="tabular grid h-6 min-w-6 shrink-0 place-items-center bg-night px-1.5 text-sm font-bold text-mist">
+            {count}
+            <span className="sr-only"> in this order</span>
+          </span>
+        ) : null}
+      </span>
+      <span className="tabular text-sm text-night-soft">{dish.soldOut ? 'Sold out' : price}</span>
+    </button>
+  );
+}
+
+function SizeSheet({ dish, onAdd, onClose }: { readonly dish: GuestDish; readonly onAdd: Add; readonly onClose: () => void }) {
+  return (
+    <Sheet title={dish.name} onClose={onClose}>
+      <div className="grid gap-2">
+        {dish.prices.map((price) => (
+          <button
+            key={price.size}
+            type="button"
+            className="flex min-h-14 items-center justify-between gap-3 border border-night/30 px-4 text-lg font-semibold hover:border-night active:bg-telly-soft"
+            onClick={(event) => {
+              onAdd(dish, price.size);
+              closeSheet(event.currentTarget);
+            }}
+          >
+            {price.size}
+            <span className="tabular">{rupees(price.paise)}</span>
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
+/** Every dish served now: one tap adds it, and a dish with sizes asks which. */
+export function DishPicker({ categories, cart, onAdd }: PickerProps) {
+  const [typed, setTyped] = useState('');
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [sizing, setSizing] = useState<GuestDish | null>(null);
+  const query = typed.trim().toLowerCase();
+  const found = categories
+    .filter((category) => query !== '' || chosen === null || category.id === chosen)
+    .map((category) => ({ ...category, dishes: category.dishes.filter((dish) => matches(dish, query)) }))
+    .filter((category) => category.dishes.length > 0);
+  const pick = (dish: GuestDish): void => (dish.prices.length > 1 ? setSizing(dish) : onAdd(dish, dish.prices[0]?.size ?? ''));
+  const first = found.flatMap((category) => category.dishes).find((dish) => !dish.soldOut);
+
+  return (
+    <div className="space-y-4">
+      <form
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (query === '' || !first) return;
+          pick(first);
+          setTyped('');
+        }}
+        className="relative"
+      >
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-night-dim" aria-hidden="true" />
+        <input type="search" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="Find a dish" aria-label="Find a dish. Enter adds the first one." autoComplete="off" enterKeyHint="done" className={`${fieldBox} w-full pl-11`} />
+      </form>
+      {categories.length > 1 && query === '' ? (
+        <div role="group" aria-label="Categories" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          {[{ id: null, name: 'All' }, ...categories].map(({ id, name }) => (
+            <button key={id ?? 'all'} type="button" aria-pressed={chosen === id} onClick={() => setChosen(id)} className={`h-11 shrink-0 border px-4 text-sm font-semibold ${chosen === id ? 'border-night bg-night text-mist' : 'border-night/30 bg-page hover:border-night'}`}>
+              {name}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {found.length === 0 ? <p className="border border-hairline bg-page p-5 text-night-soft">{query === '' ? 'Nothing on your menu is served at this hour.' : `No dish matches “${typed.trim()}”.`}</p> : null}
+      {found.map((category) => (
+        <section key={category.id} aria-label={category.name}>
+          <h2 className="mb-2 font-semibold">{category.name}</h2>
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {category.dishes.map((dish) => (
+              <li key={dish.id} className="flex">
+                <DishTile dish={dish} count={quantityOf(cart, dish.id)} full={roomFor(cart, dish.id) === 0} onPick={() => pick(dish)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {sizing ? <SizeSheet dish={sizing} onAdd={onAdd} onClose={() => setSizing(null)} /> : null}
+    </div>
+  );
+}

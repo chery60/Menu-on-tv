@@ -3,9 +3,6 @@ import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import type { Restaurant } from '@/features/accounts/schema';
 import { getMenusRepository } from '@/features/menu/repository';
-import type { Menu } from '@/features/menu/schema';
-import { getPromosRepository } from '@/features/promos/repository';
-import { promoStatus } from '@/features/promos/status';
 import { generateToken, hashSecret } from '@/features/screens/tokens';
 import { tvStatus } from '@/features/screens/status';
 import { localClock } from '@/lib/local-date';
@@ -45,13 +42,6 @@ async function setupPlace({ id, name, link, paused }: Place, origin: string, ope
   return { id, name, url, qrSvg: await qrCode(url), paused, waiting: open.filter((order) => order.sourceId === id && isUnclaimed(order)).length };
 }
 
-/** The cart charges menu prices, so an owner is told while a TV shows a lower one (MT-111 will close the gap). */
-async function dealOnTv(restaurant: Restaurant, menu: Menu, now: Date): Promise<string | null> {
-  const clock = localClock(now, restaurant.outlets[0].timeZone);
-  const promos = await getPromosRepository().list(restaurant.id);
-  return promos.find((promo) => promo.dealPaise !== null && promoStatus(promo, menu, clock).state === 'on-air')?.headline ?? null;
-}
-
 export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Promise<OrderingSetup> {
   const [ordering, menu, checkIns, open, origin] = await Promise.all([
     getOrderingRepository().get(restaurant.id),
@@ -81,7 +71,6 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
       return { id, kind, name, stationIds, online, status: text };
     }),
     testOrderDone,
-    dealOnTv: await dealOnTv(restaurant, menu, now),
   };
 }
 

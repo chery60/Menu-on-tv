@@ -37,6 +37,21 @@ interface Ticket {
   readonly lines: readonly OrderLine[];
 }
 
+const queuedAt = ({ queuedAt: queued, placedAt }: Order, line?: OrderLine): string => {
+  const at = queued ?? placedAt;
+  return line?.addedAt && line.addedAt > at ? line.addedAt : at;
+};
+
+/**
+ * What the ticket's clock runs on: when its unfinished dishes joined the queue, and when the first of them was started.
+ * Dishes added once the rest are done count from when they were added, so they aren't late the moment they arrive.
+ */
+function timing({ order, lines }: Pick<Ticket, 'order' | 'lines'>): { readonly queuedAt: string; readonly startedAt: string | null } {
+  const since = lines.filter(isToMake).map((line) => queuedAt(order, line)).sort()[0] ?? queuedAt(order);
+  const started = lines.filter((line) => queuedAt(order, line) >= since).flatMap((line) => line.startedAt ?? []).sort();
+  return { queuedAt: since, startedAt: started[0] ?? null };
+}
+
 /** An order's dishes split by station, from the settings as they are now, so a dish never belongs to a station that is gone. */
 function ticketsOf(order: Order, ordering: Ordering): readonly Ticket[] {
   const lines = order.lines.filter((line) => line.state !== 'unavailable');
@@ -46,14 +61,14 @@ function ticketsOf(order: Order, ordering: Ordering): readonly Ticket[] {
 }
 
 function toSequence({ id, order, station, lines }: Ticket, ordering: Ordering): SequenceTicket {
-  const started = lines.flatMap((line) => (line.startedAt ? [Date.parse(line.startedAt)] : []));
+  const { queuedAt: since, startedAt } = timing({ order, lines });
   return {
     id,
     orderId: order.id,
     number: order.number,
     stationId: station.id,
-    queuedAt: Date.parse(order.queuedAt ?? order.placedAt),
-    startedAt: started.length > 0 ? Math.min(...started) : null,
+    queuedAt: Date.parse(since),
+    startedAt: startedAt ? Date.parse(startedAt) : null,
     lines: lines.map((line) => ({ dishKey: dishKey(line), prepMinutes: prepFor(ordering, line.categoryId), state: line.state === 'waiting' || line.state === 'cooking' ? line.state : 'done' })),
   };
 }
@@ -72,6 +87,7 @@ function totalsOf(tickets: readonly Ticket[]): readonly BoardTotal[] {
 }
 
 function toBoardTicket({ order, station, lines, id }: Ticket, { dueAt, reason }: SequencedTicket, covering: boolean, siblings: readonly Ticket[]): BoardTicket {
+  const { queuedAt: since, startedAt: begunAt } = timing({ order, lines });
   return {
     id,
     orderId: order.id,
@@ -84,8 +100,8 @@ function toBoardTicket({ order, station, lines, id }: Ticket, { dueAt, reason }:
     covering,
     test: order.test,
     lines: lines.map(({ id: lineId, itemId, name, nameHi, size, diet, quantity, note, state, startedAt }) => ({ id: lineId, itemId, name, nameHi, size, diet, quantity, note, state, startedAt })),
-    cooking: lines.some((line) => line.startedAt !== null),
-    queuedAt: order.queuedAt ?? order.placedAt,
+    cooking: begunAt !== null,
+    queuedAt: since,
     dueAt: new Date(dueAt).toISOString(),
     reason,
     waitingOn: siblings.filter((other) => other.id !== id && other.lines.some(isToMake)).map((other) => other.station.name),

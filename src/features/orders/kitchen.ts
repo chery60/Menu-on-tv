@@ -11,6 +11,7 @@ import type { KitchenBoard } from './contract';
 import { dayStart } from './day';
 import { ALREADY_MOVED, applyMove, isUnclaimed, OrderingError } from './lifecycle';
 import { getOrderingRepository, type FoundDevice } from './ordering-repository';
+import type { Change } from './orders-repository';
 import { getOrdersRepository } from './orders-store';
 import { orderIdOf } from './pricing';
 import { sendReadyAlert } from './push';
@@ -60,6 +61,13 @@ const COULD_NOT_TAKE = 'The restaurant couldn’t take this order.';
 
 const becameReady = (before: Order, after: Order): boolean => after.state === 'ready' && (before.state === 'placed' || before.state === 'preparing');
 
+/** Rings the phones of the guests whose orders these changes made ready. */
+export async function announceReady(restaurant: Restaurant, changes: readonly Change[]): Promise<void> {
+  const ready = changes.filter(({ before, after }) => becameReady(before, after));
+  await Promise.all(ready.map(({ after, push }) => (push ? sendReadyAlert(push, after) : undefined)));
+  if (ready.some(({ after }) => after.test)) await getOrderingRepository().update(restaurant.id, (ordering) => (ordering.testOrderDone ? ordering : { ...ordering, testOrderDone: true }));
+}
+
 /** One tap from a kitchen display or the owner app, on this restaurant's orders only. Throws when nothing could move. */
 export async function moveOrders(restaurant: Restaurant, move: KitchenMove, now: Date): Promise<void> {
   const changes = await getOrdersRepository().change(restaurant.id, ordersIn(move), (order) => applyMove(order, move, now), now);
@@ -71,10 +79,8 @@ export async function moveOrders(restaurant: Restaurant, move: KitchenMove, now:
     const line = changes[0].after.lines.find((entry) => entry.id === move.lineId);
     if (line) await markSoldOut(restaurant, line.itemId, now);
   }
-  const ready = changes.filter(({ before, after }) => becameReady(before, after));
-  await Promise.all(ready.map(({ after, push }) => (push ? sendReadyAlert(push, after) : undefined)));
   logger.info('orders.moved', { move: move.type, orders: changes.length });
-  if (ready.some(({ after }) => after.test)) await getOrderingRepository().update(restaurant.id, (ordering) => (ordering.testOrderDone ? ordering : { ...ordering, testOrderDone: true }));
+  await announceReady(restaurant, changes);
 }
 
 /** Clears a flood of fake orders: everything from one table or the reception that nobody has started or paid for. Says how many went. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { KitchenBoard } from '../../contract';
 import type { KitchenMove } from '../../schema';
-import { applyMove, arrivals, EMPTY_LAYOUT, heldUntil, minutesLate, reasonText, reverse, settle } from './board-view';
+import { applyMove, arrivals, lineIdsOn, EMPTY_LAYOUT, heldUntil, minutesLate, reasonText, reverse, settle } from './board-view';
 import { boardOrder, makeBoard, NOW } from './fixtures';
 
 const board = makeBoard([
@@ -95,6 +95,7 @@ describe('words', () => {
   it('knows a late ticket and a new one', () => {
     expect(minutesLate(board.tickets[0], NOW)).toBe(-3);
     expect(minutesLate(board.tickets[0], NOW + 4 * 60_000)).toBe(1);
-    expect(arrivals(new Set(['o1:Kitchen']), board)).toHaveLength(3);
+    const [known, ...fresh] = lineIdsOn(board);
+    expect(arrivals(new Set([known]), board)).toEqual(fresh);
   });
 });

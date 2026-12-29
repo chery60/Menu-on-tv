@@ -18,8 +18,6 @@ import type { Order } from '@/features/orders/schema';
 import type { OrderingActions, OrderingSetup } from '@/features/orders/setup-contract';
 import { loadOrderingSetup, loadOrdersToday } from '@/features/orders/studio';
 import { line, order } from '@/features/orders/test-fixtures';
-import { getPromosRepository } from '@/features/promos/repository';
-import { promoInputSchema } from '@/features/promos/schema';
 import { getScreensRepository } from '@/features/screens/repository';
 
 /** The Orders page's Server Actions and loaders, called as a browser would: as the owner, as staff, signed out, and as another restaurant's owner. */
@@ -92,7 +90,7 @@ afterEach(async () => {
 describe('the owner', () => {
   it('goes from ordering off to a finished test order', async () => {
     const { restaurant } = await cafe();
-    expect(await setupOf(restaurant)).toMatchObject({ mode: 'off', tables: [], hasMenu: true, kitchenOn: false, testOrderDone: false, dealOnTv: null });
+    expect(await setupOf(restaurant)).toMatchObject({ mode: 'off', tables: [], hasMenu: true, kitchenOn: false, testOrderDone: false });
     expect(await actions.turnOnOrderingAction(3)).toMatchObject({ status: 'ok' });
     expect(await actions.turnOnOrderingAction(3)).toMatchObject({ status: 'ok' });
     const setup = await setupOf(restaurant);
@@ -265,16 +263,6 @@ describe('the owner', () => {
     } finally {
       vi.restoreAllMocks();
     }
-  });
-
-  it('is told while a TV shows a deal the cart doesn’t charge', async () => {
-    const { restaurant } = await cafe();
-    const items = (await getMenusRepository().get(restaurant.id, new Date())).categories.flatMap((category) => category.items);
-    const dishes = items.slice(0, 2).map((item) => ({ itemId: item.id, size: item.prices[0].label }));
-    const promo = await getPromosRepository().create(restaurant.id, promoInputSchema.parse({ template: 'combo', dishes, dealPaise: 100, headline: 'Two for one rupee' }), new Date());
-    expect((await setupOf(restaurant)).dealOnTv).toBe('Two for one rupee');
-    await getPromosRepository().setPaused(restaurant.id, promo.id, true, new Date());
-    expect((await setupOf(restaurant)).dealOnTv).toBeNull();
   });
 });
 

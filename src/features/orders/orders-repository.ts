@@ -55,7 +55,7 @@ export interface PlacedSoFar {
 /** The new order with its number, or a refusal at a cap. Both kinds of storage call this while nobody else can place. */
 export function admit({ order, startNumber, maxWaiting }: PlaceRequest, { orders, highestToday, recent }: PlacedSoFar): PlaceOutcome {
   const open = orders.filter((other) => !isOver(other.state));
-  const refusal = maxWaiting === null ? null : capRefusal(order.source, { ...waitingFor(order.sourceId, open), recent: order.test ? 0 : recent }, maxWaiting);
+  const refusal = maxWaiting === null || order.source === 'counter' ? null : capRefusal(order.source, { ...waitingFor(order.sourceId, open), recent: order.test ? 0 : recent }, maxWaiting);
   if (refusal) return { ok: false, refusal };
   return { ok: true, order: { ...order, number: nextNumber(startNumber, highestToday, open.map((other) => other.number)) } };
 }

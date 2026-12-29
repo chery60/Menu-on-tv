@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { openLiveStream } from '@/features/screen/live-stream';
 import type { BoardTicket, KitchenBoard } from '../../contract';
 import type { KitchenMove } from '../../schema';
-import { applyMove, arrivals, openLines, reverse } from './board-view';
+import { applyMove, arrivals, lineIdsOn, openLines, reverse } from './board-view';
 import { chimeReady, playChime, unlockChime } from './chime';
 
 /** Asking for the board also says this display is on; two quiet minutes would pause ordering (MT-107). */
@@ -84,8 +84,8 @@ export function useKitchen(token: string): Kitchen {
     versionRef.current = next.version;
     const seen = seenRef.current;
     if (seen && arrivals(seen, next).length > 0) playChime();
-    // Every ticket ever shown is remembered, so an undone one doesn't ring again.
-    seenRef.current = new Set([...(seen ?? []), ...next.tickets.map((ticket) => ticket.id)]);
+    // Every dish ever shown is remembered, so an undone one doesn't ring again.
+    seenRef.current = new Set([...(seen ?? []), ...lineIdsOn(next)]);
     setServed({ board: next, clockOffset: next.now - Date.now() });
   }, []);
 

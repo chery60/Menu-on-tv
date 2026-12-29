@@ -40,7 +40,10 @@ export function waitingFor(sourceId: string, orders: readonly Order[]): Pick<Ord
   return { here: waiting.filter((order) => order.sourceId === sourceId).length, restaurant: waiting.length };
 }
 
+/** Everywhere a guest orders from. The counter has no caps. */
+export type GuestSourceKind = Exclude<OrderSource, 'counter'>;
+
 /** `maxWaiting` is the owner's limit for the whole restaurant. */
-export function capRefusal(source: OrderSource, { here, restaurant, recent }: OrderCounts, maxWaiting: number): OrderRefusal | null {
+export function capRefusal(source: GuestSourceKind, { here, restaurant, recent }: OrderCounts, maxWaiting: number): OrderRefusal | null {
   return here >= ORDER_CAPS[source] || restaurant >= maxWaiting || recent >= ORDER_RATES[source] ? BUSY : null;
 }
