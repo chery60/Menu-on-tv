@@ -23,8 +23,8 @@ export interface DocumentStoreOptions<T> {
   readonly parse: (raw: unknown) => T;
 }
 
-interface DocumentClient {
-  query(text: string, values?: unknown[]): Promise<{ rows: Array<{ body: unknown }> }>;
+export interface DocumentClient {
+  query(text: string, values?: unknown[]): Promise<{ rows: Array<Record<string, unknown>> }>;
 }
 
 /** A Postgres pool, from pg or Neon; transactions need one client from connect(). */
@@ -86,7 +86,7 @@ export class PostgresDocumentStore<T> implements DocumentStore<T> {
 let sharedPool: DocumentPool | null | undefined;
 
 /** One pool per server instance, or null when Netlify Database isn't configured here (local and tests). */
-function databasePool(): DocumentPool | null {
+export function databasePool(): DocumentPool | null {
   if (sharedPool !== undefined) return sharedPool;
   try {
     sharedPool = getDatabase().pool as unknown as DocumentPool;

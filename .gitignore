@@ -58,6 +58,9 @@ next-env.d.ts
 /data/menus.json
 /data/photos/
 /data/promos.json
+# ordering settings (table links) and orders
+/data/ordering.json
+/data/orders.json
 
 # the standalone TV player, built by scripts/build-player.mjs (npm run player)
 /public/player/
