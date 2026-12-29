@@ -3166,7 +3166,7 @@
         "ideas"
       ],
       "summary": "Touch screens that take orders, from the same menu.",
-      "body": "**Why.** The menu data is already here; kiosks are the next screen.\n\n**What.** A touch layout, cart and payment through the POS.",
+      "body": "**Why.** The menu data is already here; kiosks are the next screen.\n\n**What.** A touch layout, cart and payment through the POS.\n\n**Archived, 29 December 2026.** Not done: replaced by MT-109, which builds the kiosk for takeaway (D5). Paying at the kiosk is MT-97.",
       "checklist": [
         {
           "id": "seed-078-c1",
@@ -3175,9 +3175,9 @@
         }
       ],
       "rank": 79872,
-      "archived": false,
+      "archived": true,
       "createdAt": "2026-10-18T00:00:00.000Z",
-      "updatedAt": "2026-10-18T00:00:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "seed-079",
@@ -3580,7 +3580,7 @@
       "key": "MT-89",
       "title": "QR menu at the table and counter",
       "icon": "🔳",
-      "status": "backlog",
+      "status": "in_progress",
       "priority": "high",
       "phase": "phase-2",
       "area": "orders",
@@ -3592,8 +3592,8 @@
         "orders",
         "qr"
       ],
-      "summary": "A QR card on each table and the counter opens the live menu on the guest’s phone. No app, no sign-up.",
-      "body": "**Why.** Every order starts with the guest seeing the menu on their own phone. Tables and QR cards are what the rest of ordering hangs on.\n\n**What.** Owners add tables and print QR cards. Each card opens the same menu the TV plays, live, with sold-out marks. No cart yet. Place links are stored as they are, not hashed, on D3’s four conditions.\n\n**PRD.** docs/prd/mt-89-qr-menu.md (draft, HQ’s review and D3 folded in; ready for HQ approval).\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "summary": "A QR card on each table and at the reception opens the live menu on the guest’s phone. The reception card asks takeaway or eat here, then which table. No app, no sign-up.",
+      "body": "**Why.** Every order starts with the guest seeing the menu on their own phone. Tables and QR cards are what the rest of ordering hangs on.\n\n**What.** Owners make tables and print QR cards from the Orders page (MT-110). Each card opens the same menu the TV plays, live, with sold-out marks. A table’s card opens with that table set. The reception card asks “Take away” or “Eat here”, and “Eat here” asks which table; the guest can change either until they order. Place links are stored as they are, not hashed, on D3’s four conditions.\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5), which wins where it differs from docs/prd/mt-89-qr-menu.md.\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "36f6b32c-1c8a-42e5-8677-0a6de4b9a5bb-c1",
@@ -3622,7 +3622,7 @@
         },
         {
           "id": "36f6b32c-1c8a-42e5-8677-0a6de4b9a5bb-c6",
-          "text": "40 phones on the Counter link, refreshing every 30 seconds from one Wi-Fi address, never get 429; many requests a second from one address do",
+          "text": "40 phones on the reception link, refreshing every 30 seconds from one Wi-Fi address, never get 429; many requests a second from one address do",
           "done": false
         },
         {
@@ -3632,7 +3632,7 @@
         },
         {
           "id": "36f6b32c-1c8a-42e5-8677-0a6de4b9a5bb-c8",
-          "text": "No Tables page, print sheet or action returns another restaurant’s links",
+          "text": "No Orders page, print sheet or action returns another restaurant’s links",
           "done": false
         },
         {
@@ -3654,19 +3654,29 @@
           "id": "36f6b32c-1c8a-42e5-8677-0a6de4b9a5bb-c12",
           "text": "The menu reply for a place link carries no owner data: no email, phone number, member, session, screen token or other place’s link",
           "done": false
+        },
+        {
+          "id": "36f6b32c-1c8a-42e5-8677-0a6de4b9a5bb-c13",
+          "text": "A table’s QR opens straight into the menu with the table’s name",
+          "done": false
+        },
+        {
+          "id": "36f6b32c-1c8a-42e5-8677-0a6de4b9a5bb-c14",
+          "text": "The reception QR asks takeaway or eat here, then the table; the reply holds table names and never a table’s link",
+          "done": false
         }
       ],
       "rank": 90112,
       "archived": false,
       "createdAt": "2026-11-15T04:30:00.000Z",
-      "updatedAt": "2026-11-15T09:00:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "407b9b52-b92d-442c-b773-27a50cd819cc",
       "key": "MT-90",
       "title": "Order from the phone",
       "icon": "🛒",
-      "status": "backlog",
+      "status": "in_progress",
       "priority": "high",
       "phase": "phase-2",
       "area": "orders",
@@ -3678,7 +3688,7 @@
         "orders"
       ],
       "summary": "Pick dishes, sizes and notes, place the order and get a number. The server sets every price; the guest’s page shows the order.",
-      "body": "**Why.** Guests order without waiting for staff, and the kitchen gets exactly what they asked for.\n\n**What.** A cart on the QR menu; an order priced by the server from the live menu; an order number that restarts at the business-day cutoff from the owner’s start number; the ordering switches; and the guest’s status page with the order as it stands when the page loads (MT-92 makes it live). Pickup names and notes are cleared after 24 hours and orders deleted after 30 days, from this first slice (D3). Starts with an ADR for an orders table in Netlify Database (D3), which names the safe-retry mechanism and the retention sweep.\n\n**PRD.** docs/prd/mt-90-order-from-the-phone.md (draft, 15 November 2026).\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "body": "**Why.** Guests order without waiting for staff, and the kitchen gets exactly what they asked for.\n\n**What.** A cart on the QR menu; an order priced by the server from the live menu; an order number that restarts at the business-day cutoff from the owner’s start number; the ordering switches; and the guest’s status page (MT-92 makes it live). Each order keeps where it came from (table, reception or kiosk), eat in or takeaway, and its table as separate facts, and each dish has its own state. Pickup names and notes are cleared after 24 hours and orders deleted after 30 days (D3). Orders get their own table in Netlify Database.\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5), which wins where it differs from docs/prd/mt-90-order-from-the-phone.md.\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "407b9b52-b92d-442c-b773-27a50cd819cc-c1",
@@ -3697,7 +3707,7 @@
         },
         {
           "id": "407b9b52-b92d-442c-b773-27a50cd819cc-c4",
-          "text": "Caps count only Placed orders: 10 per table link, 40 on the Counter link, 60 per outlet, held inside the insert",
+          "text": "Caps count only orders nobody has started: 10 a table, 40 at the reception, 40 a kiosk, 60 a restaurant, held inside the insert",
           "done": false
         },
         {
@@ -3707,7 +3717,7 @@
         },
         {
           "id": "407b9b52-b92d-442c-b773-27a50cd819cc-c6",
-          "text": "40 Counter orders from one address in 5 minutes all go through",
+          "text": "40 reception orders from one address in 5 minutes all go through",
           "done": false
         },
         {
@@ -3722,7 +3732,7 @@
         },
         {
           "id": "407b9b52-b92d-442c-b773-27a50cd819cc-c9",
-          "text": "20 orders sent at once get 20 different numbers, and the caps hold",
+          "text": "20 orders sent at once get 20 different numbers, and the caps hold, on Postgres and on the JSON file",
           "done": false
         },
         {
@@ -3732,7 +3742,7 @@
         },
         {
           "id": "407b9b52-b92d-442c-b773-27a50cd819cc-c11",
-          "text": "Ordering is off until the owner switches it on; owners set taking orders on, paused or off, table orders on or off, and pickup on or off. A new menu page follows at once, an open one within 30 seconds, and an order sent in between is refused",
+          "text": "Ordering is off until the owner turns it on; owners set it on, paused or off, and eat in and takeaway on or off. A new menu page follows at once, an open one within 30 seconds, and an order sent in between is refused",
           "done": false
         },
         {
@@ -3762,26 +3772,26 @@
         },
         {
           "id": "407b9b52-b92d-442c-b773-27a50cd819cc-c18",
-          "text": "The guest can cancel while the order is Placed, after one confirm, and it stops counting toward the caps",
+          "text": "The guest can cancel until the kitchen starts a dish, after one confirm, and the order stops counting toward the caps",
           "done": false
         },
         {
-          "id": "407b9b52-b92d-442c-b773-27a50cd819cc-c19",
-          "text": "Until MT-91’s last slice turns the go-live flag on, the server refuses switching ordering On and refuses every order, even from a typed settings address or a direct call to the action",
+          "id": "407b9b52-b92d-442c-b773-27a50cd819cc-c20",
+          "text": "Every order shows where it came from, eat in or takeaway, and its table when it has one",
           "done": false
         }
       ],
       "rank": 91136,
       "archived": false,
       "createdAt": "2026-11-15T04:30:00.000Z",
-      "updatedAt": "2026-11-15T09:00:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "56897361-dd5c-43bd-af11-caab28708d29",
       "key": "MT-91",
-      "title": "Kitchen order board",
+      "title": "Kitchen display",
       "icon": "🧑‍🍳",
-      "status": "backlog",
+      "status": "in_progress",
       "priority": "high",
       "phase": "phase-2",
       "area": "orders",
@@ -3792,116 +3802,111 @@
       "tags": [
         "orders"
       ],
-      "summary": "New, being made and ready, on a phone or tablet in the kitchen, with an alert that repeats until each new order is accepted.",
-      "body": "**Why.** Orders are only as good as the kitchen seeing them. Staff need big buttons and no typing.\n\n**What.** An Orders tab in the owner app: accept, or reject with a reason; mark ready; mark collected or served; cancel after accepting, with a reason; mark paid or refunded; pause ordering, or one place. A “Pay first” setting, on by default for the Counter and off for tables. Live within seconds, with an alert after one tap turns sound on, and the screen kept awake. With no board live, ordering pauses by itself. Until orders reach the POS (MT-105), staff key each board order into the POS for the bill.\n\n**PRD.** docs/prd/mt-91-kitchen-board.md (draft, 15 November 2026).\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "summary": "What to make now, on a tablet or phone in the kitchen: Start, then Done. A new order arrives within 5 seconds with a chime, and nothing needs accepting.",
+      "body": "**Why.** Orders are only as good as the kitchen seeing them. Cooks need big buttons and no typing.\n\n**What.** An order goes straight into the kitchen’s queue, with no accept step: the cook’s Start is the accept (D5). Start, then Done, with Undo for a mis-tap; then Collected or Served. The kitchen can still refuse an order, or one dish (MT-101). Mark paid or refunded; pause ordering, or one place. “Pay first” is one switch, off by default. Live within seconds, with a chime after one tap turns sound on, and the screen kept awake. With no display on, ordering pauses by itself. Stations and the cooking order are MT-108; pairing is MT-102. Until bills are ours (MT-112), staff key each order into the owner’s POS for the bill.\n\n**Flagged to HQ.** Two things in the MT-91 PRD have no answer in the MT-107 PRD. The chime that repeated every 30 seconds until an order was accepted has no accept to wait for, so its check is removed. Refusing all waiting reception orders in one tap still has a check here, but the ordering contract has no such move.\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5), which wins where it differs from docs/prd/mt-91-kitchen-board.md.\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c1",
-          "text": "A new order shows on the board within 5 seconds, with a chime",
+          "text": "A new order shows on the kitchen display within 5 seconds, with the table or “Takeaway”, every note, and a chime",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c2",
-          "text": "Accept, Mark ready, Mark collected or Mark served, and Mark paid are one tap each; Reject and Cancel take one more tap for the reason",
+          "text": "Start, Done, Undo, Collected or Served, and Mark paid are one tap each; refusing an order takes one more tap for the reason",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c3",
-          "text": "Staff and owners can use it",
+          "text": "Owners and staff can also move an order from the Orders page in the owner app",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c4",
-          "text": "Pause stops new orders at once, for the outlet or for one place (pause the Counter, keep tables)",
+          "text": "Pause stops new orders at once, for the restaurant or for one place (pause the reception, keep tables)",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c5",
-          "text": "The ordering day turns over at the business-day cutoff, 04:00 outlet time by default; Accepted and Ready orders that cross it stay open until staff finish them or they are 6 hours old",
+          "text": "The ordering day turns over at 04:00 outlet time; orders not yet ready that cross it stay open until staff finish them or they are 6 hours old",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c6",
-          "text": "A Placed order not accepted in 15 minutes closes as Rejected, “Not accepted in time”, and stops counting toward the caps",
+          "text": "An order waiting for payment closes after 15 minutes and stops counting toward the caps; an order waiting its turn in the kitchen does not",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c7",
-          "text": "“Reject all new Counter orders” is one tap: the button names the count, and the tap rejects every Placed Counter order as “Too busy”",
+          "text": "“Refuse all waiting reception orders” is one tap: the button names the count, and only reception orders nobody has started are cancelled, as “Too busy” (see Flagged to HQ)",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c8",
-          "text": "With no board live for 2 minutes, the guest menu says ordering is paused and to order at the counter, and the owner app says no kitchen board is open",
-          "done": false
-        },
-        {
-          "id": "56897361-dd5c-43bd-af11-caab28708d29-c9",
-          "text": "While any order is Placed, including an unpaid pay-first order, the board repeats its alert every 30 seconds",
+          "text": "With no kitchen display on for 2 minutes, the guest menu says ordering is paused and to order at the counter, and the owner app says no kitchen display is on",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c10",
-          "text": "Board in the background for 10 minutes: a new order is still caught, by the alert or by auto-pause",
+          "text": "Display in the background for 10 minutes: a new order is still caught, by the chime when it comes back or by ordering pausing itself",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c11",
-          "text": "“Sound off” and “Reconnecting” show as full-width banners, and returning to the tab refetches the board",
-          "done": false
-        },
-        {
-          "id": "56897361-dd5c-43bd-af11-caab28708d29-c12",
-          "text": "A shared kitchen device stays signed in through a month of daily use",
+          "text": "“Sound off” and “Reconnecting” show as full-width banners, and coming back to the display fetches every order again",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c13",
-          "text": "Staff can cancel an Accepted or Ready order with a reason (ran out, guest left, mistake), and the guest’s page shows it",
+          "text": "The kitchen can cancel an order that isn’t finished, with a reason (ran out, guest left, mistake), and the guest’s page shows it",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c14",
-          "text": "A paid order that is rejected or cancelled shows “Refund ₹X owed” on the board until staff mark it refunded; the guest’s page says “If you paid, staff will refund you.”",
+          "text": "A paid order that is cancelled, or loses a dish, shows “Refund ₹X owed” until staff mark it refunded; the guest’s page says “If you paid, staff will refund you.”",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c15",
-          "text": "“Pay first” is on by default for the Counter and off for tables; unpaid pay-first orders show as “Waiting for payment”, and the guest’s page says “Not confirmed yet” until staff mark them paid",
+          "text": "“Pay first” is off by default, for the reception too; with it on, an order isn’t in the queue until staff mark it paid, and shows as “Waiting for payment”",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c16",
-          "text": "An “other” reject or cancel reason is up to 80 characters, and names, notes and reasons show as plain text",
+          "text": "A typed reason is up to 80 characters, and names, notes and reasons show as plain text",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c17",
-          "text": "An unpaid pay-first order can’t be accepted; “Mark paid and accept” marks it paid and accepts it in one tap",
-          "done": false
-        },
-        {
-          "id": "56897361-dd5c-43bd-af11-caab28708d29-c18",
-          "text": "Until the last slice adds the Orders tab, after MT-92, nothing in the owner app links to the board or the ordering settings, and the server refuses switching ordering On",
+          "text": "“Mark paid” puts an order that was waiting for payment into the queue in one tap",
           "done": false
         },
         {
           "id": "56897361-dd5c-43bd-af11-caab28708d29-c19",
-          "text": "Logs from board moves, pauses, “Reject all” and the Pay first setting show order and place ids only, never place or status links, pickup names or notes",
+          "text": "Logs from kitchen moves, pauses and the Pay first setting show order and place ids only, never place or status links, pickup names or notes",
+          "done": false
+        },
+        {
+          "id": "56897361-dd5c-43bd-af11-caab28708d29-c20",
+          "text": "Undo takes back a Done, and brings a Ready order back to being made",
+          "done": false
+        },
+        {
+          "id": "56897361-dd5c-43bd-af11-caab28708d29-c21",
+          "text": "A Ready order nobody closes completes itself after 45 minutes",
           "done": false
         }
       ],
       "rank": 92160,
       "archived": false,
       "createdAt": "2026-11-15T04:30:00.000Z",
-      "updatedAt": "2026-11-15T09:00:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "bd500c7d-861d-4908-84f7-12559d6e1215",
       "key": "MT-92",
       "title": "Live order status and the ready alert",
       "icon": "📲",
-      "status": "backlog",
+      "status": "in_progress",
       "priority": "high",
       "phase": "phase-2",
       "area": "orders",
@@ -3913,7 +3918,7 @@
         "orders"
       ],
       "summary": "The guest’s status page goes live and says, with sound and vibration, when the order is ready.",
-      "body": "**Why.** Telling guests their food is ready is the founder’s goal (D2), and this needs no SMS or app.\n\n**What.** MT-90 builds the status page; this item makes it live: placed, being made, ready, completed, or rejected or cancelled with the reason. Changes arrive within seconds, and an alert plays when the order is ready where the phone allows. If nobody accepts within 5 minutes, the page says to tell the staff; that is a fallback, because the board’s repeating alert and auto-pause (MT-91) are what catch missed orders. A guest whose phone is locked is told only by the TV (MT-40) until web push (MT-96). For a guest who loses the page, it says “Lost this page? Show order 42 at the counter.”, and the place’s menu lists “your orders today” from the phone’s own storage.\n\n**PRD.** docs/prd/mt-92-live-status-and-ready-alert.md (draft, 15 November 2026).\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "body": "**Why.** Telling guests their food is ready is the founder’s goal (D2), and this needs no SMS or app.\n\n**What.** MT-90 builds the status page; this item makes it live: placed, being made, ready, completed, or cancelled with the reason. Changes arrive within seconds, and an alert plays when the order is ready where the phone allows. Takeaway says to collect at the counter; a table says it’s on its way. An order waiting for payment says to pay at the counter. A guest whose phone is locked is told by web push if they asked for it (MT-96, once its keys are added), and by the TV (MT-40, later). For a guest who loses the page, it says “Lost this page? Show order 42 at the counter.”, and the place’s menu lists “your orders today” from the phone’s own storage.\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5), which wins where it differs from docs/prd/mt-92-live-status-and-ready-alert.md.\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "bd500c7d-861d-4908-84f7-12559d6e1215-c1",
@@ -3927,7 +3932,7 @@
         },
         {
           "id": "bd500c7d-861d-4908-84f7-12559d6e1215-c3",
-          "text": "Not accepted after 5 minutes: the page says to tell the staff, or “Pay at the counter to start your order” for an unpaid pay-first order",
+          "text": "An order waiting for payment says “Pay at the counter to start your order”; with no accept step (D5), no order says “Not accepted yet”",
           "done": false
         },
         {
@@ -3954,12 +3959,17 @@
           "id": "bd500c7d-861d-4908-84f7-12559d6e1215-c8",
           "text": "Status links never appear in server logs; logs carry order ids only",
           "done": false
+        },
+        {
+          "id": "bd500c7d-861d-4908-84f7-12559d6e1215-c9",
+          "text": "When the kitchen undoes a Ready order, the guest’s page goes back to being made within 5 seconds",
+          "done": false
         }
       ],
       "rank": 93184,
       "archived": false,
       "createdAt": "2026-11-15T04:30:00.000Z",
-      "updatedAt": "2026-11-15T09:00:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "80eb2c35-d1dc-47fa-a117-6bbaf81137ba",
@@ -3978,8 +3988,8 @@
         "orders",
         "upi"
       ],
-      "summary": "Pay at the counter, or tap a UPI link to the owner’s own UPI ID once the order is accepted, or at once when the place is pay first. Staff mark it paid.",
-      "body": "**Why.** Most guests in India pay by UPI. A link to the owner’s own UPI ID needs no gateway, and no money passes through us.\n\n**What.** The owner sets a UPI ID and payee name; setup asks for the UPI ID from the owner’s business or counter QR, and says why. From Accepted on, or at once for an unpaid pay-first order (the Counter’s default), the status page offers a UPI link with the amount and order number, and the UPI ID and amount to copy, because iPhones often ignore UPI links. Staff mark orders paid on the board (MT-91); we never check payments.\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "summary": "Pay at the counter, or tap a UPI link to the owner’s own UPI ID once the kitchen starts the order, or at once with Pay first on. Staff mark it paid.",
+      "body": "**Why.** Most guests in India pay by UPI. A link to the owner’s own UPI ID needs no gateway, and no money passes through us.\n\n**What.** The owner sets a UPI ID and payee name; setup asks for the UPI ID from the owner’s business or counter QR, and says why. Once the kitchen starts the order, or at once with Pay first on, the status page offers a UPI link with the amount and order number, and the UPI ID and amount to copy, because iPhones often ignore UPI links. Staff mark orders paid on the board (MT-91); we never check payments.\n\n**Not here.** Staff recording cash, UPI or card at the counter is MT-113. A gateway that confirms payments by itself is MT-97.\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "80eb2c35-d1dc-47fa-a117-6bbaf81137ba-c1",
@@ -4003,7 +4013,7 @@
         },
         {
           "id": "80eb2c35-d1dc-47fa-a117-6bbaf81137ba-c5",
-          "text": "The UPI link shows from Accepted on, and to an unpaid pay-first order while it is Placed, so Counter guests can pay by link; no other Placed order shows it",
+          "text": "The UPI link shows once the kitchen starts the order, and at once to an order waiting for payment; no other order that hasn’t been started shows it",
           "done": false
         },
         {
@@ -4020,12 +4030,12 @@
       "rank": 95232,
       "archived": false,
       "createdAt": "2026-11-15T04:30:00.000Z",
-      "updatedAt": "2026-11-15T09:00:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "6e2ecd38-dc91-4e5f-9f96-2691aa9cbb8c",
       "key": "MT-94",
-      "title": "Today’s orders for the owner",
+      "title": "Past orders for the owner",
       "icon": "📒",
       "status": "backlog",
       "priority": "medium",
@@ -4038,14 +4048,9 @@
       "tags": [
         "orders"
       ],
-      "summary": "Today’s orders and the day’s total of completed orders, and the last 30 days. Not a bill and not a GST report.",
-      "body": "**Why.** Owners want to see how ordering went today without opening their POS.\n\n**What.** A list of the day’s orders with their state, place and total, the day’s total of Completed orders, and the last 30 days. It only shows history: clearing names and notes and deleting old orders ship with MT-90 (D3).\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "summary": "The last 30 days of orders, day by day, with each day’s total of completed orders. Not a bill and not a GST report.",
+      "body": "**Why.** Owners want to look back at how ordering went without opening another app.\n\n**What.** The Orders page (MT-110) already shows today’s orders and today’s total. This adds the last 30 days, each with its list and its total of Completed orders. It only shows history: clearing names and notes and deleting old orders ship with MT-90 (D3). Anything longer than 30 days, or by dish, is MT-117.\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
-        {
-          "id": "6e2ecd38-dc91-4e5f-9f96-2691aa9cbb8c-c1",
-          "text": "Today’s list, and a day total that counts Completed orders only",
-          "done": false
-        },
         {
           "id": "6e2ecd38-dc91-4e5f-9f96-2691aa9cbb8c-c2",
           "text": "The last 30 days, each day running to the business-day cutoff",
@@ -4065,7 +4070,7 @@
       "rank": 96256,
       "archived": false,
       "createdAt": "2026-11-15T04:30:00.000Z",
-      "updatedAt": "2026-11-15T07:30:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "0366be13-0fcf-4b39-9d31-0dc5d84e698a",
@@ -4113,7 +4118,7 @@
       "key": "MT-96",
       "title": "Web push when an order is ready",
       "icon": "🔔",
-      "status": "backlog",
+      "status": "in_progress",
       "priority": "low",
       "phase": "phase-2",
       "area": "orders",
@@ -4125,8 +4130,8 @@
         "orders",
         "waiting-on-founder"
       ],
-      "summary": "A notification even with the status page in the background. Waits on web push keys.",
-      "body": "**Why.** Status pages often sit in a background tab while the guest waits.\n\n**What.** Opt-in push for one order, dropped when the order closes.\n\n**Waiting on the founder (D2, 15 November 2026).** Web push keys. Not built or stubbed until then.\n\n**Plan.** docs/ordering-plan.md (D2).",
+      "summary": "A notification on a locked phone when the order is ready, for guests who ask. The code is being built; it stays quiet until the founder adds two keys.",
+      "body": "**Why.** Status pages often sit in a background tab, or behind a locked screen, while the guest waits.\n\n**What.** Opt-in push for one order. The browser’s push address is kept with that order only and deleted when the order ends (D5). The code is being built with MT-107 and stays quiet without the keys: the guest’s open page still rings.\n\n**Waiting on the founder (D5, 29 December 2026).** Two web push keys, one public and one private, added to the site on Netlify. No outside account is needed.\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "87eeaaa1-0b3b-472e-9697-b0e27fcf26ca-c1",
@@ -4135,19 +4140,24 @@
         },
         {
           "id": "87eeaaa1-0b3b-472e-9697-b0e27fcf26ca-c2",
-          "text": "Subscription deleted when the order closes",
+          "text": "The push address is deleted when the order ends",
           "done": false
         },
         {
           "id": "87eeaaa1-0b3b-472e-9697-b0e27fcf26ca-c3",
-          "text": "Ready reaches the phone within 10 seconds",
+          "text": "With the keys added, Ready reaches a locked phone within 10 seconds",
+          "done": false
+        },
+        {
+          "id": "87eeaaa1-0b3b-472e-9697-b0e27fcf26ca-c4",
+          "text": "Without the keys, the page doesn’t offer a notification, and the open page still rings",
           "done": false
         }
       ],
       "rank": 98304,
       "archived": false,
       "createdAt": "2026-11-15T04:30:00.000Z",
-      "updatedAt": "2026-11-15T04:30:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "8e2b5345-3341-41b1-a1ac-2f4fa33ab71a",
@@ -4167,7 +4177,7 @@
         "waiting-on-founder"
       ],
       "summary": "Guests pay online and the order is marked paid by itself. Waits on a payment gateway account.",
-      "body": "**Why.** Staff stop checking UPI apps by hand.\n\n**What.** A gateway payment for the order total, the paid mark set from the gateway’s confirmation, and a refund when the kitchen rejects a paid order.\n\n**Waiting on the founder (D2, 15 November 2026).** A payment gateway account (Razorpay). Not built or stubbed until then.\n\n**Plan.** docs/ordering-plan.md (D2).",
+      "body": "**Why.** Staff stop checking UPI apps by hand.\n\n**What.** A gateway payment for the order total, from the guest’s phone or the kiosk, the paid mark set from the gateway’s confirmation, and a refund when the kitchen cancels a paid order or runs out of a dish on it.\n\n**Waiting on the founder (D2, 15 November 2026).** A payment gateway account (Razorpay is the one named so far). Not built or stubbed until then.\n\n**Not here.** Staff recording a payment they took is MT-113. Restaurants paying us for their plan is MT-33.\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "8e2b5345-3341-41b1-a1ac-2f4fa33ab71a-c1",
@@ -4176,7 +4186,7 @@
         },
         {
           "id": "8e2b5345-3341-41b1-a1ac-2f4fa33ab71a-c2",
-          "text": "Refund when the kitchen rejects a paid order",
+          "text": "Refund when the kitchen cancels a paid order, or runs out of a dish on it",
           "done": false
         },
         {
@@ -4188,7 +4198,7 @@
       "rank": 99328,
       "archived": false,
       "createdAt": "2026-11-15T04:30:00.000Z",
-      "updatedAt": "2026-11-15T04:30:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "c9e6c329-461e-4525-ae84-5f80327308b2",
@@ -4236,7 +4246,7 @@
       "key": "MT-99",
       "title": "Confirm a changed price",
       "icon": "🏷️",
-      "status": "backlog",
+      "status": "in_progress",
       "priority": "medium",
       "phase": "phase-2",
       "area": "orders",
@@ -4248,7 +4258,7 @@
         "orders"
       ],
       "summary": "If a price changed while the guest was choosing, the order stops with the new total and one tap to confirm.",
-      "body": "**Why.** A price changed while the guest was choosing should never pass silently.\n\n**What.** The phone sends the prices it showed. If any differ from the live menu, the order is refused with “Prices changed” and the new total, with one tap to confirm. The server’s prices are still the ones stored. From HQ’s review of the ordering plan (PR #12, addition 4).\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "body": "**Why.** A price changed while the guest was choosing should never pass silently.\n\n**What.** The phone sends the total it showed. If it differs from the live menu’s, the order is refused with “Prices changed” and the new total, with one tap to confirm. The server’s prices are still the ones stored. From HQ’s review of the ordering plan (PR #12, addition 4).\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "e845e594-5dd7-4013-8e07-5b22aadc4160-c1",
@@ -4269,14 +4279,14 @@
       "rank": 91648,
       "archived": false,
       "createdAt": "2026-11-15T07:30:00.000Z",
-      "updatedAt": "2026-11-15T07:30:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "1b408ebc-334a-4f3d-ba54-62185b4bce5a",
       "key": "MT-100",
       "title": "Send a test order",
       "icon": "🧪",
-      "status": "backlog",
+      "status": "in_progress",
       "priority": "high",
       "phase": "phase-2",
       "area": "orders",
@@ -4287,12 +4297,12 @@
       "tags": [
         "orders"
       ],
-      "summary": "An owner hears the chime and sees the board work before switching ordering on.",
-      "body": "**Why.** An owner should hear the chime and see the board work before switching ordering on.\n\n**What.** “Send a test order” in the ordering settings sends an order to the board, labelled Test. From HQ’s review of the ordering plan (PR #12, addition 5).\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "summary": "An owner hears the chime and sees an order cross the kitchen display before the first guest orders.",
+      "body": "**Why.** An owner should hear the chime and see the kitchen display work before the first guest orders.\n\n**What.** “Send a test order” is the last step of the setup checklist on the Orders page (MT-110), after ordering is on and a kitchen display is open. The order is labelled Test. From HQ’s review of the ordering plan (PR #12, addition 5).\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "1b408ebc-334a-4f3d-ba54-62185b4bce5a-c1",
-          "text": "A test order reaches the board, labelled Test, with the chime within 5 seconds",
+          "text": "A test order reaches the kitchen display, labelled Test, with the chime within 5 seconds",
           "done": false
         },
         {
@@ -4304,14 +4314,14 @@
       "rank": 92416,
       "archived": false,
       "createdAt": "2026-11-15T07:30:00.000Z",
-      "updatedAt": "2026-11-15T07:30:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "59cdafda-0e40-4762-b2c0-777ed421bb7d",
       "key": "MT-101",
-      "title": "Mark one dish unavailable at accept",
+      "title": "“We’re out of this” on one dish",
       "icon": "🚫",
-      "status": "backlog",
+      "status": "in_progress",
       "priority": "medium",
       "phase": "phase-2",
       "area": "orders",
@@ -4322,36 +4332,41 @@
       "tags": [
         "orders"
       ],
-      "summary": "One tap drops a sold-out dish from an order instead of rejecting the whole order.",
-      "body": "**Why.** One sold-out dish shouldn’t reject a whole order.\n\n**What.** On the board, one tap marks a line unavailable. The total is recomputed, the guest’s page shows the change, and the dish turns sold out on the menu. From HQ’s review of the ordering plan (PR #12, addition 3).\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "summary": "One tap drops a dish the kitchen has run out of from an order, instead of refusing the whole order.",
+      "body": "**Why.** One sold-out dish shouldn’t cost a whole order.\n\n**What.** On the kitchen display, “We’re out of this” takes one dish off the order and its total, marks it sold out on every menu, and tells the guest. It works at any time until the dish is done, not only when an order arrives. If nothing is left, the order is cancelled. From HQ’s review of the ordering plan (PR #12, addition 3).\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "59cdafda-0e40-4762-b2c0-777ed421bb7d-c1",
-          "text": "One tap marks a line unavailable and recomputes the total",
+          "text": "One tap takes the dish off the order and lowers the total",
           "done": false
         },
         {
           "id": "59cdafda-0e40-4762-b2c0-777ed421bb7d-c2",
-          "text": "The guest sees the new total within 5 seconds",
+          "text": "The guest’s page says so, with the new total, within 5 seconds",
           "done": false
         },
         {
           "id": "59cdafda-0e40-4762-b2c0-777ed421bb7d-c3",
-          "text": "The next guest can’t add the dish",
+          "text": "The dish shows sold out on every menu, TVs included, and the next guest can’t add it",
+          "done": false
+        },
+        {
+          "id": "59cdafda-0e40-4762-b2c0-777ed421bb7d-c4",
+          "text": "When the last dish left on an order runs out, the order is cancelled and the guest’s page says why",
           "done": false
         }
       ],
       "rank": 92672,
       "archived": false,
       "createdAt": "2026-11-15T07:30:00.000Z",
-      "updatedAt": "2026-11-15T07:30:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "760a8a70-5314-4a24-998b-8525c9de2eb6",
       "key": "MT-102",
-      "title": "Pair the kitchen board like a TV",
+      "title": "Pair kitchen displays and kiosks like a TV",
       "icon": "📟",
-      "status": "backlog",
+      "status": "in_progress",
       "priority": "medium",
       "phase": "phase-2",
       "area": "orders",
@@ -4362,34 +4377,39 @@
       "tags": [
         "orders"
       ],
-      "summary": "A board-only kitchen device, paired by code from the owner app, with no one’s sign-in on it.",
-      "body": "**Why.** A shared tablet shouldn’t carry one person’s sign-in, which today ends 30 days after signing in.\n\n**What.** A board-only device, paired by code from the owner app. Needed only if MT-91’s ADR keeps the board on a session that renews on use; if MT-91 pairs the board, this item closes into it. From HQ’s review of the ordering plan (PR #12, addition 2).\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "summary": "A kitchen display or kiosk is paired once, by “Use this device” or a code, carries no one’s sign-in and never signs out.",
+      "body": "**Why.** A shared tablet shouldn’t carry one person’s sign-in, which today ends 30 days after signing in.\n\n**What.** Kitchen displays and kiosks are paired like a TV (D5): “Use this device” on the tablet in hand, or the code another device shows at `/pair`. A paired device opens its own screen and nothing else. The owner renames or removes it from the Orders page.\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "760a8a70-5314-4a24-998b-8525c9de2eb6-c1",
-          "text": "A paired board runs 30 days without signing in",
+          "text": "A paired kitchen display or kiosk runs 30 days without signing in",
           "done": false
         },
         {
           "id": "760a8a70-5314-4a24-998b-8525c9de2eb6-c2",
-          "text": "A paired board can’t open settings",
+          "text": "A paired device can’t open settings or any owner page",
           "done": false
         },
         {
           "id": "760a8a70-5314-4a24-998b-8525c9de2eb6-c3",
-          "text": "It stops at once when the owner unpairs it",
+          "text": "It stops at once when the owner removes it",
+          "done": false
+        },
+        {
+          "id": "760a8a70-5314-4a24-998b-8525c9de2eb6-c4",
+          "text": "A kitchen or kiosk link from another restaurant, a removed device or a made-up link does nothing",
           "done": false
         }
       ],
       "rank": 92928,
       "archived": false,
       "createdAt": "2026-11-15T07:30:00.000Z",
-      "updatedAt": "2026-11-15T07:30:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "cf4dba94-a4d8-4e8e-9e5b-20d74b8cd8ea",
       "key": "MT-103",
-      "title": "Orders by table on the board",
+      "title": "Orders by table",
       "icon": "🍽️",
       "status": "backlog",
       "priority": "medium",
@@ -4402,8 +4422,8 @@
       "tags": [
         "orders"
       ],
-      "summary": "The board groups each table’s rounds, with a running total, “Mark all paid” and “Finish table”.",
-      "body": "**Why.** Table guests order in rounds and pay once, and staff key each table into the POS.\n\n**What.** The board groups orders by place, with a running total, “Mark all paid”, “Change table” and “Finish table”. From HQ’s review of the ordering plan (PR #12, addition 1).\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "summary": "Each table’s rounds in one group, with a running total, “Mark all paid” and “Finish table”.",
+      "body": "**Why.** Table guests order in rounds and pay once.\n\n**What.** The Orders page groups orders by table, with a running total, “Mark all paid”, “Change table” and “Finish table”. The bill for the whole table (MT-112) is made from this group. From HQ’s review of the ordering plan (PR #12, addition 1).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "cf4dba94-a4d8-4e8e-9e5b-20d74b8cd8ea-c1",
@@ -4424,7 +4444,7 @@
       "rank": 95744,
       "archived": false,
       "createdAt": "2026-11-15T07:30:00.000Z",
-      "updatedAt": "2026-11-15T09:00:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "b5ebaeae-79bf-48a5-a2db-c0d00716d0f6",
@@ -4445,7 +4465,7 @@
         "waiting-on-founder"
       ],
       "summary": "The founder’s question: is ordering free for every restaurant until billing, and priced per outlet after that?",
-      "body": "**Why.** HQ doesn’t set prices (D3). Plans are priced per screen, but ordering’s cost grows with guests, and the site promises “One screen is free forever”.\n\n**What.** One question for the founder at the check-in: “Is ordering free for every restaurant until billing (MT-33), and priced per outlet rather than per screen after that?” HQ and Product recommend yes. It doesn’t block MT-89 to MT-92.\n\n**Waiting on the founder (D3, 15 November 2026).** A pricing decision. Until the founder answers, ordering stays off the pricing page.\n\n**Plan.** docs/ordering-plan.md (D3).",
+      "body": "**Why.** HQ doesn’t set prices (D3). Plans are priced per screen, but ordering’s cost grows with guests, and the site promises “One screen is free forever”.\n\n**What.** One question for the founder at the check-in: “Is ordering free for every restaurant until billing (MT-33), and priced per outlet rather than per screen after that?” HQ and Product recommend yes. It doesn’t block building MT-107. It matters more since D5: with no go-live flag, any owner can turn ordering on as soon as it is published. What billing and the rest of the POS cost can wait until MT-112 has a PRD.\n\n**Waiting on the founder (D3, 15 November 2026).** A pricing decision. Until the founder answers, ordering stays off the pricing page.\n\n**Plan.** docs/ordering-plan.md (D3) and docs/roadmap-pos.md (D5).",
       "checklist": [
         {
           "id": "b5ebaeae-79bf-48a5-a2db-c0d00716d0f6-c1",
@@ -4466,7 +4486,7 @@
       "rank": 96512,
       "archived": false,
       "createdAt": "2026-11-15T07:30:00.000Z",
-      "updatedAt": "2026-11-15T07:30:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "6b99a3c2-9575-4856-8c69-25a7f3fad37a",
@@ -4485,12 +4505,12 @@
         "orders",
         "pos"
       ],
-      "summary": "Accepted orders reach the owner’s POS for the bill, so staff stop keying them in.",
-      "body": "**Why.** MT-38 only reads menus and stock from the POS. Until orders reach it, staff key each board order into the POS for the bill.\n\n**What.** On top of MT-38’s adapters and item mapping, each accepted order goes to the POS as an open order, and a cancelled one is voided there. From HQ’s review of the ordering plan (PR #12, change 10).\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "summary": "For owners who keep another POS: orders reach it for the bill, so staff stop keying them in.",
+      "body": "**Why.** MT-38 only reads menus and stock from the POS. An owner who keeps another POS has to key each order into it for the bill.\n\n**What.** On top of MT-38’s adapters and item mapping, each order goes to the POS as an open order once it joins the kitchen’s queue, and a cancelled one is voided there. Restaurants that bill with us (MT-112) don’t need it. From HQ’s review of the ordering plan (PR #12, change 10).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
       "checklist": [
         {
           "id": "6b99a3c2-9575-4856-8c69-25a7f3fad37a-c1",
-          "text": "An accepted order shows in the POS within a minute, with the same dishes, sizes and quantities",
+          "text": "An order in the kitchen’s queue shows in the POS within a minute, with the same dishes, sizes and quantities",
           "done": false
         },
         {
@@ -4507,7 +4527,7 @@
       "rank": 97024,
       "archived": false,
       "createdAt": "2026-11-15T07:30:00.000Z",
-      "updatedAt": "2026-11-15T07:30:00.000Z"
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     },
     {
       "id": "bcdac7e5-fc6e-475c-ac04-0462566cfcf2",
@@ -4549,6 +4569,642 @@
       "archived": false,
       "createdAt": "2026-11-15T09:00:00.000Z",
       "updatedAt": "2026-11-15T09:00:00.000Z"
+    },
+    {
+      "id": "27a4999d-4fc0-43a1-b45a-0b9bc4c5eb21",
+      "key": "MT-107",
+      "title": "Ordering, end to end",
+      "icon": "🧾",
+      "status": "in_progress",
+      "priority": "urgent",
+      "phase": "phase-2",
+      "area": "orders",
+      "effort": "xl",
+      "impact": 5,
+      "confidence": 3,
+      "owner": "",
+      "tags": [
+        "orders"
+      ],
+      "summary": "A guest orders from a table QR, the reception QR or a kiosk, the right kitchen display says what to make next, and the guest is told when it’s ready.",
+      "body": "**Why.** The founder wants MenuOnTV to grow into a POS, starting with ordering (D5). The parts are only useful as one journey that runs without anyone chasing it.\n\n**What.** The umbrella for the whole journey: scan or walk up, choose takeaway or eat here and the table, order, cook, ready, collected or served. The parts are MT-89 (QR menu and table picker), MT-90 (the order), MT-99 (changed price), MT-91 (kitchen display), MT-108 (stations and cooking order), MT-101 (out of a dish), MT-92 and MT-96 (telling the guest), MT-109 (kiosk), MT-102 (pairing), MT-110 (setup) and MT-100 (test order). Merging and publishing wait for the founder’s review (D5).\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
+      "checklist": [
+        {
+          "id": "27a4999d-4fc0-43a1-b45a-0b9bc4c5eb21-c1",
+          "text": "A guest at a table scans, orders and is told it’s ready, and staff never type anything",
+          "done": false
+        },
+        {
+          "id": "27a4999d-4fc0-43a1-b45a-0b9bc4c5eb21-c2",
+          "text": "A guest at the reception picks takeaway, or eat here and a table, and the kitchen sees which",
+          "done": false
+        },
+        {
+          "id": "27a4999d-4fc0-43a1-b45a-0b9bc4c5eb21-c3",
+          "text": "The same journey works from the kiosk for takeaway",
+          "done": false
+        },
+        {
+          "id": "27a4999d-4fc0-43a1-b45a-0b9bc4c5eb21-c4",
+          "text": "It all works by touch and by mouse; guest pages at 375 px; every target at least 44 px, and 64 px on the kitchen display and kiosk",
+          "done": false
+        },
+        {
+          "id": "27a4999d-4fc0-43a1-b45a-0b9bc4c5eb21-c5",
+          "text": "No guest account, phone number or tracking anywhere in the journey",
+          "done": false
+        },
+        {
+          "id": "27a4999d-4fc0-43a1-b45a-0b9bc4c5eb21-c6",
+          "text": "Design walks it as an owner, a cook and a guest, and QA passes every check in the PRD",
+          "done": false
+        },
+        {
+          "id": "27a4999d-4fc0-43a1-b45a-0b9bc4c5eb21-c7",
+          "text": "The founder has reviewed it before it is merged or published",
+          "done": false
+        }
+      ],
+      "rank": 89600,
+      "archived": false,
+      "createdAt": "2026-12-29T11:58:13.000Z",
+      "updatedAt": "2026-12-29T11:58:13.000Z"
+    },
+    {
+      "id": "4541351e-d9da-4d4b-9511-b38dc1d9bc7b",
+      "key": "MT-108",
+      "title": "Kitchen stations and the cooking order",
+      "icon": "🍳",
+      "status": "in_progress",
+      "priority": "high",
+      "phase": "phase-2",
+      "area": "orders",
+      "effort": "l",
+      "impact": 5,
+      "confidence": 3,
+      "owner": "",
+      "tags": [
+        "orders",
+        "kitchen"
+      ],
+      "summary": "Each kitchen display shows its own dishes in the order to cook them, and says why a ticket moved.",
+      "body": "**Why.** With several cooks, everyone needs to know what to make next, and one order’s dishes should finish together.\n\n**What.** Every restaurant starts with one station, “Kitchen”. Owners can add stations, like Grill or Drinks, and pick the menu categories each cooks. A display shows one station, several or all, and shows the dishes of a station that has no display on. Tickets go by start-by time: first come, first served, with a dish that cooks fast waiting for the slow one in the same order. Quick tickets, and tickets for the dish on now, may move up a few minutes and never more. The owner can set a cooking time for each category; otherwise it is 8 minutes.\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
+      "checklist": [
+        {
+          "id": "4541351e-d9da-4d4b-9511-b38dc1d9bc7b-c1",
+          "text": "With Grill and Drinks on two displays, each shows only its dishes, and the order is Ready only when both are done, even at the same moment",
+          "done": false
+        },
+        {
+          "id": "4541351e-d9da-4d4b-9511-b38dc1d9bc7b-c2",
+          "text": "Turn the Drinks display off: within 2 minutes its dishes show on the Grill display, marked with the station’s name",
+          "done": false
+        },
+        {
+          "id": "4541351e-d9da-4d4b-9511-b38dc1d9bc7b-c3",
+          "text": "With one station, orders are first come, first served, apart from the small moves below",
+          "done": false
+        },
+        {
+          "id": "4541351e-d9da-4d4b-9511-b38dc1d9bc7b-c4",
+          "text": "In an order with a chai and a biryani, the chai waits so both finish together",
+          "done": false
+        },
+        {
+          "id": "4541351e-d9da-4d4b-9511-b38dc1d9bc7b-c5",
+          "text": "An old order is never passed by a new one by more than 5 minutes, and a ticket already started never moves",
+          "done": false
+        },
+        {
+          "id": "4541351e-d9da-4d4b-9511-b38dc1d9bc7b-c6",
+          "text": "Every ticket that moved says why in a few words",
+          "done": false
+        },
+        {
+          "id": "4541351e-d9da-4d4b-9511-b38dc1d9bc7b-c7",
+          "text": "The display totals each dish still to make, and starts identical dishes together in one tap",
+          "done": false
+        }
+      ],
+      "rank": 92224,
+      "archived": false,
+      "createdAt": "2026-12-29T11:58:13.000Z",
+      "updatedAt": "2026-12-29T11:58:13.000Z"
+    },
+    {
+      "id": "148bb8e7-3019-4333-b42f-fa2a14b2848f",
+      "key": "MT-109",
+      "title": "Self-ordering kiosk",
+      "icon": "🖐️",
+      "status": "in_progress",
+      "priority": "high",
+      "phase": "phase-2",
+      "area": "orders",
+      "effort": "m",
+      "impact": 4,
+      "confidence": 3,
+      "owner": "",
+      "tags": [
+        "orders",
+        "kiosk"
+      ],
+      "summary": "A tablet by the counter where guests order takeaway themselves, get a number, and follow the order on their phone.",
+      "body": "**Why.** Not every guest wants to scan, and one tablet can take orders while staff are busy.\n\n**What.** The same menu with large targets, for takeaway. After ordering it shows the number and a QR to follow the order on a phone, then resets itself. Left alone for 60 seconds, it asks “Still there?” and resets. It is paired like a TV (MT-102). Guests pay at the counter; paying on the kiosk is MT-97. Replaces MT-78.\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
+      "checklist": [
+        {
+          "id": "148bb8e7-3019-4333-b42f-fa2a14b2848f-c1",
+          "text": "A takeaway order can be completed by touch alone, with every target at least 64 px",
+          "done": false
+        },
+        {
+          "id": "148bb8e7-3019-4333-b42f-fa2a14b2848f-c2",
+          "text": "It shows the order number and a QR that opens the order’s page on a phone",
+          "done": false
+        },
+        {
+          "id": "148bb8e7-3019-4333-b42f-fa2a14b2848f-c3",
+          "text": "After an order, or after 60 seconds untouched and “Still there?”, it resets with nothing left from the last guest",
+          "done": false
+        },
+        {
+          "id": "148bb8e7-3019-4333-b42f-fa2a14b2848f-c4",
+          "text": "Its orders reach the kitchen like any other, marked Takeaway, with up to 40 not yet started per kiosk",
+          "done": false
+        },
+        {
+          "id": "148bb8e7-3019-4333-b42f-fa2a14b2848f-c5",
+          "text": "A removed kiosk stops taking orders at once",
+          "done": false
+        }
+      ],
+      "rank": 93696,
+      "archived": false,
+      "createdAt": "2026-12-29T11:58:13.000Z",
+      "updatedAt": "2026-12-29T11:58:13.000Z"
+    },
+    {
+      "id": "32a0ec60-9215-48ac-87e4-fb84461cf648",
+      "key": "MT-110",
+      "title": "Ordering set up in minutes",
+      "icon": "⚡",
+      "status": "in_progress",
+      "priority": "high",
+      "phase": "phase-2",
+      "area": "orders",
+      "effort": "m",
+      "impact": 5,
+      "confidence": 3,
+      "owner": "",
+      "tags": [
+        "orders",
+        "onboarding"
+      ],
+      "summary": "One Orders page: say how many tables you have, tap once, and tables, QR codes and the kitchen are ready.",
+      "body": "**Why.** The founder asked for the easiest possible setup (D5). An owner who needs help to start won’t start.\n\n**What.** One page, `/studio/orders`. “How many tables do you have?” and one button make the tables, their QR codes and the kitchen station, and turn ordering on. Then a short checklist: print the cards, open a kitchen display, send a test order (MT-100). Stations, the kiosk, Pay first and the rest are optional, further down. The page also lists today’s orders. Ordering is off for each restaurant until its owner turns it on; there is no go-live flag.\n\n**PRD.** docs/prd/mt-107-ordering-end-to-end.md (approved, D5).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
+      "checklist": [
+        {
+          "id": "32a0ec60-9215-48ac-87e4-fb84461cf648-c1",
+          "text": "A new owner goes from ordering off to a first test order on a kitchen display in under 3 minutes, on a phone",
+          "done": false
+        },
+        {
+          "id": "32a0ec60-9215-48ac-87e4-fb84461cf648-c2",
+          "text": "One answer and one tap make the tables, their QR codes and the kitchen station, and turn ordering on",
+          "done": false
+        },
+        {
+          "id": "32a0ec60-9215-48ac-87e4-fb84461cf648-c3",
+          "text": "Ordering is off for a restaurant until its owner turns it on",
+          "done": false
+        },
+        {
+          "id": "32a0ec60-9215-48ac-87e4-fb84461cf648-c4",
+          "text": "Staff see today’s orders but can’t change the setup, even by calling the action",
+          "done": false
+        },
+        {
+          "id": "32a0ec60-9215-48ac-87e4-fb84461cf648-c5",
+          "text": "Today’s total counts Completed orders only, and never test orders",
+          "done": false
+        }
+      ],
+      "rank": 93952,
+      "archived": false,
+      "createdAt": "2026-12-29T11:58:13.000Z",
+      "updatedAt": "2026-12-29T11:58:13.000Z"
+    },
+    {
+      "id": "9f4ea3a0-5918-493d-ac7d-39edaba6465a",
+      "key": "MT-111",
+      "title": "Take an order at the counter",
+      "icon": "🧑‍💼",
+      "status": "backlog",
+      "priority": "high",
+      "phase": "phase-2",
+      "area": "orders",
+      "effort": "l",
+      "impact": 5,
+      "confidence": 3,
+      "owner": "",
+      "tags": [
+        "orders",
+        "own-pos"
+      ],
+      "summary": "Staff key in an order for a guest who just walks up and says it. It joins the same kitchen queue.",
+      "body": "**Why.** Today an order can only start from a QR code or a kiosk. Many guests will still say it out loud, and those orders would miss the kitchen display, the bill and the day’s total.\n\n**What.** A fast order screen for staff, on a phone, tablet or computer: tap dishes, takeaway or a table, send. Staff can also add to or change an order until it is billed. Combo and happy-hour prices from the promo studio (MT-26) apply here, on the QR menu and on the kiosk, so nobody is charged more than the TV says.\n\n**Depends on.** MT-107.\n\n**Plan.** docs/roadmap-pos.md (D5). Its PRD comes first.",
+      "checklist": [
+        {
+          "id": "9f4ea3a0-5918-493d-ac7d-39edaba6465a-c1",
+          "text": "Staff key in a three-dish order with a note in under 20 seconds, on a tablet (starting value)",
+          "done": false
+        },
+        {
+          "id": "9f4ea3a0-5918-493d-ac7d-39edaba6465a-c2",
+          "text": "It shows on the kitchen display like any other order, with its own number",
+          "done": false
+        },
+        {
+          "id": "9f4ea3a0-5918-493d-ac7d-39edaba6465a-c3",
+          "text": "Staff can add a dish to an open order, and the kitchen and the guest’s page follow",
+          "done": false
+        },
+        {
+          "id": "9f4ea3a0-5918-493d-ac7d-39edaba6465a-c4",
+          "text": "A combo or happy-hour price on the TV is the price charged, on every way of ordering",
+          "done": false
+        }
+      ],
+      "rank": 100352,
+      "archived": false,
+      "createdAt": "2026-12-29T11:58:13.000Z",
+      "updatedAt": "2026-12-29T11:58:13.000Z"
+    },
+    {
+      "id": "91ce275b-1f28-4be3-a998-4ab91bc4d552",
+      "key": "MT-112",
+      "title": "Bills and GST invoices",
+      "icon": "🧾",
+      "status": "backlog",
+      "priority": "high",
+      "phase": "phase-2",
+      "area": "orders",
+      "effort": "xl",
+      "impact": 5,
+      "confidence": 3,
+      "owner": "",
+      "tags": [
+        "orders",
+        "own-pos",
+        "waiting-on-founder"
+      ],
+      "summary": "A bill for an order or a whole table, with the tax details the restaurant’s registration calls for. Waits on an accountant’s check.",
+      "body": "**Why.** A restaurant can’t drop its old POS until we make the bill. Until then staff key every order twice.\n\n**What.** One tap makes the bill for an order, or for all of a table’s rounds (MT-103). The owner enters the restaurant’s registration details once. Owners can allow a discount. A bill is never edited after it is made: a correction is its own record. Bills need records of their own, because orders are deleted after 30 days (D3).\n\n**Waiting on the founder (D5, 29 December 2026).** A chartered accountant to confirm what a bill must show for each kind of registration, how tax is worked out when menu prices already include it, how bills are numbered, corrected and cancelled, and how long they are kept. docs/roadmap-pos.md has the questions. No tax rule is built from memory.\n\n**Not here.** Our own invoices to restaurants for their plan are MT-33 and MT-55.\n\n**Depends on.** MT-107, MT-103 and MT-111.\n\n**Plan.** docs/roadmap-pos.md (D5). Its PRD comes first.",
+      "checklist": [
+        {
+          "id": "91ce275b-1f28-4be3-a998-4ab91bc4d552-c1",
+          "text": "The accountant’s answers are recorded in docs/decisions.md, and the accountant has approved sample bills",
+          "done": false
+        },
+        {
+          "id": "91ce275b-1f28-4be3-a998-4ab91bc4d552-c2",
+          "text": "A bill for a table with three rounds adds up to those orders",
+          "done": false
+        },
+        {
+          "id": "91ce275b-1f28-4be3-a998-4ab91bc4d552-c3",
+          "text": "Bill numbers never repeat, even with two devices billing at the same moment",
+          "done": false
+        },
+        {
+          "id": "91ce275b-1f28-4be3-a998-4ab91bc4d552-c4",
+          "text": "A bill can’t be edited or deleted; a correction shows beside the first bill",
+          "done": false
+        },
+        {
+          "id": "91ce275b-1f28-4be3-a998-4ab91bc4d552-c5",
+          "text": "Bills are kept for as long as the accountant said, after their orders are deleted",
+          "done": false
+        },
+        {
+          "id": "91ce275b-1f28-4be3-a998-4ab91bc4d552-c6",
+          "text": "Only owners can turn discounts on, and each one shows on the bill",
+          "done": false
+        }
+      ],
+      "rank": 101376,
+      "archived": false,
+      "createdAt": "2026-12-29T11:58:13.000Z",
+      "updatedAt": "2026-12-29T11:58:13.000Z"
+    },
+    {
+      "id": "320f8a19-b869-4ab3-b631-5f0e66a3591e",
+      "key": "MT-113",
+      "title": "Record payments at the counter",
+      "icon": "💵",
+      "status": "backlog",
+      "priority": "high",
+      "phase": "phase-2",
+      "area": "orders",
+      "effort": "m",
+      "impact": 5,
+      "confidence": 3,
+      "owner": "",
+      "tags": [
+        "orders",
+        "own-pos"
+      ],
+      "summary": "Cash, UPI or card, or a mix, against each bill, with change to give and refunds. The day adds up by itself.",
+      "body": "**Why.** “Paid” alone doesn’t tell an owner whether the cash in the drawer is right.\n\n**What.** Staff pick how the guest paid, split a bill across two ways of paying, see the change to give, and record a refund. The day’s takings add up by way of paying. We record what staff saw; we don’t handle or check the money, so no account is needed.\n\n**Not here.** The guest’s UPI link is MT-93. Payments that confirm themselves are MT-97 and need a gateway account. Counting the drawer at the end of a shift is MT-118.\n\n**Depends on.** MT-112.\n\n**Plan.** docs/roadmap-pos.md (D5). Its PRD comes first.",
+      "checklist": [
+        {
+          "id": "320f8a19-b869-4ab3-b631-5f0e66a3591e-c1",
+          "text": "A ₹500 bill can be paid ₹200 in cash and ₹300 by UPI",
+          "done": false
+        },
+        {
+          "id": "320f8a19-b869-4ab3-b631-5f0e66a3591e-c2",
+          "text": "Typing the cash given shows the change",
+          "done": false
+        },
+        {
+          "id": "320f8a19-b869-4ab3-b631-5f0e66a3591e-c3",
+          "text": "A refund is recorded against its bill and lowers the day’s takings",
+          "done": false
+        },
+        {
+          "id": "320f8a19-b869-4ab3-b631-5f0e66a3591e-c4",
+          "text": "The day’s takings by cash, UPI and card add up to the bills marked paid",
+          "done": false
+        },
+        {
+          "id": "320f8a19-b869-4ab3-b631-5f0e66a3591e-c5",
+          "text": "No screen says we checked a payment",
+          "done": false
+        }
+      ],
+      "rank": 102400,
+      "archived": false,
+      "createdAt": "2026-12-29T11:58:13.000Z",
+      "updatedAt": "2026-12-29T11:58:13.000Z"
+    },
+    {
+      "id": "086d29d7-ab0b-4f0d-b68b-9ce0276d8db5",
+      "key": "MT-114",
+      "title": "Print bills and kitchen tickets",
+      "icon": "🖨️",
+      "status": "backlog",
+      "priority": "medium",
+      "phase": "phase-2",
+      "area": "orders",
+      "effort": "l",
+      "impact": 4,
+      "confidence": 3,
+      "owner": "",
+      "tags": [
+        "orders",
+        "own-pos",
+        "hardware",
+        "waiting-on-founder"
+      ],
+      "summary": "Bills at the counter and tickets in the kitchen, on the small receipt printer a restaurant already has.",
+      "body": "**Why.** Some guests want paper, and some kitchens want a ticket on the rail.\n\n**What.** Print a bill, and print kitchen tickets by station (MT-108). First a short test of which receipt printers a web page can reach, because that decides whether we need a small helper app.\n\n**Waiting on the founder (D5, 29 December 2026).** Two or three common receipt printers to test with, bought or borrowed. Agents never spend money.\n\n**Depends on.** MT-112 for bills. Kitchen tickets need only MT-107.\n\n**Plan.** docs/roadmap-pos.md (D5). Its PRD comes first.",
+      "checklist": [
+        {
+          "id": "086d29d7-ab0b-4f0d-b68b-9ce0276d8db5-c1",
+          "text": "The printers tested, and what worked, are written down before anything is promised to owners",
+          "done": false
+        },
+        {
+          "id": "086d29d7-ab0b-4f0d-b68b-9ce0276d8db5-c2",
+          "text": "A bill prints readable on a receipt roll, with Hindi dish names",
+          "done": false
+        },
+        {
+          "id": "086d29d7-ab0b-4f0d-b68b-9ce0276d8db5-c3",
+          "text": "A kitchen ticket prints at its own station when the order joins the queue",
+          "done": false
+        },
+        {
+          "id": "086d29d7-ab0b-4f0d-b68b-9ce0276d8db5-c4",
+          "text": "A printer that is off or out of paper shows a clear message, and nothing is lost",
+          "done": false
+        }
+      ],
+      "rank": 103424,
+      "archived": false,
+      "createdAt": "2026-12-29T11:58:13.000Z",
+      "updatedAt": "2026-12-29T11:58:13.000Z"
+    },
+    {
+      "id": "14a91f65-03f0-4ab3-8a2b-0e095912ee21",
+      "key": "MT-115",
+      "title": "Keep billing when the internet drops",
+      "icon": "📶",
+      "status": "backlog",
+      "priority": "medium",
+      "phase": "phase-2",
+      "area": "orders",
+      "effort": "xl",
+      "impact": 4,
+      "confidence": 2,
+      "owner": "",
+      "tags": [
+        "orders",
+        "own-pos"
+      ],
+      "summary": "The counter keeps taking orders, billing and recording payments through an internet cut, then catches up.",
+      "body": "**Why.** TVs already play through an internet cut. A counter that can’t bill in one sends the restaurant back to its old POS.\n\n**What.** The counter device keeps the menu, takes orders, makes bills and records payments offline, and sends them when it is back. Guests’ phones can’t order during a cut. How orders reach the kitchen in a cut, by the local network or by paper, is for Platform’s ADR.\n\n**Depends on.** MT-111 to MT-114. How to number bills made offline is one of the accountant’s questions on MT-112.\n\n**Plan.** docs/roadmap-pos.md (D5). Its PRD comes first.",
+      "checklist": [
+        {
+          "id": "14a91f65-03f0-4ab3-8a2b-0e095912ee21-c1",
+          "text": "With the internet off for 30 minutes, the counter takes an order, makes the bill and records the payment",
+          "done": false
+        },
+        {
+          "id": "14a91f65-03f0-4ab3-8a2b-0e095912ee21-c2",
+          "text": "When it comes back, every order, bill and payment is there once",
+          "done": false
+        },
+        {
+          "id": "14a91f65-03f0-4ab3-8a2b-0e095912ee21-c3",
+          "text": "No two bills share a number, even with two devices offline",
+          "done": false
+        },
+        {
+          "id": "14a91f65-03f0-4ab3-8a2b-0e095912ee21-c4",
+          "text": "The kitchen gets orders taken during the cut, in the way the ADR chose",
+          "done": false
+        },
+        {
+          "id": "14a91f65-03f0-4ab3-8a2b-0e095912ee21-c5",
+          "text": "The screen says plainly that it is offline and what still works",
+          "done": false
+        }
+      ],
+      "rank": 104448,
+      "archived": false,
+      "createdAt": "2026-12-29T11:58:13.000Z",
+      "updatedAt": "2026-12-29T11:58:13.000Z"
+    },
+    {
+      "id": "f2963911-f659-4d8d-a268-81c0a789b8c2",
+      "key": "MT-116",
+      "title": "Inventory and recipes",
+      "icon": "📦",
+      "status": "backlog",
+      "priority": "medium",
+      "phase": "phase-2",
+      "area": "orders",
+      "effort": "xl",
+      "impact": 4,
+      "confidence": 3,
+      "owner": "",
+      "tags": [
+        "orders",
+        "own-pos"
+      ],
+      "summary": "Say what goes into a dish once. Every sale takes it off the stock, and the owner is warned before it runs out.",
+      "body": "**Why.** Owners shouldn’t find out they are out of paneer when a guest orders it, and they should know what a dish costs to make.\n\n**What.** A list of ingredients with units and what is left; a recipe for each dish and size; stock that goes down as dishes are made; purchases and wastage; a count that corrects it. Low stock warns the owner and offers to mark the dish sold out. It starts small: an owner can track five ingredients and ignore the rest.\n\n**Not here.** Suggesting what to feature from margins is MT-52.\n\n**Depends on.** MT-107 and MT-111, so every sale is counted.\n\n**Plan.** docs/roadmap-pos.md (D5). Its PRD comes first.",
+      "checklist": [
+        {
+          "id": "f2963911-f659-4d8d-a268-81c0a789b8c2-c1",
+          "text": "Making 2 paneer rolls takes the recipe’s paneer off the stock; a cancelled order that wasn’t started takes nothing",
+          "done": false
+        },
+        {
+          "id": "f2963911-f659-4d8d-a268-81c0a789b8c2-c2",
+          "text": "An ingredient below its limit shows on Today, with one tap to mark its dishes sold out",
+          "done": false
+        },
+        {
+          "id": "f2963911-f659-4d8d-a268-81c0a789b8c2-c3",
+          "text": "A purchase, a wastage and a count each change the stock and say who did it",
+          "done": false
+        },
+        {
+          "id": "f2963911-f659-4d8d-a268-81c0a789b8c2-c4",
+          "text": "A dish with a full recipe shows what it costs to make",
+          "done": false
+        },
+        {
+          "id": "f2963911-f659-4d8d-a268-81c0a789b8c2-c5",
+          "text": "Dishes without a recipe sell as before",
+          "done": false
+        }
+      ],
+      "rank": 105472,
+      "archived": false,
+      "createdAt": "2026-12-29T11:58:13.000Z",
+      "updatedAt": "2026-12-29T11:58:13.000Z"
+    },
+    {
+      "id": "7e2e2004-c847-42c6-b2d6-1ef7de5762ed",
+      "key": "MT-117",
+      "title": "Sales reports",
+      "icon": "📊",
+      "status": "backlog",
+      "priority": "medium",
+      "phase": "phase-2",
+      "area": "orders",
+      "effort": "l",
+      "impact": 4,
+      "confidence": 3,
+      "owner": "",
+      "tags": [
+        "orders",
+        "own-pos",
+        "analytics",
+        "waiting-on-founder"
+      ],
+      "summary": "What sold, when and how it was paid, for any day, week or month, with a file for the accountant.",
+      "body": "**Why.** Owners decide what to cook, staff and stop selling from a feeling. Their accountant needs the numbers too.\n\n**What.** Sales by day, hour, dish and category; by table, reception, kiosk and counter; by way of paying; with discounts, cancellations and refunds. A download for the accountant. Reports read bills and payments, and daily totals that hold nothing about a guest, because orders are deleted after 30 days (D3).\n\n**Waiting on the founder (D5, 29 December 2026).** The same accountant as MT-112 to say what the monthly file must hold.\n\n**Not here.** The last 30 days of orders is MT-94. Whether a promo sold more is MT-39.\n\n**Depends on.** MT-112 and MT-113.\n\n**Plan.** docs/roadmap-pos.md (D5). Its PRD comes first.",
+      "checklist": [
+        {
+          "id": "7e2e2004-c847-42c6-b2d6-1ef7de5762ed-c1",
+          "text": "A month’s report adds up to that month’s bills, to the rupee",
+          "done": false
+        },
+        {
+          "id": "7e2e2004-c847-42c6-b2d6-1ef7de5762ed-c2",
+          "text": "It still works for a month whose orders have been deleted",
+          "done": false
+        },
+        {
+          "id": "7e2e2004-c847-42c6-b2d6-1ef7de5762ed-c3",
+          "text": "The accountant has opened the download and said it is what they need",
+          "done": false
+        },
+        {
+          "id": "7e2e2004-c847-42c6-b2d6-1ef7de5762ed-c4",
+          "text": "Test orders and cancelled bills never count as sales",
+          "done": false
+        },
+        {
+          "id": "7e2e2004-c847-42c6-b2d6-1ef7de5762ed-c5",
+          "text": "No report holds anything about a guest",
+          "done": false
+        },
+        {
+          "id": "7e2e2004-c847-42c6-b2d6-1ef7de5762ed-c6",
+          "text": "Only owners, and roles they allow (MT-118), can open it",
+          "done": false
+        }
+      ],
+      "rank": 106496,
+      "archived": false,
+      "createdAt": "2026-12-29T11:58:13.000Z",
+      "updatedAt": "2026-12-29T11:58:13.000Z"
+    },
+    {
+      "id": "aac6be2c-0068-4d8e-a0d9-9d2338ceec46",
+      "key": "MT-118",
+      "title": "Staff roles and shifts",
+      "icon": "🪪",
+      "status": "backlog",
+      "priority": "medium",
+      "phase": "phase-2",
+      "area": "orders",
+      "effort": "l",
+      "impact": 4,
+      "confidence": 3,
+      "owner": "",
+      "tags": [
+        "orders",
+        "own-pos"
+      ],
+      "summary": "Who may bill, discount, refund or see reports; who worked when; and whether the drawer matched.",
+      "body": "**Why.** Today there are owners and staff. Once money passes through the counter, an owner needs to know who gave a discount and why the cash is short.\n\n**What.** A few ready-made roles (cashier, kitchen, manager) on top of owner and staff; a short PIN to switch person on a shared counter device; start and end of a shift, with the cash counted; and a name on every discount, refund and cancelled bill. Not payroll.\n\n**Not here.** Roles across many outlets are MT-77.\n\n**Depends on.** MT-113.\n\n**Plan.** docs/roadmap-pos.md (D5). Its PRD comes first.",
+      "checklist": [
+        {
+          "id": "aac6be2c-0068-4d8e-a0d9-9d2338ceec46-c1",
+          "text": "A cashier can bill but can’t refund or open reports, even by calling the action",
+          "done": false
+        },
+        {
+          "id": "aac6be2c-0068-4d8e-a0d9-9d2338ceec46-c2",
+          "text": "Switching person on the counter device takes a PIN and a few seconds, and wrong PINs are limited",
+          "done": false
+        },
+        {
+          "id": "aac6be2c-0068-4d8e-a0d9-9d2338ceec46-c3",
+          "text": "Ending a shift shows the cash expected, the cash counted and the difference",
+          "done": false
+        },
+        {
+          "id": "aac6be2c-0068-4d8e-a0d9-9d2338ceec46-c4",
+          "text": "Every discount, refund and cancelled bill names who did it",
+          "done": false
+        },
+        {
+          "id": "aac6be2c-0068-4d8e-a0d9-9d2338ceec46-c5",
+          "text": "Staff already signed in keep what they can do today until the owner changes it",
+          "done": false
+        }
+      ],
+      "rank": 107520,
+      "archived": false,
+      "createdAt": "2026-12-29T11:58:13.000Z",
+      "updatedAt": "2026-12-29T11:58:13.000Z"
     }
   ]
 }
