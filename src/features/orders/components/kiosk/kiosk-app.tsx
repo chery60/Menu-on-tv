@@ -2,10 +2,11 @@
 
 import { useCallback, useState } from 'react';
 import type { GuestDish, GuestMenu } from '../../contract';
-import { plural, rupees } from '../guest/cart';
+import { rupees } from '../guest/cart';
 import { DishPanel } from '../guest/dish-panel';
 import { SpecialCard } from '../guest/dish-row';
 import { MenuFoot, MenuList, useCategories } from '../guest/menu-list';
+import { OrderBar } from '../guest/order-bar';
 import { PlaceOrder, SlipLines } from '../guest/order-slip';
 import { Panel } from '../guest/panel';
 import { emptyVisit } from '../guest/phone-storage';
@@ -119,15 +120,7 @@ function KioskMenu({ ordering, onOpenDish, onOpenOrder, onLeave }: KioskMenuProp
       <p className="sr-only" role="status">
         {ordering.said}
       </p>
-      {priced.dishes > 0 ? (
-        <button type="button" className="od-bar ok-bar" onClick={onOpenOrder}>
-          <span className="od-bar-count" key={priced.dishes} aria-label={plural(priced.dishes, 'dish', 'dishes')}>
-            {priced.dishes}
-          </span>
-          <span>See your order</span>
-          <span className="od-price">{rupees(priced.totalPaise)}</span>
-        </button>
-      ) : null}
+      {priced.dishes > 0 || !menu.ordering.open ? <OrderBar ordering={ordering} onOpen={onOpenOrder} className="ok-bar" /> : null}
     </div>
   );
 }

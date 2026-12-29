@@ -6,10 +6,10 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import type { GuestDish, GuestMenu } from '../../contract';
 import { Arrival, ServiceChoice, TableChoice } from './arrival';
-import { plural, rupees } from './cart';
 import { DishPanel } from './dish-panel';
 import { SpecialCard } from './dish-row';
 import { CategoryTabs, MenuFoot, MenuList, useCategories } from './menu-list';
+import { OrderBar } from './order-bar';
 import { PlaceOrder, SlipLines } from './order-slip';
 import { Panel } from './panel';
 import { ordersToday, readVisit, rememberOrder, saveVisit, type Visit } from './phone-storage';
@@ -158,7 +158,8 @@ function MenuPage({ link, ordering, where, onOpenDish, onOpenOrder }: MenuPagePr
       <header className="od-menu-head">
         <h1 className="od-h1">{menu.restaurant}</h1>
         {menu.ordering.open ? where : null}
-        {!menu.ordering.open ? (
+        {/* With an order started, the bar at the bottom says it. */}
+        {!menu.ordering.open && priced.dishes === 0 ? (
           <p className="od-closed" role="status">
             {menu.ordering.message}
           </p>
@@ -184,15 +185,7 @@ function MenuPage({ link, ordering, where, onOpenDish, onOpenOrder }: MenuPagePr
       <p className="sr-only" role="status">
         {ordering.said}
       </p>
-      {priced.dishes > 0 && menu.ordering.open ? (
-        <button type="button" className="od-bar" onClick={onOpenOrder}>
-          <span className="od-bar-count" key={priced.dishes} aria-label={plural(priced.dishes, 'dish', 'dishes')}>
-            {priced.dishes}
-          </span>
-          <span>See your order</span>
-          <span className="od-price">{rupees(priced.totalPaise)}</span>
-        </button>
-      ) : null}
+      {priced.dishes > 0 ? <OrderBar ordering={ordering} onOpen={onOpenOrder} /> : null}
     </div>
   );
 }

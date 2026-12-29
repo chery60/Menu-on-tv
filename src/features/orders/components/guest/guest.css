@@ -892,6 +892,17 @@ html:has(.od-panel[open]) {
   animation: od-rise 320ms var(--od-ease);
 }
 
+.od-bar.is-closed {
+  display: block;
+  min-height: 0;
+  padding: 0.9rem 1rem;
+  background: var(--od-ink);
+  box-shadow: 0 0 0 1px var(--od-paper);
+  color: var(--od-paper);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
 .od-bar .od-price {
   font-size: 1.25rem;
 }
