@@ -68,6 +68,8 @@ export interface OrderingSetup {
   readonly devices: readonly SetupDevice[];
   /** Checklist: a test order has reached Ready at least once. */
   readonly testOrderDone: boolean;
+  /** The headline of the first promo on air now with its own price, which the cart doesn't charge; or null. */
+  readonly dealOnTv: string | null;
 }
 
 export interface OrderRow {
