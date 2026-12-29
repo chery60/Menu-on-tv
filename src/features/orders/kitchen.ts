@@ -6,10 +6,10 @@ import { applyEdit, MenuEditError } from '@/features/menu/edit';
 import { getMenusRepository } from '@/features/menu/repository';
 import { localDate } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
-import { kitchenBoard } from './board';
+import { kitchenBoard, RECENT } from './board';
 import type { KitchenBoard } from './contract';
 import { businessDay } from './day';
-import { ALREADY_MOVED, applyMove, OrderingError } from './lifecycle';
+import { ALREADY_MOVED, applyMove, isUnclaimed, OrderingError } from './lifecycle';
 import { getOrderingRepository, type FoundDevice } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
 import { orderIdOf } from './pricing';
@@ -21,9 +21,6 @@ import type { KitchenMove, Order } from './schema';
 export interface Kitchen extends FoundDevice {
   readonly restaurant: Restaurant;
 }
-
-/** Enough finished orders to find the last few completed ones among the cancelled. */
-const RECENT_LOOKBACK = 20;
 
 export async function findKitchen(token: string): Promise<Kitchen | null> {
   const found = await getOrderingRepository().findDevice('kitchen', token);
@@ -37,7 +34,7 @@ export async function loadBoard({ restaurant, ordering, device }: Kitchen, now: 
   const orders = getOrdersRepository();
   const [open, finished, checkIns] = await Promise.all([
     orders.open(restaurant.id, now),
-    orders.finished(restaurant.id, businessDay(now, restaurant.outlets[0].timeZone), RECENT_LOOKBACK, now),
+    orders.finished(restaurant.id, businessDay(now, restaurant.outlets[0].timeZone), ['completed'], RECENT, now),
     orders.checkIns(restaurant.id),
   ]);
   return kitchenBoard({ restaurant: restaurant.name, ordering, device, checkIns, orders: [...open, ...finished], now: now.getTime() });
@@ -58,6 +55,8 @@ async function markSoldOut(restaurant: Restaurant, itemId: string, now: Date): P
   }
 }
 
+const COULD_NOT_TAKE = 'The restaurant couldn’t take this order.';
+
 const becameReady = (before: Order, after: Order): boolean => after.state === 'ready' && (before.state === 'placed' || before.state === 'preparing');
 
 /** One tap from a kitchen display or the owner app, on this restaurant's orders only. Throws when nothing could move. */
@@ -75,4 +74,15 @@ export async function moveOrders(restaurant: Restaurant, move: KitchenMove, now:
   await Promise.all(ready.map(({ after, push }) => (push ? sendReadyAlert(push, after) : undefined)));
   logger.info('orders.moved', { move: move.type, orders: changes.length });
   if (ready.some(({ after }) => after.test)) await getOrderingRepository().update(restaurant.id, (ordering) => (ordering.testOrderDone ? ordering : { ...ordering, testOrderDone: true }));
+}
+
+/** Clears a flood of fake orders: everything from one table or the reception that nobody has started or paid for. Says how many went. */
+export async function cancelWaiting(restaurant: Restaurant, placeId: string, now: Date): Promise<number> {
+  const orders = getOrdersRepository();
+  const waiting = (await orders.open(restaurant.id, now)).filter((order) => order.sourceId === placeId && isUnclaimed(order));
+  // Asked again under the lock: one the kitchen starts in between stays.
+  const changes = await orders.change(restaurant.id, waiting.map((order) => order.id), (order) => (isUnclaimed(order) ? applyMove(order, { type: 'cancel', orderId: order.id, reason: COULD_NOT_TAKE }, now) : order), now);
+  const cancelled = changes.filter(({ before, after }) => after !== before).length;
+  logger.info('orders.waiting_cancelled', { orders: cancelled });
+  return cancelled;
 }

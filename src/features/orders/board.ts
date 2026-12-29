@@ -9,7 +9,7 @@ import { prepFor, stationFor, type Device, type Ordering, type Station } from '.
 
 /** Two minutes without a check-in and a display or kiosk counts as off. */
 export const DEVICE_ON_WITHIN_MS = 2 * 60_000;
-const RECENT = 5;
+export const RECENT = 5;
 
 /** When each device was last seen, by its id. */
 export type CheckIns = Readonly<Record<string, string>>;

@@ -26,6 +26,9 @@ export class OrderingError extends Error {
 
 export const isAwaitingPayment = (order: Order): boolean => order.payFirst && order.paidAt === null && !isOver(order.state);
 
+/** Nobody has started it and nobody has paid for it, so it can go without asking anyone. */
+export const isUnclaimed = (order: Order): boolean => order.state === 'placed' && order.paidAt === null;
+
 /** What the restaurant owes the guest: what was dropped or cancelled after they paid and since the last refund. */
 export function refundPaise(order: Order): number {
   if (!order.paidAt) return 0;

@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { getMenusRepository } from '@/features/menu/repository';
 import { MENU_LIMITS } from '@/features/menu/schema';
-import { moveOrders } from '@/features/orders/kitchen';
+import { cancelWaiting, moveOrders } from '@/features/orders/kitchen';
 import { getOrderingRepository, mint } from '@/features/orders/ordering-repository';
 import { kitchenMoveSchema, type KitchenMove } from '@/features/orders/schema';
 import { addTypedTables, checkDeviceRoom, GONE, pausePlace, readStations, removeDevice, removeStation, removeTable, renameTable, replaceLink, saveStation, setMode, setPrepMinutes, turnOn, updateDevice, type Ordering } from '@/features/orders/settings';
@@ -100,6 +100,15 @@ export async function pausePlaceAction(placeId: string, paused: boolean): Promis
     if (!parsed.success) return problem(parsed.error);
     await getOrderingRepository().update(restaurant.id, (ordering) => pausePlace(ordering, parsed.data.placeId, parsed.data.paused));
     return done(parsed.data.paused ? 'Paused. Its QR code still shows the menu.' : 'Taking orders again.');
+  });
+}
+
+export async function cancelWaitingAction(placeId: string): Promise<ActionState> {
+  return guarded(EVERYONE, 'orders.cancel_waiting_failed', async ({ restaurant }) => {
+    const parsed = id.safeParse(placeId);
+    if (!parsed.success) return problem(parsed.error);
+    const count = await cancelWaiting(restaurant, parsed.data, new Date());
+    return done(count === 0 ? 'No orders were waiting.' : `Cancelled ${count} ${count === 1 ? 'order' : 'orders'}.`);
   });
 }
 

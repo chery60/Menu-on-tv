@@ -5,9 +5,9 @@ import type { CheckIns } from './board';
 import { DELETE_AFTER_MS, nextTickAt, tick } from './lifecycle';
 import { admit, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
-import { orderSchema, type Order } from './schema';
+import { ORDER_RATE_WINDOW_MS, orderSchema, type Order, type OrderState } from './schema';
 
-/** How many orders one sweep closes or clears; the next order write takes the rest. */
+/** How many orders are closed or cleared in one transaction. */
 const SWEEP_BATCH = 200;
 
 const toOrder = (row: Record<string, unknown>): Order => orderSchema.parse(row.body);
@@ -25,7 +25,12 @@ export class PostgresOrdersRepository implements OrdersRepository {
       if (existing.rows.length > 0) return { ok: true, order: tick(toOrder(existing.rows[0]), now) };
       const open = await client.query('SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at IS NULL', [order.restaurantId]);
       const highest = await client.query('SELECT COALESCE(MAX(number), 0) AS number FROM orders WHERE restaurant_id = $1 AND business_day = $2', [order.restaurantId, order.businessDay]);
-      const admitted = admit(request, open.rows.map((row) => tick(toOrder(row), now)), Number(highest.rows[0].number));
+      const recent = await client.query(`SELECT COUNT(*) AS count FROM orders WHERE restaurant_id = $1 AND placed_at > $2 AND body->>'sourceId' = $3 AND NOT (body->>'test')::boolean`, [
+        order.restaurantId,
+        new Date(now.getTime() - ORDER_RATE_WINDOW_MS).toISOString(),
+        order.sourceId,
+      ]);
+      const admitted = admit(request, { orders: open.rows.map((row) => tick(toOrder(row), now)), highestToday: Number(highest.rows[0].number), recent: Number(recent.rows[0].count) });
       if (!admitted.ok) return admitted;
       await client.query('INSERT INTO orders (id, restaurant_id, secret_hash, business_day, number, placed_at, tick_at, body) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [
         order.id,
@@ -53,8 +58,8 @@ export class PostgresOrdersRepository implements OrdersRepository {
     return rows.map((row) => tick(toOrder(row), now));
   }
 
-  async finished(restaurantId: string, businessDay: string, limit: number, now: Date): Promise<readonly Order[]> {
-    const { rows } = await this.pool.query('SELECT body FROM orders WHERE restaurant_id = $1 AND business_day = $2 AND ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT $3', [restaurantId, businessDay, limit]);
+  async finished(restaurantId: string, businessDay: string, states: readonly OrderState[], limit: number | null, now: Date): Promise<readonly Order[]> {
+    const { rows } = await this.pool.query(`SELECT body FROM orders WHERE restaurant_id = $1 AND business_day = $2 AND ended_at IS NOT NULL AND body->>'state' = ANY($3) ORDER BY ended_at DESC LIMIT $4`, [restaurantId, businessDay, states, limit]);
     return rows.map((row) => tick(toOrder(row), now));
   }
 
@@ -88,8 +93,13 @@ export class PostgresOrdersRepository implements OrdersRepository {
   }
 
   async sweep(now: Date): Promise<void> {
+    while (await this.sweepBatch(now));
+  }
+
+  /** One batch; true when there may be more. Every order it takes has nothing due afterwards, so repeating it ends. */
+  private async sweepBatch(now: Date): Promise<boolean> {
     const oldest = new Date(now.getTime() - DELETE_AFTER_MS).toISOString();
-    await this.transaction(async (client) => {
+    return this.transaction(async (client) => {
       await client.query('DELETE FROM orders WHERE placed_at <= $1', [oldest]);
       await client.query('DELETE FROM device_checkins WHERE seen_at <= $1', [oldest]);
       // Rows another write holds are left for the next sweep.
@@ -104,12 +114,13 @@ export class PostgresOrdersRepository implements OrdersRepository {
           await client.query('UPDATE orders SET tick_at = NULL WHERE id = $1', [row.id]);
         }
       }
+      return rows.length === SWEEP_BATCH;
     });
   }
 
-  /** The order is already saved, so a failed sweep is only logged; the next write sweeps again. */
+  /** After an order write: one batch, so a guest never waits for a long one. The order is already saved, so a failure is only logged. */
   private async sweepQuietly(now: Date): Promise<void> {
-    await this.sweep(now).catch((error: unknown) => logger.error('orders.sweep_failed', error));
+    await this.sweepBatch(now).catch((error: unknown) => logger.error('orders.sweep_failed', error));
   }
 
   /** Queued within this server instance, as the document store is; the locks above hold across instances. */

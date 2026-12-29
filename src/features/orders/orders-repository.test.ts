@@ -89,6 +89,33 @@ describe.each(stores)('orders in %s', (_name, open) => {
     expect((await place()).ok).toBe(true);
   });
 
+  it('stops order, cancel, repeat: cancelled orders count toward 20 from a table and 60 from reception or a kiosk in 10 minutes', async () => {
+    const spam = async (change: Partial<Order>, times: number): Promise<readonly boolean[]> => {
+      const results: boolean[] = [];
+      for (let index = 0; index < times; index += 1) {
+        const outcome = await place(change);
+        if (outcome.ok) await orders.change('r1', [outcome.order.id], (current) => applyMove(current, { type: 'cancel', orderId: current.id, reason: 'Guest left' }, NOW), NOW);
+        results.push(outcome.ok);
+      }
+      return results;
+    };
+    expect((await spam({}, 22)).filter(Boolean)).toHaveLength(20);
+    expect(await place()).toMatchObject({ ok: false, refusal: { kind: 'busy' } });
+    expect((await place({ sourceId: 't2' })).ok).toBe(true);
+    expect((await place({ restaurantId: 'r2' })).ok).toBe(true);
+    expect((await place({ test: true })).ok).toBe(true);
+    expect((await place({}, 'ten-minutes-on', later(10))).ok).toBe(true);
+    for (const source of ['reception', 'kiosk'] as const) expect((await spam({ source, sourceId: source }, 62)).filter(Boolean)).toHaveLength(60);
+  }, 20_000);
+
+  it('never counts test orders toward a place’s limit', async () => {
+    for (let index = 0; index < 25; index += 1) {
+      const { id } = await placed({ test: true });
+      await orders.change('r1', [id], (current) => applyMove(current, { type: 'cancel', orderId: id, reason: 'x' }, NOW), NOW);
+    }
+    expect((await place()).ok).toBe(true);
+  });
+
   it('starts numbers again each day, past one still open, and separately per restaurant', async () => {
     expect((await placed()).number).toBe(501);
     expect((await placed({ businessDay: '2026-12-30' })).number).toBe(502);
@@ -127,7 +154,7 @@ describe.each(stores)('orders in %s', (_name, open) => {
     const stored = await orders.bySecret('old', NOW);
     expect(stored).toMatchObject({ pickupName: '', state: 'closed' });
     expect(stored?.lines[0].note).toBe('');
-    expect(await orders.finished('quiet', DAY, 10, NOW)).toHaveLength(1);
+    expect(await orders.finished('quiet', DAY, ['closed'], null, NOW)).toHaveLength(1);
   });
 
   it('deletes orders after 30 days', async () => {
@@ -143,8 +170,12 @@ describe.each(stores)('orders in %s', (_name, open) => {
       await placed({ id });
       await orders.change('r1', [id], (current) => applyMove(current, { type: 'cancel', orderId: id, reason: 'Mistake' }, later(minute)), later(minute));
     }
-    expect((await orders.finished('r1', DAY, 2, later(10))).map((entry) => entry.id)).toEqual(['b', 'c']);
-    expect(await orders.finished('r1', '2026-12-28', 10, later(10))).toEqual([]);
+    await placed({ id: 'd' });
+    await orders.change('r1', ['d'], (current) => applyMove(applyMove(current, { type: 'done', lineIds: ['d:1', 'd:2'] }, later(1)), { type: 'complete', orderId: 'd' }, later(1)), later(1));
+    const ids = async (...args: Parameters<OrdersRepository['finished']>) => (await orders.finished(...args)).map((entry) => entry.id);
+    expect(await ids('r1', DAY, ['cancelled', 'closed'], 2, later(10))).toEqual(['b', 'c']);
+    expect(await ids('r1', DAY, ['completed'], null, later(10))).toEqual(['d']);
+    expect(await ids('r1', '2026-12-28', ['cancelled'], null, later(10))).toEqual([]);
     expect(await orders.open('r1', later(10))).toEqual([]);
   });
 
@@ -171,6 +202,16 @@ describe.each(stores)('orders in %s', (_name, open) => {
 });
 
 describe('the orders table', () => {
+  it('clears every name that is due in one sweep, however many there are', async () => {
+    await pool.query('DELETE FROM orders');
+    const orders = new PostgresOrdersRepository(pool);
+    await orders.place({ order: order({ id: 'first', pickupName: 'Asha' }), secretHash: 'first', startNumber: 1 }, NOW);
+    await pool.query(`INSERT INTO orders (id, restaurant_id, secret_hash, business_day, number, placed_at, tick_at, body)
+      SELECT 'copy-' || n, restaurant_id, 'copy-' || n, business_day, number + n, placed_at, tick_at, body || jsonb_build_object('id', 'copy-' || n) FROM orders, generate_series(1, 450) AS n`);
+    await orders.sweep(later(24 * 60));
+    expect((await pool.query(`SELECT id FROM orders WHERE body->>'pickupName' <> ''`)).rows).toEqual([]);
+  });
+
   it('sweeps past an order it can’t read', async () => {
     await pool.query('DELETE FROM orders');
     const orders = new PostgresOrdersRepository(pool);

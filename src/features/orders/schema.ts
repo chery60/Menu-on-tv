@@ -6,6 +6,9 @@ import { MENU_LIMITS } from '@/features/menu/schema';
 export const ORDER_LIMITS = { lines: 30, perDish: 20, note: 80, pickupName: 30, reason: 80 } as const;
 /** Orders nobody has started yet, by where they came from, and for the whole restaurant. */
 export const ORDER_CAPS = { table: 10, reception: 40, kiosk: 40, restaurant: 60 } as const;
+/** Orders one table, reception or kiosk can place within the window, cancelled ones included. Test orders don't count. */
+export const ORDER_RATES = { table: 20, reception: 60, kiosk: 60 } as const;
+export const ORDER_RATE_WINDOW_MS = 10 * 60_000;
 
 const id = z.string().min(1).max(64);
 const time = z.string();

@@ -20,6 +20,8 @@ export interface SetupPlace {
   readonly url: string;
   readonly qrSvg: string;
   readonly paused: boolean;
+  /** Orders from here that nobody has started or paid for: what `cancelWaitingAction` would cancel. */
+  readonly waiting: number;
 }
 
 export interface SetupStation {
@@ -122,11 +124,16 @@ export interface OrderingActions {
   replaceLinkAction(placeId: string): Promise<ActionState>;
   /** Staff may do this too. */
   pausePlaceAction(placeId: string, paused: boolean): Promise<ActionState>;
+  /** Cancels every order from a table or the reception that nobody has started or paid for, and says how many. Staff may do this too. */
+  cancelWaitingAction(placeId: string): Promise<ActionState>;
   saveStationAction(station: { id: string | null; name: string; categoryIds: readonly string[] }): Promise<ActionState>;
   removeStationAction(stationId: string): Promise<ActionState>;
   setPrepMinutesAction(categoryId: string, minutes: number | null): Promise<ActionState>;
-  /** Makes a kitchen display or kiosk of the device the owner is holding. */
-  useThisDeviceAction(device: { kind: DeviceKind; name: string; stationIds: readonly string[] | null }): Promise<DeviceActionState>;
+  /**
+   * Makes a kitchen display or kiosk of the device the owner is holding, and gives its page to open at once.
+   * A kiosk always signs the owner out on this browser; a kitchen display does with `signOut`.
+   */
+  useThisDeviceAction(device: { kind: DeviceKind; name: string; stationIds: readonly string[] | null; signOut?: boolean }): Promise<DeviceActionState>;
   /** Pairs another device by the code it shows at /pair. */
   pairDeviceAction(device: { code: string; kind: DeviceKind; name: string; stationIds: readonly string[] | null }): Promise<ActionState>;
   updateDeviceAction(deviceId: string, changes: { name: string; stationIds: readonly string[] | null }): Promise<ActionState>;

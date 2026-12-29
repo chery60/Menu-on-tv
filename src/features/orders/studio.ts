@@ -13,7 +13,7 @@ import { requestOrigin } from '@/lib/origin';
 import { DEVICE_ON_WITHIN_MS, displaysOn, shows } from './board';
 import { businessDay } from './day';
 import { draftOrder } from './guest';
-import { isAwaitingPayment, OrderingError, refundPaise } from './lifecycle';
+import { isAwaitingPayment, isUnclaimed, OrderingError, refundPaise } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
 import { priceCart } from './pricing';
@@ -24,13 +24,13 @@ import type { OrderingSetup, OrderRow, OrdersToday, SetupPlace } from './setup-c
 
 /** What the owner app's Orders pages read, and the test order they send. Every call is for the signed-in member's restaurant. */
 
-/** Far more than one kitchen finishes in a day; it only keeps a broken day from loading without end. */
-const DAY_LIMIT = 2000;
+/** Of the day's cancelled and closed orders, so a flood of them can't load without end. Completed ones all load: they are the takings. */
+const NOT_MADE_LIMIT = 2000;
 
-async function setupPlace({ id, name, link, paused }: Place, origin: string): Promise<SetupPlace> {
+async function setupPlace({ id, name, link, paused }: Place, origin: string, open: readonly Order[]): Promise<SetupPlace> {
   const url = `${origin}/t/${link}`;
   const qrSvg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });
-  return { id, name, url, qrSvg, paused };
+  return { id, name, url, qrSvg, paused, waiting: open.filter((order) => order.sourceId === id && isUnclaimed(order)).length };
 }
 
 /** The cart charges menu prices, so an owner is told while a TV shows a lower one (MT-111 will close the gap). */
@@ -41,10 +41,11 @@ async function dealOnTv(restaurant: Restaurant, menu: Menu, now: Date): Promise<
 }
 
 export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Promise<OrderingSetup> {
-  const [ordering, menu, checkIns, origin] = await Promise.all([
+  const [ordering, menu, checkIns, open, origin] = await Promise.all([
     getOrderingRepository().get(restaurant.id),
     getMenusRepository().get(restaurant.id, now),
     getOrdersRepository().checkIns(restaurant.id),
+    getOrdersRepository().open(restaurant.id, now),
     requestOrigin(),
   ]);
   const on = displaysOn(ordering, checkIns, now.getTime());
@@ -58,8 +59,8 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
     defaultPrepMinutes: DEFAULT_PREP_MINUTES,
     hasMenu: menu.categories.some((category) => category.items.some((item) => !item.hidden)),
     kitchenOn: on.length > 0,
-    reception: await setupPlace(ordering.reception, origin),
-    tables: await Promise.all(ordering.tables.map((table) => setupPlace(table, origin))),
+    reception: await setupPlace(ordering.reception, origin, open),
+    tables: await Promise.all(ordering.tables.map((table) => setupPlace(table, origin, open))),
     stations: ordering.stations.map(({ id, name, categoryIds }) => ({ id, name, categoryIds, covered: on.some((device) => shows(device, id)) })),
     categories: menu.categories.map(({ id, name }) => ({ id, name, stationId: stationFor(ordering, id).id, prepMinutes: ordering.prepMinutes[id] ?? null })),
     devices: ordering.devices.map(({ id, kind, name, stationIds }) => {
@@ -96,10 +97,14 @@ function toRow(order: Order): OrderRow {
 export async function loadOrdersToday(restaurant: Restaurant, now: Date): Promise<OrdersToday> {
   const today = businessDay(now, restaurant.outlets[0].timeZone);
   const orders = getOrdersRepository();
-  const [open, finished] = await Promise.all([orders.open(restaurant.id, now), orders.finished(restaurant.id, today, DAY_LIMIT, now)]);
+  const [open, completed, notMade] = await Promise.all([
+    orders.open(restaurant.id, now),
+    orders.finished(restaurant.id, today, ['completed'], null, now),
+    orders.finished(restaurant.id, today, ['cancelled', 'closed'], NOT_MADE_LIMIT, now),
+  ]);
   // The clock may have just ended an order that no write has saved as ended yet.
   const justEnded = open.filter((order) => isOver(order.state) && order.businessDay === today);
-  const done = [...justEnded, ...finished].sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
+  const done = [...justEnded, ...completed, ...notMade].sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
   const sales = done.filter((order) => order.state === 'completed' && !order.test);
   return {
     open: open.filter((order) => !isOver(order.state)).map(toRow),

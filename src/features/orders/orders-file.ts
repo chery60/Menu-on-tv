@@ -4,7 +4,7 @@ import type { CheckIns } from './board';
 import { DELETE_AFTER_MS, tick } from './lifecycle';
 import { admit, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
-import { isOver, orderSchema, type Order } from './schema';
+import { isOver, ORDER_RATE_WINDOW_MS, orderSchema, type Order, type OrderState } from './schema';
 
 const recordSchema = z.object({ secretHash: z.string(), push: pushTargetSchema.nullable(), order: orderSchema });
 const ordersFileSchema = z.object({
@@ -43,7 +43,8 @@ export class FileOrdersRepository implements OrdersRepository {
       }
       const mine = file.orders.map((record) => record.order).filter((order) => order.restaurantId === request.order.restaurantId);
       const today = mine.filter((order) => order.businessDay === request.order.businessDay).map((order) => order.number);
-      const admitted = admit(request, mine, Math.max(0, ...today));
+      const recent = mine.filter((order) => order.sourceId === request.order.sourceId && !order.test && now.getTime() - Date.parse(order.placedAt) < ORDER_RATE_WINDOW_MS);
+      const admitted = admit(request, { orders: mine, highestToday: Math.max(0, ...today), recent: recent.length });
       outcome = admitted;
       return admitted.ok ? { ...file, orders: [...file.orders, { secretHash: request.secretHash, push: null, order: admitted.order }] } : file;
     });
@@ -60,11 +61,11 @@ export class FileOrdersRepository implements OrdersRepository {
     return (await this.ordersOf(restaurantId)).filter((order) => !isOver(order.state)).map((order) => tick(order, now));
   }
 
-  async finished(restaurantId: string, businessDay: string, limit: number, now: Date): Promise<readonly Order[]> {
+  async finished(restaurantId: string, businessDay: string, states: readonly OrderState[], limit: number | null, now: Date): Promise<readonly Order[]> {
     return (await this.ordersOf(restaurantId))
-      .filter((order) => isOver(order.state) && order.businessDay === businessDay)
+      .filter((order) => isOver(order.state) && states.includes(order.state) && order.businessDay === businessDay)
       .sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))
-      .slice(0, limit)
+      .slice(0, limit ?? undefined)
       .map((order) => tick(order, now));
   }
 

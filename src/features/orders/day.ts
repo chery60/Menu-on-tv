@@ -1,6 +1,6 @@
 import { localClock } from '@/lib/local-date';
 import type { OrderRefusal } from './contract';
-import { ORDER_CAPS, type OrderSource } from './schema';
+import { ORDER_CAPS, ORDER_RATES, type OrderSource } from './schema';
 
 /** The ordering day, order numbers and caps (D3). Pure, so both kinds of storage count the same way. */
 
@@ -22,7 +22,15 @@ export function nextNumber(startNumber: number, highestToday: number, stillOpen:
 
 const BUSY: OrderRefusal = { kind: 'busy', message: 'Lots of orders are waiting right now. Please order at the counter.' };
 
-/** `waiting` counts orders nobody has started: from the same table, reception or kiosk, and in the whole restaurant. */
-export function capRefusal(source: OrderSource, waiting: { readonly here: number; readonly restaurant: number }): OrderRefusal | null {
-  return waiting.here >= ORDER_CAPS[source] || waiting.restaurant >= ORDER_CAPS.restaurant ? BUSY : null;
+export interface OrderCounts {
+  /** Orders nobody has started, from the same table, reception or kiosk. */
+  readonly here: number;
+  /** Orders nobody has started in the whole restaurant. */
+  readonly restaurant: number;
+  /** Orders placed from the same table, reception or kiosk in the last 10 minutes, whatever became of them. */
+  readonly recent: number;
+}
+
+export function capRefusal(source: OrderSource, { here, restaurant, recent }: OrderCounts): OrderRefusal | null {
+  return here >= ORDER_CAPS[source] || restaurant >= ORDER_CAPS.restaurant || recent >= ORDER_RATES[source] ? BUSY : null;
 }
