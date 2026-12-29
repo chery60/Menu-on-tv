@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,11 +8,14 @@ import { getAccountsRepository } from '@/features/accounts/repository';
 import type { Restaurant } from '@/features/accounts/schema';
 import { getMenusRepository } from '@/features/menu/repository';
 import { sampleMenu } from '@/features/menu/sample';
+import { businessDay } from '@/features/orders/day';
 import { findKitchen, loadBoard } from '@/features/orders/kitchen';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
+import type { Order } from '@/features/orders/schema';
 import type { OrderingActions, OrderingSetup } from '@/features/orders/setup-contract';
 import { loadOrderingSetup, loadOrdersToday } from '@/features/orders/studio';
+import { line, order } from '@/features/orders/test-fixtures';
 import { getPromosRepository } from '@/features/promos/repository';
 import { promoInputSchema } from '@/features/promos/schema';
 import { getScreensRepository } from '@/features/screens/repository';
@@ -136,6 +139,50 @@ describe('the owner', () => {
     expect((await setupOf(restaurant)).categories[0].stationId).toBe(after.stations[0].id);
   });
 
+  it('is signed out of a device that becomes a kiosk, or a kitchen display when asked, and still gets its link', async () => {
+    const { owner } = await cafe();
+    const signedIn = async () => (await getAccountsRepository().access(owner.token, new Date())) !== null;
+    expect((await actions.useThisDeviceAction(kitchen)).url).toContain('/k/');
+    expect((await actions.useThisDeviceAction({ ...kitchen, signOut: false })).url).toContain('/k/');
+    expect(await actions.useThisDeviceAction({ kind: 'kiosk', name: '', stationIds: null })).toMatchObject({ status: 'error' });
+    expect(await signedIn()).toBe(true);
+    // A kiosk always, whatever the page asks.
+    expect((await actions.useThisDeviceAction({ kind: 'kiosk', name: 'Counter', stationIds: null, signOut: false })).url).toContain('/kiosk/');
+    expect(await signedIn()).toBe(false);
+    expect(await actions.useThisDeviceAction(kitchen)).toMatchObject({ status: 'error', message: expect.stringContaining('signed out') });
+  });
+
+  it('is signed out of a shared kitchen display', async () => {
+    const { owner } = await cafe();
+    expect((await actions.useThisDeviceAction({ ...kitchen, signOut: true })).url).toContain('/k/');
+    expect(await getAccountsRepository().access(owner.token, new Date())).toBeNull();
+  });
+
+  it('never saves settings that couldn’t be read back', async () => {
+    const { restaurant } = await cafe();
+    await actions.turnOnOrderingAction(1);
+    expect(await actions.updateOrderingAction({ payFirst: undefined })).toMatchObject({ status: 'error' });
+    expect(await setupOf(restaurant)).toMatchObject({ payFirst: false, tables: [{ name: 'Table 1' }] });
+  });
+
+  it('sees every completed order and the right takings however many were cancelled', async () => {
+    const { restaurant } = await cafe();
+    await actions.turnOnOrderingAction(1);
+    const { url } = await actions.useThisDeviceAction(kitchen);
+    const now = new Date();
+    const finished = (index: number, state: 'completed' | 'cancelled') => {
+      const at = new Date(now.getTime() - (state === 'completed' ? 60_000 : index)).toISOString();
+      const entry = order({ id: `${state}-${index}`, restaurantId: restaurant.id, businessDay: businessDay(now, 'Asia/Kolkata'), number: index + 1, state, placedAt: at, endedAt: at, lines: [line({ id: `${state}-${index}:1` })] });
+      return { secretHash: `${state}-${index}`, push: null, order: entry };
+    };
+    const orders = [finished(5000, 'completed'), ...Array.from({ length: 2100 }, (_, index) => finished(index, 'cancelled'))];
+    await writeFile(join(directory, 'orders.json'), JSON.stringify({ version: 1, orders, checkIns: {} }));
+    const today = await loadOrdersToday(restaurant, now);
+    expect(today).toMatchObject({ completedCount: 1, completedPaise: 12_000 });
+    expect(today.done.some((row) => row.orderId === 'completed-5000')).toBe(true);
+    expect((await openBoard(url)).recent.map((entry) => entry.number)).toEqual([5001]);
+  });
+
   it('is told while a TV shows a deal the cart doesn’t charge', async () => {
     const { restaurant } = await cafe();
     const items = (await getMenusRepository().get(restaurant.id, new Date())).categories.flatMap((category) => category.items);
@@ -178,6 +225,39 @@ describe('pairing another device', () => {
     await actions.removeStationAction(grill);
     expect(await collect(code, deviceSecret)).toEqual({ status: 'expired' });
     expect((await setupOf(restaurant)).devices).toEqual([]);
+  });
+});
+
+describe('cancelling a flood of fake orders', () => {
+  it('cancels what nobody has started from that place, for staff too, and leaves the rest', async () => {
+    const { staff, restaurant } = await cafe();
+    await actions.turnOnOrderingAction(2);
+    const [one, two] = (await setupOf(restaurant)).tables;
+    const repository = getOrdersRepository();
+    const now = new Date();
+    const add = (id: string, change: Partial<Order> = {}) =>
+      repository.place({ order: order({ id, restaurantId: restaurant.id, sourceId: one.id, businessDay: businessDay(now, 'Asia/Kolkata'), placedAt: now.toISOString(), lines: [line({ id: `${id}:1` })], ...change }), secretHash: id, startNumber: 1 }, now);
+    await add('fake-1');
+    await add('fake-2', { payFirst: true, queuedAt: null });
+    await add('started');
+    await add('paid', { payFirst: true, queuedAt: null });
+    await add('elsewhere', { sourceId: two.id });
+    await actions.moveOrderAction({ type: 'start', lineIds: ['started:1'] });
+    await actions.moveOrderAction({ type: 'paid', orderId: 'paid' });
+    expect((await setupOf(restaurant)).tables.map((table) => table.waiting)).toEqual([2, 1]);
+
+    signInAs(staff.token);
+    expect(await actions.cancelWaitingAction(one.id)).toEqual({ status: 'ok', message: 'Cancelled 2 orders.' });
+    const today = await loadOrdersToday(restaurant, new Date());
+    expect(today.open.map((row) => row.orderId).sort()).toEqual(['elsewhere', 'paid', 'started']);
+    expect(today.done.map((row) => row.reason)).toEqual(['The restaurant couldn’t take this order.', 'The restaurant couldn’t take this order.']);
+    expect(await actions.cancelWaitingAction(one.id)).toEqual({ status: 'ok', message: 'No orders were waiting.' });
+
+    await cafe('+919876500005', '+919876500006');
+    await actions.cancelWaitingAction(two.id);
+    signInAs(null);
+    expect(await actions.cancelWaitingAction(two.id)).toMatchObject({ status: 'error' });
+    expect((await setupOf(restaurant)).tables[1].waiting).toBe(1);
   });
 });
 

@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { generateToken, hashSecret, secretMatches } from '@/features/screens/tokens';
 import { dataFilePath } from '@/lib/data-path';
 import { openDocumentStore, type DocumentStore } from '@/lib/document-store';
-import { addDevice, newOrdering, orderingFileSchema, type Device, type DeviceInput, type Mint, type Ordering, type OrderingFile, type Place } from './settings';
+import { addDevice, newOrdering, orderingFileSchema, orderingSchema, type Device, type DeviceInput, type Mint, type Ordering, type OrderingFile, type Place } from './settings';
 import type { DeviceKind } from './setup-contract';
 
 /** Storage boundary for each restaurant's ordering settings, places, stations and devices. Changes run on the latest copy. */
@@ -37,12 +37,12 @@ export class OrderingRepository {
     return (await this.store.read()).restaurants[restaurantId] ?? this.update(restaurantId, (current) => current);
   }
 
-  /** Applies a change to the latest settings. If the change throws, nothing is saved. */
+  /** Applies a change to the latest settings. If the change throws, or its result couldn't be read back, nothing is saved. */
   async update(restaurantId: string, change: (current: Ordering) => Ordering): Promise<Ordering> {
     const file = await this.store.update((current) => {
       const before = current.restaurants[restaurantId];
       const after = change(before ?? newOrdering(mint));
-      return after === before ? current : { ...current, restaurants: { ...current.restaurants, [restaurantId]: after } };
+      return after === before ? current : { ...current, restaurants: { ...current.restaurants, [restaurantId]: orderingSchema.parse(after) } };
     });
     return file.restaurants[restaurantId];
   }

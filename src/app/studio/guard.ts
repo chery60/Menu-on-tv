@@ -39,13 +39,13 @@ export function userMessage(error: unknown): string | null {
   return known ? error.message : null;
 }
 
-/** Runs a form action for a signed-in member with an allowed role, and refreshes the page when it worked. */
-export async function guarded<T extends ActionState>(roles: readonly Role[], event: string, run: (access: RestaurantAccess) => Promise<T | ActionState>): Promise<T | ActionState> {
+/** Runs a form action for a signed-in member with an allowed role, and refreshes the page when it worked, unless the page is about to be left. */
+export async function guarded<T extends ActionState>(roles: readonly Role[], event: string, run: (access: RestaurantAccess) => Promise<T | ActionState>, leaving = false): Promise<T | ActionState> {
   const checked = await gate(roles);
   if (!checked.ok) return failed(checked.message);
   try {
     const result = await run(checked.access);
-    if (result.status === 'ok') refresh();
+    if (result.status === 'ok' && !leaving) refresh();
     return result;
   } catch (error) {
     const message = userMessage(error);

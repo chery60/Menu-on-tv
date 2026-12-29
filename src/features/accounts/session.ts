@@ -47,7 +47,16 @@ export async function startSession(token: string, expiresAt: string): Promise<vo
   });
 }
 
-/** Signs this browser out: the cookie goes first, so a failed write can't leave someone signed in. */
+/**
+ * Ends this browser's session and leaves its cookie, which no longer opens anything. For an action whose answer must
+ * arrive: deleting a cookie makes Next.js re-render the page with it, and that redirects to sign-in.
+ */
+export async function revokeSession(): Promise<void> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (token && TOKEN_SHAPE.test(token)) await getAccountsRepository().endSession(token);
+}
+
+/** Signs this browser out: the cookie goes too, so a failed write can't leave someone signed in. */
 export async function endSession(): Promise<void> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;

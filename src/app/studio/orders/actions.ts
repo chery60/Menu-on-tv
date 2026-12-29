@@ -1,6 +1,7 @@
 'use server';
 
 import { z } from 'zod';
+import { revokeSession, type RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
 import { MENU_LIMITS } from '@/features/menu/schema';
 import { cancelWaiting, moveOrders } from '@/features/orders/kitchen';
@@ -133,13 +134,18 @@ export async function setPrepMinutesAction(categoryId: string, minutes: number |
 
 const DEVICE_PATHS: Readonly<Record<DeviceKind, string>> = { kitchen: '/k/', kiosk: '/kiosk/' };
 
-export async function useThisDeviceAction(device: { kind: DeviceKind; name: string; stationIds: readonly string[] | null }): Promise<DeviceActionState> {
-  return guarded<DeviceActionState>(OWNER_ONLY, 'orders.use_device_failed', async ({ restaurant }) => {
-    const parsed = deviceSchema.safeParse(device);
+export async function useThisDeviceAction(device: { kind: DeviceKind; name: string; stationIds: readonly string[] | null; signOut?: boolean }): Promise<DeviceActionState> {
+  const run = async ({ restaurant }: RestaurantAccess): Promise<DeviceActionState> => {
+    const parsed = deviceSchema.extend({ signOut: z.boolean().optional() }).safeParse(device);
     if (!parsed.success) return problem(parsed.error);
-    const token = await getOrderingRepository().addDevice(restaurant.id, parsed.data, new Date());
-    return { status: 'ok', url: `${await requestOrigin()}${DEVICE_PATHS[parsed.data.kind]}${token}` };
-  });
+    const { signOut, ...input } = parsed.data;
+    const token = await getOrderingRepository().addDevice(restaurant.id, input, new Date());
+    // Guests hold a kiosk, so Back must never reach the owner's pages.
+    if (input.kind === 'kiosk' || signOut) await revokeSession();
+    return { status: 'ok', url: `${await requestOrigin()}${DEVICE_PATHS[input.kind]}${token}` };
+  };
+  // The page opens the device's own next. Refreshing it first would send a signed-out owner to sign-in instead.
+  return guarded(OWNER_ONLY, 'orders.use_device_failed', run, true);
 }
 
 const CLAIM_MESSAGES: Readonly<Record<ClaimResult, ActionState>> = {
