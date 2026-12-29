@@ -1,0 +1,182 @@
+'use client';
+
+import { X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { formatRupees } from '@/features/screen/loop';
+import type { BoardOrder, BoardTicket } from '../../contract';
+import type { KitchenMove } from '../../schema';
+import { minutesSince, openLines, where } from './board-view';
+
+/** A kitchen dialog: big targets, and Esc, the X or a tap outside closes it. */
+function KitchenDialog({ title, onClose, children }: { readonly title: string; readonly onClose: () => void; readonly children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (ref.current && !ref.current.open) ref.current.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} className="kds-dialog" onClose={onClose} onClick={(event) => event.target === ref.current && ref.current.close()} aria-labelledby="kds-dialog-title">
+      <div className="kds-dialog-inside">
+        <header>
+          <h2 id="kds-dialog-title">{title}</h2>
+          <button type="button" className="kds-close" onClick={() => ref.current?.close()} aria-label="Close">
+            <X aria-hidden="true" />
+          </button>
+        </header>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+/** Written for the guest, who reads the one the cook picks. */
+export const CANCEL_REASONS = ['Sorry, we’ve run out of what you ordered.', 'Sorry, the kitchen is closing.', 'Sorry, we’re too busy to make this now.', 'Cancelled at the counter.'] as const;
+
+function CancelReasons({ number, onPick, onKeep }: { readonly number: number; readonly onPick: (reason: string) => void; readonly onKeep: () => void }) {
+  return (
+    <>
+      <p className="kds-ask">Cancel order {number}? Pick what the guest is told. This can’t be undone.</p>
+      <div className="kds-choices">
+        {CANCEL_REASONS.map((reason) => (
+          <button key={reason} type="button" className="kds-choice" onClick={() => onPick(reason)}>
+            {reason}
+          </button>
+        ))}
+        <button type="button" className="kds-button is-plain" onClick={onKeep}>
+          Keep the order
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** `key` names what was tapped, so a second tap on the same thing by accident is dropped. Answers whether it counted. */
+export type Act = (key: string, move: KitchenMove, text: string) => boolean;
+
+/** Something is wrong with this order: a dish ran out, or it has to be cancelled. Both ask first. */
+export function ProblemDialog({ ticket, onAct, onClose }: { readonly ticket: BoardTicket; readonly onAct: Act; readonly onClose: () => void }) {
+  const [asking, setAsking] = useState<{ readonly kind: 'cancel' } | { readonly kind: 'out'; readonly lineId: string } | null>(null);
+  const dish = asking?.kind === 'out' ? ticket.lines.find((line) => line.id === asking.lineId) : undefined;
+  const finish = (move: KitchenMove, text: string): void => {
+    if (onAct(ticket.id, move, text)) onClose();
+  };
+  return (
+    <KitchenDialog title={`Order ${ticket.number}, ${where(ticket)}`} onClose={onClose}>
+      {asking?.kind === 'cancel' ? (
+        <CancelReasons number={ticket.number} onPick={(reason) => finish({ type: 'cancel', orderId: ticket.orderId, reason }, `Order ${ticket.number} cancelled.`)} onKeep={() => setAsking(null)} />
+      ) : dish ? (
+        <>
+          <p className="kds-ask">Are you out of {dish.name}? It comes off this order, shows as sold out on every menu today, and the guest is told.</p>
+          <div className="kds-choices">
+            <button type="button" className="kds-button is-start" onClick={() => finish({ type: 'unavailable', lineId: dish.id }, `${dish.name} is sold out today.`)}>
+              Yes, we’re out of it
+            </button>
+            <button type="button" className="kds-button is-plain" onClick={() => setAsking(null)}>
+              No, go back
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="kds-choices">
+          {openLines(ticket).map((line) => (
+            <button key={line.id} type="button" className="kds-choice" onClick={() => setAsking({ kind: 'out', lineId: line.id })}>
+              We’re out of {line.name}
+            </button>
+          ))}
+          <button type="button" className="kds-choice" onClick={() => setAsking({ kind: 'cancel' })}>
+            Cancel the whole order
+          </button>
+        </div>
+      )}
+    </KitchenDialog>
+  );
+}
+
+export type Shelf = 'ready' | 'unpaid' | 'finished';
+
+const SHELVES: Readonly<Record<Shelf, { readonly title: string; readonly empty: string }>> = {
+  ready: { title: 'Ready to hand over', empty: 'Nothing is waiting to be collected.' },
+  unpaid: { title: 'Waiting for payment', empty: 'No one is waiting to pay.' },
+  finished: { title: 'Finished', empty: 'Nothing has finished yet today.' },
+};
+
+function ShelfRow({ order, shelf, now, onAct }: { readonly order: BoardOrder; readonly shelf: Shelf; readonly now: number; readonly onAct: Act }) {
+  const [asking, setAsking] = useState<'paid' | 'cancel' | null>(null);
+  const { orderId, number } = order;
+  const given = order.service === 'takeaway' ? 'Collected' : 'Served';
+  const price = `₹${formatRupees(order.totalPaise / 100)}`;
+  const act = (move: KitchenMove, text: string): void => {
+    onAct('shelf', move, text);
+  };
+  if (asking === 'cancel') {
+    return (
+      <li className="kds-shelf-row is-asking">
+        <CancelReasons number={number} onPick={(reason) => act({ type: 'cancel', orderId, reason }, `Order ${number} cancelled.`)} onKeep={() => setAsking(null)} />
+      </li>
+    );
+  }
+  return (
+    <li className="kds-shelf-row">
+      <span className="kds-number">{number}</span>
+      <span className="kds-where">
+        <strong>{where(order)}</strong>
+        {order.pickupName ? <span>{order.pickupName}</span> : null}
+        <span>
+          {shelf === 'unpaid' ? `${price}, ordered ` : shelf === 'ready' ? 'Ready ' : ''}
+          {minutesSince(order.since, now)} min ago
+        </span>
+      </span>
+      <span className="kds-shelf-actions">
+        {shelf === 'ready' ? (
+          <>
+            <button type="button" className="kds-button is-plain" onClick={() => act({ type: 'undo', lineIds: [...order.lineIds] }, `Order ${number} is back on the board.`)}>
+              Bring back
+            </button>
+            <button type="button" className="kds-button is-done" onClick={() => act({ type: 'complete', orderId }, `Order ${number} ${given.toLowerCase()}.`)}>
+              {given}
+            </button>
+          </>
+        ) : shelf === 'finished' ? (
+          <button type="button" className="kds-button is-plain" onClick={() => act({ type: 'reopen', orderId }, `Order ${number} is ready again.`)}>
+            Bring back
+          </button>
+        ) : asking === 'paid' ? (
+          <>
+            <button type="button" className="kds-button is-plain" onClick={() => setAsking(null)}>
+              Not yet
+            </button>
+            <button type="button" className="kds-button is-done" onClick={() => act({ type: 'paid', orderId }, `Order ${number} is paid.`)}>
+              Yes, {price} paid
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="kds-button is-plain" onClick={() => setAsking('cancel')}>
+              Cancel
+            </button>
+            <button type="button" className="kds-button is-start" onClick={() => setAsking('paid')}>
+              Mark paid
+            </button>
+          </>
+        )}
+      </span>
+    </li>
+  );
+}
+
+/** Orders out of the cook's way: ready, waiting for payment, or finished. */
+export function ShelfDialog({ shelf, orders, now, onAct, onClose }: { readonly shelf: Shelf; readonly orders: readonly BoardOrder[]; readonly now: number; readonly onAct: Act; readonly onClose: () => void }) {
+  const { title, empty } = SHELVES[shelf];
+  return (
+    <KitchenDialog title={title} onClose={onClose}>
+      {orders.length === 0 ? (
+        <p className="kds-ask">{empty}</p>
+      ) : (
+        <ul>
+          {orders.map((order) => (
+            <ShelfRow key={order.orderId} order={order} shelf={shelf} now={now} onAct={onAct} />
+          ))}
+        </ul>
+      )}
+    </KitchenDialog>
+  );
+}

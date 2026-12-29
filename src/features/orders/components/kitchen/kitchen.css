@@ -1,0 +1,904 @@
+/*
+ * The kitchen display (MT-107, DESIGN.md "Kitchen display"): paper tickets on a night rail. The ground is dark so a big
+ * screen doesn't glare in a dim kitchen; the tickets are paper with ink, the strongest contrast under bright tube lights.
+ * Everything is in rem, and one rem grows with the screen, so a tablet and a wall screen share one layout.
+ */
+html:has(.kds) {
+  background: #0f0e0d;
+  color-scheme: light;
+  scroll-behavior: auto;
+}
+
+@media (min-width: 768px) {
+  html:has(.kds) {
+    font-size: clamp(14px, min(1.25vw, 2vh), 44px);
+  }
+}
+
+.kds {
+  --ink: #1d1c19;
+  --ink-dim: #55534e;
+  --paper: #fbfaf7;
+  --paper-2: #dedacf;
+  --night: #0f0e0d;
+  --rule: rgb(29 28 25 / 0.2);
+  --glow: #ffb35c;
+  --chilli: #f24a14;
+  --leaf: #0f7a40;
+  --bar: 4.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  min-height: 100dvh;
+  padding-bottom: 5.5rem;
+  background: var(--night);
+  color: var(--paper);
+  font-family: var(--font-geist), var(--font-mukta), ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kds :focus-visible {
+  outline: 0.25rem solid var(--glow);
+  outline-offset: 0.15rem;
+}
+
+.kds-ticket :focus-visible,
+.kds-dialog :focus-visible {
+  outline-color: var(--ink);
+}
+
+.kds svg {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* ---------- Top bar ---------- */
+
+.kds-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid rgb(251 250 247 / 0.2);
+}
+
+.kds-title {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-width: 0;
+}
+
+.kds-title h1 {
+  overflow: hidden;
+  font-family: var(--font-archivo), ui-sans-serif, sans-serif;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kds-title p {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: rgb(251 250 247 / 0.75);
+  white-space: nowrap;
+}
+
+.kds-title svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.kds-shelves {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 0.5rem;
+}
+
+.kds-shelf {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: max(4rem, 64px);
+  padding: 0 0.6rem;
+  border: 1px solid rgb(251 250 247 / 0.4);
+  border-radius: 2px;
+  font-size: 1.15rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kds-shelf strong {
+  min-width: 2rem;
+  padding: 0.1rem 0.4rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 1.35rem;
+  text-align: center;
+}
+
+.kds-undo:empty {
+  display: none;
+}
+
+/* On a phone, what you just did and its Undo sit under the thumb. */
+.kds-undo {
+  position: fixed;
+  z-index: 6;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 5.25rem;
+  padding: 0.5rem 1rem;
+  background: var(--night);
+  border-top: 1px solid rgb(251 250 247 / 0.4);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.kds-undo p {
+  min-width: 0;
+  text-wrap: pretty;
+}
+
+/* ---------- Rail ---------- */
+
+.kds-rail {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+  padding: 1rem;
+}
+
+/* Phone: what to make next, then what is on, then the rest of the queue. */
+.kds-next {
+  display: contents;
+}
+
+.kds-next > .is-next,
+.kds-next > .kds-none {
+  order: -2;
+}
+
+.kds-cooking {
+  order: -1;
+}
+
+.kds-rail h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.kds-rail h2 span {
+  color: var(--glow);
+}
+
+.kds-cooking > h2 {
+  margin-bottom: 0.75rem;
+}
+
+.kds-columns {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.kds-columns > div {
+  display: grid;
+  flex: 1;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.kds-none {
+  padding: 1.25rem;
+  border: 1px dashed rgb(251 250 247 / 0.35);
+  color: rgb(251 250 247 / 0.8);
+  font-size: 1.15rem;
+}
+
+.kds-quiet {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.75rem;
+  min-height: 60dvh;
+  padding: 2rem;
+  text-align: center;
+}
+
+.kds-quiet p {
+  max-width: 34rem;
+  color: rgb(251 250 247 / 0.78);
+  font-size: 1.25rem;
+  text-wrap: balance;
+}
+
+.kds-quiet p:first-child {
+  color: var(--paper);
+  font-family: var(--font-archivo), ui-sans-serif, sans-serif;
+  font-size: clamp(2.25rem, 9vw, 4rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+/* ---------- Ticket ---------- */
+
+.kds-ticket {
+  position: relative;
+  display: grid;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.kds-ticket.is-then {
+  background: var(--paper-2);
+}
+
+.kds-band {
+  padding: 0.5rem 1rem;
+  background: var(--chilli);
+  color: var(--ink);
+  font-family: var(--font-archivo), ui-sans-serif, sans-serif;
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.is-held .kds-band {
+  background: var(--paper-2);
+}
+
+/* Late: a hazard stripe as well as the words, so it carries without colour. */
+.kds-ticket.is-late::before {
+  content: '';
+  height: 0.75rem;
+  background: repeating-linear-gradient(-45deg, var(--ink) 0 0.75rem, var(--chilli) 0.75rem 1.5rem);
+}
+
+.kds-ticket-head {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.kds-number {
+  font-family: var(--font-archivo), ui-sans-serif, sans-serif;
+  font-size: 3rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.kds-where {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: 1.1rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.kds-where strong {
+  font-size: 1.4rem;
+}
+
+.kds-age {
+  display: grid;
+  justify-items: end;
+  gap: 0.2rem;
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+
+.kds-late {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.5rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 1.2rem;
+}
+
+.kds-late svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.kds-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+  align-items: center;
+  padding: 0.5rem 1rem 0;
+  font-size: 1.15rem;
+}
+
+.kds-reason {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  font-weight: 600;
+}
+
+.kds-reason svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.kds-tag {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.kds-tag.is-solid {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.kds-dish {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  padding: 0.6rem 1rem;
+}
+
+.kds-dish + .kds-dish {
+  border-top: 1px solid var(--rule);
+}
+
+.kds-quantity {
+  min-width: 2rem;
+  font-family: var(--font-archivo), ui-sans-serif, sans-serif;
+  font-size: 2.4rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.kds-dish-text {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+}
+
+.kds-dish-name {
+  display: flex;
+  gap: 0.55rem;
+  align-items: baseline;
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.kds-hindi {
+  padding-left: 1.65rem;
+  font-family: var(--font-mukta), sans-serif;
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.kds-size {
+  margin-left: 0.5rem;
+  padding: 0 0.4rem;
+  border: 1px solid currentcolor;
+  font-size: 0.75em;
+  white-space: nowrap;
+}
+
+.is-big .kds-quantity {
+  min-width: 2.6rem;
+  font-size: 3.6rem;
+}
+
+.is-big .kds-dish-name {
+  font-size: 2.35rem;
+  letter-spacing: -0.02em;
+}
+
+.is-big .kds-hindi {
+  font-size: 1.7rem;
+}
+
+.is-big .kds-number {
+  font-size: 4rem;
+}
+
+.is-done .kds-dish-name > span:last-child,
+.is-unavailable .kds-dish-name > span:last-child {
+  text-decoration: line-through;
+  text-decoration-thickness: 0.12em;
+}
+
+.kds-dish.is-done > *,
+.kds-dish.is-unavailable > .kds-quantity {
+  opacity: 0.62;
+}
+
+.kds-dish.is-done > .kds-step {
+  opacity: 1;
+}
+
+.kds-tick {
+  color: var(--leaf);
+}
+
+/* Glow is only ever a note, so an allergy or "no onion" is the one amber thing on the board. */
+.kds-note {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--glow);
+  border-left: 0.5rem solid var(--ink);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.kds-also {
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--rule);
+  font-size: 1.05rem;
+}
+
+.kds-diet {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 0.14rem solid;
+  background: #fff;
+}
+
+.kds-diet-veg {
+  border-color: #138a3e;
+}
+
+.kds-diet-veg span {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #138a3e;
+}
+
+.kds-diet-nonveg {
+  border-color: #7a3b16;
+}
+
+.kds-diet-nonveg span {
+  border-right: 0.3rem solid transparent;
+  border-bottom: 0.5rem solid #7a3b16;
+  border-left: 0.3rem solid transparent;
+}
+
+/* ---------- Buttons: 64px or more, whatever the screen ---------- */
+
+.kds-button,
+.kds-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: max(4rem, 64px);
+  padding: 0.5rem 1.1rem;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+}
+
+.kds-button:active,
+.kds-step:active,
+.kds-choice:active,
+.kds-shelf:active {
+  transform: scale(0.98);
+}
+
+.kds-step {
+  min-width: max(5.25rem, 64px);
+  padding: 0.25rem 0.75rem;
+}
+
+.kds-step.is-cooking {
+  border-color: var(--leaf);
+  color: var(--leaf);
+}
+
+.kds-step.is-done {
+  flex-direction: column;
+  gap: 0;
+  border-color: transparent;
+  color: var(--ink);
+  font-size: 1.05rem;
+}
+
+.kds-step.is-done svg {
+  color: var(--leaf);
+}
+
+.kds-button.is-start {
+  border-color: var(--chilli);
+  background: var(--chilli);
+  color: var(--ink);
+}
+
+.kds-button.is-done {
+  border-color: var(--leaf);
+  background: var(--leaf);
+  color: #fff;
+}
+
+.kds-button.is-light {
+  border-color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.kds-button.is-more {
+  border-color: transparent;
+  color: var(--ink-dim);
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.kds-ticket-foot {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem 1rem;
+}
+
+.kds-ticket-foot > :first-child {
+  flex: 1;
+  font-size: 1.6rem;
+}
+
+.is-next .kds-ticket-foot > :first-child {
+  min-height: 5.5rem;
+  font-size: 2.1rem;
+}
+
+.kds-ticket.is-settled > :not(.kds-ticket-foot) {
+  opacity: 0.45;
+}
+
+/* ---------- Foot ---------- */
+
+.kds-totals {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+}
+
+.kds-totals h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kds-totals li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 4rem;
+  border-top: 1px solid rgb(251 250 247 / 0.2);
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.kds-total-count {
+  min-width: 2.25rem;
+  font-family: var(--font-archivo), ui-sans-serif, sans-serif;
+  font-size: 2.2rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.kds-total-name {
+  flex: 1;
+}
+
+.kds-totals .kds-button {
+  border-color: rgb(251 250 247 / 0.6);
+  font-size: 1.1rem;
+}
+
+.kds-message {
+  position: fixed;
+  z-index: 5;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 5.25rem;
+  padding: 0.5rem 1rem;
+  color: var(--ink);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.kds-message.is-alert {
+  z-index: 7;
+  background: var(--chilli);
+}
+
+.kds-message.is-sound {
+  background: var(--paper);
+}
+
+.kds-spin {
+  animation: kds-spin 1.2s linear infinite;
+}
+
+@keyframes kds-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* ---------- Dialogs ---------- */
+
+.kds-dialog {
+  width: min(44rem, 100vw);
+  max-width: none;
+  max-height: 92dvh;
+  margin: auto auto 0;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 2px;
+}
+
+.kds-dialog::backdrop {
+  background: rgb(0 0 0 / 0.7);
+}
+
+.kds-dialog-inside {
+  padding: 0 1.25rem 1.25rem;
+}
+
+.kds-dialog header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  background: var(--paper);
+}
+
+.kds-dialog h2 {
+  font-family: var(--font-archivo), ui-sans-serif, sans-serif;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.kds-close {
+  display: grid;
+  place-items: center;
+  width: max(4.5rem, 64px);
+  height: max(4.5rem, 64px);
+  margin-right: -1rem;
+}
+
+.kds-close svg {
+  width: 2rem;
+  height: 2rem;
+}
+
+.kds-ask {
+  margin-bottom: 1rem;
+  font-size: 1.35rem;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.kds-choices {
+  display: grid;
+  gap: 0.6rem;
+  width: 100%;
+}
+
+.kds-choice {
+  min-height: max(4.25rem, 64px);
+  padding: 0.6rem 1rem;
+  border: 2px solid var(--rule);
+  border-radius: 2px;
+  font-size: 1.3rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.kds-shelf-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.kds-shelf-row.is-asking {
+  display: block;
+}
+
+.kds-shelf-actions {
+  display: flex;
+  flex: 1 0 auto;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+/* ---------- Tablet and wall screen: nothing scrolls but the two lists ---------- */
+
+@media (min-width: 768px) {
+  .kds {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: 100dvh;
+    min-height: 0;
+    padding-bottom: 0;
+  }
+
+  .kds-bar {
+    flex-wrap: nowrap;
+    height: 5.25rem;
+  }
+
+  .kds-title {
+    display: grid;
+    flex: 0 1 auto;
+  }
+
+  .kds-shelves {
+    flex: none;
+  }
+
+  .kds-shelf {
+    padding: 0 1.1rem;
+  }
+
+  .kds-dish {
+    column-gap: 0.9rem;
+  }
+
+  .kds-undo,
+  .kds-undo:empty {
+    position: static;
+    display: flex;
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .kds-quiet {
+    min-height: 0;
+  }
+
+  .kds-rail {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    gap: 0;
+    align-content: stretch;
+    padding: 0;
+    min-height: 0;
+  }
+
+  .kds-next,
+  .kds-cooking {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-height: 0;
+    padding: 1rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: rgb(251 250 247 / 0.35) transparent;
+  }
+
+  .kds-next > *,
+  .kds-cooking > * {
+    flex: none;
+  }
+
+  .kds-cooking {
+    order: 0;
+    border-left: 1px solid rgb(251 250 247 / 0.2);
+  }
+
+  .kds-cooking > h2 {
+    margin-bottom: 0;
+  }
+
+  .kds-foot {
+    position: relative;
+    height: 5.25rem;
+    border-top: 1px solid rgb(251 250 247 / 0.2);
+  }
+
+  .kds-totals {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    height: 100%;
+    padding: 0 1rem;
+  }
+
+  .kds-totals ul {
+    display: flex;
+    flex: 1;
+    gap: 1.75rem;
+    overflow-x: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .kds-totals li {
+    flex: none;
+    border: 0;
+  }
+
+  .kds-message {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .kds-dialog {
+    margin: auto;
+  }
+}
+
+@media (min-width: 768px) and (max-aspect-ratio: 1) {
+  html:has(.kds) {
+    font-size: clamp(14px, min(2vw, 1.6vh), 44px);
+  }
+
+  .kds-rail {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
