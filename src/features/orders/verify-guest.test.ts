@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GET as ORDER_EVENTS } from '@/app/api/o/[secret]/events/route';
+import { GET as MENU } from '@/app/api/t/[link]/menu/route';
 import { generateToken } from '@/features/screens/tokens';
 import { boardOf, cancelOf, cart, changeOrdering, dishes, editMenu, kioskMenu, kioskOrder, linesOf, menuAt, openCafe, orderAt, pass, placed, sellOut, setClock, setPrice, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, storedOrders, STORES } from './verify-storage';
@@ -271,6 +273,30 @@ describe.each(STORES)('a guest ordering, on %s', (store) => {
       await boardOf(cafe.kitchen);
       expect(await place()).toBe(201);
     });
+
+    it('a flood of orders on one link gets 429 while its menu still loads, at 60 a minute (MT-90, D3)', async () => {
+      const replies = [];
+      for (let index = 0; index < 70; index += 1) replies.push(await orderAt(table, cart(dishes('chai'))));
+      expect(replies.filter((reply) => reply.status === 429).length).toBeGreaterThan(0);
+      expect((await menuAt(table)).status).toBe(200);
+      expect((await orderAt(cafe.tables[1].link, cart(dishes('chai')))).status).toBe(201);
+    });
+
+    it('many streams a second from one address get 429 (MT-92)', async () => {
+      const ask = () => ORDER_EVENTS(new Request('http://localhost/', { headers: { 'x-forwarded-for': `203.0.113.7 ${store}` } }), { params: Promise.resolve({ secret: generateToken() }) });
+      const statuses = [];
+      for (let index = 0; index < 650; index += 1) statuses.push((await ask()).status);
+      expect(statuses[0]).toBe(404);
+      expect(statuses.at(-1)).toBe(429);
+    }, 30_000);
+
+    it('a menu that hasn’t changed (304) counts against no limit (MT-89)', async () => {
+      const ask = (etag = '') => MENU(new Request('http://localhost/', { headers: { 'x-forwarded-for': `203.0.113.8 ${store}`, 'if-none-match': etag } }), { params: Promise.resolve({ link: table }) });
+      const etag = (await ask()).headers.get('etag') ?? '';
+      const statuses = new Set<number>();
+      for (let index = 0; index < 3100; index += 1) statuses.add((await ask(etag)).status);
+      expect([...statuses]).toEqual([304]);
+    }, 60_000);
 
     it('retries and refused orders don’t use up a table’s 20', async () => {
       const input = cart(dishes('chai'));

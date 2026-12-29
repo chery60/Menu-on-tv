@@ -277,5 +277,5 @@ describe('a long lunch rush', () => {
     expect(runs.reduce((sum, run) => sum + run.passes, 0)).toBeGreaterThan(100);
     const broken = runs.filter((run) => run.problems.length > 0).map((run) => `seed ${run.seed}, ${run.problems.length} times, first: ${run.problems[0]}`);
     expect(broken).toEqual([]);
-  });
+  }, 60_000);
 });

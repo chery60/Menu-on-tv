@@ -119,6 +119,16 @@ describe.each(STORES)('the clock, on %s', (store) => {
     });
   });
 
+  it('a paid order the kitchen never started, ended by the clock at 6 hours, shows the refund it owes (MT-91)', async () => {
+    await changeOrdering(cafe, { payFirst: true });
+    await orderNow('2 dosa');
+    const [{ orderId }] = (await board()).awaitingPayment;
+    await press({ type: 'paid', orderId });
+    setClock(START + 6 * 60 * 60_000 + 1_000);
+    const { open, done } = await today();
+    expect([...open, ...done].find((row) => row.orderId === orderId)).toMatchObject({ state: 'closed', refundDue: true, refundPaise: 24_000 });
+  });
+
   describe('an unpaid Pay first order', () => {
     it('closes at 15 minutes, frees its place at the table, and can no longer be paid', async () => {
       await changeOrdering(cafe, { payFirst: true });
