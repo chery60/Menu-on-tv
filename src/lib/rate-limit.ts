@@ -45,8 +45,13 @@ export class RateLimiter {
   }
 }
 
-/** Best-effort client address from proxy headers; falls back to a shared bucket. */
+/**
+ * The client's address. On Netlify it comes from the one header Netlify sets itself and vouches for; a client can send
+ * its own `x-forwarded-for`, so that is only for other hosts. Without any, everyone shares one bucket.
+ */
 export function clientKey(headers: Headers): string {
+  const seenByNetlify = headers.get('x-nf-client-connection-ip')?.trim();
+  if (seenByNetlify) return seenByNetlify;
   const forwarded = headers.get('x-forwarded-for')?.split(',')[0]?.trim();
   return forwarded || headers.get('x-real-ip') || 'unknown';
 }

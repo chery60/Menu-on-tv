@@ -40,7 +40,7 @@ An owner in a busy café photographs her menu. Ten minutes later the TV shows it
 - No cameras, face detection or tracking of guests. We count plays, not people.
 - No ads the owner hasn't approved, and no ads over prices while guests order.
 - No general-purpose signage canvas. We make menus and promos.
-- No POS of our own. We integrate with the owner's.
+- No guest accounts, and no phone number to place an order. (Until D5 this list also said "No POS of our own"; ordering, then billing, inventory and the back office are now ours to build.)
 - No selling restaurant or guest data, and no training AI models on it.
 - No fake urgency: countdowns and "only n left" appear only when true.
 

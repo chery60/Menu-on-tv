@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,7 @@ import { getMenusRepository } from '@/features/menu/repository';
 import { sampleMenu } from '@/features/menu/sample';
 import { getPromosRepository } from '@/features/promos/repository';
 import { localDate } from '@/lib/local-date';
+import { RateLimiter } from '@/lib/rate-limit';
 import { getScreensRepository } from './repository';
 
 vi.mock('server-only', () => ({}));
@@ -115,6 +116,14 @@ describe('GET /api/s/[token]/bundle', () => {
     expect(bundle.qrCodes[bundle.restaurant.promos[0].id]).toContain('<svg');
   });
 
+  it('never counts a link of the wrong shape against a limit', async () => {
+    const take = vi.spyOn(RateLimiter.prototype, 'take');
+    const odd = params({ token: 'x'.repeat(5_000) });
+    for (const answer of [await BUNDLE(new Request('http://localhost'), odd), await EVENTS(new Request('http://localhost'), odd), await BEAT(post({ version: null, slide: null, sentAt: 1 }), odd)]) expect(answer.status).toBe(404);
+    expect(take).not.toHaveBeenCalled();
+    take.mockRestore();
+  });
+
   it('answers 404 with a way back for unknown or malformed links', async () => {
     const bad = await BUNDLE(new Request('http://localhost', { headers: ip(2) }), params({ token: 'x'.repeat(43) }));
     expect(bad.status).toBe(404);
@@ -172,8 +181,8 @@ describe('pairing over HTTP', () => {
 
     expect(await data(await COLLECT(post({ deviceSecret }, ip(5)), params({ code })))).toEqual({ status: 'waiting' });
     await getScreensRepository().claimPairing(code, restaurantId, screen.id, new Date());
-    const paired = await data<{ status: string; token: string }>(await COLLECT(post({ deviceSecret }, ip(5)), params({ code })));
-    expect(paired.status).toBe('paired');
+    const paired = await data<{ status: string; token: string; path: string }>(await COLLECT(post({ deviceSecret }, ip(5)), params({ code })));
+    expect(paired).toMatchObject({ status: 'paired', path: `/s/${paired.token}` });
     expect((await BUNDLE(new Request('http://localhost', { headers: ip(5) }), params({ token: paired.token }))).status).toBe(200);
   });
 
@@ -212,6 +221,12 @@ describe('GET /api/s/[token]/events', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('asks the TV to try again when the store can’t be read, so it keeps its link', async () => {
+    const { token } = await newScreen();
+    await writeFile(join(directory, 'screens.json'), 'not json');
+    expect((await EVENTS(new Request('http://localhost', { headers: ip(10) }), params({ token }))).status).toBe(503);
   });
 
   it('refuses unknown links before opening a stream', async () => {

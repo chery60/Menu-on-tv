@@ -5,6 +5,7 @@ import { ROLES, type Role } from '@/features/accounts/schema';
 import { currentAccess, hasRestaurant, type RestaurantAccess } from '@/features/accounts/session';
 import { MenuEditError } from '@/features/menu/edit';
 import { PhotoRejectedError } from '@/features/menu/photos';
+import { OrderingError } from '@/features/orders/lifecycle';
 import { PromoError } from '@/features/promos/repository';
 import { ScreensLimitError } from '@/features/screens/repository';
 import { logger } from '@/lib/logger';
@@ -34,17 +35,17 @@ export async function gate(roles: readonly Role[]): Promise<Gate> {
 
 /** The message for an error the owner can act on, or null for a fault, which is logged. */
 export function userMessage(error: unknown): string | null {
-  const known = error instanceof ScreensLimitError || error instanceof AccountsLimitError || error instanceof MenuEditError || error instanceof PhotoRejectedError || error instanceof PromoError;
+  const known = error instanceof ScreensLimitError || error instanceof AccountsLimitError || error instanceof MenuEditError || error instanceof PhotoRejectedError || error instanceof PromoError || error instanceof OrderingError;
   return known ? error.message : null;
 }
 
-/** Runs a form action for a signed-in member with an allowed role, and refreshes the page when it worked. */
-export async function guarded(roles: readonly Role[], event: string, run: (access: RestaurantAccess) => Promise<ActionState>): Promise<ActionState> {
+/** Runs a form action for a signed-in member with an allowed role, and refreshes the page when it worked, unless the page is about to be left. */
+export async function guarded<T extends ActionState>(roles: readonly Role[], event: string, run: (access: RestaurantAccess) => Promise<T | ActionState>, leaving = false): Promise<T | ActionState> {
   const checked = await gate(roles);
   if (!checked.ok) return failed(checked.message);
   try {
     const result = await run(checked.access);
-    if (result.status === 'ok') refresh();
+    if (result.status === 'ok' && !leaving) refresh();
     return result;
   } catch (error) {
     const message = userMessage(error);

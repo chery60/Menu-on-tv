@@ -1,24 +1,53 @@
+import { NextRequest } from 'next/server';
 import { z } from 'zod';
+import { SESSION_COOKIE } from '@/features/accounts/cookie';
+import { revokeSession } from '@/features/accounts/session';
 import { fail, ok, readJson } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
+import { OrderingError } from '@/features/orders/lifecycle';
+import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { rateLimited } from '@/features/screens/live';
 import { getScreensRepository } from '@/features/screens/repository';
+import type { PairedDevice } from '@/features/screens/schema';
 import { isPairingCode } from '@/features/screens/tokens';
 
 const limiter = new RateLimiter(120, 60 * 1000);
 // The secret travels in the body, never the URL, so it doesn't land in access logs.
 const bodySchema = z.object({ deviceSecret: z.string().min(20).max(100) });
 
-/** The waiting TV checks in. Once the owner has entered its code, it receives its screen link once. */
+type Collected = { readonly status: 'waiting' | 'expired' | 'unknown' } | { readonly status: 'paired'; readonly token: string; readonly path: string };
+
+const paired = (token: string, path: string): Collected => ({ status: 'paired', token, path: `${path}${token}` });
+
+async function addDevice({ restaurantId, ...device }: PairedDevice, session: string | undefined, now: Date): Promise<Collected> {
+  // Guests and cooks use this browser from now on, so nobody stays signed in to the owner app on it.
+  if (session) await revokeSession(session);
+  try {
+    return paired(await getOrderingRepository().addDevice(restaurantId, device, now), device.kind === 'kiosk' ? '/kiosk/' : '/k/');
+  } catch (error) {
+    // Its stations were removed, or the last place was taken, after the owner entered the code: it starts over.
+    if (error instanceof OrderingError) return { status: 'expired' };
+    throw error;
+  }
+}
+
+async function collect(code: string, deviceSecret: string, session: string | undefined, now: Date): Promise<Collected> {
+  const result = await getScreensRepository().collectPairing(code, deviceSecret, now);
+  if (result.status === 'paired') return paired(result.token, '/s/');
+  return result.status === 'device' ? addDevice(result.device, session, now) : result;
+}
+
+/** The waiting screen checks in. Once the owner has entered its code, it receives its own link, once: a TV's, a kitchen display's or a kiosk's. */
 export async function POST(request: Request, context: RouteContext<'/api/pairing/[code]'>): Promise<Response> {
   const limited = rateLimited(limiter, request, 'pair-poll');
   if (limited) return limited;
   const { code } = await context.params;
   const parsed = bodySchema.safeParse(await readJson(request));
-  if (!isPairingCode(code) || !parsed.success) return fail('Send the pairing code and this TV’s secret.', 422);
+  if (!isPairingCode(code) || !parsed.success) return fail('Send the pairing code and this screen’s secret.', 422);
+  const session = new NextRequest(request.url, { headers: request.headers }).cookies.get(SESSION_COOKIE)?.value;
   try {
-    return ok(await getScreensRepository().collectPairing(code, parsed.data.deviceSecret, new Date()));
+    return ok(await collect(code, parsed.data.deviceSecret, session, new Date()));
   } catch (error) {
     logger.error('pairing.collect_failed', error);
     return fail('We couldn’t check the pairing. It will try again.', 500);
