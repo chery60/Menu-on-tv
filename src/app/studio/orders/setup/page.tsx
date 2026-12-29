@@ -29,6 +29,7 @@ async function SetupContent({ searchParams }: PageProps<'/studio/orders/setup'>)
   return (
     <div className="space-y-6 sm:space-y-8">
       <Devices
+        restaurantId={restaurant.id}
         devices={setup.devices}
         stations={setup.stations}
         pairAddress={typedAddress(origin, '/pair')}

@@ -53,7 +53,7 @@ export function PairAnother({ kind, name, stations, pairAddress, initialCode = '
   );
 }
 
-function AddDevice({ kind, count, stations, pairAddress, initialCode, actions, onPaired, onClose }: { readonly kind: DeviceKind; readonly count: number; readonly initialCode: string; readonly onPaired: (name: string) => void; readonly onClose: () => void } & Pick<DevicesProps, 'stations' | 'pairAddress' | 'actions'>) {
+function AddDevice({ restaurantId, kind, count, stations, pairAddress, initialCode, actions, onPaired, onClose }: { readonly kind: DeviceKind; readonly count: number; readonly initialCode: string; readonly onPaired: (name: string) => void; readonly onClose: () => void } & Pick<DevicesProps, 'restaurantId' | 'stations' | 'pairAddress' | 'actions'>) {
   const words = WORDS[kind];
   const [name, setName] = useState(count === 0 ? words.name : `${words.name} ${count + 1}`);
   const [stationIds, setStationIds] = useState<readonly string[] | null>(null);
@@ -72,7 +72,7 @@ function AddDevice({ kind, count, stations, pairAddress, initialCode, actions, o
       </div>
       {initialCode ? null : (
         <div className="mt-5 border-t border-hairline pt-5">
-          <button type="button" className={`${primary} w-full`} disabled={here.pending || !name.trim()} onClick={() => here.run(() => deviceUrl(actions.useThisDeviceAction, { kind, name: name.trim(), stationIds }, true), ({ url }) => openHere(url))}>
+          <button type="button" className={`${primary} w-full`} disabled={here.pending || !name.trim()} onClick={() => here.run(() => deviceUrl(restaurantId, actions.useThisDeviceAction, { kind, name: name.trim(), stationIds }, true), ({ url }) => openHere(url))}>
             <Busy pending={here.pending}>Use this device</Busy>
           </button>
           <Feedback state={here.state} />
@@ -120,6 +120,7 @@ function ChangeDevice({ device, stations, actions, onClose }: { readonly device:
 const COLLECTED_AFTER_MS = 6_000;
 
 interface DevicesProps {
+  readonly restaurantId: string;
   readonly devices: readonly SetupDevice[];
   readonly stations: readonly SetupStation[];
   readonly pairAddress: string;
@@ -129,7 +130,7 @@ interface DevicesProps {
 }
 
 /** Kitchen displays and kiosks: which are on, and adding one from here or by its code. */
-export function Devices({ devices, stations, pairAddress, pairing, actions }: DevicesProps) {
+export function Devices({ restaurantId, devices, stations, pairAddress, pairing, actions }: DevicesProps) {
   const [adding, setAdding] = useState<{ readonly kind: DeviceKind; readonly code: string } | null>(pairing);
   const [changing, setChanging] = useState<string | null>(null);
   const [paired, setPaired] = useState<string | null>(null);
@@ -181,6 +182,7 @@ export function Devices({ devices, stations, pairAddress, pairing, actions }: De
       {adding ? (
         <AddDevice
           key={adding.kind}
+          restaurantId={restaurantId}
           kind={adding.kind}
           count={devices.filter((entry) => entry.kind === adding.kind).length}
           stations={stations}

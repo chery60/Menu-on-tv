@@ -36,6 +36,7 @@ async function OrdersContent() {
   const guestsWait = orders.open.some((order) => !order.test);
   const checklist = isOwner ? (
     <Checklist
+      restaurantId={restaurant.id}
       // Only what the list needs: the page refreshes often, and every table's QR code would come along.
       setup={{ devices: setup.devices, testOrderDone: setup.testOrderDone, kitchenOn: setup.kitchenOn, tableCount: setup.tables.length }}
       pairAddress={typedAddress(origin, '/pair')}
@@ -44,7 +45,7 @@ async function OrdersContent() {
   ) : null;
   return (
     <div className="space-y-6 sm:space-y-8">
-      <OrderingStatus isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} dealOnTv={setup.dealOnTv} actions={{ setOrderingModeAction, useThisDeviceAction }} />
+      <OrderingStatus restaurantId={restaurant.id} isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} dealOnTv={setup.dealOnTv} actions={{ setOrderingModeAction, useThisDeviceAction }} />
       {guestsWait ? null : checklist}
       <LiveOrders orders={orders} now={now.getTime()} move={moveOrderAction} />
       {guestsWait ? checklist : null}

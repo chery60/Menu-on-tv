@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OrderRow } from '../../setup-contract';
-import { groupOrders, stateText } from './order-groups';
+import { groupOrders, isOwed, stateText } from './order-groups';
 
 const row = (number: number, more: Partial<OrderRow> = {}): OrderRow => ({
   orderId: `o${number}`,
@@ -33,6 +33,13 @@ describe('the counter’s list', () => {
       ['unpaid', [2]],
       ['kitchen', [1]],
     ]);
+  });
+
+  it('knows a served order is still owed, but never a test or a cancelled one', () => {
+    expect(isOwed(row(1, { state: 'completed' }))).toBe(true);
+    expect(isOwed(row(1, { state: 'completed', paid: true }))).toBe(false);
+    expect(isOwed(row(1, { state: 'completed', test: true }))).toBe(false);
+    expect(isOwed(row(1, { state: 'cancelled' }))).toBe(false);
   });
 
   it('says how an order ended in the counter’s words', () => {

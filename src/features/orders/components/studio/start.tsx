@@ -60,10 +60,10 @@ export function TurnOnOrdering({ hasMenu, turnOn }: { readonly hasMenu: boolean;
   );
 }
 
-const PRINTED_KEY = 'menuontv.cards-printed';
-const readPrinted = (): boolean => {
+const printedKey = (restaurantId: string): string => `menuontv.cards-printed.${restaurantId}`;
+const readPrinted = (restaurantId: string): boolean => {
   try {
-    return window.localStorage.getItem(PRINTED_KEY) === 'yes';
+    return window.localStorage.getItem(printedKey(restaurantId)) === 'yes';
   } catch {
     return false;
   }
@@ -73,9 +73,9 @@ const subscribe = (changed: () => void): (() => void) => {
   return () => window.removeEventListener('storage', changed);
 };
 /** Opening the cards counts as printing them; we can't see the printer. */
-export const markPrinted = (): void => {
+export const markPrinted = (restaurantId: string): void => {
   try {
-    window.localStorage.setItem(PRINTED_KEY, 'yes');
+    window.localStorage.setItem(printedKey(restaurantId), 'yes');
   } catch {
     // The step just stays on the list.
   }
@@ -101,17 +101,17 @@ function Step({ number, done, title, children }: { readonly number: number; read
 type ChecklistActions = Pick<OrderingActions, 'useThisDeviceAction' | 'pairDeviceAction' | 'sendTestOrderAction'>;
 
 /** From "on" to a first order in the kitchen. The one-phone path is one tap: it opens the display with a test order on it. */
-export function Checklist({ setup, pairAddress, actions }: { readonly setup: Pick<OrderingSetup, 'devices' | 'testOrderDone' | 'kitchenOn'> & { readonly tableCount: number }; readonly pairAddress: string; readonly actions: ChecklistActions }) {
+export function Checklist({ restaurantId, setup, pairAddress, actions }: { readonly restaurantId: string; readonly setup: Pick<OrderingSetup, 'devices' | 'testOrderDone' | 'kitchenOn'> & { readonly tableCount: number }; readonly pairAddress: string; readonly actions: ChecklistActions }) {
   const [another, setAnother] = useState(false);
   const here = useRun();
   const test = useRun();
-  const printed = useSyncExternalStore(subscribe, readPrinted, () => true);
+  const printed = useSyncExternalStore(subscribe, () => readPrinted(restaurantId), () => true);
   const hasDisplay = setup.devices.some((device) => device.kind === 'kitchen');
   if (hasDisplay && setup.testOrderDone && printed) return null;
 
   const openDisplay = (): void =>
     here.run(
-      () => deviceUrl(actions.useThisDeviceAction, { kind: 'kitchen', name: 'Kitchen display', stationIds: null }),
+      () => deviceUrl(restaurantId, actions.useThisDeviceAction, { kind: 'kitchen', name: 'Kitchen display', stationIds: null }),
       async ({ url }) => {
         // The display opens with something to try. If the test can't be sent, an open display is still what was asked for.
         if (!setup.testOrderDone) await actions.sendTestOrderAction().catch(() => undefined);
@@ -160,7 +160,7 @@ export function Checklist({ setup, pairAddress, actions }: { readonly setup: Pic
         </Step>
         <Step number={3} done={printed} title="Print the cards">
           <p className="text-night-soft">{setup.tableCount > 0 ? 'One for each table and one for the counter. Guests scan them to order.' : 'One for the counter. Guests scan it to order.'}</p>
-          <Link href="/studio/orders/print" onClick={markPrinted} className={`${quiet} mt-3 h-12 w-full sm:w-auto`}>
+          <Link href="/studio/orders/print" onClick={() => markPrinted(restaurantId)} className={`${quiet} mt-3 h-12 w-full sm:w-auto`}>
             See the cards
           </Link>
         </Step>

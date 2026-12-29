@@ -2,17 +2,17 @@ import type { OrderingActions, DeviceKind } from '../../setup-contract';
 
 /**
  * A device's link is shown once, so the device that opened it remembers it here. Opening the display again then
- * reuses it, rather than filling the list with new ones.
+ * reuses it, rather than filling the list with new ones. Kept per restaurant: a phone can sign in to more than one.
  */
-const KEY = 'menuontv.device.';
+const keyFor = (restaurantId: string, kind: DeviceKind): string => `menuontv.device.${restaurantId}.${kind}`;
 const ANSWERS: Readonly<Record<DeviceKind, (token: string) => string>> = {
   kitchen: (token) => `/api/kitchen/${token}/board`,
   kiosk: (token) => `/api/kiosk/${token}/menu`,
 };
 
-async function remembered(kind: DeviceKind): Promise<string | null> {
+async function remembered(restaurantId: string, kind: DeviceKind): Promise<string | null> {
   try {
-    const url = window.localStorage.getItem(KEY + kind);
+    const url = window.localStorage.getItem(keyFor(restaurantId, kind));
     const token = url ? new URL(url, window.location.origin).pathname.split('/').pop() : null;
     if (!url || !token) return null;
     const response = await fetch(ANSWERS[kind](encodeURIComponent(token)), { cache: 'no-store' });
@@ -22,9 +22,9 @@ async function remembered(kind: DeviceKind): Promise<string | null> {
   }
 }
 
-function remember(kind: DeviceKind, url: string): void {
+function remember(restaurantId: string, kind: DeviceKind, url: string): void {
   try {
-    window.localStorage.setItem(KEY + kind, url);
+    window.localStorage.setItem(keyFor(restaurantId, kind), url);
   } catch {
     // Blocked storage only means a second entry in the list next time.
   }
@@ -33,11 +33,11 @@ function remember(kind: DeviceKind, url: string): void {
 type UseThisDevice = OrderingActions['useThisDeviceAction'];
 
 /** The address of this device's own display or kiosk, made if it doesn't have one yet. `asked` skips the remembered one. */
-export async function deviceUrl(action: UseThisDevice, device: Parameters<UseThisDevice>[0], asked = false): ReturnType<UseThisDevice> {
-  const known = asked ? null : await remembered(device.kind);
+export async function deviceUrl(restaurantId: string, action: UseThisDevice, device: Parameters<UseThisDevice>[0], asked = false): ReturnType<UseThisDevice> {
+  const known = asked ? null : await remembered(restaurantId, device.kind);
   if (known) return { status: 'ok', url: known };
   const result = await action(device);
-  if (result.url) remember(device.kind, result.url);
+  if (result.url) remember(restaurantId, device.kind, result.url);
   return result;
 }
 

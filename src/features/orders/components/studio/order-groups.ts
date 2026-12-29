@@ -19,6 +19,10 @@ export function groupOrders({ open, done }: Pick<OrdersToday, 'open' | 'done'>):
   return groups.filter((group) => group.orders.length > 0);
 }
 
+export const isFinished = ({ state }: OrderRow): boolean => state === 'completed' || state === 'cancelled' || state === 'closed';
+/** Handed over and never marked paid, as when guests pay after eating. */
+export const isOwed = (order: OrderRow): boolean => order.state === 'completed' && !order.paid && !order.test;
+
 export function stateText(order: OrderRow): string {
   if (order.awaitingPayment) return 'Waiting for payment';
   switch (order.state) {
