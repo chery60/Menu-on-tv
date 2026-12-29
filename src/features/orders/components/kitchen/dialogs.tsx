@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatRupees } from '@/features/screen/loop';
 import type { BoardOrder, BoardTicket } from '../../contract';
 import type { KitchenMove } from '../../schema';
-import { CANCEL_REASONS, minutesSince, openLines, where } from './board-view';
+import { CANCEL_REASONS, agoText, openLines, where } from './board-view';
 
 /** A kitchen dialog: big targets, and Esc, the X or a tap outside closes it. */
 function KitchenDialog({ title, onClose, children }: { readonly title: string; readonly onClose: () => void; readonly children: ReactNode }) {
@@ -119,7 +119,7 @@ function ShelfRow({ order, shelf, now, onAct }: { readonly order: BoardOrder; re
         {order.pickupName ? <span>{order.pickupName}</span> : null}
         <span>
           {shelf === 'unpaid' ? `${price}, ordered ` : shelf === 'ready' ? 'Ready ' : ''}
-          {minutesSince(order.since, now)} min ago
+          {agoText(order.since, now)}
         </span>
       </span>
       <span className="kds-shelf-actions">

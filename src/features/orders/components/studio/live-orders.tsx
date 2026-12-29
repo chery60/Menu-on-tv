@@ -8,12 +8,15 @@ import { Sheet } from '@/features/menu/components/sheet';
 import { formatRupees } from '@/features/screen/loop';
 import type { KitchenMove } from '../../schema';
 import type { OrderingActions, OrderRow, OrdersToday } from '../../setup-contract';
-import { CANCEL_REASONS, minutesSince, where } from '../kitchen/board-view';
+import { CANCEL_REASONS, agoText, where } from '../kitchen/board-view';
 import { groupOrders, stateText } from './order-groups';
 import { useRun } from './use-run';
 
 /** shortcut: the counter asks for the page again every few seconds; give it the kitchen's event stream if that gets slow or costly. */
 const REFRESH_MS = 6_000;
+
+/** The count and total cover the whole day; the list only has to reach back far enough to bring one back. */
+const SHOWN_DONE = 20;
 
 type Move = OrderingActions['moveOrderAction'];
 const rupees = (paise: number): string => `₹${formatRupees(paise / 100)}`;
@@ -96,7 +99,7 @@ function OrderCard({ order, now, move, onOpen, onMoved }: { readonly order: Orde
   const { pending, state, run } = useRun();
   const { orderId } = order;
   const next: { readonly text: string; readonly move: KitchenMove } | null = order.refundDue
-    ? { text: 'Mark refunded', move: { type: 'refunded', orderId } }
+    ? { text: `${rupees(order.refundPaise ?? order.totalPaise)} refunded`, move: { type: 'refunded', orderId } }
     : order.state === 'ready'
       ? { text: order.service === 'takeaway' ? 'Collected' : 'Served', move: { type: 'complete', orderId } }
       : null;
@@ -110,7 +113,7 @@ function OrderCard({ order, now, move, onOpen, onMoved }: { readonly order: Orde
             {order.pickupName ? `, ${order.pickupName}` : ''}
           </p>
           <p className="text-sm text-night-soft">
-            {stateText(order)}, {minutesSince(order.placedAt, now)} min ago
+            {stateText(order)}, {agoText(order.placedAt, now)}
           </p>
         </div>
         <div className="shrink-0 text-right">
@@ -195,7 +198,7 @@ export function LiveOrders({ orders, now, move }: { readonly orders: OrdersToday
           <p className="mt-2 text-night-soft">Nothing has finished yet today.</p>
         ) : (
           <ul className="mt-3 divide-y divide-hairline border-t border-hairline">
-            {orders.done.map((entry) => (
+            {orders.done.slice(0, SHOWN_DONE).map((entry) => (
               <li key={entry.orderId} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <p className="font-semibold">

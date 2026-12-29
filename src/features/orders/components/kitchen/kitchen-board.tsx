@@ -75,7 +75,7 @@ function Totals({ board, onStart }: { readonly board: KitchenBoard; readonly onS
   const lines = board.tickets.flatMap((ticket) => ticket.lines);
   return (
     <section className="kds-totals" aria-label="Still to make">
-      <h2>To make</h2>
+      {board.totals.length > 0 ? <h2>To make</h2> : null}
       <ul>
         {board.totals.map((total) => {
           const portions = lines.filter((line) => total.waitingLineIds.includes(line.id)).reduce((sum, line) => sum + line.quantity, 0);

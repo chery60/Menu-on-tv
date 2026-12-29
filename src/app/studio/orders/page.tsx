@@ -1,0 +1,71 @@
+import { ArrowRight } from 'lucide-react';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Suspense } from 'react';
+import { OwnerFrame } from '@/components/owner/owner-frame';
+import { card, kicker } from '@/components/owner/ui';
+import { typedAddress } from '@/config/site';
+import { requireRestaurant } from '@/features/accounts/session';
+import { LiveOrders } from '@/features/orders/components/studio/live-orders';
+import { Checklist, OrderingOff, TurnOnOrdering } from '@/features/orders/components/studio/start';
+import { OrderingStatus } from '@/features/orders/components/studio/status';
+import { loadOrderingSetup, loadOrdersToday } from '@/features/orders/studio';
+import { requestOrigin } from '@/lib/origin';
+import { moveOrderAction, pairDeviceAction, sendTestOrderAction, setOrderingModeAction, turnOnOrderingAction, useThisDeviceAction } from './actions';
+
+export const metadata: Metadata = {
+  title: 'Orders',
+  robots: { index: false, follow: false },
+};
+
+async function OrdersContent() {
+  const { restaurant, role } = await requireRestaurant('/studio/orders');
+  const now = new Date();
+  const [setup, origin] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin()]);
+  const isOwner = role === 'owner';
+  const hasDisplay = setup.devices.some((device) => device.kind === 'kitchen');
+
+  if (setup.mode === 'off') {
+    if (!isOwner) return <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p>;
+    const everSetUp = setup.tables.length > 0 || setup.devices.length > 0;
+    return everSetUp ? <OrderingOff turnOn={setOrderingModeAction} /> : <TurnOnOrdering hasMenu={setup.hasMenu} turnOn={turnOnOrderingAction} />;
+  }
+
+  const orders = await loadOrdersToday(restaurant, now);
+  return (
+    <div className="space-y-6 sm:space-y-8">
+      <OrderingStatus isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} dealOnTv={setup.dealOnTv} actions={{ setOrderingModeAction, useThisDeviceAction }} />
+      {isOwner ? (
+        <Checklist
+          // Only what the list needs: the page refreshes often, and every table's QR code would come along.
+          setup={{ devices: setup.devices, testOrderDone: setup.testOrderDone, kitchenOn: setup.kitchenOn, tableCount: setup.tables.length }}
+          pairAddress={typedAddress(origin, '/pair')}
+          actions={{ useThisDeviceAction, pairDeviceAction, sendTestOrderAction }}
+        />
+      ) : null}
+      <LiveOrders orders={orders} now={now.getTime()} move={moveOrderAction} />
+      {isOwner ? (
+        <Link href="/studio/orders/setup" className={`${card} flex items-center justify-between gap-4 hover:border-night`}>
+          <span>
+            <span className="block font-semibold">Change the setup</span>
+            <span className="block text-night-soft">Tables and cards, kitchen displays, kiosk, stations, cooking times and Pay first.</span>
+          </span>
+          <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+/** Orders at the counter: whether guests can order, what to finish setting up, and today's orders as they move. */
+export default function OrdersPage() {
+  return (
+    <OwnerFrame current="orders">
+      <p className={kicker}>Tables, takeaway and kiosk</p>
+      <h1 className="mt-1 mb-6 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">Orders.</h1>
+      <Suspense fallback={<div className="h-96 animate-pulse bg-page" aria-label="Loading" />}>
+        <OrdersContent />
+      </Suspense>
+    </OwnerFrame>
+  );
+}

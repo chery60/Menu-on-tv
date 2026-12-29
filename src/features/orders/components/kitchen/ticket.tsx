@@ -1,7 +1,7 @@
 import { AlertTriangle, ArrowUp, Check, Clock, Undo2 } from 'lucide-react';
 import type { BoardLine, BoardTicket, KitchenBoard } from '../../contract';
 import type { KitchenMove } from '../../schema';
-import { heldUntil, minutesLate, minutesSince, openLines, reasonText, where } from './board-view';
+import { heldUntil, minutesLate, agoText, openLines, reasonText, where } from './board-view';
 
 export type Place = 'next' | 'then' | 'cooking';
 
@@ -108,7 +108,7 @@ export function Ticket({ ticket, board, now, place, settled, nameStation, onMove
               Late {late} min
             </strong>
           ) : null}
-          <span>{minutesSince(ticket.queuedAt, now)} min ago</span>
+          <span>{agoText(ticket.queuedAt, now)}</span>
         </span>
       </header>
       {reason || nameStation || ticket.covering || ticket.test ? (

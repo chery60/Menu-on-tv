@@ -15,6 +15,10 @@ const idsOf = (lines: readonly BoardLine[]): readonly string[] => lines.map((lin
 /* ---------- Words ---------- */
 
 export const minutesSince = (time: string, now: number): number => Math.max(0, Math.floor((now - Date.parse(time)) / MINUTE));
+export function agoText(time: string, now: number): string {
+  const minutes = minutesSince(time, now);
+  return minutes === 0 ? 'just now' : `${minutes} min ago`;
+}
 export const minutesLate = (ticket: BoardTicket, now: number): number => Math.floor((now - Date.parse(ticket.dueAt)) / MINUTE);
 
 export function where(order: { readonly service: OrderService; readonly table: string | null }): string {

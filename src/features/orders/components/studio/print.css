@@ -96,6 +96,15 @@
 }
 
 @media screen {
+  /* One card across on a phone, where the sheet is only a preview. */
+  @media (max-width: 760px) {
+    .cards {
+      grid-template-columns: 95mm;
+      width: 95mm;
+      zoom: 0.9;
+    }
+  }
+
   .cards-scroll {
     overflow-x: auto;
     margin-inline: -1rem;
