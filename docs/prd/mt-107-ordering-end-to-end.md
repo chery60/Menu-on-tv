@@ -28,7 +28,7 @@ A guest orders from a QR code or a kiosk, the right kitchen display shows the co
 - Every restaurant starts with one station, "Kitchen", that gets everything. An owner can add stations (Grill, Drinks) and pick which menu categories each cooks. A category with no station goes to the first.
 - A kitchen display shows one station, several, or all. If a station has no display on right now, its dishes appear on every display that is, marked with the station's name, so nothing goes unseen.
 - **One chime per new order.** The 30-second repeat in MT-91 went with the accept step: a waiting order is on the display, and a late one stands out.
-- **No "refuse all" button.** To stop a flood, pause the reception QR; each unwanted order can be cancelled.
+- **Stopping a flood of fake orders.** Staff pause the table or reception it comes from and cancel everything from it that nobody has started, in one confirmed tap; paid orders stay. A source can also place only so many orders in 10 minutes, cancelled ones included: 20 for a table, 60 for reception and for each kiosk.
 - If no kitchen display has been on for 2 minutes, ordering pauses itself and the guest is sent to the counter.
 
 ## What to cook next (MT-108)
@@ -43,6 +43,8 @@ A pure function of the orders and the time, so every display agrees.
 Cooking times: the owner can set one per category; otherwise 8 minutes. Learned times come later.
 
 ## Setting it up (MT-110)
+A shared device never keeps the owner signed in: making it a kiosk signs that browser out, and a kitchen display does too unless the owner says it's their own.
+
 One page, `/studio/orders`. "How many tables do you have?" and one button makes the tables, their QR codes and the kitchen station, and turns ordering on. Then a short checklist: print the cards, open a kitchen display ("Use this device", or pair another with the same `/pair` code as a TV), send a test order. Stations, kiosk, Pay first and the rest are optional and further down. Staff see the live orders; only owners change the setup.
 
 ## Not in this version
