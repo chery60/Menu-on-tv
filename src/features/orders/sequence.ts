@@ -66,7 +66,9 @@ function place(ticket: SequenceTicket, tickets: readonly SequenceTicket[]): Plac
   const others = siblings.filter((other) => other.id !== ticket.id);
   const restReady = others.length > 0 && others.every((other) => !other.lines.some(isOpen));
   const prep = minutesFor(ticket) * MINUTE;
-  const target = restReady ? ticket.queuedAt + prep : Math.max(...siblings.map((other) => (other.startedAt ?? other.queuedAt) + minutesFor(other) * MINUTE));
+  // Only slower tickets are worth waiting for: a chai started late must not push back its order's biryani.
+  const slower = others.filter((other) => minutesFor(other) > minutesFor(ticket));
+  const target = restReady ? ticket.queuedAt + prep : Math.max(ticket.queuedAt + prep, ...slower.map((other) => (other.startedAt ?? other.queuedAt) + minutesFor(other) * MINUTE));
   return { ticket, startBy: Math.max(ticket.queuedAt, target - prep), dueAt: Math.max(target, ticket.queuedAt + prep), restReady };
 }
 
@@ -98,7 +100,7 @@ export function cookingOrder(tickets: readonly SequenceTicket[], stationIds: Rea
       if (restReady) reason = { kind: 'rest-ready' };
       else if (startBy > now) reason = { kind: 'finish-together', startAt: startBy };
       else if (sameDish) reason = { kind: 'same-dish', dishKey: ticket.lines[0].dishKey };
-      else if (passed) reason = { kind: 'quick', minutes: minutesFor(ticket) };
+      else if (passed && quickCredit(minutesFor(ticket)) > 0) reason = { kind: 'quick', minutes: minutesFor(ticket) };
       return { id: ticket.id, dueAt, reason };
     }),
   ];

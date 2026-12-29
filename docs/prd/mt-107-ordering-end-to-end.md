@@ -22,6 +22,10 @@ A guest orders from a QR code or a kiosk, the right kitchen display shows the co
 - **Undo.** The kitchen can bring a Ready order back, or undo a Done, because gloves mis-tap.
 - **"We're out of this"** on one dish drops it from the order and its total, marks it sold out on every menu, and tells the guest. If nothing is left, the order is cancelled.
 - **Waiting for payment:** only with Pay first on. Such an order isn't in the queue until marked paid, and closes after 15 minutes.
+- **Undo never makes an order cancellable again.** Once anything was started, the guest can't cancel, even if the kitchen takes the start back.
+- **A refund owed stays on the Orders page** until staff mark it refunded. A paid order nobody started that closes after 6 hours is owed one.
+- **An order counts in the ordering day it ends in,** for takings and lists. With Pay first, its place in the queue counts from when it was paid.
+- **Request limits** replace MT-90's 60 orders a minute per link and MT-89's menu ceiling: orders by source as below, and 3,000 menu reads a minute per address, unchanged ones included.
 - Caps count orders nobody has started: 10 a table, 40 reception, 40 a kiosk, 60 a restaurant.
 
 ## Stations and displays
@@ -34,8 +38,8 @@ A guest orders from a QR code or a kiosk, the right kitchen display shows the co
 ## What to cook next (MT-108)
 A pure function of the orders and the time, so every display agrees.
 1. Tickets already started stay where they are, first.
-2. The rest go by **start-by time**: the order's target finish (its slowest dish) minus this station's own time. A chai in an order with a biryani starts later, so both reach the guest hot. A one-station order's start-by is when it was placed, so the base is first come, first served.
-3. **Quick tickets** may pass slow ones, by at most 5 minutes. **Same-dish tickets** may move up behind the dish on now, by at most 4. Both limits are fixed, so no order can be passed over for long.
+2. The rest go by **start-by time**: the order's target finish (its slowest dish) minus this station's own time. A chai in an order with a biryani starts later, so both reach the guest hot. A ticket held this way can be passed by later orders until its start time; that is the point. A one-station order's start-by is when it was placed, so the base is first come, first served.
+3. **Quick tickets** (under 8 minutes) may pass slow ones, by at most 5 minutes. **Same-dish tickets** may move up behind the dish on now, by at most 4. Both limits are fixed, so no order can be passed over for long.
 4. If **the rest of an order is ready**, its last ticket moves up by 5 minutes.
 5. Every ticket that moved says why in a few words ("Same as the dosa on now", "Rest of the order is ready", "Start at 1:05 to finish together").
 6. The display also totals each dish still to make ("Masala dosa 5"), and offers to start identical dishes together.
@@ -48,7 +52,7 @@ A shared device never keeps the owner signed in: making it a kiosk signs that br
 One page, `/studio/orders`. "How many tables do you have?" and one button makes the tables, their QR codes and the kitchen station, and turns ordering on. Then a short checklist: print the cards, open a kitchen display ("Use this device", or pair another with the same `/pair` code as a TV), send a test order. Stations, kiosk, Pay first and the rest are optional and further down. Staff see the live orders; only owners change the setup.
 
 ## Not in this version
-Billing, GST invoices, UPI and card payments, inventory, reports, staff shifts; editing an order after it's placed; combo and happy-hour prices in the cart (so a TV can show a deal the cart doesn't charge until MT-111: the owner is told on the Orders page while such a promo is on); ready numbers on the TV (MT-40); learned cooking times; wait-time promises; Hindi interface text (Hindi dish names do show).
+Sold out ending at 04:00 (it ends at midnight, on TVs too, so a dish that ran out at 23:55 is back at 00:00); billing, GST invoices, UPI and card payments, inventory, reports, staff shifts; editing an order after it's placed; combo and happy-hour prices in the cart (so a TV can show a deal the cart doesn't charge until MT-111: the owner is told on the Orders page while such a promo is on); ready numbers on the TV (MT-40); learned cooking times; wait-time promises; Hindi interface text (Hindi dish names do show).
 
 ## Slices
 1. **Platform:** order rules, cooking order, storage (orders table), settings, places, devices, every route and action below.

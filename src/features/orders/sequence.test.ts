@@ -36,6 +36,18 @@ describe('cookingOrder', () => {
     expect(order([biryani, chai], at(9), ['drinks'])[0].reason).toEqual({ kind: 'finish-together', startAt: at(25) });
   });
 
+  it('does not push a slow dish back because a quick one from its order was started late', () => {
+    const chai = ticket(1, 0, [dish('chai', 3, 'cooking')], { stationId: 'drinks', startedAt: at(30) });
+    const result = order([chai, ticket(1, 0, [dish('biryani', 20)], { stationId: 'grill' }), ticket(2, 7, [dish('biryani', 20)], { stationId: 'grill' })], at(31), ['grill']);
+    expect(result.map(({ id }) => id)).toEqual(['1:grill', '2:grill']);
+  });
+
+  it('never calls a slow dish quick when the one behind it is only being held', () => {
+    const biryani = ticket(1, 0, [dish('biryani', 60)], { stationId: 'grill' });
+    const result = order([biryani, ticket(1, 0, [dish('naan', 20)]), ticket(2, 5, [dish('naan', 20)])], at(6));
+    expect(result[0]).toMatchObject({ id: '2:kitchen', reason: null });
+  });
+
   it('moves up the last ticket of an order whose other dishes are done', () => {
     const done = ticket(3, 6, [dish('biryani', 8, 'done')], { stationId: 'grill', startedAt: at(6) });
     const last = ticket(3, 6, [dish('dosa', 8)]);
