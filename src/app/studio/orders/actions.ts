@@ -1,0 +1,182 @@
+'use server';
+
+import { z } from 'zod';
+import { getMenusRepository } from '@/features/menu/repository';
+import { MENU_LIMITS } from '@/features/menu/schema';
+import { moveOrders } from '@/features/orders/kitchen';
+import { getOrderingRepository, mint } from '@/features/orders/ordering-repository';
+import { kitchenMoveSchema, type KitchenMove } from '@/features/orders/schema';
+import { addTypedTables, checkDeviceRoom, GONE, pausePlace, readStations, removeDevice, removeStation, removeTable, renameTable, replaceLink, saveStation, setMode, setPrepMinutes, turnOn, updateDevice, type Ordering } from '@/features/orders/settings';
+import { DEVICE_KINDS, ORDERING_LIMITS, type DeviceActionState, type DeviceKind, type OrderingMode } from '@/features/orders/setup-contract';
+import { sendTestOrder } from '@/features/orders/studio';
+import { getScreensRepository, type ClaimResult } from '@/features/screens/repository';
+import { isPairingCode } from '@/features/screens/tokens';
+import { requestOrigin } from '@/lib/origin';
+import type { ActionState } from '../action-state';
+import { EVERYONE, failed, guarded, OWNER_ONLY, OWNERS_ONLY } from '../guard';
+
+/** Ordering's changes (MT-110). Owners set it up; staff also pause, resume and move orders. The types say what a page sends; a browser can send anything, so each action reads its own input. */
+
+const id = z.string().min(1).max(64);
+const minutesMessage = `Use 1 to ${ORDERING_LIMITS.prepMinutes} minutes.`;
+const tableCountSchema = z.number().int().min(0).max(ORDERING_LIMITS.tables, { error: `You can have up to ${ORDERING_LIMITS.tables} tables.` });
+const optionsSchema = z.object({
+  dineIn: z.boolean().optional(),
+  takeaway: z.boolean().optional(),
+  payFirst: z.boolean().optional(),
+  startNumber: z.number({ error: 'Use a whole number.' }).int({ error: 'Use a whole number.' }).min(1, { error: 'Start from 1 or more.' }).max(ORDERING_LIMITS.startNumber, { error: `Start from ${ORDERING_LIMITS.startNumber} or less.` }).optional(),
+});
+const stationSchema = z.object({
+  id: id.nullable(),
+  name: z.string().trim().min(1, { error: 'Give the station a name, like “Grill”.' }).max(ORDERING_LIMITS.stationName, { error: `Keep the name to ${ORDERING_LIMITS.stationName} characters.` }),
+  categoryIds: z.array(id).max(MENU_LIMITS.categories),
+});
+const deviceChangesSchema = z.object({
+  name: z.string().trim().min(1, { error: 'Give the device a name, like “Kitchen tablet”.' }).max(ORDERING_LIMITS.deviceName, { error: `Keep the name to ${ORDERING_LIMITS.deviceName} characters.` }),
+  stationIds: z.array(id).max(ORDERING_LIMITS.stations).nullable(),
+});
+const deviceSchema = deviceChangesSchema.extend({ kind: z.enum(DEVICE_KINDS) });
+
+const problem = (error: z.ZodError): ActionState => failed(error.issues[0]?.message ?? 'Check it and try again.');
+const done = (message: string): ActionState => ({ status: 'ok', message });
+
+/** Reads the input, changes the owner's own ordering settings and says so. */
+function changeSetup<T>(event: string, schema: z.ZodType<T>, input: unknown, change: (ordering: Ordering, input: T) => Ordering, message: string): Promise<ActionState> {
+  return guarded(OWNER_ONLY, event, async ({ restaurant }) => {
+    const parsed = schema.safeParse(input);
+    if (!parsed.success) return problem(parsed.error);
+    await getOrderingRepository().update(restaurant.id, (ordering) => change(ordering, parsed.data));
+    return done(message);
+  });
+}
+
+export async function turnOnOrderingAction(tableCount: number): Promise<ActionState> {
+  return changeSetup('orders.turn_on_failed', tableCountSchema, tableCount, (ordering, count) => turnOn(ordering, count, mint), 'Ordering is on. Print your cards and open a kitchen display.');
+}
+
+const MODE_MESSAGES: Readonly<Record<OrderingMode, string>> = {
+  on: 'Ordering is on.',
+  paused: 'Ordering is paused. Guests are asked to order at the counter.',
+  off: 'Ordering is off. Your QR codes still show the menu.',
+};
+
+export async function setOrderingModeAction(mode: OrderingMode): Promise<ActionState> {
+  return guarded(EVERYONE, 'orders.mode_failed', async ({ restaurant, role }) => {
+    const parsed = z.enum(['off', 'on', 'paused']).safeParse(mode);
+    if (!parsed.success) return problem(parsed.error);
+    let allowed = true;
+    await getOrderingRepository().update(restaurant.id, (ordering) => {
+      const changed = setMode(ordering, parsed.data, role === 'owner');
+      allowed = changed !== null;
+      return changed ?? ordering;
+    });
+    return allowed ? done(MODE_MESSAGES[parsed.data]) : failed(OWNERS_ONLY);
+  });
+}
+
+export async function updateOrderingAction(changes: { dineIn?: boolean; takeaway?: boolean; payFirst?: boolean; startNumber?: number }): Promise<ActionState> {
+  return changeSetup('orders.options_failed', optionsSchema, changes, (ordering, options) => ({ ...ordering, ...options }), 'Saved.');
+}
+
+export async function addTablesAction(typed: string): Promise<ActionState> {
+  return changeSetup('orders.add_tables_failed', z.string().max(200), typed, (ordering, text) => addTypedTables(ordering, text, mint), 'Added. Print the new cards.');
+}
+
+export async function renameTableAction(tableId: string, name: string): Promise<ActionState> {
+  return changeSetup('orders.rename_table_failed', z.object({ tableId: id, name: z.string().max(200) }), { tableId, name }, (ordering, input) => renameTable(ordering, input.tableId, input.name), 'Renamed. Print its card again.');
+}
+
+export async function removeTableAction(tableId: string): Promise<ActionState> {
+  return changeSetup('orders.remove_table_failed', id, tableId, removeTable, 'Removed. Its card no longer works.');
+}
+
+export async function replaceLinkAction(placeId: string): Promise<ActionState> {
+  return changeSetup('orders.replace_link_failed', id, placeId, (ordering, place) => replaceLink(ordering, place, mint), 'New QR code made. The old card stopped working, so print this one.');
+}
+
+export async function pausePlaceAction(placeId: string, paused: boolean): Promise<ActionState> {
+  return guarded(EVERYONE, 'orders.pause_place_failed', async ({ restaurant }) => {
+    const parsed = z.object({ placeId: id, paused: z.boolean() }).safeParse({ placeId, paused });
+    if (!parsed.success) return problem(parsed.error);
+    await getOrderingRepository().update(restaurant.id, (ordering) => pausePlace(ordering, parsed.data.placeId, parsed.data.paused));
+    return done(parsed.data.paused ? 'Paused. Its QR code still shows the menu.' : 'Taking orders again.');
+  });
+}
+
+export async function saveStationAction(station: { id: string | null; name: string; categoryIds: readonly string[] }): Promise<ActionState> {
+  return changeSetup('orders.save_station_failed', stationSchema, station, (ordering, input) => saveStation(ordering, input, mint), 'Station saved.');
+}
+
+export async function removeStationAction(stationId: string): Promise<ActionState> {
+  return changeSetup('orders.remove_station_failed', id, stationId, removeStation, 'Station removed. The first station cooks its dishes now.');
+}
+
+export async function setPrepMinutesAction(categoryId: string, minutes: number | null): Promise<ActionState> {
+  return guarded(OWNER_ONLY, 'orders.prep_minutes_failed', async ({ restaurant }) => {
+    const parsed = z.object({ categoryId: id, minutes: z.number({ error: minutesMessage }).int({ error: minutesMessage }).min(1, { error: minutesMessage }).max(ORDERING_LIMITS.prepMinutes, { error: minutesMessage }).nullable() }).safeParse({ categoryId, minutes });
+    if (!parsed.success) return problem(parsed.error);
+    const menu = await getMenusRepository().get(restaurant.id, new Date());
+    if (!menu.categories.some((category) => category.id === parsed.data.categoryId)) return failed(GONE);
+    await getOrderingRepository().update(restaurant.id, (ordering) => setPrepMinutes(ordering, parsed.data.categoryId, parsed.data.minutes));
+    return done('Cooking time saved.');
+  });
+}
+
+const DEVICE_PATHS: Readonly<Record<DeviceKind, string>> = { kitchen: '/k/', kiosk: '/kiosk/' };
+
+export async function useThisDeviceAction(device: { kind: DeviceKind; name: string; stationIds: readonly string[] | null }): Promise<DeviceActionState> {
+  return guarded<DeviceActionState>(OWNER_ONLY, 'orders.use_device_failed', async ({ restaurant }) => {
+    const parsed = deviceSchema.safeParse(device);
+    if (!parsed.success) return problem(parsed.error);
+    const token = await getOrderingRepository().addDevice(restaurant.id, parsed.data, new Date());
+    return { status: 'ok', url: `${await requestOrigin()}${DEVICE_PATHS[parsed.data.kind]}${token}` };
+  });
+}
+
+const CLAIM_MESSAGES: Readonly<Record<ClaimResult, ActionState>> = {
+  claimed: done('Connected. It opens in a few seconds.'),
+  unknown: failed('No screen is showing that code. Check the code and try again.'),
+  expired: failed('That code has expired. The screen will show a new one; enter that instead.'),
+  'already-claimed': failed('That screen is already connected.'),
+  'no-screen': failed('Check it and try again.'),
+  'too-many-links': failed('Check it and try again.'),
+};
+
+export async function pairDeviceAction(device: { code: string; kind: DeviceKind; name: string; stationIds: readonly string[] | null }): Promise<ActionState> {
+  return guarded(OWNER_ONLY, 'orders.pair_device_failed', async ({ restaurant }) => {
+    const parsed = deviceSchema.extend({ code: z.string().max(20) }).safeParse(device);
+    if (!parsed.success) return problem(parsed.error);
+    const code = parsed.data.code.toUpperCase().replace(/[\s-]/g, '');
+    if (!isPairingCode(code)) return failed('Enter the 6-character code shown on the screen.');
+    const { kind, name } = parsed.data;
+    const ordering = await getOrderingRepository().get(restaurant.id);
+    // Checked again when the screen collects; saying it now lets the owner fix it.
+    checkDeviceRoom(ordering);
+    const stationIds = readStations(ordering, parsed.data);
+    return CLAIM_MESSAGES[await getScreensRepository().claimPairingForDevice(code, { restaurantId: restaurant.id, kind, name, stationIds }, new Date())];
+  });
+}
+
+export async function updateDeviceAction(deviceId: string, changes: { name: string; stationIds: readonly string[] | null }): Promise<ActionState> {
+  return changeSetup('orders.update_device_failed', z.object({ deviceId: id, changes: deviceChangesSchema }), { deviceId, changes }, (ordering, input) => updateDevice(ordering, input.deviceId, input.changes), 'Saved.');
+}
+
+export async function removeDeviceAction(deviceId: string): Promise<ActionState> {
+  return changeSetup('orders.remove_device_failed', id, deviceId, removeDevice, 'Removed. Its link no longer works.');
+}
+
+export async function sendTestOrderAction(): Promise<ActionState> {
+  return guarded(OWNER_ONLY, 'orders.test_order_failed', async ({ restaurant }) => {
+    await sendTestOrder(restaurant, new Date());
+    return done('Test order sent. Look at your kitchen display, then tap Start and Done.');
+  });
+}
+
+export async function moveOrderAction(move: KitchenMove): Promise<ActionState> {
+  return guarded(EVERYONE, 'orders.move_failed', async ({ restaurant }) => {
+    const parsed = kitchenMoveSchema.safeParse(move);
+    if (!parsed.success) return failed('That didn’t work. Reload the page and try again.');
+    await moveOrders(restaurant, parsed.data, new Date());
+    return { status: 'ok' };
+  });
+}

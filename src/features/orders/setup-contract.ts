@@ -83,6 +83,8 @@ export interface OrderRow {
   readonly awaitingPayment: boolean;
   readonly paid: boolean;
   readonly refundDue: boolean;
+  /** With `refundDue`: how much to give back. */
+  readonly refundPaise?: number;
   readonly test: boolean;
   readonly reason: string | null;
   readonly placedAt: string;

@@ -23,10 +23,10 @@ function ago(ms: number): string {
   return `${days} day${days === 1 ? '' : 's'} ago`;
 }
 
-export function tvStatus(lastSeenAt: string | null, now: number): TvStatus {
+export function tvStatus(lastSeenAt: string | null, now: number, onlineWithinMs = ONLINE_WITHIN_MS): TvStatus {
   if (!lastSeenAt) return { online: false, text: 'Never connected' };
   const since = now - Date.parse(lastSeenAt);
-  if (since <= ONLINE_WITHIN_MS) return { online: true, text: 'Online' };
+  if (since <= onlineWithinMs) return { online: true, text: 'Online' };
   return { online: false, text: `Offline, last seen ${ago(since)}` };
 }
 
