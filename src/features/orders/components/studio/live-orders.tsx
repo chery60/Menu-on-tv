@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Busy, card, Feedback, heading, kicker, primary, quiet } from '@/components/owner/ui';
@@ -49,8 +50,8 @@ function Dishes({ order }: { readonly order: OrderRow }) {
 }
 
 /** Asks first: cancelling and money can't be taken back. */
-function OrderSheet({ order, move, onClose }: { readonly order: OrderRow; readonly move: Move; readonly onClose: () => void }) {
-  const [cancelling, setCancelling] = useState(false);
+function OrderSheet({ order, startWithCancel, move, onClose }: { readonly order: OrderRow; readonly startWithCancel: boolean; readonly move: Move; readonly onClose: () => void }) {
+  const [cancelling, setCancelling] = useState(startWithCancel);
   const { pending, state, run } = useRun();
   const act = (next: KitchenMove): void => run(() => move(next), onClose);
   return (
@@ -69,7 +70,7 @@ function OrderSheet({ order, move, onClose }: { readonly order: OrderRow; readon
                 {reason}
               </button>
             ))}
-            <button type="button" className={`${primary}`} onClick={() => setCancelling(false)}>
+            <button type="button" className={`${primary}`} onClick={() => (startWithCancel ? onClose() : setCancelling(false))}>
               Keep the order
             </button>
           </>
@@ -91,7 +92,7 @@ function OrderSheet({ order, move, onClose }: { readonly order: OrderRow; readon
   );
 }
 
-function OrderCard({ order, now, move, onOpen, onMoved }: { readonly order: OrderRow; readonly now: number; readonly move: Move; readonly onOpen: () => void; readonly onMoved: (order: OrderRow) => void }) {
+function OrderCard({ order, now, move, onOpen, onMoved }: { readonly order: OrderRow; readonly now: number; readonly move: Move; readonly onOpen: (cancel: boolean) => void; readonly onMoved: (order: OrderRow) => void }) {
   const { pending, state, run } = useRun();
   const { orderId } = order;
   const next: { readonly text: string; readonly move: KitchenMove } | null = order.refundDue
@@ -126,13 +127,13 @@ function OrderCard({ order, now, move, onOpen, onMoved }: { readonly order: Orde
             <Busy pending={pending}>{next.text}</Busy>
           </button>
         ) : order.awaitingPayment ? (
-          <button type="button" className={`${primary} flex-1`} onClick={onOpen}>
+          <button type="button" className={`${primary} flex-1`} onClick={() => onOpen(false)}>
             Take payment
           </button>
         ) : null}
         {order.refundDue && order.state !== 'ready' && order.state !== 'preparing' && order.state !== 'placed' ? null : (
-          <button type="button" className={`${quiet} h-12 ${next || order.awaitingPayment ? '' : 'flex-1'}`} onClick={onOpen} aria-label={`Pay or cancel order ${order.number}`}>
-            {order.paid ? 'Cancel' : 'Pay or cancel'}
+          <button type="button" className={`${quiet} h-12 ${next || order.awaitingPayment ? '' : 'flex-1'}`} onClick={() => onOpen(order.paid || order.awaitingPayment)} aria-label={`${order.paid || order.awaitingPayment ? 'Cancel' : 'Pay or cancel'} order ${order.number}`}>
+            {order.paid || order.awaitingPayment ? 'Cancel' : 'Pay or cancel'}
           </button>
         )}
       </div>
@@ -143,12 +144,12 @@ function OrderCard({ order, now, move, onOpen, onMoved }: { readonly order: Orde
 
 /** Today's orders at the counter, live, for owners and staff. */
 export function LiveOrders({ orders, now, move }: { readonly orders: OrdersToday; readonly now: number; readonly move: Move }) {
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ readonly orderId: string; readonly cancel: boolean } | null>(null);
   const [last, setLast] = useState<OrderRow | null>(null);
   const back = useRun();
   useFresh(open !== null || back.pending);
   const groups = groupOrders(orders);
-  const order = orders.open.find((entry) => entry.orderId === open);
+  const order = orders.open.find((entry) => entry.orderId === open?.orderId);
   const bringBack = (orderId: string): void => back.run(() => move({ type: 'reopen', orderId }), () => setLast(null));
 
   return (
@@ -177,17 +178,18 @@ export function LiveOrders({ orders, now, move }: { readonly orders: OrdersToday
           </h3>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {group.orders.map((entry) => (
-              <OrderCard key={entry.orderId} order={entry} now={now} move={move} onOpen={() => setOpen(entry.orderId)} onMoved={(moved) => setLast(moved.refundDue ? null : moved)} />
+              <OrderCard key={entry.orderId} order={entry} now={now} move={move} onOpen={(cancel) => setOpen({ orderId: entry.orderId, cancel })} onMoved={(moved) => setLast(moved.refundDue ? null : moved)} />
             ))}
           </ul>
         </div>
       ))}
-      <details className={card}>
+      <details className={`${card} group`}>
         <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 font-semibold">
           Finished today
-          <span className="tabular text-right font-normal text-night-soft">
+          <span className="tabular ml-auto text-right font-normal text-night-soft">
             {orders.completedCount === 1 ? '1 order' : `${orders.completedCount} orders`}, {rupees(orders.completedPaise)}
           </span>
+          <ChevronDown className="size-5 shrink-0 group-open:rotate-180" aria-hidden="true" />
         </summary>
         {orders.done.length === 0 ? (
           <p className="mt-2 text-night-soft">Nothing has finished yet today.</p>
@@ -215,7 +217,7 @@ export function LiveOrders({ orders, now, move }: { readonly orders: OrdersToday
           </ul>
         )}
       </details>
-      {order ? <OrderSheet key={order.orderId} order={order} move={move} onClose={() => setOpen(null)} /> : null}
+      {order ? <OrderSheet key={order.orderId} order={order} startWithCancel={open?.cancel ?? false} move={move} onClose={() => setOpen(null)} /> : null}
     </section>
   );
 }

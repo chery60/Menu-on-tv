@@ -22,7 +22,7 @@
   gap: 4mm;
   align-items: center;
   height: 69mm;
-  padding: 6mm;
+  padding: 6mm 6mm 9mm;
   break-inside: avoid;
 }
 
