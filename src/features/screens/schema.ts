@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEVICE_KINDS } from '@/features/orders/setup-contract';
 import { TIMING_CHOICES } from '@/features/screen/loop';
 import { LANGUAGE_IDS, LAYOUT_IDS, THEME_IDS, upgradeThemeId } from '@/features/screen/types';
 
@@ -48,6 +49,14 @@ export const screenSchema = z.preprocess(
   }),
 );
 
+/** What an owner made of a waiting screen that isn't a TV: a kitchen display or a kiosk (MT-107). */
+const pairedDeviceSchema = z.object({
+  restaurantId: z.string(),
+  kind: z.enum(DEVICE_KINDS),
+  name: z.string(),
+  stationIds: z.array(z.string()).nullable(),
+});
+
 export const pairingSchema = z.object({
   code: z.string(),
   deviceSecretHash: z.string().regex(/^[a-f0-9]{64}$/),
@@ -55,6 +64,8 @@ export const pairingSchema = z.object({
   expiresAt: z.string(),
   /** Set when the owner enters the code; the TV's link is only made when the TV collects it. */
   screenId: z.string().nullable(),
+  /** Set instead of `screenId` when the code is claimed for a kitchen display or a kiosk. */
+  device: pairedDeviceSchema.optional(),
 });
 
 const currentFileSchema = z.object({
@@ -74,6 +85,7 @@ export const screensFileSchema = z.union([currentFileSchema, firstFileSchema]);
 export type ScreenLink = z.infer<typeof linkSchema>;
 export type Screen = z.infer<typeof screenSchema>;
 export type Pairing = z.infer<typeof pairingSchema>;
+export type PairedDevice = z.infer<typeof pairedDeviceSchema>;
 export type ScreensFile = z.infer<typeof currentFileSchema>;
 
 export const screenInputSchema = z.object({

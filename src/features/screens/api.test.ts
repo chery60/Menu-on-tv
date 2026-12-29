@@ -172,8 +172,8 @@ describe('pairing over HTTP', () => {
 
     expect(await data(await COLLECT(post({ deviceSecret }, ip(5)), params({ code })))).toEqual({ status: 'waiting' });
     await getScreensRepository().claimPairing(code, restaurantId, screen.id, new Date());
-    const paired = await data<{ status: string; token: string }>(await COLLECT(post({ deviceSecret }, ip(5)), params({ code })));
-    expect(paired.status).toBe('paired');
+    const paired = await data<{ status: string; token: string; path: string }>(await COLLECT(post({ deviceSecret }, ip(5)), params({ code })));
+    expect(paired).toMatchObject({ status: 'paired', path: `/s/${paired.token}` });
     expect((await BUNDLE(new Request('http://localhost', { headers: ip(5) }), params({ token: paired.token }))).status).toBe(200);
   });
 

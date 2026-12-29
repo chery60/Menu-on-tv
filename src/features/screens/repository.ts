@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { dataFilePath } from '@/lib/data-path';
 import { openDocumentStore, type DocumentStore } from '@/lib/document-store';
-import { screensFileSchema, type Screen, type ScreenInput, type ScreenLink, type ScreensFile } from './schema';
+import { screensFileSchema, type PairedDevice, type Pairing, type Screen, type ScreenInput, type ScreenLink, type ScreensFile } from './schema';
 import { generatePairingCode, generateToken, hashSecret, secretMatches } from './tokens';
 
 /** Storage boundary for screens, their TV links and pairing requests. Every owner call is scoped to one restaurant. */
@@ -29,6 +29,8 @@ export type ClaimResult = 'claimed' | 'unknown' | 'expired' | 'already-claimed' 
 export type CollectResult =
   | { readonly status: 'waiting' }
   | { readonly status: 'paired'; readonly token: string }
+  /** The code was claimed for a kitchen display or a kiosk, which the caller now adds. */
+  | { readonly status: 'device'; readonly device: PairedDevice }
   | { readonly status: 'expired' }
   | { readonly status: 'unknown' };
 
@@ -50,6 +52,8 @@ function newLink(label: string, now: Date): { readonly link: ScreenLink; readonl
     link: { id: randomUUID(), label, tokenHash: hashSecret(token), createdAt: now.toISOString(), lastSeenAt: null, lastVersion: null, lastSlide: null },
   };
 }
+
+const isClaimed = (pairing: Pairing): boolean => pairing.screenId !== null || pairing.device !== undefined;
 
 const isLive = (expiresAt: string, now: Date): boolean => Date.parse(expiresAt) > now.getTime();
 
@@ -175,7 +179,7 @@ export class FileScreensRepository {
     let started: { code: string; expiresAt: string } | null = null;
     await this.store.update((file) => {
       const pairings = file.pairings.filter((pairing) => isLive(pairing.expiresAt, now));
-      if (pairings.filter((pairing) => !pairing.screenId).length >= MAX_PENDING_PAIRINGS) {
+      if (pairings.filter((pairing) => !isClaimed(pairing)).length >= MAX_PENDING_PAIRINGS) {
         throw new ScreensLimitError('Too many screens are waiting to pair. Try again in a few minutes.');
       }
       const taken = new Set(pairings.map((pairing) => pairing.code));
@@ -195,29 +199,27 @@ export class FileScreensRepository {
 
   /** The owner enters the TV's code. Nothing secret is made yet: the TV's link is created when it collects. */
   async claimPairing(code: string, restaurantId: string, screenId: string, now: Date): Promise<ClaimResult> {
+    return this.claim(code, { screenId }, now, (file) => {
+      const screen = file.screens.find((entry) => owns(entry, restaurantId, screenId));
+      if (!screen) return 'no-screen';
+      return screen.links.length >= MAX_LINKS_PER_SCREEN ? 'too-many-links' : 'claimed';
+    });
+  }
+
+  /** The owner enters the code of a screen that becomes a kitchen display or a kiosk. */
+  async claimPairingForDevice(code: string, device: PairedDevice, now: Date): Promise<ClaimResult> {
+    return this.claim(code, { device }, now, () => 'claimed');
+  }
+
+  private async claim(code: string, claimedFor: Pick<Pairing, 'device'> | Pick<Pairing, 'screenId'>, now: Date, check: (file: ScreensFile) => ClaimResult): Promise<ClaimResult> {
     let result: ClaimResult = 'unknown';
     await this.store.update((file) => {
       const pairing = file.pairings.find((entry) => entry.code === code);
       if (!pairing) return file;
-      if (!isLive(pairing.expiresAt, now)) {
-        result = 'expired';
-        return file;
-      }
-      if (pairing.screenId) {
-        result = 'already-claimed';
-        return file;
-      }
-      const screen = file.screens.find((entry) => owns(entry, restaurantId, screenId));
-      if (!screen) {
-        result = 'no-screen';
-        return file;
-      }
-      if (screen.links.length >= MAX_LINKS_PER_SCREEN) {
-        result = 'too-many-links';
-        return file;
-      }
-      result = 'claimed';
-      return { ...file, pairings: file.pairings.map((entry) => (entry.code === code ? { ...entry, screenId } : entry)) };
+      if (!isLive(pairing.expiresAt, now)) result = 'expired';
+      else result = isClaimed(pairing) ? 'already-claimed' : check(file);
+      if (result !== 'claimed') return file;
+      return { ...file, pairings: file.pairings.map((entry) => (entry.code === code ? { ...entry, ...claimedFor } : entry)) };
     });
     return result;
   }
@@ -234,6 +236,10 @@ export class FileScreensRepository {
       const rest = file.pairings.filter((entry) => entry.code !== code);
       if (!isLive(pairing.expiresAt, now)) {
         result = { status: 'expired' };
+        return { ...file, pairings: rest };
+      }
+      if (pairing.device) {
+        result = { status: 'device', device: pairing.device };
         return { ...file, pairings: rest };
       }
       if (!pairing.screenId) {

@@ -7,14 +7,16 @@ import { getScreensRepository, ScreensLimitError } from '@/features/screens/repo
 
 const limiter = new RateLimiter(10, 10 * 60 * 1000);
 
-/** A TV asks for a pairing code. It gets the code, a QR for the owner's phone, and a secret it keeps to itself. */
+/** A TV, kitchen display or kiosk asks for a pairing code. It gets the code, a QR for the owner's phone, and a secret it keeps to itself. */
 export async function POST(request: Request): Promise<Response> {
   const limited = rateLimited(limiter, request, 'pair-start');
   if (limited) return limited;
   try {
     const { code, deviceSecret, expiresAt } = await getScreensRepository().startPairing(new Date());
-    const studioUrl = `${new URL(request.url).origin}/studio/tvs`;
-    const qrSvg = await QRCode.toString(`${studioUrl}?code=${code}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });
+    const { origin } = new URL(request.url);
+    const studioUrl = `${origin}/studio/tvs`;
+    // The owner's phone asks there what this screen is.
+    const qrSvg = await QRCode.toString(`${origin}/pair/connect?code=${code}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });
     return ok({ code, deviceSecret, expiresAt, qrSvg, studioUrl }, 201);
   } catch (error) {
     if (error instanceof ScreensLimitError) return fail(error.message, 503);
