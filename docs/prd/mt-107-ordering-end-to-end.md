@@ -27,6 +27,8 @@ A guest orders from a QR code or a kiosk, the right kitchen display shows the co
 ## Stations and displays
 - Every restaurant starts with one station, "Kitchen", that gets everything. An owner can add stations (Grill, Drinks) and pick which menu categories each cooks. A category with no station goes to the first.
 - A kitchen display shows one station, several, or all. If a station has no display on right now, its dishes appear on every display that is, marked with the station's name, so nothing goes unseen.
+- **One chime per new order.** The 30-second repeat in MT-91 went with the accept step: a waiting order is on the display, and a late one stands out.
+- **No "refuse all" button.** To stop a flood, pause the reception QR; each unwanted order can be cancelled.
 - If no kitchen display has been on for 2 minutes, ordering pauses itself and the guest is sent to the counter.
 
 ## What to cook next (MT-108)
@@ -44,7 +46,7 @@ Cooking times: the owner can set one per category; otherwise 8 minutes. Learned 
 One page, `/studio/orders`. "How many tables do you have?" and one button makes the tables, their QR codes and the kitchen station, and turns ordering on. Then a short checklist: print the cards, open a kitchen display ("Use this device", or pair another with the same `/pair` code as a TV), send a test order. Stations, kiosk, Pay first and the rest are optional and further down. Staff see the live orders; only owners change the setup.
 
 ## Not in this version
-Billing, GST invoices, UPI and card payments, inventory, reports, staff shifts; editing an order after it's placed; combo and happy-hour prices in the cart; ready numbers on the TV (MT-40); learned cooking times; wait-time promises; Hindi interface text (Hindi dish names do show).
+Billing, GST invoices, UPI and card payments, inventory, reports, staff shifts; editing an order after it's placed; combo and happy-hour prices in the cart (so a TV can show a deal the cart doesn't charge until MT-111: the owner is told on the Orders page while such a promo is on); ready numbers on the TV (MT-40); learned cooking times; wait-time promises; Hindi interface text (Hindi dish names do show).
 
 ## Slices
 1. **Platform:** order rules, cooking order, storage (orders table), settings, places, devices, every route and action below.

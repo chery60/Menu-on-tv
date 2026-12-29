@@ -120,5 +120,5 @@ Beyond the core plan, each of these is a tracker card:
 - Cameras, face detection or any tracking of guests.
 - A general-purpose signage canvas. We are a menu and promo product.
 - Ads the owner hasn't approved, or ads over prices during ordering.
-- Our own POS. We integrate with the owner's.
+- Until D5 this list included our own POS. That is now being built, starting with ordering ([roadmap](roadmap-pos.md)).
 - Entertainment channels. The screen is the restaurant's.
