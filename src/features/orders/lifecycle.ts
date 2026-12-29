@@ -1,0 +1,143 @@
+import { isOver, type KitchenMove, type Order, type OrderLine } from './schema';
+
+/** How an order moves (MT-107): every tap and every clock rule, as pure functions that return a new order. */
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+/** An unpaid order from a restaurant that asks to be paid first closes after this. */
+export const UNPAID_CLOSES_MS = 15 * MINUTE;
+export const READY_COMPLETES_MS = 45 * MINUTE;
+export const UNFINISHED_CLOSES_MS = 6 * HOUR;
+/** An hour early, so nothing outlives 24 hours between hourly sweeps (D3). */
+export const FORGET_MS = 23 * HOUR;
+export const DELETE_AFTER_MS = 30 * 24 * HOUR;
+
+export const ALREADY_MOVED = 'This order has already moved.';
+const NOTHING_LEFT = 'We’ve run out of what you ordered.';
+const NOT_PAID = 'It wasn’t paid for in time.';
+
+/** A problem the person who tapped can act on; its message is ready to show. */
+export class OrderingError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'OrderingError';
+  }
+}
+
+export const isAwaitingPayment = (order: Order): boolean => order.payFirst && order.paidAt === null && !isOver(order.state);
+
+/** What the restaurant owes the guest: what was dropped or cancelled after they paid and since the last refund. */
+export function refundPaise(order: Order): number {
+  if (!order.paidAt) return 0;
+  const settledAt = order.refundedAt ?? order.paidAt;
+  const dropped = order.lines.filter((line) => line.state === 'unavailable' && line.doneAt !== null && line.doneAt > settledAt);
+  const cancelled = order.state === 'cancelled' && (order.refundedAt === null || (order.endedAt ?? '') > order.refundedAt);
+  return totalOf(dropped) + (cancelled ? order.totalPaise : 0);
+}
+
+const totalOf = (lines: readonly OrderLine[]): number => lines.reduce((sum, line) => sum + line.paise * line.quantity, 0);
+
+/** The order's state, total and times after its lines changed. A line that ran out counts for nothing. */
+function withLines(order: Order, lines: readonly OrderLine[], at: string): Order {
+  const left = lines.filter((line) => line.state !== 'unavailable');
+  const changed = { ...order, lines: [...lines], totalPaise: totalOf(left), updatedAt: at };
+  if (left.length === 0) return { ...changed, state: 'cancelled', reason: NOTHING_LEFT, readyAt: null, endedAt: at };
+  if (left.every((line) => line.state === 'done')) return { ...changed, state: 'ready', readyAt: order.readyAt ?? at };
+  return { ...changed, state: left.some((line) => line.state !== 'waiting') ? 'preparing' : 'placed', readyAt: null };
+}
+
+function moveLine(line: OrderLine, type: 'start' | 'done' | 'undo', at: string): OrderLine {
+  if (type === 'start' && line.state === 'waiting') return { ...line, state: 'cooking', startedAt: at };
+  if (type === 'done' && (line.state === 'waiting' || line.state === 'cooking')) return { ...line, state: 'done', startedAt: line.startedAt ?? at, doneAt: at };
+  if (type === 'undo' && line.state === 'done') return { ...line, state: 'cooking', doneAt: null };
+  if (type === 'undo' && line.state === 'cooking') return { ...line, state: 'waiting', startedAt: null };
+  return line;
+}
+
+function dropLine(order: Order, lineId: string, at: string): Order {
+  const line = order.lines.find((entry) => entry.id === lineId);
+  if (line?.state === 'unavailable') return order;
+  if (!line || line.state === 'done' || isOver(order.state)) throw new OrderingError(ALREADY_MOVED);
+  // `doneAt` is when the dish left the kitchen's hands, so a refund can tell whether that was after the guest paid.
+  return withLines(order, order.lines.map((entry) => (entry.id === lineId ? { ...entry, state: 'unavailable', doneAt: at } : entry)), at);
+}
+
+/**
+ * One tap on one order. Start, done and undo cover many orders at once, so they leave an order they can't change as
+ * it is (over, waiting for payment, or already there); the rest say the order has already moved.
+ */
+export function applyMove(order: Order, move: KitchenMove, now: Date): Order {
+  const at = now.toISOString();
+  const over = isOver(order.state);
+  switch (move.type) {
+    case 'start':
+    case 'done':
+    case 'undo': {
+      if (over || isAwaitingPayment(order)) return order;
+      const lines = order.lines.map((line) => (move.lineIds.includes(line.id) ? moveLine(line, move.type, at) : line));
+      return lines.some((line, index) => line !== order.lines[index]) ? withLines(order, lines, at) : order;
+    }
+    case 'unavailable':
+      return dropLine(order, move.lineId, at);
+    case 'complete':
+      if (order.state !== 'ready') throw new OrderingError(ALREADY_MOVED);
+      return { ...order, state: 'completed', endedAt: at, updatedAt: at };
+    case 'reopen':
+      if (order.state !== 'completed') throw new OrderingError(ALREADY_MOVED);
+      // Ready from now, or the 45-minute rule would complete it again at once.
+      return { ...order, state: 'ready', readyAt: at, endedAt: null, updatedAt: at };
+    case 'paid':
+      if (order.paidAt || order.state === 'cancelled' || order.state === 'closed') throw new OrderingError(ALREADY_MOVED);
+      return { ...order, paidAt: at, queuedAt: order.queuedAt ?? at, updatedAt: at };
+    case 'refunded':
+      if (refundPaise(order) === 0) throw new OrderingError(ALREADY_MOVED);
+      return { ...order, refundedAt: at, updatedAt: at };
+    case 'cancel':
+      if (over) throw new OrderingError(ALREADY_MOVED);
+      return cancelled(order, move.reason, at);
+  }
+}
+
+const cancelled = (order: Order, reason: string, at: string): Order => ({ ...order, state: 'cancelled', reason, readyAt: null, endedAt: at, updatedAt: at });
+
+/** The guest may cancel until the kitchen starts. */
+export function cancelByGuest(order: Order, now: Date): Order {
+  if (order.state !== 'placed') throw new OrderingError('The kitchen has already started your order. Ask the staff if you need to change it.');
+  return cancelled(order, 'You cancelled this order.', now.toISOString());
+}
+
+const hasWords = (order: Order): boolean => order.pickupName !== '' || order.lines.some((line) => line.note !== '');
+const after = (time: string, ms: number): number => Date.parse(time) + ms;
+
+interface Due {
+  readonly at: number;
+  readonly apply: (order: Order, at: string) => Order;
+}
+
+const end =
+  (state: 'completed' | 'closed', reason: string | null) =>
+  (order: Order, at: string): Order => ({ ...order, state, reason, endedAt: at, updatedAt: at });
+
+const forget = (order: Order): Order => ({ ...order, pickupName: '', lines: order.lines.map((line) => ({ ...line, note: '' })) });
+
+/** The next thing the clock does to this order, if any. */
+function nextDue(order: Order): Due | null {
+  if (!isOver(order.state)) {
+    if (isAwaitingPayment(order)) return { at: after(order.placedAt, UNPAID_CLOSES_MS), apply: end('closed', NOT_PAID) };
+    if (order.state === 'ready' && order.readyAt) return { at: after(order.readyAt, READY_COMPLETES_MS), apply: end('completed', null) };
+    return { at: after(order.placedAt, UNFINISHED_CLOSES_MS), apply: end('closed', null) };
+  }
+  return hasWords(order) ? { at: after(order.placedAt, FORGET_MS), apply: forget } : null;
+}
+
+/** When the clock next changes this order: what the sweep looks for. */
+export function nextTickAt(order: Order): string | null {
+  const due = nextDue(order);
+  return due ? new Date(due.at).toISOString() : null;
+}
+
+/** The order as the clock leaves it at `now`. Applied on every read, so nothing waits for the sweep to be true. */
+export function tick(order: Order, now: Date): Order {
+  const due = nextDue(order);
+  return due && due.at <= now.getTime() ? tick(due.apply(order, new Date(due.at).toISOString()), now) : order;
+}
