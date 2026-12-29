@@ -4,7 +4,7 @@ import type { Restaurant } from '@/features/accounts/schema';
 import { logger } from '@/lib/logger';
 import { takingsOf, type Bill } from './bill';
 import type { AmountToPay, BillPage, BillsPage } from './billing-contract';
-import { businessDay, dayStart } from './day';
+import { businessDay, payableSince } from './day';
 import { ALREADY_MOVED, OrderingError } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
@@ -19,17 +19,16 @@ const zoneOf = (restaurant: Restaurant): string => restaurant.outlets[0].timeZon
 
 /** Makes one bill for these orders, or takes nothing. `isOwner` false needs the owner's permission for a discount. */
 export async function takePayment(restaurant: Restaurant, request: PayRequest, isOwner: boolean, now: Date): Promise<Bill> {
-  const repository = getOrdersRepository();
-  const [{ bill: details, staffDiscounts }, table] = await Promise.all([getOrderingRepository().get(restaurant.id), tableOf(restaurant, request.orderIds[0], now)]);
+  const { bill: details, staffDiscounts } = await getOrderingRepository().get(restaurant.id);
   if (request.discount && !isOwner && !staffDiscounts) throw new OrderingError(NO_DISCOUNT);
   const day = businessDay(now, zoneOf(restaurant));
   const billId = randomUUID();
-  const bill = await repository.settle(
+  const bill = await getOrdersRepository().settle(
     {
       restaurantId: restaurant.id,
       key: request.key,
       orderIds: request.orderIds,
-      table: table === null ? null : { id: table, since: dayStart(now, zoneOf(restaurant)) },
+      since: payableSince(now, zoneOf(restaurant)),
       settle: (held) => settle(request, held, { billId, restaurantId: restaurant.id, restaurant: { ...details, name: restaurant.name }, businessDay: day, now }),
     },
     now,
@@ -38,14 +37,10 @@ export async function takePayment(restaurant: Restaurant, request: PayRequest, i
   return bill;
 }
 
-/** The table an order is at. An order never moves to another one, so this can be asked before the orders are held. */
-async function tableOf(restaurant: Restaurant, orderId: string, now: Date): Promise<string | null> {
-  return (await unfinishedOrToday(restaurant, now)).find((order) => order.id === orderId)?.table?.id ?? null;
-}
-
-async function unfinishedOrToday(restaurant: Restaurant, now: Date): Promise<readonly Order[]> {
+/** Every order that isn't over, and the finished ones that can still be paid for. */
+async function payableOrders(restaurant: Restaurant, now: Date): Promise<readonly Order[]> {
   const orders = getOrdersRepository();
-  const [open, completed] = await Promise.all([orders.open(restaurant.id, now), orders.finished(restaurant.id, dayStart(now, zoneOf(restaurant)), ['completed'], null, now)]);
+  const [open, completed] = await Promise.all([orders.open(restaurant.id, now), orders.finished(restaurant.id, payableSince(now, zoneOf(restaurant)), ['completed'], null, now)]);
   return [...open, ...completed];
 }
 
@@ -54,7 +49,7 @@ export async function moveMoney(restaurant: Restaurant, move: MoneyMove, now: Da
   const { orderId, key, method, amountPaise } = move;
   if (move.type === 'paid') {
     // One order's own payment: the table's other rounds are none of its business.
-    const others = (await unfinishedOrToday(restaurant, now)).filter((order) => order.id !== orderId && isUnpaid(order)).map((order) => order.id);
+    const others = (await payableOrders(restaurant, now)).filter((order) => order.id !== orderId && isUnpaid(order)).map((order) => order.id);
     await takePayment(restaurant, { key, orderIds: [orderId], leftOutIds: others, seenTotalPaise: amountPaise, discount: null, payments: amountPaise > 0 ? [{ method, paise: amountPaise }] : [] }, false, now);
     return;
   }
@@ -93,7 +88,7 @@ export async function loadBill(restaurant: Restaurant, billId: string): Promise<
 
 /** What these unpaid orders come to, to show or print before the guest pays. Null when none of them is left to pay. */
 export async function loadAmount(restaurant: Restaurant, orderIds: readonly string[], now: Date): Promise<AmountToPay | null> {
-  const orders = (await unfinishedOrToday(restaurant, now)).filter((order) => orderIds.includes(order.id) && isUnpaid(order));
+  const orders = (await payableOrders(restaurant, now)).filter((order) => orderIds.includes(order.id) && isUnpaid(order));
   if (orders.length === 0) return null;
   const { bill } = await getOrderingRepository().get(restaurant.id);
   return {

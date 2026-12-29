@@ -9,16 +9,19 @@ import { getAccountsRepository } from '@/features/accounts/repository';
 import type { Restaurant } from '@/features/accounts/schema';
 import { getMenusRepository } from '@/features/menu/repository';
 import { sampleMenu } from '@/features/menu/sample';
+import { loadCounter } from '@/features/orders/counter';
+import type { CounterActions } from '@/features/orders/counter-contract';
 import { businessDay } from '@/features/orders/day';
 import { findKitchen, loadBoard } from '@/features/orders/kitchen';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { FileOrdersRepository } from '@/features/orders/orders-file';
 import { getOrdersRepository } from '@/features/orders/orders-store';
-import type { Order } from '@/features/orders/schema';
+import type { Order, PlaceOrderInput } from '@/features/orders/schema';
 import type { OrderingActions, OrderingSetup } from '@/features/orders/setup-contract';
 import { loadOrderingSetup, loadOrdersToday } from '@/features/orders/studio';
 import { line, order } from '@/features/orders/test-fixtures';
 import { getScreensRepository } from '@/features/screens/repository';
+import { generateToken } from '@/features/screens/tokens';
 
 /** The Orders page's Server Actions and loaders, called as a browser would: as the owner, as staff, signed out, and as another restaurant's owner. */
 
@@ -36,7 +39,7 @@ vi.mock('next/headers', () => ({
   }),
 }));
 
-const actions: OrderingActions = await import('./actions');
+const actions: OrderingActions & CounterActions = await import('./actions');
 const OWNERS_ONLY = { status: 'error', message: 'Only an owner can do that. Ask the restaurant’s owner.' };
 
 let directory: string;
@@ -203,6 +206,27 @@ describe('the owner', () => {
     expect(await setupOf(restaurant)).toMatchObject({ payFirst: false, tables: [{ name: 'Table 1' }] });
   });
 
+  it('hears when an earlier try with the same key is what went through, for a new order and a change', async () => {
+    const { restaurant } = await cafe();
+    await actions.turnOnOrderingAction(1);
+    const [dish] = ((await loadCounter(restaurant, new Date()))?.categories ?? []).flatMap((category) => category.dishes).filter((entry) => !entry.soldOut);
+    const [price] = dish.prices;
+    const some = (quantity: number) => ({ itemId: dish.id, size: price.size, quantity, note: '' });
+    const order = { secret: generateToken(), service: 'takeaway' as const, tableId: null, pickupName: '', lines: [some(1)], seenTotalPaise: price.paise } satisfies PlaceOrderInput;
+    const first = await actions.placeCounterOrderAction(order);
+    expect(first).toMatchObject({ status: 'ok', sent: { totalPaise: price.paise, again: false } });
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5_000 });
+    try {
+      expect(await actions.placeCounterOrderAction({ ...order, lines: [some(2)], seenTotalPaise: 2 * price.paise })).toMatchObject({ status: 'ok', sent: { totalPaise: price.paise, again: true } });
+      const change = { orderId: first.sent?.orderId ?? '', key: generateToken(), add: [some(1)], remove: [], seenTotalPaise: 2 * price.paise };
+      expect(await actions.changeOrderAction(change)).toMatchObject({ sent: { totalPaise: 2 * price.paise, again: false } });
+      vi.setSystemTime(Date.now() + 5_000);
+      expect(await actions.changeOrderAction({ ...change, add: [some(3)], seenTotalPaise: 4 * price.paise })).toMatchObject({ sent: { totalPaise: 2 * price.paise, again: true } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sees every completed order and the right takings however many were cancelled', async () => {
     const { restaurant } = await cafe();
     await actions.turnOnOrderingAction(1);
@@ -232,7 +256,7 @@ describe('the owner', () => {
     await actions.turnOnOrderingAction(1);
     const { url } = await actions.useThisDeviceAction(kitchen);
     await writeFile(join(directory, 'orders.json'), JSON.stringify({ version: 1, orders: [ended('before', 11), ended('after', 9)], checkIns: {} }));
-    expect(await loadOrdersToday(restaurant, now)).toMatchObject({ completedCount: 1, completedPaise: 12_000, done: [{ orderId: 'after', canReopen: true }] });
+    expect(await loadOrdersToday(restaurant, now)).toMatchObject({ completedCount: 1, completedPaise: 12_000, done: [{ orderId: 'after', canReopen: true }, { orderId: 'before', paid: false, canReopen: false }] });
     const display = await findKitchen(url?.split('/').pop() ?? '');
     expect(display && (await loadBoard(display, now)).recent.map((entry) => entry.orderId)).toEqual(['after']);
   });

@@ -14,6 +14,8 @@ export async function POST(request: Request, context: RouteContext<'/api/kitchen
   const refusal = turnedAway(request, { link: token, gone: KITCHEN_GONE, scope: 'kitchen-moves', perAddress, perLink });
   if (refusal) return refusal;
   const parsed = kitchenMoveSchema.safeParse(await readJson(request));
+  // Staff give refunds from the owner app, where they are signed in. This link only opens a display.
+  if (parsed.data?.type === 'refunded') return fail('Give refunds from Orders in the owner app.', 403);
   if (!parsed.success) return fail('That tap wasn’t understood. Reload this page and try again.', 422, describeIssues(parsed.error));
   return answer('orders.move_failed', KITCHEN_GONE, async () => {
     const kitchen = await findKitchen(token);

@@ -16,6 +16,12 @@ export function businessDay(now: Date, timeZone: string): string {
 /** When the ordering day at `now` began. An order counts in the day it ends in. */
 export const dayStart = (now: Date, timeZone: string): Date => new Date(instantAt(`${businessDay(now, timeZone)}T04:00`, timeZone));
 
+/** An order that isn't paid for stays in view at least this long, so a table that ate before 4 am can pay after it. */
+const PAYABLE_MS = 12 * 60 * 60_000;
+
+/** Finished orders from then on can still be paid for. */
+export const payableSince = (now: Date, timeZone: string): Date => new Date(Math.min(dayStart(now, timeZone).getTime(), now.getTime() - PAYABLE_MS));
+
 /** One past the day's highest number, from the start number, skipping numbers still open from an earlier day. */
 export function nextNumber(startNumber: number, highestToday: number, stillOpen: readonly number[]): number {
   let number = Math.max(startNumber, highestToday + 1);

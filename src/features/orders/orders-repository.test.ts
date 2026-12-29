@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from '@netlify/database';
 import { NetlifyDB } from '@netlify/database-dev';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DocumentPool } from '@/lib/document-store';
 import { BusyError } from '@/lib/lanes';
 import { applyMove } from './lifecycle';
@@ -242,6 +242,24 @@ describe('the orders table', () => {
     expect(released).toBe(3);
     expect(asked.filter((text) => text === 'ROLLBACK')).toHaveLength(3);
     expect(asked).not.toContain('COMMIT');
+  });
+
+  it('says busy when no connection comes, and gives back one that comes late', async () => {
+    vi.useFakeTimers();
+    try {
+      let give: (client: { query: () => Promise<never>; release: () => void }) => void = () => undefined;
+      const release = vi.fn();
+      const query = async (): Promise<never> => Promise.reject(new Error('never asked'));
+      const orders = new PostgresOrdersRepository({ query, connect: () => new Promise((resolve) => (give = resolve)) });
+      const asked = expect(orders.change('r-late', ['o1'], (current) => current, NOW)).rejects.toBeInstanceOf(BusyError);
+      await vi.advanceTimersByTimeAsync(4_000);
+      await asked;
+      give({ query, release });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(release).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('clears every name that is due in one sweep, however many there are', async () => {

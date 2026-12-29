@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createElement } from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { PayRequest } from '../../settle';
+import type { OrderRow } from '../../setup-contract';
+import { TakePayment } from './take-payment';
+
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  window.scrollTo = () => undefined;
+});
+afterEach(cleanup);
+
+const row = (number: number): OrderRow => ({ orderId: `o${number}`, number, totalPaise: 10_000, dishes: [{ text: '1 × Masala dosa', note: '', unavailable: false }] }) as unknown as OrderRow;
+const bill = { billId: 'b1', number: 7, totalPaise: 10_000 };
+const tap = (name: string | RegExp): boolean => fireEvent.click(screen.getByRole('button', { name, hidden: true }));
+const ready = (): Promise<void> => waitFor(() => expect(screen.getByRole('button', { name: '₹100 paid', hidden: true })).toHaveProperty('disabled', false));
+const show = (take: (request: PayRequest) => Promise<object>, orders = [row(1)]) =>
+  render(createElement(TakePayment, { title: 'Payment', orders, canDiscount: true, take: take as never, onClose: vi.fn(), onLeave: vi.fn() }));
+
+it('sends the same payment again with the same key, and a different one with another', async () => {
+  const take = vi.fn().mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ status: 'error', message: 'Order 1 is already paid.' });
+  show(take);
+  tap('Cash');
+  tap('₹100 paid');
+  await screen.findByText(/didn’t reach us/);
+  await ready();
+  tap('₹100 paid');
+  await waitFor(() => expect(take).toHaveBeenCalledTimes(2));
+  await ready();
+  tap('UPI');
+  tap('₹100 paid');
+  await screen.findByText('Order 1 is already paid.');
+  const keys = take.mock.calls.map(([request]) => (request as PayRequest).key);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
+it('still says why a payment was refused when nothing is left to pay', async () => {
+  const take = vi.fn().mockResolvedValue({ status: 'error', message: 'Order 1 is already paid.' });
+  const { rerender } = show(take);
+  tap('Cash');
+  tap('₹100 paid');
+  await screen.findByText('Order 1 is already paid.');
+  rerender(createElement(TakePayment, { title: 'Payment', orders: [], canDiscount: true, take: take as never, onClose: vi.fn(), onLeave: vi.fn() }));
+  expect(screen.getByText('Nothing is left to pay here.')).toBeTruthy();
+  expect(screen.getByText('Order 1 is already paid.')).toBeTruthy();
+});
+
+it('can’t be closed while the payment is on its way, then moves on to Done', async () => {
+  let answer: (state: object) => void = () => undefined;
+  show(() => new Promise((resolve) => (answer = resolve)));
+  tap('Cash');
+  tap('₹100 paid');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Close', hidden: true })).toHaveProperty('disabled', true));
+  answer({ status: 'ok', bill });
+  const done = await screen.findByRole('button', { name: 'Done', hidden: true });
+  await waitFor(() => expect(document.activeElement).toBe(done));
+  expect(screen.getByText('Bill 7')).toBeTruthy();
+});
+
+it('offers the amount to print only without a discount', () => {
+  show(vi.fn());
+  expect(screen.queryByText('Show or print the amount first')).toBeTruthy();
+  tap('Give a discount');
+  expect(screen.queryByText('Show or print the amount first')).toBeNull();
+});

@@ -15,6 +15,8 @@ import type { Menu } from '@/features/menu/schema';
 import { generateToken } from '@/features/screens/tokens';
 import type { BoardTicket, GuestMenu, GuestOrder, KitchenBoard, OrderRefusal } from './contract';
 import { getOrderingRepository, mint } from './ordering-repository';
+import { findKitchen, loadBoard, moveOrders } from './kitchen';
+import { answer, KITCHEN_GONE } from './order-api';
 import type { KitchenMove, MoneyMove, PlaceOrderInput } from './schema';
 import { saveStation, setPrepMinutes, turnOn, type Ordering } from './settings';
 import { dish } from './test-fixtures';
@@ -62,7 +64,17 @@ export const boardOf = async (token: string): Promise<Reply<KitchenBoard>> => re
 /** A money tap in cash, unless the check says how. */
 export type Tap = KitchenMove | (Pick<MoneyMove, 'type' | 'orderId' | 'amountPaise'> & Partial<Pick<MoneyMove, 'method' | 'key'>>);
 const inFull = (move: Tap): object => (move.type === 'paid' || move.type === 'refunded' ? { method: 'cash', key: generateToken(), ...move } : move);
-export const tap = async (token: string, move: Tap): Promise<Reply<KitchenBoard>> => read(await MOVE(post(inFull(move)), params({ token })));
+export const tap = async (token: string, move: Tap): Promise<Reply<KitchenBoard>> => (move.type === 'refunded' ? refund(token, move) : read(await MOVE(post(inFull(move)), params({ token }))));
+/** Staff give refunds from the owner app; a display's link can't. Answered like a tap. */
+const refund = async (token: string, move: Tap): Promise<Reply<KitchenBoard>> =>
+  read(
+    await answer('orders.move_failed', KITCHEN_GONE, async () => {
+      const kitchen = await findKitchen(token);
+      if (!kitchen) return null;
+      await moveOrders(kitchen.restaurant, inFull(move) as KitchenMove, new Date());
+      return loadBoard(kitchen, new Date());
+    }),
+  );
 
 export const linesOf = (ticket: BoardTicket): string[] => ticket.lines.map((line) => line.id);
 export function ticketOf(board: KitchenBoard, number: number, station?: string): BoardTicket {

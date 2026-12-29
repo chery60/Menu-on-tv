@@ -42,6 +42,7 @@ function Dishes({ order }: { readonly order: OrderRow }) {
 
 /** Asks first: cancelling and money can't be taken back. */
 function OrderSheet({ order, startWithCancel, move, onPay, onClose }: { readonly order: OrderRow; readonly startWithCancel: boolean; readonly move: Move; readonly onPay: () => void; readonly onClose: () => void }) {
+  // With the way it was given, so another way after a lost reply is refused instead of passing for the first.
   const [key] = useState(newOrderSecret);
   const [cancelling, setCancelling] = useState(startWithCancel);
   const router = useRouter();
@@ -54,7 +55,7 @@ function OrderSheet({ order, startWithCancel, move, onPay, onClose }: { readonly
       return result;
     }, onClose);
   return (
-    <Sheet title={`Order ${order.number}, ${where(order)}`} onClose={onClose}>
+    <Sheet title={`Order ${order.number}, ${where(order)}`} held={pending} onClose={onClose}>
       <p className="font-semibold">
         {stateText(order)}, {rupees(order.totalPaise)}
         {order.paid ? ', paid' : ''}
@@ -80,7 +81,7 @@ function OrderSheet({ order, startWithCancel, move, onPay, onClose }: { readonly
                 <p>Give the guest {refund(order)} back first, then say how you gave it. This can’t be undone.</p>
                 <div className="flex gap-2">
                   {PAY_METHODS.map((method) => (
-                    <button key={method} type="button" className={`${primary} flex-1`} disabled={pending} onClick={() => act({ type: 'refunded', orderId: order.orderId, amountPaise: owedPaise(order), method, key })}>
+                    <button key={method} type="button" className={`${primary} flex-1`} disabled={pending} onClick={() => act({ type: 'refunded', orderId: order.orderId, amountPaise: owedPaise(order), method, key: `${key}-${method}` })}>
                       {METHOD_NAMES[method]}
                     </button>
                   ))}
@@ -148,7 +149,7 @@ function OrderCard({ order, now, move, onOpen, onPay, onMoved }: { readonly orde
           </button>
         ) : null}
         {isFinished(order) ? null : (
-          <button type="button" className={`${quiet} h-12 ${handOver || opens ? '' : 'flex-1'}`} onClick={() => onOpen(order.paid)} aria-label={`${order.paid ? 'Cancel' : 'Change'} order ${order.number}`}>
+          <button type="button" className={`${quiet} h-12 ${handOver || opens ? '' : 'flex-1'}`} onClick={() => onOpen(order.paid)} aria-label={`${order.paid ? 'Cancel' : opens ? 'Change' : 'Pay or change'} order ${order.number}`}>
             {order.paid ? 'Cancel' : opens ? 'Change' : 'Pay or change'}
           </button>
         )}

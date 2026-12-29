@@ -14,7 +14,7 @@ export function BillSettings({ details, staffDiscounts, actions }: { readonly de
       <h2 id="bills-title" className={heading}>
         Bills.
       </h2>
-      <p className="mt-1 text-night-soft">What new bills say, under your restaurant’s name. Bills don’t show GST details yet.</p>
+      <p className="mt-1 text-night-soft">What new bills say, under your restaurant’s name.</p>
       <form
         className="mt-4 max-w-sm space-y-4"
         onSubmit={(event) => {

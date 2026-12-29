@@ -1,10 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST as MOVE } from '@/app/api/kitchen/[token]/moves/route';
 import { loadAmount, loadBill, loadBills, takePayment } from './billing';
 import { changeCounterOrder, placeCounterOrder } from './counter';
 import { getOrdersRepository } from './orders-store';
 import type { PayRequest } from './settle';
 import { loadOrdersToday } from './studio';
-import { boardOf, cart, changeOrdering, dishes, linesOf, openCafe, pass, placed, setClock, START, tap, ticketOf, withTimes, type Cafe } from './verify-harness';
+import { boardOf, cart, changeOrdering, dishes, linesOf, openCafe, pass, placed, post, setClock, START, tap, ticketOf, withTimes, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, query, startPostgres, stopPostgres, STORES } from './verify-storage';
 
 vi.mock('server-only', () => ({}));
@@ -54,6 +55,37 @@ describe.each(STORES)('bills, on %s', (store) => {
     expect(page.takings).toMatchObject({ byMethod: { cash: 7_000, upi: 20_000, card: 0 }, keptPaise: 27_000 });
     expect((await loadBills(cafe.restaurant, 'not-a-day', now())).day).toBe(page.day);
     expect(page.bills).toMatchObject([{ number: 1, methods: ['cash', 'upi'], refundedPaise: 0 }]);
+  });
+
+  it('a table that finished before 4 am, after it, with its later round', async () => {
+    setClock('2026-12-29T22:00:00.000Z'); // 3:30 am in Bengaluru
+    const early = await order('dosa');
+    await tap(cafe.kitchen, { type: 'done', lineIds: linesOf(ticketOf((await boardOf(cafe.kitchen)).data, early.number)) });
+    await tap(cafe.kitchen, { type: 'complete', orderId: early.id });
+    pass(45);
+    const late = await order('chai');
+    const today = await loadOrdersToday(cafe.restaurant, now());
+    expect(today).toMatchObject({ completedCount: 0, completedPaise: 0, done: [{ orderId: early.id, paid: false, canReopen: false }] });
+    expect(await loadAmount(cafe.restaurant, [early.id], now())).toMatchObject({ totalPaise: early.totalPaise });
+    await expect(pay(ask([late]))).rejects.toThrow(`has another order, ${early.number}`);
+    expect(await pay(ask([early, late]))).toMatchObject({ orderNumbers: [early.number, late.number], totalPaise: early.totalPaise + late.totalPaise });
+    expect((await loadOrdersToday(cafe.restaurant, now())).done).toEqual([]);
+  });
+
+  it('refuses a payment that differs from the one that went through, so the bill says what was entered', async () => {
+    const taken = await order('dosa');
+    await pay(ask([taken]));
+    await expect(pay(ask([taken], { payments: [{ method: 'upi', paise: taken.totalPaise }] }))).rejects.toThrow('already paid');
+    expect((await loadBills(cafe.restaurant, null, now())).takings.byMethod).toEqual({ cash: taken.totalPaise, upi: 0, card: 0 });
+  });
+
+  it('gives no refund through a kitchen display’s link', async () => {
+    const taken = await order('dosa');
+    await pay(ask([taken]));
+    await tap(cafe.kitchen, { type: 'cancel', orderId: taken.id, reason: 'Too busy' });
+    const reply = await MOVE(post({ type: 'refunded', orderId: taken.id, amountPaise: taken.totalPaise, method: 'cash', key: 'k' }), { params: Promise.resolve({ token: cafe.kitchen }) });
+    expect(reply.status).toBe(403);
+    expect((await loadBills(cafe.restaurant, null, now())).takings.refundedPaise).toBe(0);
   });
 
   it('only once when two devices take the same table’s money at the same moment', async () => {

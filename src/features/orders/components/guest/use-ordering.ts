@@ -84,6 +84,13 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
   const alive = useRef(false);
   const busy = useRef(false);
 
+  const isOpen = menu.ordering.open;
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen && (problem?.kind === 'busy' || problem?.kind === 'closed')) setProblem(null);
+  }
+
   const priced = useMemo(() => priceCart(visit.cart, menu), [visit.cart, menu]);
   const service = chosenService(menu, visit);
   const table = menu.table ?? menu.tables.find((candidate) => candidate.id === visit.tableId) ?? null;

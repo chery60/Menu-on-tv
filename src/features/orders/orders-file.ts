@@ -93,7 +93,7 @@ export class FileOrdersRepository implements OrdersRepository {
     return changes;
   }
 
-  async settle({ restaurantId, key, orderIds, table, settle }: SettleRequest, now: Date): Promise<Bill> {
+  async settle({ restaurantId, key, orderIds, since, settle }: SettleRequest, now: Date): Promise<Bill> {
     let bill: Bill | null = null;
     await this.store.update((file) => {
       const mine = file.bills.filter((entry) => entry.bill.restaurantId === restaurantId);
@@ -102,7 +102,8 @@ export class FileOrdersRepository implements OrdersRepository {
         bill = existing.bill;
         return file;
       }
-      const isAtTable = (order: Order): boolean => table !== null && order.table?.id === table.id && isUnpaid(order) && (order.endedAt === null || order.endedAt >= table.since.toISOString());
+      const table = file.orders.find(({ order }) => order.restaurantId === restaurantId && order.id === orderIds[0])?.order.table ?? null;
+      const isAtTable = (order: Order): boolean => table !== null && order.table?.id === table.id && isUnpaid(order) && (order.endedAt === null || order.endedAt >= since.toISOString());
       const held = file.orders.map((record) => record.order).filter((order) => order.restaurantId === restaurantId && (orderIds.includes(order.id) || isAtTable(order)));
       const made = settle(held.map((order) => tick(order, now)));
       const numbered: Bill = { ...made.bill, number: Math.max(0, ...mine.map((entry) => entry.bill.number)) + 1 };

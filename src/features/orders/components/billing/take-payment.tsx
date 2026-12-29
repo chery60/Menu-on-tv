@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Busy, Feedback, field, label, primary, quiet, textLink } from '@/components/owner/ui';
 import { closeSheet, Sheet } from '@/features/menu/components/sheet';
 import { BILL_LIMITS, discountPaise, METHOD_NAMES, PAY_METHODS, type Discount, type PayMethod } from '../../bill';
@@ -82,7 +82,10 @@ function DiscountFields({ draft, onChange }: { readonly draft: DiscountDraft | n
         <label htmlFor={`${id}-reason`} className={label}>
           What it’s for
         </label>
-        <input id={`${id}-reason`} type="text" autoComplete="off" value={draft.reason} maxLength={BILL_LIMITS.reason} onChange={(event) => onChange({ ...draft, reason: event.target.value })} placeholder="Regular guest" className={field} />
+        <input id={`${id}-reason`} type="text" autoComplete="off" value={draft.reason} maxLength={BILL_LIMITS.reason} onChange={(event) => onChange({ ...draft, reason: event.target.value })} placeholder="Regular guest" aria-describedby={`${id}-reason-help`} className={field} />
+        <p id={`${id}-reason-help`} className="mt-1 text-sm text-night-soft">
+          It stays on the bill, so don’t write a guest’s name.
+        </p>
       </div>
       <button type="button" className={`${textLink} min-h-11`} onClick={() => onChange(null)}>
         No discount
@@ -130,16 +133,20 @@ function PaymentFields({ way, onWay, amounts, onAmounts, given, onGiven, duePais
   );
 }
 
-function Paid({ bill, expectedPaise, changePaise, onLeave }: { readonly bill: NonNullable<PaymentState['bill']>; readonly expectedPaise: number; readonly changePaise: number; readonly onLeave: () => void }) {
-  const inner = useRef<HTMLDivElement>(null);
+function Paid({ bill, changePaise, onLeave }: { readonly bill: NonNullable<PaymentState['bill']>; readonly changePaise: number; readonly onLeave: () => void }) {
+  const id = useId();
+  const done = useRef<HTMLButtonElement>(null);
+  // The button that was tapped is gone: carry on from here, and have this read out.
+  useEffect(() => done.current?.focus(), []);
   return (
-    <div ref={inner} role="status">
+    <div>
+      <div id={id}>
       <p className="font-display text-[1.9rem] leading-tight">Paid, {rupees(bill.totalPaise)}.</p>
       <p className="mt-1 text-night-soft">Bill {bill.number}</p>
       {changePaise > 0 ? <p className="mt-3 text-lg font-bold">Give {rupees(changePaise)} change.</p> : null}
-      {bill.totalPaise === expectedPaise ? null : <p className="mt-3 border-l-4 border-masala bg-masala-soft p-4">An earlier try had already gone through for this amount. Check the bill.</p>}
+      </div>
       <div className="mt-5 grid gap-2">
-        <button type="button" data-autofocus className={primary} onClick={() => closeSheet(inner.current)}>
+        <button ref={done} type="button" aria-describedby={id} className={primary} onClick={() => closeSheet(done.current)}>
           Done
         </button>
         <Link href={`/studio/bills/${bill.billId}`} onClick={onLeave} className={`${quiet} h-12`}>
@@ -172,9 +179,10 @@ export function TakePayment({ title, orders, canDiscount, take, onClose, onLeave
   const [way, setWay] = useState<Way | null>(null);
   const [amounts, setAmounts] = useState(NOTHING);
   const [given, setGiven] = useState('');
-  // One key for this payment, so sending it again after a lost reply never takes it twice.
-  const [key] = useState(newOrderSecret);
-  const [paid, setPaid] = useState<{ readonly bill: NonNullable<PaymentState['bill']>; readonly expectedPaise: number; readonly changePaise: number } | null>(null);
+  // The same payment sent again after a lost reply has the same key, so it is taken once. Anything different is another
+  // payment, and is refused if the first one went through: a bill never says something staff didn't just enter.
+  const attempt = useRef({ contents: '', key: '' });
+  const [paid, setPaid] = useState<{ readonly bill: NonNullable<PaymentState['bill']>; readonly changePaise: number } | null>(null);
   const { pending, state, run } = useRun();
 
   const chosen = orders.filter((order) => !left.includes(order.orderId));
@@ -184,33 +192,40 @@ export function TakePayment({ title, orders, canDiscount, take, onClose, onLeave
   const { payments, problem: paymentProblem } = readPayments(way, amounts, duePaise);
   const problem = chosen.length === 0 ? 'Tick an order.' : (discountProblem ?? paymentProblem);
 
-  const send = (): void =>
+  const send = (): void => {
+    const request = {
+      orderIds: chosen.map((order) => order.orderId),
+      leftOutIds: orders.filter((order) => left.includes(order.orderId)).map((order) => order.orderId),
+      seenTotalPaise: subtotalPaise,
+      discount,
+      payments: [...payments],
+    };
+    const contents = JSON.stringify(request);
+    if (attempt.current.contents !== contents) attempt.current = { contents, key: newOrderSecret() };
+    const { key } = attempt.current;
     run(
       async () => {
-        const result = await take({
-          key,
-          orderIds: chosen.map((order) => order.orderId),
-          leftOutIds: orders.filter((order) => left.includes(order.orderId)).map((order) => order.orderId),
-          seenTotalPaise: subtotalPaise,
-          discount,
-          payments: [...payments],
-        });
+        const result = await take({ key, ...request });
         // Refused because something changed: show what there is to pay now.
         if (result.status === 'error') router.refresh();
         return result;
       },
       ({ bill }) => {
-        if (bill) setPaid({ bill, expectedPaise: duePaise, changePaise: way === 'cash' ? Math.max(0, (paiseFrom(given) ?? 0) - bill.totalPaise) : 0 });
+        if (bill) setPaid({ bill, changePaise: way === 'cash' ? Math.max(0, (paiseFrom(given) ?? 0) - bill.totalPaise) : 0 });
         router.refresh();
       },
     );
+  };
 
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} held={pending} onClose={onClose}>
       {paid ? (
         <Paid {...paid} onLeave={onLeave} />
       ) : orders.length === 0 ? (
-        <p className="text-night-soft">Nothing is left to pay here.</p>
+        <>
+          <p className="text-night-soft">Nothing is left to pay here.</p>
+          <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
+        </>
       ) : (
         <form
           className="space-y-5"
@@ -258,7 +273,8 @@ export function TakePayment({ title, orders, canDiscount, take, onClose, onLeave
             {problem ? <p className="mt-2 text-sm text-night-soft">{problem}</p> : null}
             <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
           </div>
-          {chosen.length > 0 ? (
+          {/* That page doesn't know the discount, so it would ask for too much. */}
+          {chosen.length > 0 && draft === null ? (
             <Link href={`/studio/bills/amount?orders=${chosen.map((order) => order.orderId).join(',')}`} className={`${textLink} inline-flex min-h-11 items-center`}>
               Show or print the amount first
             </Link>

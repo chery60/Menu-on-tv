@@ -48,6 +48,20 @@ describe('changing an order that is already placed', () => {
     expect(withoutLines(lines, [])).toEqual(lines);
   });
 
+  it('keeps the price of the combos that are still whole', () => {
+    const dosa = line({ paise: 7_500, quantity: 3, deal: { ...combo, menuPaise: 10_000 } });
+    const first = chai({ paise: 7_500, quantity: 2, deal: { ...combo, menuPaise: 10_000 } });
+    const second = chai({ id: 'o1:y-1', paise: 7_500, note: 'No sugar', deal: { ...combo, menuPaise: 10_000 } });
+    const once = withoutLines([dosa, first, second], ['o1:y-1']);
+    expect(once.map(({ id, quantity, paise }) => [id, quantity, paise])).toEqual([['o1:1', 2, 7_500], ['o1:1+2', 1, 10_000], ['o1:x-1', 2, 7_500]]);
+    expect(withoutLines(once, ['o1:x-1']).map(({ id, paise }) => [id, paise])).toEqual([['o1:1', 10_000], ['o1:1+2', 10_000]]);
+  });
+
+  it('takes the dish the kitchen ran out of as the one without its match', () => {
+    const lines = [line({ state: 'unavailable', paise: 7_500, deal: { ...combo, menuPaise: 10_000 } }), line({ id: 'o1:2', paise: 7_500, deal: { ...combo, menuPaise: 10_000 } }), chai({ paise: 7_500, quantity: 1, deal: { ...combo, menuPaise: 10_000 } }), chai({ id: 'o1:x-2', paise: 7_500, deal: { ...combo, menuPaise: 10_000 } })];
+    expect(withoutLines(lines, ['o1:x-2'])).toMatchObject([{ id: 'o1:1', paise: 10_000 }, { id: 'o1:2', paise: 7_500 }, { id: 'o1:x-1', paise: 7_500 }]);
+  });
+
   it('reads orders saved before any of this', () => {
     const { ...old } = order();
     expect(orderSchema.parse(JSON.parse(JSON.stringify(old)))).toEqual(old);

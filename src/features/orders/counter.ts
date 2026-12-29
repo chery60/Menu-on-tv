@@ -55,7 +55,7 @@ export async function loadCounterOrder(restaurant: Restaurant, orderId: string, 
     service,
     table: table?.name ?? null,
     pickupName,
-    lines: lines.filter((line) => line.state !== 'unavailable').map(({ id, itemId, name, size, quantity, paise, note, state, deal }) => ({ id, itemId, name, size, quantity, paise, note, state, deal })),
+    lines: lines.map(({ id, itemId, name, size, quantity, paise, note, state, deal }) => ({ id, itemId, name, size, quantity, paise, note, state, deal })),
   };
 }
 

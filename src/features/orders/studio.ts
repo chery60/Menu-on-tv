@@ -8,7 +8,7 @@ import { tvStatus } from '@/features/screens/status';
 import { localClock } from '@/lib/local-date';
 import { requestOrigin } from '@/lib/origin';
 import { DEVICE_ON_WITHIN_MS, displaysOn, onceEach, shows } from './board';
-import { dayStart } from './day';
+import { dayStart, payableSince } from './day';
 import { draftOrder } from './guest';
 import { isAwaitingPayment, isUnclaimed, OrderingError, refundPaise } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
@@ -16,6 +16,7 @@ import { getOrdersRepository } from './orders-store';
 import { priceCart } from './pricing';
 import { isOver, type Order } from './schema';
 import { DEFAULT_PREP_MINUTES } from './sequence';
+import { isUnpaid } from './settle';
 import { stationFor, type Place } from './settings';
 import type { OrderingSetup, OrderRow, OrdersToday, SetupPlace } from './setup-contract';
 
@@ -101,20 +102,24 @@ function toRow(order: Order, since: Date): OrderRow {
 }
 
 export async function loadOrdersToday(restaurant: Restaurant, now: Date): Promise<OrdersToday> {
-  const since = dayStart(now, restaurant.outlets[0].timeZone);
+  const { timeZone } = restaurant.outlets[0];
+  const since = dayStart(now, timeZone);
   const orders = getOrdersRepository();
   const [open, completed, notMade, owed] = await Promise.all([
     orders.open(restaurant.id, now),
-    orders.finished(restaurant.id, since, ['completed'], null, now),
+    orders.finished(restaurant.id, payableSince(now, timeZone), ['completed'], null, now),
     orders.finished(restaurant.id, since, ['cancelled', 'closed'], NOT_MADE_LIMIT, now),
     orders.owed(restaurant.id, now),
   ]);
   // The clock may have just ended an order that no write has saved as ended yet.
   const justEnded = open.filter((order) => isOver(order.state));
-  const ended = onceEach([...justEnded.filter((order) => (order.endedAt ?? '') >= since.toISOString()), ...completed, ...notMade]);
+  const isToday = (order: Order): boolean => (order.endedAt ?? '') >= since.toISOString();
+  const ended = onceEach([...justEnded, ...completed, ...notMade]).filter(isToday);
+  // A table that finished just before 4 am still has to pay after it.
+  const unpaid = onceEach([...justEnded, ...completed]).filter((order) => !isToday(order) && order.state === 'completed' && isUnpaid(order));
   // A refund stays in view until staff mark it given back, past 04:00 too (MT-91), but only what ended today counts as today's sales.
   const refunds = onceEach([...justEnded, ...owed]).filter((order) => refundPaise(order) > 0);
-  const done = [...refunds, ...ended.filter((order) => refundPaise(order) === 0)].sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
+  const done = [...refunds, ...unpaid, ...ended.filter((order) => refundPaise(order) === 0)].sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
   const sales = ended.filter((order) => order.state === 'completed' && !order.test);
   return {
     open: open.filter((order) => !isOver(order.state)).map((order) => toRow(order, since)),

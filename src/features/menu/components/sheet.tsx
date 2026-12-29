@@ -6,8 +6,11 @@ import { useEffect, useRef, type ReactNode } from 'react';
 /** A sheet's last row (its action and any error): sticks to the bottom so it is in reach however long the form is. */
 export const sheetFooter = 'sticky bottom-0 -mx-5 -mb-6 mt-6 border-t border-hairline bg-page px-5 pt-3 pb-5';
 
-/** A modal sheet: slides up from the bottom on a phone, a centred dialog on a larger screen. Esc and the X close it. */
-export function Sheet({ title, onClose, children }: { readonly title: string; readonly onClose: () => void; readonly children: ReactNode }) {
+/**
+ * A modal sheet: slides up from the bottom on a phone, a centred dialog on a larger screen. Esc and the X close it,
+ * except while `held`: something is being saved, and its answer shows here.
+ */
+export function Sheet({ title, onClose, held = false, children }: { readonly title: string; readonly onClose: () => void; readonly held?: boolean; readonly children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const away = useRef(false);
   useEffect(() => {
@@ -25,6 +28,9 @@ export function Sheet({ title, onClose, children }: { readonly title: string; re
   return (
     <dialog
       ref={ref}
+      onCancel={(event) => {
+        if (held) event.preventDefault();
+      }}
       onClose={() => {
         // Only when someone closed it, not when its page was left.
         if (!away.current && !ref.current?.open) onClose();
@@ -36,7 +42,7 @@ export function Sheet({ title, onClose, children }: { readonly title: string; re
         <h2 id="sheet-title" className="text-lg font-bold">
           {title}
         </h2>
-        <button type="button" onClick={() => ref.current?.close()} className="grid size-11 place-items-center rounded-control hover:bg-mist" aria-label="Close">
+        <button type="button" disabled={held} onClick={() => ref.current?.close()} className="grid size-11 place-items-center rounded-control hover:bg-mist disabled:opacity-40" aria-label="Close">
           <X className="size-5" aria-hidden="true" />
         </button>
       </div>

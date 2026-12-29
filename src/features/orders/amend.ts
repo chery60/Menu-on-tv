@@ -17,14 +17,51 @@ export interface Amendment {
   readonly seenTotalPaise: number;
 }
 
+type DealtLine = Pick<OrderLine, 'id' | 'itemId' | 'size' | 'quantity' | 'paise' | 'state' | 'deal'>;
+
+const dishOf = (line: Pick<OrderLine, 'itemId' | 'size'>): string => `${line.itemId}/${line.size}`;
+const unitsOf = (lines: readonly Pick<OrderLine, 'quantity'>[]): number => lines.reduce((sum, line) => sum + line.quantity, 0);
+
+/** How many of each line no longer have their whole combo. What the kitchen ran out of still counts, and is matched last. */
+function brokenUnits<L extends DealtLine>(before: readonly L[], left: readonly L[], dealId: string): ReadonlyMap<string, number> {
+  const inDeal = left.filter((line) => line.deal?.id === dealId);
+  const dishes = [...new Set(before.filter((line) => line.deal?.id === dealId).map(dishOf))];
+  const whole = Math.min(...dishes.map((dish) => unitsOf(inDeal.filter((line) => dishOf(line) === dish))));
+  const broken = new Map<string, number>();
+  for (const dish of dishes) {
+    const lines = inDeal.filter((line) => dishOf(line) === dish);
+    let extra = unitsOf(lines) - whole;
+    for (const line of [...lines.filter((entry) => entry.state === 'unavailable'), ...lines.filter((entry) => entry.state !== 'unavailable')]) {
+      const units = Math.min(extra, line.quantity);
+      if (units > 0) broken.set(line.id, units);
+      extra -= units;
+    }
+  }
+  return broken;
+}
+
 /**
- * The lines left after taking some off. A combo with a dish gone isn't a combo: its other dishes go back to the menu
- * price. (When the kitchen runs out instead, the guest keeps the deal.)
+ * The lines left after taking some off. A combo with a dish gone isn't a combo: as many of its other dishes go back to
+ * the menu price, and combos that are still whole keep theirs. (When the kitchen runs out instead, the guest keeps the deal.)
  */
-export function withoutLines<L extends Pick<OrderLine, 'id' | 'itemId' | 'paise' | 'deal'>>(lines: readonly L[], remove: readonly string[]): readonly L[] {
+export function withoutLines<L extends DealtLine>(lines: readonly L[], remove: readonly string[]): readonly L[] {
   const gone = lines.filter((line) => remove.includes(line.id));
-  const isBroken = (line: L): boolean => gone.some((other) => other.deal && other.deal.id === line.deal?.id && other.itemId !== line.itemId);
-  return lines.filter((line) => !gone.includes(line)).map((line) => (line.deal && isBroken(line) ? { ...line, paise: line.deal.menuPaise, deal: undefined } : line));
+  const deals = new Set(gone.flatMap((line) => (line.deal ? [line.deal.id] : [])));
+  return [...deals].reduce<readonly L[]>(
+    (left, dealId) => {
+      const broken = brokenUnits(lines, left, dealId);
+      return left.flatMap((line): readonly L[] => {
+        const units = broken.get(line.id) ?? 0;
+        if (!line.deal || units === 0) return [line];
+        const atMenuPrice = { ...line, quantity: units, paise: line.deal.menuPaise, deal: undefined };
+        if (units === line.quantity) return [atMenuPrice];
+        let copy = 2;
+        while (lines.some((other) => other.id === `${line.id}+${copy}`)) copy += 1;
+        return [{ ...line, quantity: line.quantity - units }, { ...atMenuPrice, id: `${line.id}+${copy}` }];
+      });
+    },
+    lines.filter((line) => !gone.includes(line)),
+  );
 }
 
 export function amendOrder(order: Order, { key, add, remove, seenTotalPaise }: Amendment, now: Date): Order {

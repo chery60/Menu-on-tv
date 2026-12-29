@@ -56,7 +56,7 @@ function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[
   const orders = held.filter((order) => orderIds.includes(order.id)).sort((a, b) => a.placedAt.localeCompare(b.placedAt) || a.number - b.number);
   if (orders.length !== new Set(orderIds).size) throw new OrderingError(ALREADY_MOVED);
   const paid = orders.find((order) => order.paidAt !== null);
-  if (paid) throw new OrderingError(`Order ${paid.number} is already paid.`);
+  if (paid) throw new OrderingError(`Order ${paid.number} is already paid. Open Bills to see how.`);
   const over = orders.find((order) => !isUnpaid(order));
   if (over) throw new OrderingError(over.test ? 'A test order isn’t paid for.' : `Order ${over.number} was cancelled or closed, so there’s nothing to pay.`);
   const [{ table }] = orders;

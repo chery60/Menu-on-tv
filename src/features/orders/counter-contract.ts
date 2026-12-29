@@ -12,6 +12,7 @@ export interface CounterOrder {
   readonly service: OrderService;
   readonly table: string | null;
   readonly pickupName: string;
+  /** With what the kitchen ran out of, which the page doesn't show: it still counts in a combo. */
   readonly lines: readonly Pick<OrderLine, 'id' | 'itemId' | 'name' | 'size' | 'quantity' | 'paise' | 'note' | 'state' | 'deal'>[];
 }
 
@@ -37,6 +38,8 @@ export interface CounterSent {
   readonly number: number;
   readonly totalPaise: number;
   readonly table: string | null;
+  /** Nothing was done now: an earlier try with the same key had already gone through, as it was then. */
+  readonly again: boolean;
 }
 
 export interface CounterState extends ActionState {

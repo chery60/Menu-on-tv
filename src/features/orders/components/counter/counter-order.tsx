@@ -30,7 +30,7 @@ interface CounterOrderProps {
 }
 
 interface Sent extends CounterSent {
-  /** An earlier try had already gone through, without what was changed since. */
+  /** An earlier try had already gone through, and staff changed something after it. */
   readonly older: boolean;
 }
 
@@ -44,17 +44,21 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
   const [sent, setSent] = useState<Sent | null>(null);
   // Kept until the order goes through, so sending it again after a lost reply never makes a second one.
   const [secret, setSecret] = useState(newOrderSecret);
+  /** Everything different that was sent with this secret. */
+  const tries = useRef<ReadonlySet<string>>(new Set());
   const { pending, state, run } = useRun();
   const panel = useRef<HTMLDivElement>(null);
   useFresh(pending, MENU_REFRESH_MS);
 
   const priced = priceCart(cart, menu);
-  const kept = order ? withoutLines(order.lines, removed) : [];
+  // What the kitchen has started since can't come off any more.
+  const takenOff = order ? removed.filter((id) => order.lines.some((line) => line.id === id && line.state === 'waiting')) : [];
+  const kept = order ? withoutLines(order.lines, takenOff).filter((line) => line.state !== 'unavailable') : [];
   const totalPaise = priced.totalPaise + kept.reduce((sum, line) => sum + line.paise * line.quantity, 0);
   const missing = priced.blocked
     ? 'Remove the dishes you can’t sell now.'
     : order
-      ? cart.length + removed.length === 0
+      ? cart.length + takenOff.length === 0
         ? 'Add or take off a dish first.'
         : null
       : cart.length === 0
@@ -65,23 +69,28 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
 
   const send = (thenPay = false): void => {
     const input = toOrder(cart, { secret, service: destination.service, tableId: destination.service === 'dine-in' ? destination.tableId : null, pickupName: destination.service === 'takeaway' ? destination.name.trim() : '', seenTotalPaise: totalPaise });
+    tries.current = new Set([...tries.current, JSON.stringify([input, takenOff])]);
     run(
       async () => {
-        const result = await (order ? actions.changeOrderAction({ orderId: order.orderId, key: secret, add: input.lines, remove: [...removed], seenTotalPaise: totalPaise }) : actions.placeCounterOrderAction(input));
+        const result = await (order ? actions.changeOrderAction({ orderId: order.orderId, key: secret, add: input.lines, remove: takenOff, seenTotalPaise: totalPaise }) : actions.placeCounterOrderAction(input));
         // Refused because something changed: show the menu and the order as they are now.
         if (result.status === 'error') router.refresh();
         return result;
       },
       ({ sent: done }) => {
         // Before leaving too: Next keeps this page as it was for when staff come back to it.
+        const older = done?.again === true && tries.current.size > 1;
+        tries.current = new Set();
         closeSheet(panel.current);
         setCart([]);
         setRemoved([]);
         setDestination(TAKEAWAY);
         setSecret(newOrderSecret());
-        if (order) return router.push('/studio/orders');
-        if (thenPay && done) return router.push(`/studio/orders?pay=${done.orderId}`);
-        if (done) setSent({ ...done, older: done.totalPaise !== totalPaise });
+        // An earlier try went through instead of this one: stay, and say what is missing.
+        if (order && !older) return router.push('/studio/orders');
+        if (thenPay && done && !older) return router.push(`/studio/orders?pay=${done.orderId}`);
+        if (order) router.refresh();
+        if (done) setSent({ ...done, older });
         window.scrollTo({ top: 0 });
       },
     );
@@ -92,10 +101,14 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
       menu={menu}
       cart={cart}
       priced={priced}
-      onCart={setCart}
+      onCart={(next) => {
+        setSent(null);
+        setCart(next);
+      }}
+      busy={pending}
       order={order}
-      removed={removed}
-      onRemove={(lineId, off) => setRemoved(off ? [...removed, lineId] : removed.filter((id) => id !== lineId))}
+      removed={takenOff}
+      onRemove={(lineId, off) => setRemoved(off ? [...takenOff, lineId] : takenOff.filter((id) => id !== lineId))}
       destination={destination}
       onDestination={setDestination}
       totalPaise={totalPaise}
@@ -122,9 +135,14 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
         {sent ? (
           <div className="border-l-4 border-chutney bg-telly-soft p-4">
             <p className="text-lg font-bold">
-              Order {sent.number} {menu.payFirst ? 'is waiting for its payment' : 'is with the kitchen'}, {rupees(sent.totalPaise)}.
+              Order {sent.number} {order ? 'was already changed' : menu.payFirst ? 'is waiting for its payment' : 'is with the kitchen'}, {rupees(sent.totalPaise)}.
             </p>
-            {sent.older ? <p className="mt-1">It had already been sent the first time. What you changed after that isn’t on it: open it in Orders to add it.</p> : null}
+            {sent.older ? (
+              <p className="mt-1">
+                Your first try had gone through after all. What you changed after it wasn’t sent.{' '}
+                {order ? 'Check the dishes, then add what’s missing.' : 'Open the order in Orders to see it, and send anything that’s missing.'}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -135,26 +153,29 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
         </p>
       ) : null}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <DishPicker
-          categories={menu.categories}
-          cart={cart}
-          onAdd={(dish, size) => {
-            setSent(null);
-            setCart(addLine(cart, { itemId: dish.id, name: dish.name, size, quantity: 1, note: '' }));
-          }}
-        />
+        {/* What is tapped while an order is on its way isn't on it, and would be cleared with it. */}
+        <div inert={pending}>
+          <DishPicker
+            categories={menu.categories}
+            cart={cart}
+            onAdd={(dish, size) => {
+              setSent(null);
+              setCart(addLine(cart, { itemId: dish.id, name: dish.name, size, quantity: 1, note: '' }));
+            }}
+          />
+        </div>
         <aside aria-label="This order" className={`${card} sticky top-20 hidden max-h-[calc(100dvh-6rem)] overflow-y-auto lg:block`}>
           {contents}
         </aside>
       </div>
       <div className={`fixed inset-x-0 z-20 border-t border-night bg-page p-3 lg:hidden ${aboveTabBar}`}>
         <button type="button" className={`${primary} w-full justify-between!`} onClick={() => setReviewing(true)}>
-          <span>{order ? `Order ${order.number}: ${cart.length + removed.length === 0 ? 'see it' : 'check and save'}` : cart.length === 0 ? 'See the order' : `Check the order, ${plural(priced.dishes, 'dish', 'dishes')}`}</span>
+          <span>{order ? `Order ${order.number}: ${cart.length + takenOff.length === 0 ? 'see it' : 'check and save'}` : cart.length === 0 ? 'See the order' : `Check the order, ${plural(priced.dishes, 'dish', 'dishes')}`}</span>
           <span className="tabular">{rupees(totalPaise)}</span>
         </button>
       </div>
       {reviewing ? (
-        <Sheet title={order ? `Order ${order.number}` : 'New order'} onClose={() => setReviewing(false)}>
+        <Sheet title={order ? `Order ${order.number}` : 'New order'} held={pending} onClose={() => setReviewing(false)}>
           <div ref={panel}>{contents}</div>
         </Sheet>
       ) : null}

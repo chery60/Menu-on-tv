@@ -179,7 +179,7 @@ Prices are integers in paise. Every query is scoped to a restaurant through one 
   - **One step** (`settle` in the repository): take the restaurant's lock, look for the same key, lock the chosen orders and the table's other unpaid ones, check the total, number the bill, write it with its payments and mark the orders paid. Holding the restaurant's lock means no new round comes in meanwhile and numbers have no gaps. The rules are one pure function (`settle.ts`) that both kinds of storage run.
   - **Every way to pay goes through it,** the kitchen display's "Mark paid" too. `applyMove` can't touch money.
   - **A discount is shared over the orders to the paise,** so what an order still owes back is what the guest really paid for it. Orders marked paid before there were bills keep the older rule and get no bill.
-- **Consequences:** a database user who owns the tables can still remove the triggers; they stop bugs and slips, not an attacker. Tax fields can be added to new bills without touching old ones. One restaurant with two tills makes one series of numbers; whether that is right for GST is question 3 in the roadmap.
+- **Consequences:** a database user who owns the tables can still remove the triggers; they stop bugs and slips, not an attacker. **Don't publish a version from before this one once counter orders or bills exist:** the older code refuses an order from the counter and drops the discount and method from an order it saves, so put a mistake right with a new version instead. Tax fields can be added to new bills without touching old ones. One restaurant with two tills makes one series of numbers; whether that is right for GST is question 3 in the roadmap.
 
 ## Security and privacy
 

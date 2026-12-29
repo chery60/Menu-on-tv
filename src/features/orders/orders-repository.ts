@@ -49,8 +49,8 @@ export interface SettleRequest {
   readonly restaurantId: string;
   readonly key: string;
   readonly orderIds: readonly string[];
-  /** Also hold this table's other unpaid orders, open or finished since then, so a new round is noticed. */
-  readonly table: { readonly id: string; readonly since: Date } | null;
+  /** The first order's table has its other unpaid orders held too, open or finished since then, so a new round is noticed. */
+  readonly since: Date;
   /** Runs while the orders are held and nobody can place another. */
   readonly settle: (held: readonly Order[]) => Settlement;
 }

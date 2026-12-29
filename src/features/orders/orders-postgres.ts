@@ -21,6 +21,9 @@ const lanes = new Lanes({ width: 6, depth: 100, waitMs: 6_000 });
 /** How long a write waits for a row or the restaurant's lock, and for any one query, before it gives up and says busy. */
 const BEGIN = `BEGIN; SET LOCAL lock_timeout = '4s'; SET LOCAL statement_timeout = '8s'`;
 
+/** How long a write waits for a connection to the database. */
+const CONNECT_MS = 4_000;
+
 /** Postgres gave up before anything was saved: a lock or a query took too long, two writes crossed, or it has no room for another connection. */
 const GAVE_UP: ReadonlySet<unknown> = new Set(['55P03', '57014', '40P01', '40001', '53300']);
 const gaveUp = (error: unknown): boolean => error instanceof Error && 'code' in error && GAVE_UP.has(error.code);
@@ -119,15 +122,15 @@ export class PostgresOrdersRepository implements OrdersRepository {
     return changes;
   }
 
-  async settle({ restaurantId, key, orderIds, table, settle }: SettleRequest, now: Date): Promise<Bill> {
+  async settle({ restaurantId, key, orderIds, since, settle }: SettleRequest, now: Date): Promise<Bill> {
     return this.transaction(restaurantId, async (client) => {
       // First the restaurant, so no new round comes in and bill numbers follow each other; then the orders, as a move takes them.
       await holdRestaurant(client, restaurantId);
       const existing = await client.query('SELECT body FROM bills WHERE restaurant_id = $1 AND key = $2', [restaurantId, key]);
       if (existing.rows.length > 0) return billSchema.parse(existing.rows[0].body);
       const { rows } = await client.query(
-        `SELECT body FROM orders WHERE restaurant_id = $1 AND (id = ANY($2) OR (body->'table'->>'id' = $3 AND body->>'paidAt' IS NULL AND (ended_at IS NULL OR ended_at >= $4))) ORDER BY id FOR UPDATE`,
-        [restaurantId, orderIds, table?.id ?? null, table?.since.toISOString() ?? null],
+        `SELECT body FROM orders WHERE restaurant_id = $1 AND (id = ANY($2) OR (body->'table'->>'id' = (SELECT body->'table'->>'id' FROM orders WHERE restaurant_id = $1 AND id = $3) AND body->>'paidAt' IS NULL AND (ended_at IS NULL OR ended_at >= $4))) ORDER BY id FOR UPDATE`,
+        [restaurantId, orderIds, orderIds[0], since.toISOString()],
       );
       const made = settle(rows.map((row) => tick(toOrder(row), now)));
       const last = await client.query('SELECT COALESCE(MAX(number), 0) AS number FROM bills WHERE restaurant_id = $1', [restaurantId]);
@@ -226,8 +229,26 @@ export class PostgresOrdersRepository implements OrdersRepository {
     });
   }
 
+  /** A connection, or a `BusyError` when none comes: waiting for one would hold this restaurant's place in line for good. */
+  private async connect(): ReturnType<DocumentPool['connect']> {
+    const asked = this.pool.connect();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new BusyError()), CONNECT_MS);
+    });
+    try {
+      return await Promise.race([asked, late]);
+    } catch (error) {
+      // One that comes after all goes straight back.
+      asked.then((client) => client.release(), () => undefined);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private async commit<R>(run: (client: DocumentClient) => Promise<R>): Promise<R> {
-    const client = await this.pool.connect();
+    const client = await this.connect();
     try {
       await client.query(BEGIN);
       const result = await run(client);

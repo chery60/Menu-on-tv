@@ -111,7 +111,7 @@ function DestinationFields({ tables, value, onChange }: { readonly tables: Count
 function CurrentLines({ order, removed, onRemove }: { readonly order: CounterOrder; readonly removed: readonly string[]; readonly onRemove: (lineId: string, off: boolean) => void }) {
   return (
     <ul className="divide-y divide-hairline border-b border-hairline">
-      {order.lines.map((line) => {
+      {order.lines.filter((line) => line.state !== 'unavailable').map((line) => {
         const off = removed.includes(line.id);
         const name = `${line.name}${line.size ? ` (${line.size})` : ''}`;
         return (
@@ -141,6 +141,8 @@ interface PanelProps {
   readonly cart: Cart;
   readonly priced: PricedCart;
   readonly onCart: (cart: Cart) => void;
+  /** On its way: nothing here can change until it is answered. */
+  readonly busy: boolean;
   /** Adding to an order that is already placed. */
   readonly order: CounterOrder | null;
   readonly removed: readonly string[];
@@ -153,23 +155,25 @@ interface PanelProps {
 }
 
 /** The order being taken: its dishes, where it goes, the total and the send button. */
-export function OrderPanel({ menu, cart, priced, onCart, order, removed, onRemove, destination, onDestination, totalPaise, children }: PanelProps) {
+export function OrderPanel({ menu, cart, priced, onCart, busy, order, removed, onRemove, destination, onDestination, totalPaise, children }: PanelProps) {
   return (
     <div className="space-y-4">
-      {order ? (
-        <CurrentLines order={order} removed={removed} onRemove={onRemove} />
-      ) : (
-        <DestinationFields tables={menu.tables} value={destination} onChange={onDestination} />
-      )}
-      {priced.lines.length > 0 ? (
-        <ul className="divide-y divide-hairline border-y border-hairline">
-          {priced.lines.map((line) => (
-            <Line key={line.key} line={line} canAdd={!line.problem && roomFor(cart, line.itemId) > 0} onQuantity={(quantity) => onCart(setQuantity(cart, line.key, quantity))} onNote={(note) => onCart(setNote(cart, line.key, note))} />
-          ))}
-        </ul>
-      ) : (
-        <p className="border-y border-hairline py-5 text-night-soft">{order ? 'Tap dishes to add them to this order.' : 'Tap dishes to start the order.'}</p>
-      )}
+      <div className="space-y-4" inert={busy}>
+        {order ? (
+          <CurrentLines order={order} removed={removed} onRemove={onRemove} />
+        ) : (
+          <DestinationFields tables={menu.tables} value={destination} onChange={onDestination} />
+        )}
+        {priced.lines.length > 0 ? (
+          <ul className="divide-y divide-hairline border-y border-hairline">
+            {priced.lines.map((line) => (
+              <Line key={line.key} line={line} canAdd={!line.problem && roomFor(cart, line.itemId) > 0} onQuantity={(quantity) => onCart(setQuantity(cart, line.key, quantity))} onNote={(note) => onCart(setNote(cart, line.key, note))} />
+            ))}
+          </ul>
+        ) : (
+          <p className="border-y border-hairline py-5 text-night-soft">{order ? 'Tap dishes to add them to this order.' : 'Tap dishes to start the order.'}</p>
+        )}
+      </div>
       <p className="flex items-baseline justify-between gap-3">
         <span className="font-semibold">Total</span>
         <span className="tabular font-display text-[1.9rem] leading-none">{rupees(totalPaise)}</span>

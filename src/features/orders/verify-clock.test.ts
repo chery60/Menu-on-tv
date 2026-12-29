@@ -141,7 +141,8 @@ describe.each(STORES)('the clock, on %s', (store) => {
         expect(await today()).toMatchObject({ completedCount: 1, completedPaise: 24_000 });
       }
       setClock(ist('04:10', 30));
-      expect(await today()).toMatchObject({ completedCount: 0, completedPaise: 0, done: [] });
+      // No sale of the new day, but still there to be paid for (MT-113).
+      expect(await today()).toMatchObject({ completedCount: 0, completedPaise: 0, done: [{ orderId, paid: false, canReopen: false }] });
       expect((await board()).recent).toEqual([]);
     });
 

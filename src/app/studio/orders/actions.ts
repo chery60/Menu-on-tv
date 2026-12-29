@@ -207,13 +207,15 @@ export async function moveOrderAction(move: KitchenMove): Promise<ActionState> {
   });
 }
 
-const sentOrder = ({ id: orderId, number, totalPaise, table }: Order): CounterState => ({ status: 'ok', sent: { orderId, number, totalPaise, table: table?.name ?? null } });
+const sentOrder = ({ id: orderId, number, totalPaise, table }: Order, madeAt: string, now: Date): CounterState => ({ status: 'ok', sent: { orderId, number, totalPaise, table: table?.name ?? null, again: madeAt !== now.toISOString() } });
 
 export async function placeCounterOrderAction(order: PlaceOrderInput): Promise<CounterState> {
   return guarded(EVERYONE, 'orders.counter_failed', async ({ restaurant }): Promise<CounterState> => {
     const parsed = placeOrderSchema.safeParse(order);
     if (!parsed.success) return problem(parsed.error);
-    return sentOrder(await placeCounterOrder(restaurant, parsed.data, new Date()));
+    const now = new Date();
+    const placed = await placeCounterOrder(restaurant, parsed.data, now);
+    return sentOrder(placed, placed.placedAt, now);
   });
 }
 
@@ -221,7 +223,9 @@ export async function changeOrderAction(change: OrderChange): Promise<CounterSta
   return guarded(EVERYONE, 'orders.change_failed', async ({ restaurant }): Promise<CounterState> => {
     const parsed = orderChangeSchema.safeParse(change);
     if (!parsed.success) return problem(parsed.error);
-    return sentOrder(await changeCounterOrder(restaurant, parsed.data, new Date()));
+    const now = new Date();
+    const changed = await changeCounterOrder(restaurant, parsed.data, now);
+    return sentOrder(changed, changed.updatedAt, now);
   });
 }
 

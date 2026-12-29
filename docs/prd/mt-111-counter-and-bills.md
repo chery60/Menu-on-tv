@@ -18,10 +18,10 @@ Owners and staff, on a phone, tablet or computer at the counter.
 - **Add to an order:** from any order that isn't finished or paid. New dishes join the kitchen's queue from now, and a Ready order goes back to being made. Dishes nobody has started can be taken off. The guest's page follows. If someone else changed the order meanwhile, nothing is saved and staff see it as it is now.
 
 ## Combo and happy-hour prices
-While such a promo is on the TV, the same price is charged on the phone, the kiosk and the counter. The saving is put into the dishes' own prices, so every total, refund and bill adds up from its lines. If several fit, the biggest saving goes first. The price is fixed when the order is placed. If a combo dish runs out, the others keep their price.
+While such a promo is on the TV, the same price is charged on the phone, the kiosk and the counter. The saving is put into the dishes' own prices, so every total, refund and bill adds up from its lines. If several fit, the biggest saving goes first. The price is fixed when the order is placed. If a combo dish runs out, the others keep their price. If staff take one off, only the combos it breaks go back to the menu price.
 
 ## Taking payment
-- For one order, or for a table's unpaid orders together, served ones included. A table shows its rounds in one group with one total.
+- For one order, or for a table's unpaid orders together, served ones included. A served order can be paid for until 4 am, and for at least 12 hours. A table shows its rounds in one group with one total.
 - Cash, UPI or card, or a mix. For cash, typing what the guest gave shows the change. The parts must add up to the total.
 - **Discount:** a percentage or an amount, with a reason. Owners, and staff if the owner allows it. It shows on the bill.
 - **If anything changed** since staff saw the total, nothing is taken and they see the new amount.
@@ -31,7 +31,7 @@ While such a promo is on the TV, the same price is charged on the phone, the kio
 - Test orders are never billed.
 
 ## Refunds
-When a dish runs out or an order is cancelled after it was paid, the refund due shows until staff record how they gave it back. With a discount, the refund is what the guest really paid for that dish. A refund is a record of its own beside the bill and lowers the day's takings.
+When a dish runs out or an order is cancelled after it was paid, the refund due shows until staff record how they gave it back. With a discount, the refund is what the guest really paid for that dish. A refund is a record of its own beside the bill and lowers the day's takings. Only signed-in staff can record one, never a kitchen display's link.
 
 ## Bills (`/studio/bills`)
 Today's takings: cash, UPI, card, refunds and what's left. Then the day's bills, newest first, and other days. Opening one shows it and prints it on a receipt roll or A4 from the browser. The owner can add an address, a phone number and a last line.
