@@ -128,6 +128,7 @@ async function TvsContent({ searchParams }: TvsPageProps) {
           <p className="mt-3 max-w-[44rem] text-sm text-night-dim">
             Not sure your TV can do it? Open <strong className="font-brand-mono">{typedAddress(origin, '/tv-check')}</strong> on the TV first. No internet app on the TV? A streaming stick in its HDMI port has one.
           </p>
+          {initialCode ? <p className="mt-5 font-semibold">Connect only a TV in front of you that shows this same code.</p> : null}
           <div className="mt-5">
             <ConnectTvForm screens={screens.map(({ id, name, links }) => ({ id, name, tvs: links.length }))} initialCode={initialCode} />
           </div>
