@@ -183,6 +183,32 @@ describe('the owner', () => {
     expect((await openBoard(url)).recent.map((entry) => entry.number)).toEqual([5001]);
   });
 
+  it('counts an order in the day it ends, not the day it was placed', async () => {
+    const { restaurant } = await cafe();
+    // 04:10 in India, on orders placed at 03:50.
+    const now = new Date('2026-12-29T22:40:00.000Z');
+    const ended = (id: string, minutesAgo: number) => {
+      const entry = order({ id, restaurantId: restaurant.id, businessDay: '2026-12-29', number: minutesAgo, state: 'completed', placedAt: '2026-12-29T22:20:00.000Z', endedAt: new Date(now.getTime() - minutesAgo * 60_000).toISOString() });
+      return { secretHash: id, push: null, order: entry };
+    };
+    await actions.turnOnOrderingAction(1);
+    const { url } = await actions.useThisDeviceAction(kitchen);
+    await writeFile(join(directory, 'orders.json'), JSON.stringify({ version: 1, orders: [ended('before', 11), ended('after', 9)], checkIns: {} }));
+    expect(await loadOrdersToday(restaurant, now)).toMatchObject({ completedCount: 1, completedPaise: 12_000, done: [{ orderId: 'after' }] });
+    const display = await findKitchen(url?.split('/').pop() ?? '');
+    expect(display && (await loadBoard(display, now)).recent.map((entry) => entry.orderId)).toEqual(['after']);
+  });
+
+  it('still sees a refund owed from an earlier day, without counting it in today’s takings', async () => {
+    const { restaurant } = await cafe();
+    const now = new Date();
+    const at = new Date(now.getTime() - 26 * 60 * 60_000).toISOString();
+    const lines = [line({ id: 'old:1', state: 'done', doneAt: at }), line({ id: 'old:2', state: 'unavailable', doneAt: now.toISOString() })];
+    const old = order({ id: 'old', restaurantId: restaurant.id, businessDay: businessDay(new Date(at), 'Asia/Kolkata'), number: 7, state: 'completed', paidAt: at, placedAt: at, endedAt: at, lines });
+    await writeFile(join(directory, 'orders.json'), JSON.stringify({ version: 1, orders: [{ secretHash: 'old', push: null, order: old }], checkIns: {} }));
+    expect(await loadOrdersToday(restaurant, now)).toMatchObject({ completedCount: 0, completedPaise: 0, done: [{ orderId: 'old', refundDue: true, refundPaise: 12_000 }] });
+  });
+
   it('is told while a TV shows a deal the cart doesn’t charge', async () => {
     const { restaurant } = await cafe();
     const items = (await getMenusRepository().get(restaurant.id, new Date())).categories.flatMap((category) => category.items);

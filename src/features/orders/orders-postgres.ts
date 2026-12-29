@@ -2,7 +2,7 @@ import type { DocumentClient, DocumentPool } from '@/lib/document-store';
 import { inTurn } from '@/lib/in-turn';
 import { logger } from '@/lib/logger';
 import type { CheckIns } from './board';
-import { DELETE_AFTER_MS, nextTickAt, tick } from './lifecycle';
+import { DELETE_AFTER_MS, nextTickAt, refundPaise, tick } from './lifecycle';
 import { admit, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
 import { ORDER_RATE_WINDOW_MS, orderSchema, type Order, type OrderState } from './schema';
@@ -58,9 +58,18 @@ export class PostgresOrdersRepository implements OrdersRepository {
     return rows.map((row) => tick(toOrder(row), now));
   }
 
-  async finished(restaurantId: string, businessDay: string, states: readonly OrderState[], limit: number | null, now: Date): Promise<readonly Order[]> {
-    const { rows } = await this.pool.query(`SELECT body FROM orders WHERE restaurant_id = $1 AND business_day = $2 AND ended_at IS NOT NULL AND body->>'state' = ANY($3) ORDER BY ended_at DESC LIMIT $4`, [restaurantId, businessDay, states, limit]);
+  async finished(restaurantId: string, since: Date, states: readonly OrderState[], limit: number | null, now: Date): Promise<readonly Order[]> {
+    const { rows } = await this.pool.query(`SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at >= $2 AND body->>'state' = ANY($3) ORDER BY ended_at DESC LIMIT $4`, [restaurantId, since.toISOString(), states, limit]);
     return rows.map((row) => tick(toOrder(row), now));
+  }
+
+  async owed(restaurantId: string, now: Date): Promise<readonly Order[]> {
+    // Narrowed here to the paid orders that lost something; `refundPaise` says what is still owed.
+    const { rows } = await this.pool.query(
+      `SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at IS NOT NULL AND body->>'paidAt' IS NOT NULL AND (body->>'state' <> 'completed' OR body->'lines' @> '[{"state":"unavailable"}]')`,
+      [restaurantId],
+    );
+    return rows.map((row) => tick(toOrder(row), now)).filter((order) => refundPaise(order) > 0);
   }
 
   async change(restaurantId: string, orderIds: readonly string[], change: (order: Order) => Order, now: Date): Promise<readonly Change[]> {

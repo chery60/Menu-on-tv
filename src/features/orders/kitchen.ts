@@ -8,7 +8,7 @@ import { localDate } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
 import { kitchenBoard, RECENT } from './board';
 import type { KitchenBoard } from './contract';
-import { businessDay } from './day';
+import { dayStart } from './day';
 import { ALREADY_MOVED, applyMove, isUnclaimed, OrderingError } from './lifecycle';
 import { getOrderingRepository, type FoundDevice } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
@@ -32,12 +32,13 @@ export const checkInKitchen = (kitchen: Kitchen, now: Date): Promise<void> => ge
 
 export async function loadBoard({ restaurant, ordering, device }: Kitchen, now: Date): Promise<KitchenBoard> {
   const orders = getOrdersRepository();
+  const since = dayStart(now, restaurant.outlets[0].timeZone);
   const [open, finished, checkIns] = await Promise.all([
     orders.open(restaurant.id, now),
-    orders.finished(restaurant.id, businessDay(now, restaurant.outlets[0].timeZone), ['completed'], RECENT, now),
+    orders.finished(restaurant.id, since, ['completed'], RECENT, now),
     orders.checkIns(restaurant.id),
   ]);
-  return kitchenBoard({ restaurant: restaurant.name, ordering, device, checkIns, orders: [...open, ...finished], now: now.getTime() });
+  return kitchenBoard({ restaurant: restaurant.name, ordering, device, checkIns, orders: [...open.filter((order) => order.endedAt === null || order.endedAt >= since.toISOString()), ...finished], now: now.getTime() });
 }
 
 function ordersIn(move: KitchenMove): readonly string[] {

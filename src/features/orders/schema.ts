@@ -69,6 +69,8 @@ export const orderSchema = z.object({
   placedAt: time,
   /** When it joined the kitchen's queue: when placed, or when paid if Pay first was on. */
   queuedAt: time.nullable(),
+  /** When the kitchen first started any of it. An undo leaves it, so a started order never goes back to placed. */
+  startedAt: time.optional(),
   readyAt: time.nullable(),
   endedAt: time.nullable(),
   updatedAt: time,

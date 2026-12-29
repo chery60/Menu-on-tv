@@ -18,7 +18,7 @@ CREATE TABLE orders (
 );
 
 CREATE INDEX orders_open ON orders (restaurant_id) WHERE ended_at IS NULL;
-CREATE INDEX orders_finished ON orders (restaurant_id, business_day, ended_at DESC) WHERE ended_at IS NOT NULL;
+CREATE INDEX orders_finished ON orders (restaurant_id, ended_at DESC) WHERE ended_at IS NOT NULL;
 CREATE INDEX orders_tick ON orders (tick_at) WHERE tick_at IS NOT NULL;
 CREATE INDEX orders_placed ON orders (placed_at);
 

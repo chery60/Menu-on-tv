@@ -9,7 +9,7 @@ import { applyMove } from './lifecycle';
 import { FileOrdersRepository } from './orders-file';
 import { PostgresOrdersRepository } from './orders-postgres';
 import type { OrdersRepository, PlaceOutcome } from './orders-repository';
-import type { Order } from './schema';
+import type { KitchenMove, Order } from './schema';
 import { later, line, NOW, order } from './test-fixtures';
 
 /** One contract, both kinds of storage. PGlite is a single session, so row locks between server instances rest on the SQL. */
@@ -33,7 +33,6 @@ afterAll(async () => {
 });
 
 let next = 0;
-const DAY = '2026-12-29';
 const push = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'BPk', auth: 'xyz' } };
 
 const stores: readonly (readonly [string, () => Promise<OrdersRepository>])[] = [
@@ -87,6 +86,20 @@ describe.each(stores)('orders in %s', (_name, open) => {
     const [first] = await orders.open('r1', NOW);
     await orders.change('r1', [first.id], (current) => applyMove(current, { type: 'start', lineIds: [current.lines[0].id] }, later(1)), later(1));
     expect((await place()).ok).toBe(true);
+  });
+
+  it('finds every finished order that still owes a refund, whatever its day, until it is given back', async () => {
+    const { id } = await placed({ payFirst: true, queuedAt: null });
+    await placed({ id: 'unpaid' });
+    await placed({ id: 'other', restaurantId: 'r2' });
+    const move = (orderId: string, ...moves: readonly KitchenMove[]) => orders.change('r1', [orderId], (current) => moves.reduce((entry, next) => applyMove(entry, next, later(1)), current), later(1));
+    await move(id, { type: 'paid', orderId: id });
+    expect(await orders.owed('r1', later(2))).toEqual([]);
+    await move(id, { type: 'cancel', orderId: id, reason: 'x' });
+    await move('unpaid', { type: 'cancel', orderId: 'unpaid', reason: 'x' });
+    expect((await orders.owed('r1', later(26 * 60))).map((entry) => entry.id)).toEqual([id]);
+    await move(id, { type: 'refunded', orderId: id });
+    expect(await orders.owed('r1', later(26 * 60))).toEqual([]);
   });
 
   it('stops order, cancel, repeat: cancelled orders count toward 20 from a table and 60 from reception or a kiosk in 10 minutes', async () => {
@@ -154,7 +167,7 @@ describe.each(stores)('orders in %s', (_name, open) => {
     const stored = await orders.bySecret('old', NOW);
     expect(stored).toMatchObject({ pickupName: '', state: 'closed' });
     expect(stored?.lines[0].note).toBe('');
-    expect(await orders.finished('quiet', DAY, ['closed'], null, NOW)).toHaveLength(1);
+    expect(await orders.finished('quiet', NOW, ['closed'], null, NOW)).toHaveLength(1);
   });
 
   it('deletes orders after 30 days', async () => {
@@ -165,7 +178,7 @@ describe.each(stores)('orders in %s', (_name, open) => {
     expect(await orders.bySecret('month-old', NOW)).toBeNull();
   });
 
-  it('lists a day’s finished orders, newest first', async () => {
+  it('lists what finished since a moment, newest first, whatever day it was placed', async () => {
     for (const [id, minute] of [['a', 5], ['b', 9], ['c', 7]] as const) {
       await placed({ id });
       await orders.change('r1', [id], (current) => applyMove(current, { type: 'cancel', orderId: id, reason: 'Mistake' }, later(minute)), later(minute));
@@ -173,9 +186,9 @@ describe.each(stores)('orders in %s', (_name, open) => {
     await placed({ id: 'd' });
     await orders.change('r1', ['d'], (current) => applyMove(applyMove(current, { type: 'done', lineIds: ['d:1', 'd:2'] }, later(1)), { type: 'complete', orderId: 'd' }, later(1)), later(1));
     const ids = async (...args: Parameters<OrdersRepository['finished']>) => (await orders.finished(...args)).map((entry) => entry.id);
-    expect(await ids('r1', DAY, ['cancelled', 'closed'], 2, later(10))).toEqual(['b', 'c']);
-    expect(await ids('r1', DAY, ['completed'], null, later(10))).toEqual(['d']);
-    expect(await ids('r1', '2026-12-28', ['cancelled'], null, later(10))).toEqual([]);
+    expect(await ids('r1', NOW, ['cancelled', 'closed'], 2, later(10))).toEqual(['b', 'c']);
+    expect(await ids('r1', later(7), ['cancelled', 'closed'], null, later(10))).toEqual(['b', 'c']);
+    expect(await ids('r1', NOW, ['completed'], null, later(10))).toEqual(['d']);
     expect(await orders.open('r1', later(10))).toEqual([]);
   });
 

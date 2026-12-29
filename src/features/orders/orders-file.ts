@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { JsonFileStore } from '@/lib/json-file-store';
 import type { CheckIns } from './board';
-import { DELETE_AFTER_MS, tick } from './lifecycle';
+import { DELETE_AFTER_MS, refundPaise, tick } from './lifecycle';
 import { admit, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
 import { isOver, ORDER_RATE_WINDOW_MS, orderSchema, type Order, type OrderState } from './schema';
@@ -61,12 +61,16 @@ export class FileOrdersRepository implements OrdersRepository {
     return (await this.ordersOf(restaurantId)).filter((order) => !isOver(order.state)).map((order) => tick(order, now));
   }
 
-  async finished(restaurantId: string, businessDay: string, states: readonly OrderState[], limit: number | null, now: Date): Promise<readonly Order[]> {
+  async finished(restaurantId: string, since: Date, states: readonly OrderState[], limit: number | null, now: Date): Promise<readonly Order[]> {
     return (await this.ordersOf(restaurantId))
-      .filter((order) => isOver(order.state) && states.includes(order.state) && order.businessDay === businessDay)
+      .filter((order) => isOver(order.state) && states.includes(order.state) && (order.endedAt ?? '') >= since.toISOString())
       .sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))
       .slice(0, limit ?? undefined)
       .map((order) => tick(order, now));
+  }
+
+  async owed(restaurantId: string, now: Date): Promise<readonly Order[]> {
+    return (await this.ordersOf(restaurantId)).filter((order) => isOver(order.state) && refundPaise(order) > 0).map((order) => tick(order, now));
   }
 
   async change(restaurantId: string, orderIds: readonly string[], change: (order: Order) => Order, now: Date): Promise<readonly Change[]> {

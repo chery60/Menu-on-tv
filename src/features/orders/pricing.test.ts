@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { localClock } from '@/lib/local-date';
-import { businessDay, capRefusal, nextNumber } from './day';
+import { businessDay, capRefusal, dayStart, nextNumber } from './day';
 import { orderIdOf, priceCart } from './pricing';
 import { dish, menuOf, NOW } from './test-fixtures';
 
@@ -46,6 +46,11 @@ describe('the ordering day', () => {
     expect(businessDay(new Date('2026-12-29T22:29:00Z'), INDIA)).toBe('2026-12-29');
     expect(businessDay(new Date('2026-12-29T22:30:00Z'), INDIA)).toBe('2026-12-30');
     expect(businessDay(new Date('2026-12-31T20:00:00Z'), INDIA)).toBe('2026-12-31');
+  });
+
+  it('starts at 04:00 outlet time, the night before for the small hours', () => {
+    expect(dayStart(new Date('2026-12-29T22:29:00Z'), INDIA).toISOString()).toBe('2026-12-28T22:30:00.000Z');
+    expect(dayStart(new Date('2026-12-29T22:30:00Z'), INDIA).toISOString()).toBe('2026-12-29T22:30:00.000Z');
   });
 
   it('numbers from the start number, up by one, past any still open from before', () => {

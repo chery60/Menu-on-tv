@@ -26,11 +26,13 @@ describe('an order follows its dishes', () => {
     expect(run(two(), done('o1:2')).lines[1].startedAt).toBe(later(1).toISOString());
   });
 
-  it('undoes one step at a time, back to placed', () => {
+  it('undoes one step at a time, back to waiting but never to placed, so the guest can no longer cancel', () => {
     const back = run(two(), done('o1:1', 'o1:2'), undo('o1:2'));
     expect(back).toMatchObject({ state: 'preparing', readyAt: null });
     expect(back.lines[1]).toMatchObject({ state: 'cooking', doneAt: null });
-    expect(run(back, undo('o1:1'), undo('o1:1', 'o1:2'))).toMatchObject({ state: 'placed' });
+    const untouched = run(back, undo('o1:1'), undo('o1:1', 'o1:2'));
+    expect(untouched).toMatchObject({ state: 'preparing', lines: [{ state: 'waiting', startedAt: null }, { state: 'waiting', startedAt: null }] });
+    expect(() => cancelByGuest(untouched, later(9))).toThrow(/already started/);
   });
 
   it('leaves lines it doesn’t know, and orders that are over, exactly as they were', () => {
@@ -81,6 +83,16 @@ describe('finishing, payment and refunds', () => {
     expect(paid).toMatchObject({ paidAt: later(3).toISOString(), queuedAt: later(3).toISOString() });
     expect(applyMove(paid, start('o1:1'), later(4)).state).toBe('preparing');
     expect(() => applyMove(paid, { type: 'paid', orderId }, later(5))).toThrow(ALREADY_MOVED);
+  });
+
+  it('owes all of a paid order the clock closed before anyone started it, and nothing once one was started', () => {
+    const paid = run(two(), { type: 'paid', orderId });
+    expect(refundPaise(tick(paid, later(359)))).toBe(0);
+    const closed = tick(paid, later(361));
+    expect([closed.state, refundPaise(closed)]).toEqual(['closed', 18_000]);
+    expect(refundPaise(applyMove(closed, { type: 'refunded', orderId }, later(362)))).toBe(0);
+    expect(refundPaise(tick(run(paid, start('o1:1'), undo('o1:1')), later(361)))).toBe(0);
+    expect(refundPaise(tick(two(), later(361)))).toBe(0);
   });
 
   it('owes only what was dropped or cancelled after the guest paid, until refunded', () => {

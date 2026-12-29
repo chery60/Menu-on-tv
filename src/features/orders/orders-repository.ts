@@ -14,8 +14,10 @@ export interface OrdersRepository {
   bySecret(secretHash: string, now: Date): Promise<Order | null>;
   /** Everything not finished, oldest first, whatever day it is from. */
   open(restaurantId: string, now: Date): Promise<readonly Order[]>;
-  /** An ordering day's finished orders that ended in one of these states, newest first; a null limit gives all of them. */
-  finished(restaurantId: string, businessDay: string, states: readonly OrderState[], limit: number | null, now: Date): Promise<readonly Order[]>;
+  /** Orders that finished in one of these states since a moment, newest first; a null limit gives all of them. */
+  finished(restaurantId: string, since: Date, states: readonly OrderState[], limit: number | null, now: Date): Promise<readonly Order[]>;
+  /** Finished orders from any day that still owe a guest money. */
+  owed(restaurantId: string, now: Date): Promise<readonly Order[]>;
   /** Changes these orders together, or none if the change throws. Ids from another restaurant are skipped. */
   change(restaurantId: string, orderIds: readonly string[], change: (order: Order) => Order, now: Date): Promise<readonly Change[]>;
   /** Where to send the ready alert; null stops it. False once the order is over or unknown. */

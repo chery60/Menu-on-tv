@@ -29,13 +29,17 @@ export const isAwaitingPayment = (order: Order): boolean => order.payFirst && or
 /** Nobody has started it and nobody has paid for it, so it can go without asking anyone. */
 export const isUnclaimed = (order: Order): boolean => order.state === 'placed' && order.paidAt === null;
 
-/** What the restaurant owes the guest: what was dropped or cancelled after they paid and since the last refund. */
+/**
+ * What the restaurant owes the guest: what was dropped or cancelled after they paid and since the last refund. An order
+ * the clock closed counts as cancelled only if nobody started it; otherwise the food may have been served.
+ */
 export function refundPaise(order: Order): number {
   if (!order.paidAt) return 0;
   const settledAt = order.refundedAt ?? order.paidAt;
   const dropped = order.lines.filter((line) => line.state === 'unavailable' && line.doneAt !== null && line.doneAt > settledAt);
-  const cancelled = order.state === 'cancelled' && (order.refundedAt === null || (order.endedAt ?? '') > order.refundedAt);
-  return totalOf(dropped) + (cancelled ? order.totalPaise : 0);
+  const notMade = order.state === 'cancelled' || (order.state === 'closed' && !order.startedAt);
+  const unsettled = notMade && (order.refundedAt === null || (order.endedAt ?? '') > order.refundedAt);
+  return totalOf(dropped) + (unsettled ? order.totalPaise : 0);
 }
 
 const totalOf = (lines: readonly OrderLine[]): number => lines.reduce((sum, line) => sum + line.paise * line.quantity, 0);
@@ -43,10 +47,11 @@ const totalOf = (lines: readonly OrderLine[]): number => lines.reduce((sum, line
 /** The order's state, total and times after its lines changed. A line that ran out counts for nothing. */
 function withLines(order: Order, lines: readonly OrderLine[], at: string): Order {
   const left = lines.filter((line) => line.state !== 'unavailable');
-  const changed = { ...order, lines: [...lines], totalPaise: totalOf(left), updatedAt: at };
+  const startedAt = order.startedAt ?? (left.some((line) => line.state !== 'waiting') ? at : undefined);
+  const changed = { ...order, lines: [...lines], totalPaise: totalOf(left), startedAt, updatedAt: at };
   if (left.length === 0) return { ...changed, state: 'cancelled', reason: NOTHING_LEFT, readyAt: null, endedAt: at };
   if (left.every((line) => line.state === 'done')) return { ...changed, state: 'ready', readyAt: order.readyAt ?? at };
-  return { ...changed, state: left.some((line) => line.state !== 'waiting') ? 'preparing' : 'placed', readyAt: null };
+  return { ...changed, state: startedAt ? 'preparing' : 'placed', readyAt: null };
 }
 
 function moveLine(line: OrderLine, type: 'start' | 'done' | 'undo', at: string): OrderLine {

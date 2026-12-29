@@ -1,4 +1,4 @@
-import { localClock } from '@/lib/local-date';
+import { instantAt, localClock } from '@/lib/local-date';
 import type { OrderRefusal } from './contract';
 import { ORDER_CAPS, ORDER_RATES, type OrderSource } from './schema';
 
@@ -12,6 +12,9 @@ export function businessDay(now: Date, timeZone: string): string {
   const { today, minute } = localClock(now, timeZone);
   return minute >= CUTOFF_MINUTE ? today : new Date(Date.parse(`${today}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
 }
+
+/** When the ordering day at `now` began. An order counts in the day it ends in. */
+export const dayStart = (now: Date, timeZone: string): Date => new Date(instantAt(`${businessDay(now, timeZone)}T04:00`, timeZone));
 
 /** One past the day's highest number, from the start number, skipping numbers still open from an earlier day. */
 export function nextNumber(startNumber: number, highestToday: number, stillOpen: readonly number[]): number {
