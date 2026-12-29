@@ -1,7 +1,7 @@
 import { fail } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
-import { LINK_GONE, loadLiveScreen, rateLimited, type LiveScreen } from '@/features/screens/live';
+import { LINK_GONE, loadLiveScreen, turnedAway, type LiveScreen } from '@/features/screens/live';
 
 // Per TV link (streams reconnect about once a minute), plus a per-address ceiling.
 const perLink = new RateLimiter(10, 60 * 1000);
@@ -19,8 +19,8 @@ const MAX_STREAM_MS = 50 * 1000;
  */
 export async function GET(request: Request, context: RouteContext<'/api/s/[token]/events'>): Promise<Response> {
   const { token } = await context.params;
-  const limited = rateLimited(perAddress, request, 'events') ?? rateLimited(perLink, request, 'events', token);
-  if (limited) return limited;
+  const refusal = turnedAway(request, { link: token, gone: LINK_GONE, scope: 'events', perAddress, perLink });
+  if (refusal) return refusal;
   let first: LiveScreen | null;
   try {
     first = await loadLiveScreen(token);

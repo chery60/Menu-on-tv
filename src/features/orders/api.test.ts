@@ -17,6 +17,7 @@ import { POST as ORDER } from '@/app/api/t/[link]/orders/route';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import { getMenusRepository } from '@/features/menu/repository';
 import { generateToken } from '@/features/screens/tokens';
+import { RateLimiter } from '@/lib/rate-limit';
 import type { GuestMenu, GuestOrder, KitchenBoard, OrderRefusal, PlacedOrder } from './contract';
 import { getOrderingRepository, mint } from './ordering-repository';
 import type { KitchenMove, PlaceOrderInput } from './schema';
@@ -190,6 +191,41 @@ describe('ordering', () => {
     expect(await data<GuestMenu>(await KIOSK_MENU(get(), params({ token: kiosk })))).toMatchObject({ source: 'kiosk', services: ['takeaway'] });
     expect((await KIOSK_ORDER(post(cart({ pickupName: 'Asha' })), params({ token: kiosk }))).status).toBe(201);
     expect((await board(kitchen)).tickets[0]).toMatchObject({ service: 'takeaway', table: null, pickupName: 'Asha' });
+  });
+});
+
+describe('junk and floods', () => {
+  it('bad orders to a table don’t stop the next good one', async () => {
+    const { table, kitchen } = await cafe('+919876510015');
+    await board(kitchen);
+    for (let index = 0; index < 100; index += 1) expect((await ORDER(post({ junk: index }), params({ link: table }))).status).toBe(422);
+    for (let index = 0; index < 100; index += 1) expect((await ORDER(post(cart({ seenTotalPaise: 1 })), params({ link: table }))).status).toBe(409);
+    expect((await ORDER(post(cart()), params({ link: table }))).status).toBe(201);
+  });
+
+  it('answers 404 to a link of the wrong shape, and 429 past the address’s limit, before reading anything', async () => {
+    // With no readable store, only a request that never reads it can answer 404 or 429.
+    for (const name of ['ORDERING', 'ORDERS']) vi.stubEnv(`${name}_DATA_FILE`, directory);
+    const odd = 'x'.repeat(5_000);
+    const calls = (key: string) => [
+      () => MENU(get(), params({ link: key })),
+      () => ORDER(post(cart()), params({ link: key })),
+      () => KIOSK_MENU(get(), params({ token: key })),
+      () => KIOSK_ORDER(post(cart()), params({ token: key })),
+      () => STATUS(get(), params({ secret: key })),
+      () => CANCEL(post({}), params({ secret: key })),
+      () => NOTIFY(post({ endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: 'BPk', auth: 'xyz' } }), params({ secret: key })),
+      () => STOP_NOTIFY(get(), params({ secret: key })),
+      () => ORDER_EVENTS(get(), params({ secret: key })),
+      () => BOARD(get(), params({ token: key })),
+      () => move(key, { type: 'paid', orderId: 'x' }),
+      () => KITCHEN_EVENTS(get(), params({ token: key })),
+    ];
+    const take = vi.spyOn(RateLimiter.prototype, 'take');
+    for (const call of calls(odd)) expect((await call()).status).toBe(404);
+    expect(take).not.toHaveBeenCalled();
+    take.mockReturnValue({ allowed: false, remaining: 0, retryAfterSeconds: 9 });
+    for (const call of calls(generateToken())) expect((await call()).status).toBe(429);
   });
 });
 

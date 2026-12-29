@@ -40,6 +40,25 @@ export async function loadLiveScreen(token: string, now = new Date()): Promise<L
   return { ...resolved, bundle: buildBundle(resolved.screen, playing, await buildQrCodes(playing), now.getTime()) };
 }
 
+export interface LinkGate {
+  readonly link: string;
+  /** Says the link no longer works. */
+  readonly gone: string;
+  readonly scope: string;
+  readonly perAddress: RateLimiter;
+  readonly perLink?: RateLimiter;
+  readonly isShaped?: (link: string) => boolean;
+}
+
+/**
+ * What every route behind a link asks before it reads anything: a 404 for a link that can't be real, then a 429 past the
+ * address's limit, then past the link's own. Null lets the request in. Only a link of the right shape becomes a limiter's key.
+ */
+export function turnedAway(request: Request, { link, gone, scope, perAddress, perLink, isShaped = isTokenShaped }: LinkGate): Response | null {
+  if (!isShaped(link)) return fail(gone, 404);
+  return rateLimited(perAddress, request, scope) ?? (perLink ? rateLimited(perLink, request, scope, link) : null);
+}
+
 /**
  * A 429 with Retry-After when the caller is over its limit, otherwise null. Keyed by the caller's address,
  * or by `key` when given: screen routes limit each TV by its own link, because a restaurant's TVs share one address.

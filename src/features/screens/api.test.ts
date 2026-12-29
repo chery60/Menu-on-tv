@@ -14,6 +14,7 @@ import { getMenusRepository } from '@/features/menu/repository';
 import { sampleMenu } from '@/features/menu/sample';
 import { getPromosRepository } from '@/features/promos/repository';
 import { localDate } from '@/lib/local-date';
+import { RateLimiter } from '@/lib/rate-limit';
 import { getScreensRepository } from './repository';
 
 vi.mock('server-only', () => ({}));
@@ -113,6 +114,14 @@ describe('GET /api/s/[token]/bundle', () => {
     expect(bundle.restaurant.promos).toHaveLength(1);
     expect(bundle.restaurant.promos[0]).toMatchObject({ qrUrl: 'https://www.zomato.com/x' });
     expect(bundle.qrCodes[bundle.restaurant.promos[0].id]).toContain('<svg');
+  });
+
+  it('never counts a link of the wrong shape against a limit', async () => {
+    const take = vi.spyOn(RateLimiter.prototype, 'take');
+    const odd = params({ token: 'x'.repeat(5_000) });
+    for (const answer of [await BUNDLE(new Request('http://localhost'), odd), await EVENTS(new Request('http://localhost'), odd), await BEAT(post({ version: null, slide: null, sentAt: 1 }), odd)]) expect(answer.status).toBe(404);
+    expect(take).not.toHaveBeenCalled();
+    take.mockRestore();
   });
 
   it('answers 404 with a way back for unknown or malformed links', async () => {
