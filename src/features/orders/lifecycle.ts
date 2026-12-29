@@ -61,8 +61,10 @@ function dropLine(order: Order, lineId: string, at: string): Order {
   const line = order.lines.find((entry) => entry.id === lineId);
   if (line?.state === 'unavailable') return order;
   if (!line || line.state === 'done' || isOver(order.state)) throw new OrderingError(ALREADY_MOVED);
+  // The dish has run out, so it goes wherever the guest asked for it, whatever the size or note.
+  const ranOut = (entry: OrderLine): boolean => entry.itemId === line.itemId && (entry.state === 'waiting' || entry.state === 'cooking');
   // `doneAt` is when the dish left the kitchen's hands, so a refund can tell whether that was after the guest paid.
-  return withLines(order, order.lines.map((entry) => (entry.id === lineId ? { ...entry, state: 'unavailable', doneAt: at } : entry)), at);
+  return withLines(order, order.lines.map((entry) => (ranOut(entry) ? { ...entry, state: 'unavailable', doneAt: at } : entry)), at);
 }
 
 /**

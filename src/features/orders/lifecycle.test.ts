@@ -42,6 +42,12 @@ describe('an order follows its dishes', () => {
 });
 
 describe('a dish that ran out', () => {
+  it('takes a dish that ran out off every line it is on, but not one already made', () => {
+    const dosas = order({ lines: [line({ id: 'o1:1', note: 'less spicy' }), line({ id: 'o1:2', note: 'extra crisp' }), line({ id: 'o1:3', size: 'Large' }), line({ id: 'o1:4', itemId: 'chai' })] });
+    const left = run(dosas, done('o1:3'), { type: 'unavailable', lineId: 'o1:1' });
+    expect(left.lines.map((entry) => entry.state)).toEqual(['unavailable', 'unavailable', 'done', 'waiting']);
+  });
+
   it('leaves the order and its total', () => {
     const left = run(two(), { type: 'unavailable', lineId: 'o1:1' });
     expect(left).toMatchObject({ state: 'placed', totalPaise: 6_000 });
