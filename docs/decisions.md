@@ -77,3 +77,32 @@ What this means:
 - The low-poly café on a square (MT-86) is replaced by a realistic café interior on `/demo`, using all of the techniques above ([demo-cafe.md](demo-cafe.md)).
 - It goes to Netlify only after the founder has reviewed it. The founder reviewed it on 2026-12-29: "Publish it".
 - Publishing takes everything merged since the 25 October deploy with it, and moves Next.js past its security advisories first (16.4.6, #61).
+
+## D5: MenuOnTV grows into a POS, starting with ordering
+
+2026-12-29
+
+> "now in a new branch lets extend the product. lets scope end to end for making a world class POS."
+
+> "So there can be a QR code at a table or at the reception. If the user is scanning at a reception, then they will have 2 options: one is take away or dining. When the user clicks on dining, then they have to select a table name. If the user is scanning from the table, then ideally it will directly open in the dining room. So here when the user orders something, that gets shown in the KDS, I mean kitchen display system."
+
+> "There can be multiple kitchen display systems or there can be a single kitchen display system, and the ordering food has to be intelligently arranged so that the cook or the cooks who are cooking or preparing the food should know the sequence of what they have to cook next."
+
+> "Where once that is prepared, then the user can select that is being done and then it notifies the customer with the notification. So think of this as a complete automation. Then on the other side, can have a self-altering screen as well, which is the chaos. From where? I mean, from there as well, the user should be able to complete the ordering for takeaway. And once this entire ecosystem is built, then we can work on the inventory management, back office stuff and other POS related modules."
+
+> "You have complete free hand only for this project to implement with top notch quality. The idea is we have to give the best possible user experience and easiest way for the user to set up and implement this particular entire workflow very easily."
+
+What this means:
+- MenuOnTV becomes a POS of its own. This replaces PRODUCT.md's "No POS of our own" and lifts D2's "where ordering stops".
+- **Built now:** ordering from a table or reception QR, kitchen displays with a cooking order, the guest's ready notification, a self-ordering kiosk for takeaway ("self-altering screen, the chaos" is read as a self-ordering kiosk), and a setup an owner finishes in minutes.
+- **Built later, in this order, each with its own PRD:** billing and GST invoices with payments, inventory, the back office (reports, staff, shifts), then the rest.
+- The work is on the branch `feature/ordering`. Merging and publishing wait for the founder's review.
+
+Calls HQ made, which the founder can overrule ([the PRD](prd/mt-107-ordering-end-to-end.md) has the details):
+- **No separate accept step.** An order goes straight into the kitchen's queue, and the cook's "Start" is the accept. The kitchen can still refuse an order or one dish, so D3's condition for place links holds.
+- **D3's 15-minute close now applies only to orders waiting for payment.** An order waiting its turn in a busy kitchen is not a missed order.
+- **"Pay first" is off by default,** for the counter too. With it on, an order reaches the kitchen once staff mark it paid.
+- **Kitchen displays and kiosks are paired like a TV** (MT-102), so they never sign out.
+- **No go-live flag.** Ordering is off for each restaurant until its owner turns it on.
+- **Privacy still holds:** no guest accounts, no phone numbers, no tracking. A guest who asks to be notified gives their browser's push address, which is kept with that order only and deleted when the order ends.
+- **Web push needs two keys on Netlify,** which only the founder can add. The code is built and stays quiet without them; the guest's open page still rings.

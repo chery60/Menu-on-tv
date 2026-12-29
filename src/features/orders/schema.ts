@@ -1,0 +1,124 @@
+import { z } from 'zod';
+import { MENU_LIMITS } from '@/features/menu/schema';
+
+/** Orders as stored, and what guests and kitchens may send (MT-107). Money is in paise; times are ISO strings. Safe to import in the browser. */
+
+export const ORDER_LIMITS = { lines: 30, perDish: 20, note: 80, pickupName: 30, reason: 80 } as const;
+/** Orders nobody has started yet, by where they came from, and for the whole restaurant. */
+export const ORDER_CAPS = { table: 10, reception: 40, kiosk: 40, restaurant: 60 } as const;
+
+const id = z.string().min(1).max(64);
+const time = z.string();
+const paise = z.number().int().min(0);
+
+export const SOURCES = ['table', 'reception', 'kiosk'] as const;
+export const SERVICES = ['dine-in', 'takeaway'] as const;
+/** Placed: nothing started. Preparing: at least one dish started. The last three are over. */
+export const ORDER_STATES = ['placed', 'preparing', 'ready', 'completed', 'cancelled', 'closed'] as const;
+/** `unavailable`: the kitchen ran out, so the line is off the order and its total. */
+export const LINE_STATES = ['waiting', 'cooking', 'done', 'unavailable'] as const;
+
+export type OrderSource = (typeof SOURCES)[number];
+export type OrderService = (typeof SERVICES)[number];
+export type OrderState = (typeof ORDER_STATES)[number];
+export type LineState = (typeof LINE_STATES)[number];
+
+export const orderLineSchema = z.object({
+  id,
+  itemId: id,
+  categoryId: id,
+  name: z.string(),
+  nameHi: z.string(),
+  diet: z.enum(['veg', 'nonveg']),
+  /** Empty when the dish has one price. */
+  size: z.string().max(MENU_LIMITS.sizeLabel),
+  paise,
+  quantity: z.number().int().min(1).max(ORDER_LIMITS.perDish),
+  note: z.string().max(ORDER_LIMITS.note),
+  state: z.enum(LINE_STATES),
+  startedAt: time.nullable(),
+  doneAt: time.nullable(),
+});
+
+export const orderSchema = z.object({
+  id,
+  restaurantId: id,
+  source: z.enum(SOURCES),
+  /** The table, the reception or the kiosk device the order came from; caps count by it. */
+  sourceId: id,
+  service: z.enum(SERVICES),
+  table: z.object({ id, name: z.string() }).nullable(),
+  /** The ordering day (it turns over at 04:00 outlet time), YYYY-MM-DD. */
+  businessDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  number: z.number().int().positive(),
+  pickupName: z.string().max(ORDER_LIMITS.pickupName),
+  lines: z.array(orderLineSchema).min(1).max(ORDER_LIMITS.lines),
+  totalPaise: paise,
+  state: z.enum(ORDER_STATES),
+  /** Why it was cancelled, in words a guest can read. */
+  reason: z.string().max(ORDER_LIMITS.reason).nullable(),
+  /** Pay first was on when it was placed: the kitchen doesn't see it until `paidAt` is set. */
+  payFirst: z.boolean(),
+  paidAt: time.nullable(),
+  refundedAt: time.nullable(),
+  /** Sent by the owner to try things out; never counted in sales. */
+  test: z.boolean(),
+  placedAt: time,
+  /** When it joined the kitchen's queue: when placed, or when paid if Pay first was on. */
+  queuedAt: time.nullable(),
+  readyAt: time.nullable(),
+  endedAt: time.nullable(),
+  updatedAt: time,
+});
+
+export type OrderLine = z.infer<typeof orderLineSchema>;
+export type Order = z.infer<typeof orderSchema>;
+
+export const isOver = (state: OrderState): boolean => state === 'completed' || state === 'cancelled' || state === 'closed';
+
+/** 32 random bytes made on the guest's device; the server keeps only their hash. */
+export const orderSecretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+/** What a guest's phone or a kiosk sends. Prices are never sent. */
+export const placeOrderSchema = z.object({
+  secret: orderSecretSchema,
+  service: z.enum(SERVICES),
+  /** Needed for eat in from the reception QR; ignored for a table's own QR. */
+  tableId: id.nullable(),
+  pickupName: z.string().trim().max(ORDER_LIMITS.pickupName, { error: `Keep the name to ${ORDER_LIMITS.pickupName} characters.` }),
+  lines: z
+    .array(
+      z.object({
+        itemId: id,
+        size: z.string().max(MENU_LIMITS.sizeLabel),
+        quantity: z.number().int().min(1).max(ORDER_LIMITS.perDish, { error: `You can order up to ${ORDER_LIMITS.perDish} of one dish.` }),
+        note: z.string().trim().max(ORDER_LIMITS.note, { error: `Keep each note to ${ORDER_LIMITS.note} characters.` }),
+      }),
+    )
+    .min(1, { error: 'Add a dish first.' })
+    .max(ORDER_LIMITS.lines, { error: `An order can have up to ${ORDER_LIMITS.lines} lines.` }),
+  /** The total the guest saw. If the menu's total differs, the order is refused with the new one (MT-99). */
+  seenTotalPaise: paise,
+});
+export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
+
+const lineIds = z.array(id).min(1).max(200);
+const orderId = id;
+
+/** Every tap on a kitchen display. Start, done and undo name lines, so one tap can cover the same dish in several orders. */
+export const kitchenMoveSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('start'), lineIds }),
+  /** Works on waiting lines too: a cook who forgot Start can still tap Done. */
+  z.object({ type: z.literal('done'), lineIds }),
+  /** Back one step: done to cooking, cooking to waiting. A Ready order goes back to being made. */
+  z.object({ type: z.literal('undo'), lineIds }),
+  /** Drops the dish from this order and marks it sold out today on every menu. */
+  z.object({ type: z.literal('unavailable'), lineId: id }),
+  z.object({ type: z.literal('complete'), orderId }),
+  /** A completed order back to Ready, for a mis-tap. */
+  z.object({ type: z.literal('reopen'), orderId }),
+  z.object({ type: z.literal('paid'), orderId }),
+  z.object({ type: z.literal('refunded'), orderId }),
+  z.object({ type: z.literal('cancel'), orderId, reason: z.string().trim().min(1).max(ORDER_LIMITS.reason) }),
+]);
+export type KitchenMove = z.infer<typeof kitchenMoveSchema>;

@@ -2,6 +2,8 @@
 
 Written 15 November 2026 by Product, from the founder's goal in [D2](decisions.md) and HQ's calls in [D3](decisions.md). Status: approved with changes by HQ, and the changes are folded in: HQ's review of PR #12 and D3 are now in this doc and in the tracker's Done-when lines, where QA tests them. The tracker holds each step as an item in the Orders area (MT-89 onwards, with MT-40 and MT-41); this doc is the map.
 
+**Changed by [D5](decisions.md), 29 December 2026.** The founder asked for a POS of our own, starting with ordering. [The MT-107 PRD](prd/mt-107-ordering-end-to-end.md) says what is being built and wins wherever this doc or the MT-89 to MT-92 PRDs differ: takeaway or eat-in at reception, several kitchen displays with a cooking order, no accept step, a kiosk, and "Where ordering stops" below no longer holds.
+
 ## The goal
 A guest sees the menu, orders, follows the order and is told when it's ready, at the table or for pickup. All of it runs from the owner's phone and the TV they already have, with no new accounts or keys.
 
