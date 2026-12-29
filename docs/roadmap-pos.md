@@ -28,7 +28,7 @@ We don't write tax rules from memory, and no card states one. Before MT-112's PR
 3. How must bills be numbered? What about two counters, a new financial year, or bills made while offline?
 4. How is a bill cancelled, corrected or refunded?
 5. How long must bills be kept, and in what form?
-6. When does a bill need the guest's details, for example for a business? We promise not to collect any.
+6. When does a bill need the guest's details, for example for a business? We promise no guest accounts, and no phone number to place an order.
 7. Must any restaurant report its bills to a government system, and do the rules ask anything of us as the software maker?
 8. What should the monthly file for the accountant hold (MT-117)?
 
