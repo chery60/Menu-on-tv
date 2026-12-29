@@ -67,6 +67,7 @@ function Visiting({ link, base, menu, refresh }: VisitingProps) {
         services={menu.services}
         tables={menu.tables}
         service={service}
+        lost={ordering.lost}
         onService={ordering.chooseService}
         onTable={ordering.chooseTable}
         onBack={menu.services.length > 1 ? () => ordering.chooseService(null) : undefined}

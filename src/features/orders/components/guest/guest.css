@@ -379,6 +379,10 @@ html:has(.od-panel[open]) {
   font-weight: 600;
 }
 
+.od-arrival .od-problem {
+  margin-top: 1rem;
+}
+
 .od-arrival .od-choices {
   flex: 1;
   margin-top: 1.5rem;

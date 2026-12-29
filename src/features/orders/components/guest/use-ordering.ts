@@ -30,6 +30,8 @@ export interface Ordering {
   readonly table: GuestTable | null;
   readonly pickupName: string;
   readonly problem: Problem | null;
+  /** Why the guest has to choose again: what they picked was turned off or removed since. */
+  readonly lost: string | null;
   readonly sending: boolean;
   /** The last change, for screen readers. */
   readonly said: string;
@@ -60,6 +62,11 @@ function chosenService(menu: GuestMenu, visit: Visit): OrderService | null {
   if (menu.services.length === 1) return menu.services[0] ?? null;
   // Someone who scanned the code on a table is sitting at it.
   return menu.table && menu.services.includes('dine-in') ? 'dine-in' : null;
+}
+
+function lostChoice(menu: GuestMenu, visit: Visit, table: GuestTable | null): string | null {
+  if (visit.service && !menu.services.includes(visit.service)) return visit.service === 'takeaway' ? 'We aren’t taking takeaway orders right now.' : 'We aren’t taking table orders right now.';
+  return visit.service === 'dine-in' && visit.tableId && !table ? 'That table isn’t taking orders any more. Pick yours again.' : null;
 }
 
 /** One guest's order, from an empty cart to a number: shared by the phone and the kiosk. */
@@ -158,6 +165,7 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
     table,
     pickupName: visit.pickupName,
     problem,
+    lost: lostChoice(menu, visit, table),
     sending,
     said,
     add: (dish, line) => changeCart(addLine(visit.cart, { itemId: dish.id, name: dish.name, ...line }), () => `${dish.name} added.`),

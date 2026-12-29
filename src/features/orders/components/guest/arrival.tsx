@@ -60,6 +60,8 @@ interface ArrivalProps {
   readonly services: readonly OrderService[];
   readonly tables: readonly GuestTable[];
   readonly service: OrderService | null;
+  /** Why they are asked again, when they had already chosen. */
+  readonly lost: string | null;
   readonly onService: (service: OrderService) => void;
   readonly onTable: (tableId: string) => void;
   /** Back from the tables to "Take away" or "Eat here"; absent when there is only one way to be served. */
@@ -67,7 +69,7 @@ interface ArrivalProps {
 }
 
 /** The first thing after the reception QR: how, then where. */
-export function Arrival({ restaurant, services, tables, service, onService, onTable, onBack }: ArrivalProps) {
+export function Arrival({ restaurant, services, tables, service, lost, onService, onTable, onBack }: ArrivalProps) {
   const askTable = service === 'dine-in';
   return (
     <main className="od-arrival">
@@ -75,6 +77,11 @@ export function Arrival({ restaurant, services, tables, service, onService, onTa
       <h1 key={String(askTable)} className="od-h1">
         {askTable ? 'Which table are you at?' : 'Take away or eat here?'}
       </h1>
+      {lost ? (
+        <p className="od-problem" role="status">
+          {lost}
+        </p>
+      ) : null}
       {askTable ? (
         <>
           <TableChoice tables={tables} chosen={null} onChoose={onTable} />
