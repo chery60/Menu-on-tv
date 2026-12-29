@@ -192,6 +192,7 @@ export function KitchenBoardView({ kitchen, board, fromOrders = false }: { reado
 
   const [next, ...then] = layout.waiting;
   const cookingCount = board.tickets.filter((ticket) => ticket.cooking).length;
+  const made = [...board.ready, ...board.recent];
   const quiet = layout.waiting.length === 0 && layout.columns.every((column) => column.length === 0);
   const problem = open?.kind === 'problem' ? byId.get(open.ticketId) : undefined;
   const shelves: readonly { readonly shelf: Shelf; readonly label: string; readonly count: number }[] = [
@@ -238,7 +239,7 @@ export function KitchenBoardView({ kitchen, board, fromOrders = false }: { reado
       {quiet ? (
         <div className="kds-quiet">
           <p>No orders to make.</p>
-          <p>{fromOrders && [...board.ready, ...board.recent].some((order) => order.test) ? 'Your test order is done. Guests’ orders arrive the same way, with a chime. Keep this page open and on screen.' : 'New orders show here with a chime. Keep this page open and on screen.'}</p>
+          <p>{fromOrders && made.length > 0 && made.every((order) => order.test) ? 'Your test order is done. Guests’ orders arrive the same way, with a chime. Keep this page open and on screen.' : 'New orders show here with a chime. Keep this page open and on screen.'}</p>
           {fromOrders ? (
             <Link href="/studio/orders" className="kds-button is-light">
               Go back to Orders
