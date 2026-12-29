@@ -19,6 +19,9 @@ Written 18 October 2026. The product plan is in the [platform plan](platform-pla
 | Owner app | `/studio`, `/studio/menu`, `/studio/restaurant`, `/studio/setup` | Restaurant accounts with owner and staff roles. Today (sold out, TVs, first-screen checklist), the phone-first menu editor with photos and a live preview, and the restaurant's details and people |
 | Dish photos | `GET /api/photos/<id>` | Shrunk on the phone, checked by their bytes, cached forever; TVs keep them offline |
 | Screen APIs | `/api/s/<token>/bundle`, `/events`, `/beat`; `/api/pairing/start`, `/api/pairing/<code>` | Versioned bundle with ETag, server-sent events, heartbeat with server time, pairing |
+| Ordering, guests | `/t/<link>`, `/o/<secret>`, `/kiosk/<token>`; `/api/t/*`, `/api/o/*`, `/api/kiosk/*` | The menu from a table's or the reception's QR code, or a kiosk; the cart; and one order followed live (MT-107). The routes and what they answer are listed in `src/features/orders/contract.ts` |
+| Ordering, kitchen | `/k/<token>`; `/api/kitchen/<token>/board`, `/events`, `/moves` | A kitchen display: tickets in cooking order, by station. Asking for its board or its events says it is on, and guests can order only while one is |
+| Ordering, owner | `/studio/orders` | Setup, QR cards, devices and today's orders. Rules are pure functions in `src/features/orders`; the loaders are in `studio.ts` |
 | Hosting and storage | `netlify.toml`, `netlify/database/migrations`, `src/lib/document-store.ts` | Netlify, with data in Netlify Database (Postgres) and dish photos in Netlify Blobs; JSON files in `data/` locally (ADR-009) |
 
 The rest of this document is the design for v0 onwards; the player section marks what is built.
@@ -81,6 +84,8 @@ Two findings from the run changed the code: rate limits on screen routes count e
 | `promos` | id, restaurant_id, kind, label, headline, line, price_paise, was_price_paise, media_key, qr_url, starts_at, ends_at |
 | `screens` | id, outlet_id, token_hash, pairing_code, layout, theme, bilingual, dayparts, last_seen_at, last_version |
 | `play_log` | screen_id, hour, slide_ref, plays (aggregated hourly) |
+| `orders` (built, ADR-010) | id, restaurant_id, secret_hash, business_day, number, placed_at, ended_at, tick_at, push, body |
+| `device_checkins` (built, ADR-010) | device_id, restaurant_id, seen_at |
 | `subscriptions` | restaurant_id, plan, screens, razorpay_subscription_id, status |
 | v2: `advertisers`, `campaigns`, `bookings`, `approvals`, `ledger_entries`, `payouts` | |
 
@@ -143,12 +148,25 @@ Prices are integers in paise. Every query is scoped to a restaurant through one 
   - **Still to open (MT-14):** Resend for email codes and Twilio for +91 text codes (until then a test site may set `SIGN_IN_CODES_ON_SCREEN=true`, which lets anyone sign in as anyone), Razorpay (v1), WhatsApp Business (v1), and an Anthropic key for menu photos (MT-19).
 - **Consequences:** one place to deploy, data and photos survive deploys, and a deploy preview gets its own copy of the database. Netlify Database needs a credit-based Netlify plan. Each TV holds one function open about 50 seconds a minute and its stream reads the documents every 3 seconds; fine for a pilot of tens of TVs, and the pub/sub channel in ADR-004 replaces it before hundreds.
 
+### ADR-010: Orders get a table; ordering settings stay a document (29 December 2026)
+- **Context:** every restaurant's data so far is one JSON document per kind, and each write takes the whole document (ADR-009). Orders are written by many guests and several displays at once, so they would queue behind each other across every restaurant. D3 asks for a table.
+- **Decision:**
+  - **Orders** are rows in `orders`: the order is the `body` JSON, and the columns are only what we look it up by. `OrdersRepository` has a Postgres version and a JSON-file version (`data/orders.json`, for local work), and one set of tests runs against both.
+  - **Placing** takes a lock per restaurant (`pg_advisory_xact_lock`), then finds a repeat by the hash of the guest's secret, checks the caps, takes the next number and inserts, all in one transaction. A unique key on restaurant, ordering day and number backs it up. **Moves** lock only their own rows, always in id order, so two stations finishing together make the order Ready exactly once and never deadlock.
+  - **The clock is a function** (`tick` in `lifecycle.ts`): unpaid Pay first orders close after 15 minutes, Ready ones complete after 45 minutes, anything else unfinished closes after 6 hours, and names and notes go before 24 hours. Every read applies it, so nobody sees an order that should be over. A sweep saves the result and deletes orders after 30 days; it runs after each order write, for all restaurants, a batch at a time.
+  - **Settings, places, stations and devices** are one document, `ordering`, because only owners change them, and rarely. Place links are kept as they are so a card can be reprinted (D3); device tokens are kept only as hashes.
+  - **Check-ins** ("this display is on") have a table of their own beside the orders, so a display's heartbeat never rewrites the settings.
+  - **A dish's station** is worked out when a board is read, from its category and today's settings. Removing a station can't strand a dish.
+  - **Ready alerts** use web push (the `web-push` package) with keys from the environment, and only to the push services of Chrome, Firefox, Safari and Edge. The browser's address sits with its order and goes when the order ends.
+- **Consequences:** a busy restaurant slows only itself. The sweep needs traffic: if no restaurant at all takes an order for a day, old names stay in storage, though no page shows them, until the next order anywhere; a scheduled job closes that gap. Each open guest page and display holds a stream that reads every 3 seconds, as TVs do, so the pub/sub channel in ADR-004 comes sooner. On a network that drops streams, a display still asks for its board every 25 seconds.
+
 ## Security and privacy
 
 - No cameras, microphones or guest identifiers anywhere. Play counts only.
 - Public endpoints (bundle, events, beat, pairing, photos, early access, sign-in) are rate-limited and validated with zod.
 - Owner sign-in: 6-digit codes, hashed with their challenge id, 5 tries, 10 minutes, a new code replaces the old, 30 seconds between codes and 5 an hour per address, plus per-connection limits. Text messages go only to +91 numbers. Sessions are 32 random bytes in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` in production), stored as a hash, 30 days.
 - Every owner Server Action checks the session and the role itself and scopes data to the member's restaurant (`src/app/studio/guard.ts`); tests call the actions signed out, as staff and as another restaurant's owner.
+- Ordering: a guest's status secret and every kitchen and kiosk token are stored only as hashes. A kitchen's moves reach only its own restaurant's orders. `/t`, `/o`, `/k` and `/kiosk` send `Referrer-Policy: no-referrer` and `noindex`, because the address is the key. Prices from a phone are never used.
 - Screen tokens hashed at rest; bundles contain only public menu data.
 - Security headers on every response (see `next.config.ts`); the tracker is behind Basic Auth in production and never indexed.
-- Logs never contain phone numbers, emails, names or codes (`src/lib/logger.ts`). Owner data files are gitignored.
+- Logs never contain phone numbers, emails, names, codes, order notes, links, tokens or push addresses (`src/lib/logger.ts`). Owner data files are gitignored.
