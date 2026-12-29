@@ -23,6 +23,10 @@ describe('RateLimiter', () => {
 });
 
 describe('clientKey', () => {
+  it('trusts the address Netlify saw over anything the client can send', () => {
+    expect(clientKey(new Headers({ 'x-nf-client-connection-ip': '203.0.113.9', 'x-forwarded-for': '1.2.3.4, 203.0.113.9', 'x-real-ip': '1.2.3.4' }))).toBe('203.0.113.9');
+  });
+
   it('uses the first forwarded address', () => {
     expect(clientKey(new Headers({ 'x-forwarded-for': '203.0.113.5, 10.0.0.1' }))).toBe('203.0.113.5');
   });
