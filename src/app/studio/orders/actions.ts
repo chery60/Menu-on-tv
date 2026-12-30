@@ -5,8 +5,9 @@ import { revokeSession, sessionHash, type RestaurantAccess } from '@/features/ac
 import { getMenusRepository } from '@/features/menu/repository';
 import { MENU_LIMITS } from '@/features/menu/schema';
 import { billDetailsSchema, type BillDetails } from '@/features/orders/bill';
-import { takePayment } from '@/features/orders/billing';
-import type { PaymentState } from '@/features/orders/billing-contract';
+import { loadBill, takePayment } from '@/features/orders/billing';
+import type { BillSlipState, PaymentState } from '@/features/orders/billing-contract';
+import { billSlip } from '@/features/orders/print/slip';
 import { changeCounterOrder, placeCounterOrder } from '@/features/orders/counter';
 import { orderChangeSchema, type CounterState, type OrderChange } from '@/features/orders/counter-contract';
 import { cancelWaiting, moveOrders } from '@/features/orders/kitchen';
@@ -235,6 +236,15 @@ export async function takePaymentAction(request: PayRequest): Promise<PaymentSta
     if (!parsed.success) return problem(parsed.error);
     const { id: billId, number, totalPaise } = await takePayment(restaurant, parsed.data, role === 'owner', new Date());
     return { status: 'ok', bill: { billId, number, totalPaise } };
+  });
+}
+
+export async function billSlipAction(billId: string): Promise<BillSlipState> {
+  return guarded(EVERYONE, 'bills.slip_failed', async ({ restaurant }): Promise<BillSlipState> => {
+    const parsed = z.string().min(1).max(64).safeParse(billId);
+    const found = parsed.success ? await loadBill(restaurant, parsed.data) : null;
+    if (!found) return { status: 'error', message: 'That bill isn’t here.' };
+    return { status: 'ok', slip: billSlip(found) };
   });
 }
 

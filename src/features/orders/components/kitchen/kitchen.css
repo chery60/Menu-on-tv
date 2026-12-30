@@ -728,6 +728,23 @@ html:has(.kds) {
   height: 2rem;
 }
 
+/* Its own row, so it can't cover a message about the internet or a ticket. */
+.kds-stuck {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 1.15rem;
+}
+
+.kds-stuck p {
+  flex: 1 1 16rem;
+}
+
 .kds-ask {
   margin-bottom: 1rem;
   font-size: 1.35rem;

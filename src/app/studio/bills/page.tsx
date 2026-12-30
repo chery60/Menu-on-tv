@@ -3,11 +3,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
-import { card, field, heading, label, quiet, textLink } from '@/components/owner/ui';
+import { card, field, heading, hint, label, primary, quiet, textLink } from '@/components/owner/ui';
 import { requireRestaurant } from '@/features/accounts/session';
 import { METHOD_NAMES, PAY_METHODS } from '@/features/orders/bill';
 import { loadBills } from '@/features/orders/billing';
 import { rupees } from '@/features/orders/components/guest/cart';
+import { PrinterSetup } from '@/features/orders/components/printing/printer-setup';
 
 export const metadata: Metadata = {
   title: 'Bills',
@@ -76,6 +77,12 @@ async function BillsContent({ searchParams }: PageProps<'/studio/bills'>) {
             </li>
           ))}
         </ul>
+      </section>
+      <section id="printer" aria-labelledby="printer-title" className={`${card} scroll-mt-6`}>
+        <h2 id="printer-title" className={heading}>
+          Receipt printer.
+        </h2>
+        <PrinterSetup buttons={{ primary, quiet: `${quiet} h-12`, note: hint }} />
       </section>
     </div>
   );

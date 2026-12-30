@@ -8,9 +8,11 @@ import { closeSheet, Sheet } from '@/features/menu/components/sheet';
 import { BILL_LIMITS, discountPaise, METHOD_NAMES, PAY_METHODS, type Discount, type PayMethod } from '../../bill';
 import type { BillingActions, PaymentState } from '../../billing-contract';
 import type { OrderRow } from '../../setup-contract';
+import { usePrinter } from '../../print/printer';
 import { rupees } from '../guest/cart';
 import { newOrderSecret } from '../guest/order-api';
 import { Check } from '../studio/controls';
+import { useSlip } from './print';
 import { useRun } from '../studio/use-run';
 
 type Way = PayMethod | 'mix';
@@ -150,9 +152,16 @@ function PaymentFields({ way, onWay, amounts, onAmounts, given, onGiven, duePais
   );
 }
 
-function Paid({ bill, changePaise, onLeave }: { readonly bill: NonNullable<PaymentState['bill']>; readonly changePaise: number; readonly onLeave: () => void }) {
+function Paid({ bill, changePaise, loadSlip, onLeave }: { readonly bill: NonNullable<PaymentState['bill']>; readonly changePaise: number; readonly loadSlip: BillingActions['billSlipAction']; readonly onLeave: () => void }) {
   const id = useId();
   const done = useRef<HTMLButtonElement>(null);
+  const printer = usePrinter();
+  const { pending, state, print } = useSlip();
+  const load = async () => {
+    const { slip } = await loadSlip(bill.billId);
+    if (!slip) throw new Error('No such bill');
+    return slip;
+  };
   // The button that was tapped is gone: carry on from here, and have this read out.
   useEffect(() => done.current?.focus(), []);
   return (
@@ -166,13 +175,19 @@ function Paid({ bill, changePaise, onLeave }: { readonly bill: NonNullable<Payme
         <button ref={done} type="button" aria-describedby={id} className={primary} onClick={() => closeSheet(done.current)}>
           Done
         </button>
+        {printer ? (
+          <button type="button" className={`${quiet} h-12`} disabled={pending} onClick={() => void print(load)}>
+            <Busy pending={pending}>Print the bill</Busy>
+          </button>
+        ) : null}
         <Link href={`/studio/bills/${bill.billId}`} onClick={onLeave} className={`${quiet} h-12`}>
-          Open or print the bill
+          {printer ? 'Open the bill' : 'Open or print the bill'}
         </Link>
         <Link href="/studio/orders/new" onClick={onLeave} className={`${quiet} h-12`}>
           New order
         </Link>
       </div>
+      <Feedback state={state} />
     </div>
   );
 }
@@ -183,13 +198,14 @@ interface TakePaymentProps {
   readonly orders: readonly OrderRow[];
   readonly canDiscount: boolean;
   readonly take: BillingActions['takePaymentAction'];
+  readonly loadSlip: BillingActions['billSlipAction'];
   readonly onClose: () => void;
   /** Paid, and going to another page: this one stays behind it, so it lets go of the payment. */
   readonly onLeave: () => void;
 }
 
 /** Takes the money for one order, or for a table's unpaid orders together, and makes the bill (MT-103, MT-113). */
-export function TakePayment({ title, orders, canDiscount, take, onClose, onLeave }: TakePaymentProps) {
+export function TakePayment({ title, orders, canDiscount, take, loadSlip, onClose, onLeave }: TakePaymentProps) {
   const router = useRouter();
   const [left, setLeft] = useState<readonly string[]>([]);
   const [draft, setDraft] = useState<DiscountDraft | null>(null);
@@ -237,7 +253,7 @@ export function TakePayment({ title, orders, canDiscount, take, onClose, onLeave
   return (
     <Sheet title={title} held={pending} onClose={onClose}>
       {paid ? (
-        <Paid {...paid} onLeave={onLeave} />
+        <Paid {...paid} loadSlip={loadSlip} onLeave={onLeave} />
       ) : orders.length === 0 ? (
         <>
           <p className="text-night-soft">Nothing is left to pay here.</p>

@@ -198,13 +198,14 @@ interface LiveOrdersProps {
   readonly now: number;
   readonly move: Move;
   readonly take: BillingActions['takePaymentAction'];
+  readonly loadSlip: BillingActions['billSlipAction'];
   readonly canDiscount: boolean;
   /** Open the payment for this order's table, or for the order, straight away. */
   readonly payFor: string | null;
 }
 
 /** Today's orders at the counter, live, for owners and staff. */
-export function LiveOrders({ orders, now, move, take, canDiscount, payFor }: LiveOrdersProps) {
+export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, payFor }: LiveOrdersProps) {
   const router = useRouter();
   const tabs = unpaidTabs(orders);
   const [paying, setPaying] = useState<Pick<Tab, 'id' | 'title'> | null>(() => tabs.find((tab) => tab.orders.some((order) => order.orderId === payFor)) ?? null);
@@ -313,6 +314,7 @@ export function LiveOrders({ orders, now, move, take, canDiscount, payFor }: Liv
           orders={tabs.find((tab) => tab.id === paying.id)?.orders ?? []}
           canDiscount={canDiscount}
           take={take}
+          loadSlip={loadSlip}
           // Opened by its address, it closes with it, so a reload doesn't open it again.
           onClose={() => (payFor ? router.replace('/studio/orders', { scroll: false }) : setPaying(null))}
           onLeave={() => setPaying(null)}

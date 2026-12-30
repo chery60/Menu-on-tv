@@ -1,5 +1,6 @@
 import type { ActionState } from '@/app/studio/action-state';
 import type { Bill, BillDetails, BillPayment, PayMethod, Takings } from './bill';
+import type { BillSlip } from './print/slip';
 import type { PayRequest } from './settle';
 
 /** What the bill pages and the payment sheet read and call. Types only. */
@@ -40,9 +41,15 @@ export interface PaymentState extends ActionState {
   readonly bill?: { readonly billId: string; readonly number: number; readonly totalPaise: number };
 }
 
+export interface BillSlipState extends ActionState {
+  readonly slip?: BillSlip;
+}
+
 export interface BillingActions {
   /** Owners and staff; a discount needs an owner, or the owner's permission. */
   takePaymentAction(request: PayRequest): Promise<PaymentState>;
+  /** A bill to print, for owners and staff. Asked for on its own, so a payment never waits for it. */
+  billSlipAction(billId: string): Promise<BillSlipState>;
   /** Owners only. */
   saveBillDetailsAction(details: BillDetails): Promise<ActionState>;
   setStaffDiscountsAction(allowed: boolean): Promise<ActionState>;

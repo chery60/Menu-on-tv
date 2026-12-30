@@ -26,7 +26,7 @@ const bill = { billId: 'b1', number: 7, totalPaise: 10_000 };
 const tap = (name: string | RegExp): boolean => fireEvent.click(screen.getByRole('button', { name, hidden: true }));
 const ready = (): Promise<void> => waitFor(() => expect(screen.getByRole('button', { name: 'Record ₹100', hidden: true })).toHaveProperty('disabled', false));
 const show = (take: (request: PayRequest) => Promise<object>, orders = [row(1)]) =>
-  render(createElement(TakePayment, { title: 'Payment', orders, canDiscount: true, take: take as never, onClose: vi.fn(), onLeave: vi.fn() }));
+  render(createElement(TakePayment, { title: 'Payment', orders, canDiscount: true, take: take as never, loadSlip: vi.fn(), onClose: vi.fn(), onLeave: vi.fn() }));
 
 it('sends the same payment again with the same key, and a different one with another', async () => {
   const take = vi.fn().mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ status: 'error', message: 'Order 1 is already paid.' });
@@ -52,7 +52,7 @@ it('still says why a payment was refused when nothing is left to pay', async () 
   tap('Cash');
   tap('Record ₹100');
   await screen.findByText('Order 1 is already paid.');
-  rerender(createElement(TakePayment, { title: 'Payment', orders: [], canDiscount: true, take: take as never, onClose: vi.fn(), onLeave: vi.fn() }));
+  rerender(createElement(TakePayment, { title: 'Payment', orders: [], canDiscount: true, take: take as never, loadSlip: vi.fn(), onClose: vi.fn(), onLeave: vi.fn() }));
   expect(screen.getByText('Nothing is left to pay here.')).toBeTruthy();
   expect(screen.getByText('Order 1 is already paid.')).toBeTruthy();
 });

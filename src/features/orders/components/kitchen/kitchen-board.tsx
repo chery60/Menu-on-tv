@@ -1,15 +1,17 @@
 'use client';
 
-import { AlertTriangle, LoaderCircle, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { AlertTriangle, LoaderCircle, Printer, Undo2, Volume2, VolumeX } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BoardTicket, BoardTotal, KitchenBoard } from '../../contract';
 import type { KitchenMove } from '../../schema';
 import { EMPTY_LAYOUT, settle } from './board-view';
-import { ProblemDialog, ShelfDialog, type Act, type Shelf } from './dialogs';
+import { PrinterSetup } from '../printing/printer-setup';
+import { KitchenDialog, ProblemDialog, ShelfDialog, type Act, type Shelf } from './dialogs';
 import './kitchen.css';
 import { Ticket, type Place } from './ticket';
 import type { Kitchen } from './use-kitchen';
+import { useTicketPrinter } from './use-ticket-printer';
 
 /** The list waits this long after a finger lifts before it moves. */
 const HOLD_MS = 700;
@@ -134,7 +136,8 @@ export function KitchenBoardView({ kitchen, board, fromOrders = false }: { reado
   const held = useHeld();
   const now = useNow(kitchen.clockOffset);
   const { ref: cookingRef, count: columnCount } = useColumns();
-  const [open, setOpen] = useState<{ readonly kind: 'problem'; readonly ticketId: string } | { readonly kind: 'shelf'; readonly shelf: Shelf } | null>(null);
+  const [open, setOpen] = useState<{ readonly kind: 'problem'; readonly ticketId: string } | { readonly kind: 'shelf'; readonly shelf: Shelf } | { readonly kind: 'printer' } | null>(null);
+  const { stuck, tryAgain, putAside } = useTicketPrinter(board);
   const [placed, setPlaced] = useState({ board: null as KitchenBoard | null, leaving, columnCount, layout: EMPTY_LAYOUT });
   // Tickets move only between touches: while a finger is down, the places stay and only what's on each ticket changes.
   if (!held && (placed.board !== board || placed.leaving !== leaving || placed.columnCount !== columnCount)) {
@@ -203,38 +206,60 @@ export function KitchenBoardView({ kitchen, board, fromOrders = false }: { reado
 
   return (
     <main className="kds">
-      <header className="kds-bar">
-        <div className="kds-title">
-          <h1>{board.display}</h1>
-          <p>
-            {kitchen.soundOn ? <Volume2 aria-label="Sound on" /> : <VolumeX aria-label="Sound off" />}
-            {new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' }).format(now)}
-          </p>
-        </div>
-        <div className="kds-undo" aria-live="polite">
-          {lastTap ? (
-            <>
-              <p>{lastTap.text}</p>
-              {lastTap.moves.length > 0 ? (
-                <button type="button" className="kds-button is-light" onClick={() => allowed('undo') && undo(lastTap.moves)}>
-                  <Undo2 aria-hidden="true" />
-                  Undo
+      <div>
+        <header className="kds-bar">
+          <div className="kds-title">
+            <h1>{board.display}</h1>
+            <p>
+              {kitchen.soundOn ? <Volume2 aria-label="Sound on" /> : <VolumeX aria-label="Sound off" />}
+              {new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' }).format(now)}
+            </p>
+          </div>
+          <div className="kds-undo" aria-live="polite">
+            {lastTap ? (
+              <>
+                <p>{lastTap.text}</p>
+                {lastTap.moves.length > 0 ? (
+                  <button type="button" className="kds-button is-light" onClick={() => allowed('undo') && undo(lastTap.moves)}>
+                    <Undo2 aria-hidden="true" />
+                    Undo
+                  </button>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+          <nav className="kds-shelves" aria-label="Orders off the board">
+            {shelves
+              .filter(({ shelf, count }) => shelf !== 'unpaid' || count > 0)
+              .map(({ shelf, label, count }) => (
+                <button key={shelf} type="button" className={`kds-shelf ${count > 0 ? 'has-some' : ''}`} onClick={() => setOpen({ kind: 'shelf', shelf })}>
+                  {label}
+                  {count > 0 ? <strong>{count}</strong> : null}
                 </button>
-              ) : null}
-            </>
-          ) : null}
-        </div>
-        <nav className="kds-shelves" aria-label="Orders off the board">
-          {shelves
-            .filter(({ shelf, count }) => shelf !== 'unpaid' || count > 0)
-            .map(({ shelf, label, count }) => (
-              <button key={shelf} type="button" className={`kds-shelf ${count > 0 ? 'has-some' : ''}`} onClick={() => setOpen({ kind: 'shelf', shelf })}>
-                {label}
-                {count > 0 ? <strong>{count}</strong> : null}
-              </button>
-            ))}
-        </nav>
-      </header>
+              ))}
+            <button type="button" className="kds-shelf" onClick={() => setOpen({ kind: 'printer' })}>
+              <Printer aria-hidden="true" />
+              Printer
+            </button>
+          </nav>
+        </header>
+        {stuck ? (
+          <div className="kds-stuck" role="alert">
+            <p>
+              <strong>
+                Not printed: {stuck.orders.length === 1 ? 'order' : 'orders'} {stuck.orders.join(', ')}.
+              </strong>{' '}
+              {stuck.why}
+            </p>
+            <button type="button" className="kds-button is-plain" onClick={putAside}>
+              Leave it
+            </button>
+            <button type="button" className="kds-button is-start" onClick={tryAgain}>
+              Try again
+            </button>
+          </div>
+        ) : null}
+      </div>
 
       {quiet ? (
         <div className="kds-quiet">
@@ -279,6 +304,11 @@ export function KitchenBoardView({ kitchen, board, fromOrders = false }: { reado
       </footer>
 
       {problem ? <ProblemDialog key={problem.id} ticket={problem} onAct={tryAct} onClose={() => setOpen(null)} /> : null}
+      {open?.kind === 'printer' ? (
+        <KitchenDialog title="Printer" onClose={() => setOpen(null)}>
+          <PrinterSetup kitchen buttons={{ primary: 'kds-button is-start', quiet: 'kds-button is-plain', note: 'kds-ask' }} />
+        </KitchenDialog>
+      ) : null}
       {open?.kind === 'shelf' ? (
         <ShelfDialog
           key={open.shelf}

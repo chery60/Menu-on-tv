@@ -23,7 +23,7 @@ async function AmountContent({ searchParams }: PageProps<'/studio/bills/amount'>
   return (
     <>
       <div className="bill-hide mb-6 flex flex-wrap gap-2">
-        <PrintBill />
+        <PrintBill bill={{ ...amount, number: null }} />
         <Link href={`/studio/orders?pay=${ids[0]}`} className={`${quiet} h-12`}>
           Take payment
         </Link>

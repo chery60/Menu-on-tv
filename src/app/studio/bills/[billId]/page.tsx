@@ -9,6 +9,7 @@ import { requireRestaurant } from '@/features/accounts/session';
 import { loadBill } from '@/features/orders/billing';
 import { PrintBill } from '@/features/orders/components/billing/print';
 import { Receipt } from '@/features/orders/components/billing/receipt';
+import { billSlip } from '@/features/orders/print/slip';
 
 export const metadata: Metadata = {
   title: 'Bill',
@@ -20,7 +21,8 @@ async function BillContent({ params }: PageProps<'/studio/bills/[billId]'>) {
   const { restaurant } = await requireRestaurant(`/studio/bills/${encodeURIComponent(billId)}`);
   const found = await loadBill(restaurant, billId);
   if (!found) notFound();
-  const { bill, payments, timeZone } = found;
+  const { bill } = found;
+  const slip = billSlip(found);
   return (
     <>
       <div className="bill-hide mb-6">
@@ -29,9 +31,9 @@ async function BillContent({ params }: PageProps<'/studio/bills/[billId]'>) {
           Bills
         </Link>
         <h1 className="mt-1 mb-4 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">Bill {bill.number}.</h1>
-        <PrintBill />
+        <PrintBill bill={slip} />
       </div>
-      <Receipt {...bill} at={bill.createdAt} payments={payments} timeZone={timeZone} />
+      <Receipt {...slip} />
     </>
   );
 }
