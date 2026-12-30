@@ -14,6 +14,7 @@ import { isAwaitingPayment, isUnclaimed, OrderingError, refundPaise } from './li
 import { getOrderingRepository } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
 import { priceCart } from './pricing';
+import { sameDishTogether } from './same-dish';
 import { isOver, type Order } from './schema';
 import { DEFAULT_PREP_MINUTES } from './sequence';
 import { isUnpaid } from './settle';
@@ -97,7 +98,7 @@ function toRow(order: Order, since: Date): OrderRow {
     placedAt: order.placedAt,
     totalPaise: order.totalPaise,
     canReopen: order.state === 'completed' && (order.endedAt ?? '') >= since.toISOString(),
-    dishes: order.lines.map(({ quantity, name, size, note, state }) => ({ text: `${quantity} × ${name}${size ? ` (${size})` : ''}`, note, unavailable: state === 'unavailable' })),
+    dishes: sameDishTogether(order.lines).map(({ quantity, name, size, note, state }) => ({ text: `${quantity} × ${name}${size ? ` (${size})` : ''}`, note, unavailable: state === 'unavailable' })),
   };
 }
 
