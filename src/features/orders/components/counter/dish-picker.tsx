@@ -1,7 +1,7 @@
 'use client';
 
 import { Search } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { fieldBox } from '@/components/owner/ui';
 import { DietMark } from '@/features/menu/components/item-row';
 import { closeSheet, Sheet } from '@/features/menu/components/sheet';
@@ -72,6 +72,7 @@ function SizeSheet({ dish, onAdd, onClose }: { readonly dish: GuestDish; readonl
 export function DishPicker({ categories, cart, onAdd }: PickerProps) {
   const [typed, setTyped] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [sizing, setSizing] = useState<GuestDish | null>(null);
   const query = typed.trim().toLowerCase();
   const found = categories
@@ -79,45 +80,61 @@ export function DishPicker({ categories, cart, onAdd }: PickerProps) {
     .map((category) => ({ ...category, dishes: category.dishes.filter((dish) => matches(dish, query)) }))
     .filter((category) => category.dishes.length > 0);
   const pick = (dish: GuestDish): void => (dish.prices.length > 1 ? setSizing(dish) : onAdd(dish, dish.prices[0]?.size ?? ''));
+  /** Narrowing the list from far down it would leave staff looking at its end, or at nothing. */
+  const toTop = (): void => {
+    if ((list.current?.getBoundingClientRect().top ?? 0) < 0) list.current?.scrollIntoView();
+  };
   const first = found.flatMap((category) => category.dishes).find((dish) => !dish.soldOut);
 
   return (
-    <div className="space-y-4">
-      <form
-        role="search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (query === '' || !first) return;
-          pick(first);
-          setTyped('');
-        }}
-        className="relative"
-      >
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-night-dim" aria-hidden="true" />
-        <input type="search" value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="Find a dish" aria-label="Find a dish. Enter adds the first one." autoComplete="off" enterKeyHint="done" className={`${fieldBox} w-full pl-11`} />
-      </form>
-      {categories.length > 1 && query === '' ? (
-        <div role="group" aria-label="Categories" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-          {[{ id: null, name: 'All' }, ...categories].map(({ id, name }) => (
-            <button key={id ?? 'all'} type="button" aria-pressed={chosen === id} onClick={() => setChosen(id)} className={`h-11 shrink-0 border px-4 text-sm font-semibold ${chosen === id ? 'border-night bg-night text-mist' : 'border-night/30 bg-page hover:border-night'}`}>
-              {name}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {found.length === 0 ? <p className="border border-hairline bg-page p-5 text-night-soft">{query === '' ? 'Nothing on your menu is served at this hour.' : `No dish matches “${typed.trim()}”.`}</p> : null}
-      {found.map((category) => (
-        <section key={category.id} aria-label={category.name}>
-          <h2 className="mb-2 font-semibold">{category.name}</h2>
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {category.dishes.map((dish) => (
-              <li key={dish.id} className="flex">
-                <DishTile dish={dish} count={quantityOf(cart, dish.id)} full={roomFor(cart, dish.id) === 0} onPick={() => pick(dish)} />
-              </li>
+    <div>
+      {/* Stays in reach while the dishes scroll under it: a long menu is worked from here. */}
+      <div className="sticky top-14 z-10 -mx-4 space-y-3 bg-mist px-4 py-3 sm:top-16 sm:mx-0 sm:px-0">
+        <form
+          role="search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (query === '' || !first) return;
+            pick(first);
+            setTyped('');
+          }}
+          className="relative"
+        >
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-night-dim" aria-hidden="true" />
+          <input type="search" value={typed} onChange={(event) => {
+              setTyped(event.target.value);
+              toTop();
+            }} placeholder="Find a dish" aria-label="Find a dish. Enter adds the first one." autoComplete="off" enterKeyHint="done" className={`${fieldBox} w-full pl-11`} />
+        </form>
+        {categories.length > 1 && query === '' ? (
+          <div role="group" aria-label="Categories" className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+            {[{ id: null, name: 'All' }, ...categories].map(({ id, name }) => (
+              <button key={id ?? 'all'} type="button" aria-pressed={chosen === id} onClick={() => {
+                  setChosen(id);
+                  toTop();
+                }} className={`h-11 shrink-0 border px-4 text-sm font-semibold ${chosen === id ? 'border-night bg-night text-mist' : 'border-night/30 bg-page hover:border-night'}`}>
+                {name}
+              </button>
             ))}
-          </ul>
-        </section>
-      ))}
+          </div>
+        ) : null}
+      </div>
+      {/* The space above it is what the bars cover. */}
+      <div ref={list} className="scroll-mt-48 space-y-4 pt-1">
+        {found.length === 0 ? <p className="border border-hairline bg-page p-5 text-night-soft">{query === '' ? 'Nothing on your menu is served at this hour.' : `No dish matches “${typed.trim()}”.`}</p> : null}
+        {found.map((category) => (
+          <section key={category.id} aria-label={category.name}>
+            <h2 className="mb-2 font-semibold">{category.name}</h2>
+            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {category.dishes.map((dish) => (
+                <li key={dish.id} className="flex">
+                  <DishTile dish={dish} count={quantityOf(cart, dish.id)} full={roomFor(cart, dish.id) === 0} onPick={() => pick(dish)} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
       {sizing ? <SizeSheet dish={sizing} onAdd={onAdd} onClose={() => setSizing(null)} /> : null}
     </div>
   );

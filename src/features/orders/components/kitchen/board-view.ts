@@ -7,6 +7,9 @@ import type { KitchenMove, OrderService } from '../../schema';
  */
 
 const MINUTE = 60_000;
+/** In minutes. */
+const HOUR = 60;
+const DAY = 24 * HOUR;
 
 const isOpen = (line: BoardLine): boolean => line.state === 'waiting' || line.state === 'cooking';
 export const openLines = (ticket: BoardTicket): readonly BoardLine[] => ticket.lines.filter(isOpen);
@@ -17,7 +20,11 @@ const idsOf = (lines: readonly BoardLine[]): readonly string[] => lines.map((lin
 export const minutesSince = (time: string, now: number): number => Math.max(0, Math.floor((now - Date.parse(time)) / MINUTE));
 export function agoText(time: string, now: number): string {
   const minutes = minutesSince(time, now);
-  return minutes === 0 ? 'just now' : `${minutes} min ago`;
+  if (minutes === 0) return 'just now';
+  if (minutes < HOUR) return `${minutes} min ago`;
+  if (minutes < DAY) return `${[`${Math.floor(minutes / HOUR)} h`, minutes % HOUR === 0 ? '' : `${minutes % HOUR} min`].filter(Boolean).join(' ')} ago`;
+  const days = Math.floor(minutes / DAY);
+  return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 export const minutesLate = (ticket: BoardTicket, now: number): number => Math.floor((now - Date.parse(ticket.dueAt)) / MINUTE);
 

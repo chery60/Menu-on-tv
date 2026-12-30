@@ -142,3 +142,14 @@ Calls HQ made, which the founder can overrule:
 - **Staff can take orders, payments and give refunds. Discounts are for owners,** unless an owner lets staff give them.
 - **Combo and happy-hour prices are charged everywhere:** the QR menu, the kiosk and the counter.
 - **Not for real restaurants yet.** The live site still shows sign-in codes on screen (MT-14), so anyone who knows an owner's email could open their takings. That has to be fixed before billing is published.
+
+## D8: Improve what's there, show it in a film, then build on
+
+2026-12-30
+
+> "Proceed with next. Set of development. But here before proceeding, first check if our UX in the platform is the best. Just evaluate that and if you think we can improve it, then improve and then only proceed with the next development. And also before proceeding, till now whatever that we have built, use your entire creativity and create one demo video."
+
+What this means:
+- **A walk of every screen first,** as a new owner, a busy counter, a guest, a cook and a kiosk. What slowed people down was fixed before anything new: Today shows orders and money, sold out is one search away, guests can search and pick Veg only, and the counter's dish search stays in reach.
+- **One film** of the whole product, made from the real screens.
+- **Then receipt printing** (MT-114), next in [the roadmap](roadmap-pos.md).

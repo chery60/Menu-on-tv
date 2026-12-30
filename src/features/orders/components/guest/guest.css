@@ -619,6 +619,69 @@ html:has(.od-panel[open]) {
   height: 1.15rem;
 }
 
+.od-find {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0 var(--od-gutter) 1.25rem;
+}
+
+.od-find-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.od-find-box svg {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  color: var(--od-soft);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.od .od-find-box input {
+  width: 100%;
+  height: 2.75rem;
+  padding-inline: 2.5rem 0.5rem;
+  border: 1px solid var(--od-line-strong);
+  border-radius: 2px;
+  background: var(--od-slip);
+  font-size: 1rem;
+}
+
+.od .od-find-box input:focus {
+  border-color: var(--od-ink);
+  outline: 2px solid var(--od-ink);
+  outline-offset: -2px;
+}
+
+.od-find-box input::-webkit-search-cancel-button {
+  filter: grayscale(1);
+}
+
+.od-veg-only {
+  flex: none;
+  border-color: var(--od-line-strong);
+}
+
+/* On reads by its ground and its rule, not only by a colour; the mark keeps its own white square. */
+.od-veg-only[aria-pressed='true'],
+.od .od-veg-only[aria-pressed='true']:hover {
+  border-color: var(--od-leaf);
+  background: var(--od-leaf);
+  color: #fff;
+}
+
+.od-nothing {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  padding: 2rem var(--od-gutter);
+}
+
 .od-tabs {
   position: sticky;
   top: 0;

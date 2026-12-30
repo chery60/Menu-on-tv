@@ -24,7 +24,7 @@ afterEach(cleanup);
 const row = (number: number): OrderRow => ({ orderId: `o${number}`, number, totalPaise: 10_000, dishes: [{ text: '1 × Masala dosa', note: '', unavailable: false }] }) as unknown as OrderRow;
 const bill = { billId: 'b1', number: 7, totalPaise: 10_000 };
 const tap = (name: string | RegExp): boolean => fireEvent.click(screen.getByRole('button', { name, hidden: true }));
-const ready = (): Promise<void> => waitFor(() => expect(screen.getByRole('button', { name: '₹100 paid', hidden: true })).toHaveProperty('disabled', false));
+const ready = (): Promise<void> => waitFor(() => expect(screen.getByRole('button', { name: 'Record ₹100', hidden: true })).toHaveProperty('disabled', false));
 const show = (take: (request: PayRequest) => Promise<object>, orders = [row(1)]) =>
   render(createElement(TakePayment, { title: 'Payment', orders, canDiscount: true, take: take as never, onClose: vi.fn(), onLeave: vi.fn() }));
 
@@ -32,14 +32,14 @@ it('sends the same payment again with the same key, and a different one with ano
   const take = vi.fn().mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ status: 'error', message: 'Order 1 is already paid.' });
   show(take);
   tap('Cash');
-  tap('₹100 paid');
+  tap('Record ₹100');
   await screen.findByText(/didn’t reach us/);
   await ready();
-  tap('₹100 paid');
+  tap('Record ₹100');
   await waitFor(() => expect(take).toHaveBeenCalledTimes(2));
   await ready();
   tap('UPI');
-  tap('₹100 paid');
+  tap('Record ₹100');
   await screen.findByText('Order 1 is already paid.');
   const keys = take.mock.calls.map(([request]) => (request as PayRequest).key);
   expect(keys[1]).toBe(keys[0]);
@@ -50,7 +50,7 @@ it('still says why a payment was refused when nothing is left to pay', async () 
   const take = vi.fn().mockResolvedValue({ status: 'error', message: 'Order 1 is already paid.' });
   const { rerender } = show(take);
   tap('Cash');
-  tap('₹100 paid');
+  tap('Record ₹100');
   await screen.findByText('Order 1 is already paid.');
   rerender(createElement(TakePayment, { title: 'Payment', orders: [], canDiscount: true, take: take as never, onClose: vi.fn(), onLeave: vi.fn() }));
   expect(screen.getByText('Nothing is left to pay here.')).toBeTruthy();
@@ -61,7 +61,7 @@ it('can’t be closed while the payment is on its way, then moves on to Done', a
   let answer: (state: object) => void = () => undefined;
   show(() => new Promise((resolve) => (answer = resolve)));
   tap('Cash');
-  tap('₹100 paid');
+  tap('Record ₹100');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Close', hidden: true })).toHaveProperty('disabled', true));
   answer({ status: 'ok', bill });
   const done = await screen.findByRole('button', { name: 'Done', hidden: true });

@@ -38,7 +38,7 @@ async function BillsContent({ searchParams }: PageProps<'/studio/bills'>) {
           {name}, {rupees(takings.keptPaise)}.
         </h2>
         <p className="mt-1 text-night-soft">
-          {rupees(takings.takenPaise)} taken{takings.refundedPaise > 0 ? `, ${rupees(takings.refundedPaise)} given back` : ''}. A day runs until 4 am.
+          {takings.refundedPaise > 0 ? `${rupees(takings.takenPaise)} taken, ${rupees(takings.refundedPaise)} given back. ` : takings.takenPaise === 0 ? 'Nothing taken yet. ' : ''}A day runs until 4 am.
         </p>
         <dl className="mt-4 grid grid-cols-3 border-y border-hairline">
           {PAY_METHODS.map((method) => (

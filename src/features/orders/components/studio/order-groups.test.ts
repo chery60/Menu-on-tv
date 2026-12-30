@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OrderRow } from '../../setup-contract';
-import { groupOrders, isOwed, stateText, unpaidTabs } from './order-groups';
+import { groupOrders, isOwed, rightNow, stateText, unpaidTabs } from './order-groups';
 
 const row = (number: number, more: Partial<OrderRow> = {}): OrderRow => ({
   orderId: `o${number}`,
@@ -35,6 +35,13 @@ describe('the counter’s list', () => {
       ['unpaid', [2]],
       ['kitchen', [1]],
     ]);
+  });
+
+  it('counts for Today what needs someone now, a table once however many rounds it had', () => {
+    const open = [row(1, { state: 'preparing' }), row(2, { state: 'ready' }), row(3, { tableId: null, table: null, service: 'takeaway', totalPaise: 5_000 }), row(4, { test: true })];
+    const done = [row(5, { state: 'cancelled', paid: true, refundDue: true }), row(6, { state: 'completed', paid: true })];
+    expect(rightNow({ open, done })).toEqual({ kitchen: 3, ready: 1, toPay: 2, toPayPaise: 53_000, refunds: 1 });
+    expect(rightNow({ open: [], done: [] })).toEqual({ kitchen: 0, ready: 0, toPay: 0, toPayPaise: 0, refunds: 0 });
   });
 
   it('knows a served order is still owed, but never a test or a cancelled one', () => {

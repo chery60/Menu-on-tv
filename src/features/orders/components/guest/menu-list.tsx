@@ -66,8 +66,8 @@ export function CategoryTabs({ categories, current, onJump }: { readonly categor
   );
 }
 
-export function MenuList({ menu, ordering, onOpen }: { readonly menu: GuestMenu; readonly ordering: Ordering; readonly onOpen: (dish: GuestDish) => void }) {
-  return menu.categories.map((category) => (
+export function MenuList({ categories, ordering, onOpen }: { readonly categories: readonly GuestCategory[]; readonly ordering: Ordering; readonly onOpen: (dish: GuestDish) => void }) {
+  return categories.map((category) => (
     <section key={category.id} id={`c-${category.id}`} className="od-category" aria-labelledby={`h-${category.id}`}>
       <h2 id={`h-${category.id}`} className="od-category-name">
         {category.name}

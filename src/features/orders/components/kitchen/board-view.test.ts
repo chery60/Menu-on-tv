@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { KitchenBoard } from '../../contract';
 import type { KitchenMove } from '../../schema';
-import { applyMove, arrivals, lineIdsOn, EMPTY_LAYOUT, heldUntil, minutesLate, reasonText, reverse, settle } from './board-view';
+import { agoText, applyMove, arrivals, lineIdsOn, EMPTY_LAYOUT, heldUntil, minutesLate, reasonText, reverse, settle } from './board-view';
 import { boardOrder, makeBoard, NOW } from './fixtures';
 
 const board = makeBoard([
@@ -12,6 +12,11 @@ const board = makeBoard([
 ]);
 const lines = (current: KitchenBoard, orderId: string) => current.tickets.find((ticket) => ticket.orderId === orderId)?.lines.map((line) => line.state);
 const run = (start: KitchenBoard, moves: readonly KitchenMove[]) => moves.reduce(applyMove, start);
+
+it('says how long ago in the words people use', () => {
+  const ago = (minutes: number): string => agoText(new Date(NOW - minutes * 60_000).toISOString(), NOW);
+  expect([0, 4, 60, 80, 1439, 1494, 2900].map(ago)).toEqual(['just now', '4 min ago', '1 h ago', '1 h 20 min ago', '23 h 59 min ago', '1 day ago', '2 days ago']);
+});
 
 describe('a tap shows at once', () => {
   it('starts a ticket, and takes its dishes out of what can start together', () => {

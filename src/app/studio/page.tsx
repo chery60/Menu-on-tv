@@ -6,15 +6,21 @@ import { Suspense } from 'react';
 import { editMenuAction } from '@/app/studio/menu/actions';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { card, heading, kicker, quiet, textLink } from '@/components/owner/ui';
+import type { Restaurant } from '@/features/accounts/schema';
 import { requireRestaurant } from '@/features/accounts/session';
-import { isSoldOut } from '@/features/menu/edit';
 import { MenuPreview } from '@/features/menu/components/menu-preview';
 import { PricesCard } from '@/features/menu/components/price-sheet';
+import { SoldOutCard } from '@/features/menu/components/sold-out-card';
 import { TodaysSpecial } from '@/features/menu/components/special-card';
 import { canReadMenuPhotos } from '@/features/menu/photo-reader';
 import { getMenusRepository } from '@/features/menu/repository';
-import type { Menu } from '@/features/menu/schema';
-import { SoldOutToggle } from '@/features/screens/components/studio-forms';
+import { displaysOn } from '@/features/orders/board';
+import { loadBills } from '@/features/orders/billing';
+import { rightNow } from '@/features/orders/components/studio/order-groups';
+import { RightNowCard } from '@/features/orders/components/studio/right-now-card';
+import { getOrderingRepository } from '@/features/orders/ordering-repository';
+import { getOrdersRepository } from '@/features/orders/orders-store';
+import { loadOrdersToday } from '@/features/orders/studio';
 import { getScreensRepository } from '@/features/screens/repository';
 import { tvStatus } from '@/features/screens/status';
 import { typedAddress } from '@/config/site';
@@ -65,42 +71,12 @@ function GetStarted({ hasMenu, hasTv, pairAddress }: { readonly hasMenu: boolean
   );
 }
 
-function SoldOutToday({ menu, today }: { readonly menu: Menu; readonly today: string }) {
-  const categories = menu.categories.map((category) => ({ ...category, items: category.items.filter((item) => !item.hidden) })).filter((category) => category.items.length > 0);
-  const out = categories.flatMap((category) => category.items).filter((item) => isSoldOut(item, today)).length;
-  return (
-    <section aria-labelledby="sold-title" className={card}>
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 id="sold-title" className={heading}>
-          Sold out today.
-        </h2>
-        {categories.length > 0 ? <p className={kicker}>{out === 0 ? 'Everything is available' : `${out} sold out`}</p> : null}
-      </div>
-      {categories.length === 0 ? (
-        <p className="mt-2 text-night-soft">
-          Nothing on the menu yet. <Link href="/studio/menu" className={textLink}>Add your menu</Link> and it shows here.
-        </p>
-      ) : (
-        <>
-          <p className="mt-2 max-w-[44rem] text-night-soft">Tap a dish when it runs out. Every TV shows “Sold out” within seconds, and it comes back by itself tomorrow.</p>
-          <div className="mt-5 grid gap-6 md:grid-cols-2">
-            {categories.map((category) => (
-              <div key={category.id}>
-                <h3 className={kicker}>{category.name}</h3>
-                <ul className="mt-2 space-y-2">
-                  {category.items.map((item) => (
-                    <li key={item.id}>
-                      <SoldOutToggle itemId={item.id} name={item.name} soldOut={isSoldOut(item, today)} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-    </section>
-  );
+/** Only for a restaurant that takes orders; one that only shows its menu on a TV never sees it. */
+async function RightNowToday({ restaurant, now }: { readonly restaurant: Restaurant; readonly now: Date }) {
+  const ordering = await getOrderingRepository().get(restaurant.id);
+  if (ordering.mode === 'off') return null;
+  const [orders, bills, checkIns] = await Promise.all([loadOrdersToday(restaurant, now), loadBills(restaurant, null, now), getOrdersRepository().checkIns(restaurant.id)]);
+  return <RightNowCard now={rightNow(orders)} takenPaise={bills.takings.keptPaise} paused={ordering.mode === 'paused'} kitchenOn={displaysOn(ordering, checkIns, now.getTime()).length > 0} />;
 }
 
 async function TodayContent() {
@@ -124,6 +100,8 @@ async function TodayContent() {
         <h1 className="mt-1 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">{restaurant.name}.</h1>
         {isOwner ? null : <p className="mt-2 text-night-soft">You’re signed in as staff: you can mark dishes sold out and edit the menu.</p>}
       </div>
+
+      <RightNowToday restaurant={restaurant} now={now} />
 
       {isOwner && !(hasMenu && hasTv) ? <GetStarted hasMenu={hasMenu} hasTv={hasTv} pairAddress={typedAddress(origin, '/pair')} /> : null}
 
@@ -161,7 +139,7 @@ async function TodayContent() {
         </div>
       </section>
 
-      <SoldOutToday menu={menu} today={today} />
+      <SoldOutCard menu={menu} today={today} />
     </div>
   );
 }

@@ -5,7 +5,9 @@ import type { GuestDish, GuestMenu } from '../../contract';
 import { rupees } from '../guest/cart';
 import { DishPanel } from '../guest/dish-panel';
 import { SpecialCard } from '../guest/dish-row';
+import { NothingFound, VegOnly } from '../guest/find-dish';
 import { MenuFoot, MenuList, useCategories } from '../guest/menu-list';
+import { filterCategories, isFiltering, NO_FILTER } from '../guest/menu-filter';
 import { OrderBar } from '../guest/order-bar';
 import { PlaceOrder, SlipLines } from '../guest/order-slip';
 import { Panel } from '../guest/panel';
@@ -90,18 +92,22 @@ const HEADER_HEIGHT = 100;
 
 function KioskMenu({ ordering, onOpenDish, onOpenOrder, onLeave }: KioskMenuProps) {
   const { menu, priced } = ordering;
-  const { current, jump } = useCategories(menu.categories, HEADER_HEIGHT);
-  const special = menu.categories.flatMap((category) => category.dishes).find((dish) => dish.id === menu.specialId);
+  const [filter, setFilter] = useState(NO_FILTER);
+  const shown = filterCategories(menu.categories, filter);
+  const { current, jump } = useCategories(shown, HEADER_HEIGHT);
+  // Looking for something else, a guest doesn't need the special first.
+  const special = isFiltering(filter) ? undefined : menu.categories.flatMap((category) => category.dishes).find((dish) => dish.id === menu.specialId);
   return (
     <div className="ok-menu">
       <header className="ok-head">
         <h1>{menu.restaurant}</h1>
+        <VegOnly menu={menu} filter={filter} onFilter={setFilter} />
         <button type="button" className="od-quiet" onClick={onLeave} disabled={ordering.sending}>
           Start over
         </button>
       </header>
       <nav className="ok-rail" aria-label="Menu">
-        {menu.categories.map((category) => (
+        {shown.map((category) => (
           <button key={category.id} type="button" aria-current={category.id === current ? 'true' : undefined} onClick={() => jump(category.id)}>
             {category.name}
           </button>
@@ -109,7 +115,8 @@ function KioskMenu({ ordering, onOpenDish, onOpenOrder, onLeave }: KioskMenuProp
       </nav>
       <main className="ok-dishes">
         {special ? <SpecialCard dish={special} ordering={ordering} onOpen={onOpenDish} /> : null}
-        <MenuList menu={menu} ordering={ordering} onOpen={onOpenDish} />
+        {shown.length === 0 && isFiltering(filter) ? <NothingFound filter={filter} onClear={() => setFilter(NO_FILTER)} /> : null}
+        <MenuList categories={shown} ordering={ordering} onOpen={onOpenDish} />
         <MenuFoot menu={menu} />
       </main>
       <aside className="ok-side" aria-label="Your order">

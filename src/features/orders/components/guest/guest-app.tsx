@@ -8,7 +8,9 @@ import type { GuestDish, GuestMenu } from '../../contract';
 import { Arrival, ServiceChoice, TableChoice } from './arrival';
 import { DishPanel } from './dish-panel';
 import { SpecialCard } from './dish-row';
+import { FindDish, NothingFound } from './find-dish';
 import { CategoryTabs, MenuFoot, MenuList, useCategories } from './menu-list';
+import { filterCategories, isFiltering, NO_FILTER } from './menu-filter';
 import { OrderBar } from './order-bar';
 import { PlaceOrder, SlipLines } from './order-slip';
 import { Panel } from './panel';
@@ -151,8 +153,11 @@ interface MenuPageProps {
 
 function MenuPage({ link, ordering, where, onOpenDish, onOpenOrder }: MenuPageProps) {
   const { menu, priced } = ordering;
-  const { current, jump } = useCategories(menu.categories, TABS_HEIGHT);
-  const special = menu.categories.flatMap((category) => category.dishes).find((dish) => dish.id === menu.specialId);
+  const [filter, setFilter] = useState(NO_FILTER);
+  const shown = filterCategories(menu.categories, filter);
+  const { current, jump } = useCategories(shown, TABS_HEIGHT);
+  // Looking for something else, a guest doesn't need the special first.
+  const special = isFiltering(filter) ? undefined : menu.categories.flatMap((category) => category.dishes).find((dish) => dish.id === menu.specialId);
   const placed = ordersToday(link, menu.businessDay);
   return (
     <div className={`od-menu ${priced.dishes > 0 ? 'has-bar' : ''}`}>
@@ -177,11 +182,13 @@ function MenuPage({ link, ordering, where, onOpenDish, onOpenOrder }: MenuPagePr
           </nav>
         ) : null}
       </header>
-      {menu.categories.length > 1 ? <CategoryTabs categories={menu.categories} current={current} onJump={jump} /> : null}
+      <FindDish menu={menu} filter={filter} onFilter={setFilter} />
+      {shown.length > 1 ? <CategoryTabs categories={shown} current={current} onJump={jump} /> : null}
       <main>
         {special ? <SpecialCard dish={special} ordering={ordering} onOpen={onOpenDish} /> : null}
         {menu.categories.length === 0 ? <p className="od-note">There’s nothing on the menu right now.</p> : null}
-        <MenuList menu={menu} ordering={ordering} onOpen={onOpenDish} />
+        {shown.length === 0 && isFiltering(filter) ? <NothingFound filter={filter} onClear={() => setFilter(NO_FILTER)} /> : null}
+        <MenuList categories={shown} ordering={ordering} onOpen={onOpenDish} />
       </main>
       <MenuFoot menu={menu} />
       <p className="sr-only" role="status">

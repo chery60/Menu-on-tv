@@ -172,12 +172,14 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
           {contents}
         </aside>
       </div>
-      <div className={`fixed inset-x-0 z-20 border-t border-night bg-page p-3 lg:hidden ${aboveTabBar}`}>
-        <button type="button" className={`${primary} w-full justify-between!`} onClick={() => setReviewing(true)}>
-          <span>{order ? `Order ${order.number}: ${cart.length + takenOff.length === 0 ? 'see it' : 'check and save'}` : cart.length === 0 ? 'See the order' : `Check the order, ${plural(priced.dishes, 'dish', 'dishes')}`}</span>
-          <span className="tabular">{rupees(totalPaise)}</span>
-        </button>
-      </div>
+      {order || cart.length > 0 ? (
+        <div className={`fixed inset-x-0 z-20 border-t border-night bg-page p-3 lg:hidden ${aboveTabBar}`}>
+          <button type="button" className={`${primary} w-full justify-between!`} onClick={() => setReviewing(true)}>
+            <span>{order ? `Order ${order.number}: ${cart.length + takenOff.length === 0 ? 'see it' : 'check and save'}` : `Check the order, ${plural(priced.dishes, 'dish', 'dishes')}`}</span>
+            <span className="tabular">{rupees(totalPaise)}</span>
+          </button>
+        </div>
+      ) : null}
       {reviewing ? (
         <Sheet title={order ? `Order ${order.number}` : 'New order'} held={pending} onClose={() => setReviewing(false)}>
           <div ref={panel}>{contents}</div>

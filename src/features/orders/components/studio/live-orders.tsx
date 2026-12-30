@@ -116,6 +116,8 @@ function OrderCard({ order, now, move, onOpen, onPay, onMoved }: { readonly orde
   const { orderId } = order;
   // One tap for handing over, since it has an Undo. Money and cancelling open the order and ask.
   const handOver = order.state === 'ready' && !order.refundDue;
+  // A table pays from "Tables to pay", all its rounds together.
+  const canPay = !order.paid && !order.test && !isFinished(order) && !order.awaitingPayment && order.tableId === null;
   const opens = order.refundDue ? { text: `Refund ${refund(order)}`, act: () => onOpen(false) } : order.awaitingPayment ? { text: 'Take payment', act: onPay } : null;
   return (
     <li className="flex flex-col border border-hairline bg-page p-4">
@@ -138,9 +140,9 @@ function OrderCard({ order, now, move, onOpen, onPay, onMoved }: { readonly orde
       {order.test ? <p className={`${kicker} mt-2`}>Test order, not counted in today’s total</p> : null}
       {order.reason ? <p className="mt-2 text-sm text-night-soft">Guest was told: {order.reason}</p> : null}
       <Dishes order={order} />
-      <div className="mt-auto flex gap-2 pt-4">
+      <div className="mt-auto flex flex-wrap gap-2 pt-4">
         {handOver ? (
-          <button type="button" className={`${primary} flex-1`} disabled={pending} onClick={() => run(() => move({ type: 'complete', orderId }), () => onMoved(order))}>
+          <button type="button" className={`${primary} flex-1 ${canPay ? 'basis-full' : ''}`} disabled={pending} onClick={() => run(() => move({ type: 'complete', orderId }), () => onMoved(order))}>
             <Busy pending={pending}>{order.service === 'takeaway' ? 'Collected' : 'Served'}</Busy>
           </button>
         ) : opens ? (
@@ -148,9 +150,14 @@ function OrderCard({ order, now, move, onOpen, onPay, onMoved }: { readonly orde
             {opens.text}
           </button>
         ) : null}
+        {canPay ? (
+          <button type="button" className={`${quiet} h-12 flex-1`} onClick={onPay} aria-label={`Take payment for order ${order.number}`}>
+            Take payment
+          </button>
+        ) : null}
         {isFinished(order) ? null : (
-          <button type="button" className={`${quiet} h-12 ${handOver || opens ? '' : 'flex-1'}`} onClick={() => onOpen(order.paid)} aria-label={`${order.paid ? 'Cancel' : opens ? 'Change' : 'Pay or change'} order ${order.number}`}>
-            {order.paid ? 'Cancel' : opens ? 'Change' : 'Pay or change'}
+          <button type="button" className={`${quiet} h-12 ${handOver || opens || canPay ? '' : 'flex-1'}`} onClick={() => onOpen(order.paid)} aria-label={`${order.paid ? 'Cancel' : 'Change'} order ${order.number}`}>
+            {order.paid ? 'Cancel' : 'Change'}
           </button>
         )}
       </div>

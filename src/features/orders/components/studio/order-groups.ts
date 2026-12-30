@@ -40,6 +40,23 @@ export function unpaidTabs({ open, done }: Pick<OrdersToday, 'open' | 'done'>): 
   });
 }
 
+/** Today's one-line answer to "how is it going?", for the page an owner opens first. */
+export interface RightNow {
+  readonly kitchen: number;
+  readonly ready: number;
+  /** Tables, and takeaway orders, that still have to pay. */
+  readonly toPay: number;
+  readonly toPayPaise: number;
+  readonly refunds: number;
+}
+
+export function rightNow(orders: Pick<OrdersToday, 'open' | 'done'>): RightNow {
+  const groups = groupOrders(orders);
+  const count = (id: GroupId): number => groups.find((group) => group.id === id)?.orders.length ?? 0;
+  const tabs = unpaidTabs(orders);
+  return { kitchen: count('kitchen'), ready: count('ready'), toPay: tabs.length, toPayPaise: tabs.reduce((sum, tab) => sum + tab.totalPaise, 0), refunds: count('refund') };
+}
+
 export const isFinished = ({ state }: OrderRow): boolean => state === 'completed' || state === 'cancelled' || state === 'closed';
 /** Handed over and never marked paid, as when guests pay after eating. */
 export const isOwed = (order: OrderRow): boolean => order.state === 'completed' && !order.paid && !order.test;

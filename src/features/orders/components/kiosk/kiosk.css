@@ -212,6 +212,10 @@ html:has(.od-kiosk) {
   flex: none;
 }
 
+.ok-head .od-veg-only {
+  margin-left: auto;
+}
+
 .ok-rail {
   grid-area: rail;
   border-right: 1px solid var(--od-line-strong);

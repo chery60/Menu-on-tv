@@ -106,6 +106,12 @@ export function readPayments(way: Way | null, amounts: Amounts, duePaise: number
   return { payments, problem: left === 0 ? null : left > 0 ? `${rupees(left)} left to take.` : `That’s ${rupees(-left)} too much.` };
 }
 
+/** What a guest is likely to hand over: the next round amounts above what is due. */
+export function cashOffers(duePaise: number): readonly number[] {
+  const up = [1_000, 5_000, 10_000, 50_000].map((note) => Math.ceil(duePaise / note) * note);
+  return [...new Set(up)].filter((paise) => paise > duePaise);
+}
+
 function PaymentFields({ way, onWay, amounts, onAmounts, given, onGiven, duePaise }: { readonly way: Way | null; readonly onWay: (way: Way) => void; readonly amounts: Amounts; readonly onAmounts: (amounts: Amounts) => void; readonly given: string; readonly onGiven: (given: string) => void; readonly duePaise: number }) {
   const id = useId();
   const change = (paiseFrom(given) ?? 0) - duePaise;
@@ -121,7 +127,18 @@ function PaymentFields({ way, onWay, amounts, onAmounts, given, onGiven, duePais
           A mix
         </button>
       </div>
-      {way === 'cash' ? <Money id={`${id}-given`} name="Cash they gave, to work out the change" value={given} onChange={onGiven} help={paiseFrom(given) === null ? undefined : change >= 0 ? `Change to give: ${rupees(change)}` : `${rupees(-change)} short`} /> : null}
+      {way === 'cash' ? (
+        <>
+          <Money id={`${id}-given`} name="Cash they gave, to work out the change" value={given} onChange={onGiven} help={paiseFrom(given) === null ? undefined : change >= 0 ? `Change to give: ${rupees(change)}` : `${rupees(-change)} short`} />
+          <div role="group" aria-label="Cash they gave" className="flex gap-2">
+            {cashOffers(duePaise).map((paise) => (
+              <button key={paise} type="button" className={`${quiet} tabular min-w-0 flex-1 px-1`} onClick={() => onGiven(String(paise / 100))}>
+                {rupees(paise)}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
       {way === 'mix' ? (
         <div className="flex gap-3">
           {PAY_METHODS.map((method) => (
@@ -268,7 +285,7 @@ export function TakePayment({ title, orders, canDiscount, take, onClose, onLeave
           {duePaise > 0 ? <PaymentFields way={way} onWay={setWay} amounts={amounts} onAmounts={setAmounts} given={given} onGiven={setGiven} duePaise={duePaise} /> : null}
           <div>
             <button type="submit" className={`${primary} w-full disabled:cursor-not-allowed`} disabled={pending || problem !== null}>
-              <Busy pending={pending}>{duePaise === 0 ? 'Make the bill' : `${rupees(duePaise)} paid`}</Busy>
+              <Busy pending={pending}>{duePaise === 0 ? 'Make the bill' : `Record ${rupees(duePaise)}`}</Busy>
             </button>
             {problem ? <p className="mt-2 text-sm text-night-soft">{problem}</p> : null}
             <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
