@@ -14,8 +14,8 @@ const ESC = 0x1b;
 const GS = 0x1d;
 /** Cheap printers have small buffers, so the picture goes in short bands. */
 const BAND_ROWS = 24;
-/** Blank paper after the slip, in dots, so the last line clears the cutter. */
-const FEED_DOTS = 24;
+/** Blank lines after the slip, about 17 mm, so the last words clear the edge where paper is torn by hand. */
+const FEED_LINES = 4;
 /** Anything darker than this prints. High enough to keep thin strokes of Hindi. */
 const DARK = 170;
 
@@ -33,14 +33,14 @@ export function toRaster(pixels: Uint8ClampedArray, width: number, height: numbe
   return { bytesPerRow, rows: height, data };
 }
 
-/** Reset, the picture in bands (GS v 0), then feed and cut (GS V 66). Printers without a cutter only feed. */
+/** Reset, the picture in bands (GS v 0), then feed (ESC d) and cut (GS V 66). A printer without a cutter may ignore the whole cut command, so it can't be what feeds. */
 export function slipBytes({ bytesPerRow, rows, data }: Raster): Uint8Array<ArrayBuffer> {
   const parts: (readonly number[] | Uint8Array)[] = [[ESC, 0x40]];
   for (let top = 0; top < rows; top += BAND_ROWS) {
     const count = Math.min(BAND_ROWS, rows - top);
     parts.push([GS, 0x76, 0x30, 0, bytesPerRow & 0xff, bytesPerRow >> 8, count & 0xff, count >> 8], data.subarray(top * bytesPerRow, (top + count) * bytesPerRow));
   }
-  parts.push([GS, 0x56, 66, FEED_DOTS]);
+  parts.push([ESC, 0x64, FEED_LINES, GS, 0x56, 66, 0]);
   const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
   parts.reduce((at, part) => {
     bytes.set(part, at);

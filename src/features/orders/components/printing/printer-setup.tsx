@@ -92,9 +92,12 @@ export function PrinterSetup({ buttons, kitchen = false }: PrinterSetupProps) {
         </div>
       </fieldset>
       {kitchen ? (
-        <button type="button" role="switch" aria-checked={printer.tickets} className={`${buttons.quiet} ${printer.tickets ? buttons.on : ''}`} onClick={() => savePrinter({ ...printer, tickets: !printer.tickets })}>
-          {printer.tickets ? 'New orders print by themselves: on' : 'New orders print by themselves: off'}
-        </button>
+        <>
+          <button type="button" role="switch" aria-checked={printer.tickets} className={`${buttons.quiet} ${printer.tickets ? buttons.on : ''}`} onClick={() => savePrinter({ ...printer, tickets: !printer.tickets })}>
+            {printer.tickets ? 'New orders print by themselves: on' : 'New orders print by themselves: off'}
+          </button>
+          {printer.tickets ? <p className={buttons.note}>Keep this display on the screen. If it’s hidden, tickets wait until you open it again.</p> : null}
+        </>
       ) : null}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={buttons.quiet} disabled={pending} onClick={() => void test(printer)}>

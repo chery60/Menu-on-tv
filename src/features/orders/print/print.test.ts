@@ -18,7 +18,7 @@ describe('the bytes a printer gets', () => {
     expect(toRaster(pixels, 10, 1)).toEqual({ bytesPerRow: 2, rows: 1, data: new Uint8Array([0b1000_0000, 0b0100_0000]) });
   });
 
-  it('sends every row once, in short bands, then feeds and cuts', () => {
+  it('sends every row once, in short bands, then feeds on its own command, for printers with no cutter, and cuts', () => {
     const data = new Uint8Array(72 * 50).map((_, index) => index % 251);
     const bytes = slipBytes({ bytesPerRow: 72, rows: 50, data });
     expect([...bytes.subarray(0, 2)]).toEqual([0x1b, 0x40]);
@@ -34,7 +34,7 @@ describe('the bytes a printer gets', () => {
     }
     expect(bands).toEqual([24, 24, 2]);
     expect(sent).toEqual([...data]);
-    expect([...bytes.subarray(at)]).toEqual([0x1d, 0x56, 66, 24]);
+    expect([...bytes.subarray(at)]).toEqual([0x1b, 0x64, 4, 0x1d, 0x56, 66, 0]);
   });
 
   it('believes only an answer that says the paper is out', () => {

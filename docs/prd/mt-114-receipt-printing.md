@@ -33,6 +33,7 @@ The page must be on a secure address (https), or on the computer that runs it. A
 - Dishes added later print alone, headed "Added to order 13".
 - "Print again" is under Problem on each ticket.
 - A dish a cook has already started from the screen doesn't print: they have seen it.
+- A display prints while it is on the screen, as it only gets orders then. Tickets that came in while it was hidden print when it is opened again.
 - If a display that is off comes back after another one covered for it, both may print the same dish. A second slip is better than none.
 - Test orders print, marked as a test.
 

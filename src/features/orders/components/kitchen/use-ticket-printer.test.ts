@@ -23,6 +23,8 @@ function fakePort() {
     answer: null as number | null,
     open: 0,
     slips: 0,
+    /** Sent, but still in the port. Closing the port before the writer loses it, as a real one does. */
+    unsent: 0,
     readable: null as ReadableStream<Uint8Array> | null,
     writable: null as WritableStream<Uint8Array> | null,
   };
@@ -36,12 +38,17 @@ function fakePort() {
         write(bytes) {
           if (bytes[0] === 0x10) {
             if (port.answer !== null) say.enqueue(new Uint8Array([port.answer]));
-          } else port.slips += 1;
+          } else port.unsent += 1;
+        },
+        close() {
+          port.slips += port.unsent;
+          port.unsent = 0;
         },
       });
     },
     async close() {
       port.open -= 1;
+      port.unsent = 0;
     },
   });
 }
