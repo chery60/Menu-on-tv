@@ -306,7 +306,7 @@ export function KitchenBoardView({ kitchen, board, fromOrders = false }: { reado
       {problem ? <ProblemDialog key={problem.id} ticket={problem} onAct={tryAct} onClose={() => setOpen(null)} /> : null}
       {open?.kind === 'printer' ? (
         <KitchenDialog title="Printer" onClose={() => setOpen(null)}>
-          <PrinterSetup kitchen buttons={{ primary: 'kds-button is-start', quiet: 'kds-button is-plain', note: 'kds-ask' }} />
+          <PrinterSetup kitchen buttons={{ primary: 'kds-button is-start', quiet: 'kds-button is-plain', on: 'is-on', note: 'kds-ask' }} />
         </KitchenDialog>
       ) : null}
       {open?.kind === 'shelf' ? (

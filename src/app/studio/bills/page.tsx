@@ -82,7 +82,7 @@ async function BillsContent({ searchParams }: PageProps<'/studio/bills'>) {
         <h2 id="printer-title" className={heading}>
           Receipt printer.
         </h2>
-        <PrinterSetup buttons={{ primary, quiet: `${quiet} h-12`, note: hint }} />
+        <PrinterSetup buttons={{ primary, quiet: `${quiet} h-12`, on: 'bg-night! text-mist!', note: hint }} />
       </section>
     </div>
   );

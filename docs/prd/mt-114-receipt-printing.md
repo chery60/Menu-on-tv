@@ -1,6 +1,6 @@
 # Print bills and kitchen tickets
 
-Status: approved by HQ under D8, no printer tried yet
+Status: built, waiting for the founder's review (D8). No real printer tried yet
 Tracker: MT-114
 Surface: owner app, kitchen display
 
@@ -20,6 +20,8 @@ A web page can reach a receipt printer in two ways. Both need Chrome or Edge.
 
 iPhone, iPad, Safari and Firefox have neither. There, and for any printer we can't reach, **Print** opens the browser's own print window, as today. Wi-Fi printers need a helper app, so they wait.
 
+The page must be on a secure address (https), or on the computer that runs it. A phone or tablet opening a test copy by its number (`http://192.168…`) can't connect a printer, and the page says so.
+
 ## What it does
 **Connecting.** "Connect a receipt printer" on the Bills page and on the kitchen display: pick Bluetooth or USB, pick the printer, pick the paper (80 mm or 58 mm), print a test slip. It is remembered on that device only. "Forget this printer" undoes it.
 
@@ -30,9 +32,11 @@ iPhone, iPad, Safari and Firefox have neither. There, and for any printer we can
 - **Each dish prints once,** through reloads and lost internet. Orders that came while the display was away print when it is back. Orders already on screen when the printer is connected don't.
 - Dishes added later print alone, headed "Added to order 13".
 - "Print again" is under Problem on each ticket.
+- A dish a cook has already started from the screen doesn't print: they have seen it.
+- If a display that is off comes back after another one covered for it, both may print the same dish. A second slip is better than none.
 - Test orders print, marked as a test.
 
-**When it doesn't work.** The kitchen shows "Not printed: order 13" with Try again, until it is printed or put aside. The counter says so and offers the browser's print window. If the printer says it is out of paper, the message says that. Orders never wait for a printer: the screen is always the full list.
+**When it doesn't work.** The kitchen shows "Not printed: order 13" with Try again, until it is printed or put aside. The counter says so and offers the browser's print window. If the printer says it is out of paper, the message says that. We say "sent to the printer", never "printed", because printers don't tell us. Orders never wait for a printer: the screen is always the full list.
 
 ## Design
 Existing owner cards and kitchen dialogs. On paper: the order number is the biggest thing, then quantities and dishes; notes are in a box. The bill has the same words in the same order as the one on screen.

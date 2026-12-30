@@ -181,6 +181,15 @@ Prices are integers in paise. Every query is scoped to a restaurant through one 
   - **A discount is shared over the orders to the paise,** so what an order still owes back is what the guest really paid for it. Orders marked paid before there were bills keep the older rule and get no bill.
 - **Consequences:** a database user who owns the tables can still remove the triggers; they stop bugs and slips, not an attacker. **Don't publish a version from before this one once counter orders or bills exist:** the older code refuses an order from the counter and drops the discount and method from an order it saves, so put a mistake right with a new version instead. Tax fields can be added to new bills without touching old ones. One restaurant with two tills makes one series of numbers; whether that is right for GST is question 3 in the roadmap.
 
+### ADR-013: Receipts are drawn in the browser and sent as a picture (30 December 2026)
+- **Context:** restaurants already have small receipt printers. A web page can reach one through Web Serial (Bluetooth) or WebUSB in Chrome and Edge. Printers' own letters have no ₹ and no Hindi, and their character tables differ by brand. See the [printing PRD](prd/mt-114-receipt-printing.md).
+- **Decision:**
+  - **No helper app and no new package.** `src/features/orders/print`: rows (`slip.ts`), a canvas (`draw.ts`), then ESC/POS bytes (`escpos.ts`): reset, the picture in bands of 24 rows, feed and cut. A bill on screen is made from the same rows.
+  - **Opened for each slip, closed after** (`transport.ts`). A held connection breaks when a tablet sleeps, and would lock out another tab.
+  - **The device remembers, the server doesn't:** the kind of printer, the paper and which dishes are on paper sit in `localStorage`. A Web Lock covers looking, printing and noting down, so two tabs print a dish once.
+  - **A failure stops there:** it is shown until someone acts, and only a new order tries the printer again. Orders never wait for it.
+- **Consequences:** iPhones, iPads, Safari, Firefox and USB on Windows can't connect, and use the browser's print window. Two devices with a printer each keep their own lists. **Untested without hardware:** whether a Bluetooth printer is still allowed after Chrome restarts (if not, the page asks to connect again), which printers answer about paper, and how fast cheap ones take a picture.
+
 ## Security and privacy
 
 - No cameras, microphones or guest identifiers anywhere. Play counts only.

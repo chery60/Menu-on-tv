@@ -557,6 +557,11 @@ html:has(.kds) {
   color: var(--ink);
 }
 
+.kds-button.is-on {
+  background: var(--ink);
+  color: var(--paper);
+}
+
 .kds-button.is-done {
   border-color: var(--leaf);
   background: var(--leaf);

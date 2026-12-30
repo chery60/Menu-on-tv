@@ -7,7 +7,7 @@ import { forgetPrinters, pickPrinter, PrinterError, printerAccess, type Wire } f
 
 interface PrinterSetupProps {
   /** The owner app and the kitchen display each bring their own look. */
-  readonly buttons: { readonly primary: string; readonly quiet: string; readonly note: string };
+  readonly buttons: { readonly primary: string; readonly quiet: string; /** Beside `quiet`: the option that is chosen. */ readonly on: string; readonly note: string };
   /** On a kitchen display: whether new orders print by themselves. */
   readonly kitchen?: boolean;
 }
@@ -85,14 +85,14 @@ export function PrinterSetup({ buttons, kitchen = false }: PrinterSetupProps) {
         <legend className={buttons.note}>Paper width</legend>
         <div className="mt-2 flex flex-wrap gap-2">
           {Object.entries(PAPER_DOTS).map(([name, dots]) => (
-            <button key={name} type="button" aria-pressed={printer.dots === dots} className={printer.dots === dots ? buttons.primary : buttons.quiet} onClick={() => savePrinter({ ...printer, dots })}>
+            <button key={name} type="button" aria-pressed={printer.dots === dots} className={`${buttons.quiet} ${printer.dots === dots ? buttons.on : ''}`} onClick={() => savePrinter({ ...printer, dots })}>
               {name}
             </button>
           ))}
         </div>
       </fieldset>
       {kitchen ? (
-        <button type="button" role="switch" aria-checked={printer.tickets} className={printer.tickets ? buttons.primary : buttons.quiet} onClick={() => savePrinter({ ...printer, tickets: !printer.tickets })}>
+        <button type="button" role="switch" aria-checked={printer.tickets} className={`${buttons.quiet} ${printer.tickets ? buttons.on : ''}`} onClick={() => savePrinter({ ...printer, tickets: !printer.tickets })}>
           {printer.tickets ? 'New orders print by themselves: on' : 'New orders print by themselves: off'}
         </button>
       ) : null}

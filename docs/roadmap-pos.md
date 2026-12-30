@@ -3,7 +3,7 @@
 Written 29 December 2026 by Product, from [D5](decisions.md). It covers what comes after ordering ([MT-107](prd/mt-107-ordering-end-to-end.md)), in build order. The cards are in the tracker's Backlog, and each needs its own PRD before anyone builds it. No dates: each phase starts when the one before it has been used in a real restaurant.
 
 ## Where we are
-On the branch `feature/counter-billing`, waiting for the founder's review: rush hour, counter orders (MT-111), bills by table (MT-103 without moving orders), and payments (MT-113). Bills carry no GST details yet, so MT-112 stays open. Next in phase 1: receipt printers (MT-114) and billing without internet (MT-115).
+On the branch `feature/counter-billing`, waiting for the founder's review: rush hour, counter orders (MT-111), bills by table (MT-103 without moving orders), and payments (MT-113). Bills carry no GST details yet, so MT-112 stays open. Receipt printing (MT-114) is on `feature/receipt-printing`, built on top of it, and not tried on a real printer yet. Next in phase 1: billing without internet (MT-115).
 
 ## The phases
 
