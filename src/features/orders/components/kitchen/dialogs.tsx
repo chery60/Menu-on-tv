@@ -55,6 +55,8 @@ export type Act = (key: string, move: KitchenMove, text: string) => boolean;
 export function ProblemDialog({ ticket, onAct, onClose }: { readonly ticket: BoardTicket; readonly onAct: Act; readonly onClose: () => void }) {
   const [asking, setAsking] = useState<{ readonly kind: 'cancel' } | { readonly kind: 'out'; readonly lineId: string } | null>(null);
   const dish = asking?.kind === 'out' ? ticket.lines.find((line) => line.id === asking.lineId) : undefined;
+  // Running out takes a dish off whatever its size, note or price, so it is asked about once.
+  const dishes = openLines(ticket).filter((line, index, all) => all.findIndex((other) => other.itemId === line.itemId) === index);
   const finish = (move: KitchenMove, text: string): void => {
     if (onAct(ticket.id, move, text)) onClose();
   };
@@ -76,7 +78,7 @@ export function ProblemDialog({ ticket, onAct, onClose }: { readonly ticket: Boa
         </>
       ) : (
         <div className="kds-choices">
-          {openLines(ticket).map((line) => (
+          {dishes.map((line) => (
             <button key={line.id} type="button" className="kds-choice" onClick={() => setAsking({ kind: 'out', lineId: line.id })}>
               We’re out of {line.name}
             </button>
