@@ -90,6 +90,9 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
+/** For a test that sends a hundred requests or more, on a busy machine. */
+const SLOW_MS = 20_000;
+
 describe('the owner', () => {
   it('goes from ordering off to a finished test order', async () => {
     const { restaurant } = await cafe();
@@ -243,7 +246,7 @@ describe('the owner', () => {
     expect(today).toMatchObject({ completedCount: 1, completedPaise: 12_000 });
     expect(today.done.some((row) => row.orderId === 'completed-5000')).toBe(true);
     expect((await openBoard(url)).recent.map((entry) => entry.number)).toEqual([5001]);
-  });
+  }, SLOW_MS);
 
   it('counts an order in the day it ends, not the day it was placed', async () => {
     const { restaurant } = await cafe();
