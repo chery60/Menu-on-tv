@@ -1,8 +1,12 @@
 import { z } from 'zod';
+import { typedText } from '@/lib/clean-text';
 
 /** A bill, the money taken for it and the day's takings (MT-103, MT-113). Pure, and safe to import in the browser. */
 
 export const BILL_LIMITS = { address: 160, phone: 20, footer: 80, reason: 60 } as const;
+
+/** The most one payment or refund can be: `bill_payments.paise` is an INTEGER. No order or bill may come to more. */
+export const MOST_PAISE = 2_147_483_647;
 
 export const PAY_METHODS = ['cash', 'upi', 'card'] as const;
 export type PayMethod = (typeof PAY_METHODS)[number];
@@ -75,7 +79,7 @@ export const discountSchema = z.discriminatedUnion('kind', [
 export type Discount = z.infer<typeof discountSchema>;
 
 function reasonSchema() {
-  return z.string().trim().min(1, { error: 'Say what the discount is for.' }).max(BILL_LIMITS.reason, { error: `Keep the reason to ${BILL_LIMITS.reason} characters.` });
+  return typedText().trim().min(1, { error: 'Say what the discount is for.' }).max(BILL_LIMITS.reason, { error: `Keep the reason to ${BILL_LIMITS.reason} characters.` });
 }
 
 const RUPEE = 100;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MENU_LIMITS } from '@/features/menu/schema';
+import { typedText } from '@/lib/clean-text';
 import { PAY_METHODS, slipRefSchema } from './bill';
 
 /** Orders as stored, and what guests and kitchens may send (MT-107). Money is in paise; times are ISO strings. Safe to import in the browser. */
@@ -42,7 +43,7 @@ export const orderLineSchema = z.object({
   size: z.string().max(MENU_LIMITS.sizeLabel),
   paise,
   quantity: z.number().int().min(1).max(ORDER_LIMITS.perDish),
-  note: z.string().max(ORDER_LIMITS.note),
+  note: typedText().max(ORDER_LIMITS.note),
   state: z.enum(LINE_STATES),
   startedAt: time.nullable(),
   doneAt: time.nullable(),
@@ -107,14 +108,14 @@ export const placeOrderSchema = z.object({
   service: z.enum(SERVICES),
   /** Needed for eat in from the reception QR; ignored for a table's own QR. */
   tableId: id.nullable(),
-  pickupName: z.string().trim().max(ORDER_LIMITS.pickupName, { error: `Keep the name to ${ORDER_LIMITS.pickupName} characters.` }),
+  pickupName: typedText().trim().max(ORDER_LIMITS.pickupName, { error: `Keep the name to ${ORDER_LIMITS.pickupName} characters.` }),
   lines: z
     .array(
       z.object({
         itemId: id,
         size: z.string().max(MENU_LIMITS.sizeLabel),
         quantity: z.number().int().min(1).max(ORDER_LIMITS.perDish, { error: `You can order up to ${ORDER_LIMITS.perDish} of one dish.` }),
-        note: z.string().trim().max(ORDER_LIMITS.note, { error: `Keep each note to ${ORDER_LIMITS.note} characters.` }),
+        note: typedText().trim().max(ORDER_LIMITS.note, { error: `Keep each note to ${ORDER_LIMITS.note} characters.` }),
       }),
     )
     .min(1, { error: 'Add a dish first.' })
@@ -142,7 +143,7 @@ export const kitchenMoveSchema = z.discriminatedUnion('type', [
   /** `amountPaise` is what the button said: if the order changed since, nothing is marked and staff look again. `key` is made for the one tap. */
   z.object({ type: z.literal('paid'), orderId, amountPaise: paise, method: z.enum(PAY_METHODS), key: id }),
   z.object({ type: z.literal('refunded'), orderId, amountPaise: paise, method: z.enum(PAY_METHODS), key: id }),
-  z.object({ type: z.literal('cancel'), orderId, reason: z.string().trim().min(1).max(ORDER_LIMITS.reason) }),
+  z.object({ type: z.literal('cancel'), orderId, reason: typedText().trim().min(1).max(ORDER_LIMITS.reason) }),
 ]);
 export type KitchenMove = z.infer<typeof kitchenMoveSchema>;
 /** The moves that touch money: they go through a bill (`billing.ts`), never `applyMove`. */

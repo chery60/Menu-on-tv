@@ -25,6 +25,14 @@ describe('priceCart', () => {
     expect(orderIdOf(priced.lines[1].id)).toBe('order-1');
   });
 
+  it('refuses more than one payment can be', () => {
+    const items = Array.from({ length: 11 }, (_, index) => dish(`gold-${index}`, { prices: [{ label: '', paise: 10_000_000 }] }));
+    const golden = menuOf({ id: 'gold', name: 'Gold', nameHi: '', items });
+    const all = items.map((item) => want(item.id, '', 20));
+    expect(priceCart(golden, all.slice(1), clock, 'order-1')).toMatchObject({ ok: true, totalPaise: 2_000_000_000 });
+    expect(priceCart(golden, all, clock, 'order-1')).toMatchObject({ ok: false, refusal: { message: expect.stringContaining('comes to too much') } });
+  });
+
   it.each([
     ['sold out today', want('gone'), /Vada just sold out/],
     ['hidden', want('hidden'), /no longer on the menu/],

@@ -3,6 +3,7 @@ import { getPromosRepository } from '@/features/promos/repository';
 import { promoInputSchema } from '@/features/promos/schema';
 import { changeCounterOrder, loadCounter, loadCounterOrder, placeCounterOrder } from './counter';
 import { getOrdersRepository } from './orders-store';
+import { placeOrderSchema } from './schema';
 import { boardOf, cart, changeOrdering, dishes, kioskMenu, kioskOrder, linesOf, menuAt, openCafe, orderAt, pass, placed, sellOut, setClock, START, statusOf, tap, ticketOf, withTimes, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, STORES } from './verify-storage';
 
@@ -50,6 +51,13 @@ describe.each(STORES)('orders staff take, on %s', (store) => {
     await changeOrdering(cafe, { mode: 'off' });
     expect(await loadCounter(cafe.restaurant, now())).toBeNull();
     await expect(take(dishes('dosa'))).rejects.toThrow('Ordering is off');
+  });
+
+  it('and guests’ orders keep their words without the half emoji or null character a phone may send', async () => {
+    const typed = { pickupName: 'Asha\u0000 \ud83c', lines: dishes('dosa').map((line) => ({ ...line, note: 'no\u0000 chilli \ud83c' })), seenTotalPaise: 12_000 };
+    const words = { pickupName: 'Asha \ufffd', lines: [{ note: 'no chilli \ufffd' }] };
+    for (const number of [(await orderAt(cafe.tables[0].link, cart([], typed))).data?.number, (await kioskOrder(cafe.kiosk, cart([], { ...typed, service: 'takeaway' }))).data?.number]) expect((await getOrdersRepository().open(cafe.id, now())).find((order) => order.number === number)).toMatchObject(words);
+    expect(await placeCounterOrder(cafe.restaurant, placeOrderSchema.parse(cart([], { ...typed, service: 'takeaway' })), now())).toMatchObject(words);
   });
 
   it('still refuse what can’t be made, and a total staff didn’t see', async () => {

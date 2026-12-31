@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { discountPaise, discountSchema, PAY_METHODS, shareOut, type Bill, type BillDetails, type BillLine, type BillPayment, type PayMethod } from './bill';
+import { discountPaise, discountSchema, MOST_PAISE, PAY_METHODS, shareOut, type Bill, type BillDetails, type BillLine, type BillPayment, type PayMethod } from './bill';
 import { ALREADY_MOVED, OrderingError, refundPaise, rupeesText, sameAmount } from './lifecycle';
 import type { Order, OrderLine } from './schema';
 
@@ -78,6 +78,7 @@ export function settle(request: PayRequest, held: readonly Order[], { billId, re
   sameAmount(orders.length === 1 ? 'This order' : 'The total', request.seenTotalPaise, subtotalPaise, { kind: 'amount', orderNumbers: orders.map((order) => order.number), totalPaise: subtotalPaise });
   const off = discountPaise(request.discount, subtotalPaise);
   const totalPaise = subtotalPaise - off;
+  if (totalPaise > MOST_PAISE) throw new OrderingError(`One bill can’t come to more than ${rupeesText(MOST_PAISE)}. Take the payment for fewer orders.`);
   const givenPaise = request.payments.reduce((sum, payment) => sum + payment.paise, 0);
   if (givenPaise !== totalPaise) throw new OrderingError(`The payments come to ${rupeesText(givenPaise)}, and the total is ${rupeesText(totalPaise)}. Make them match.`);
 

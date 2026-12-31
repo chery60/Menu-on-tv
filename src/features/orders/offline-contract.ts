@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { MAX_PAISE } from '@/features/menu/money';
 import { MENU_LIMITS, menuSchema } from '@/features/menu/schema';
 import { PROMO_LIMITS, promoSchema } from '@/features/promos/schema';
-import { billDetailsSchema, billLineSchema, discountSchema, slipRefSchema } from './bill';
+import { typedText } from '@/lib/clean-text';
+import { billDetailsSchema, billLineSchema, discountSchema, MOST_PAISE, slipRefSchema } from './bill';
 import { orderLineSchema, orderSecretSchema, placeOrderSchema, SERVICES, STORED_LINES } from './schema';
 import { MOST_ORDERS, payRequestSchema } from './settle';
 import { ORDERING_LIMITS } from './setup-contract';
@@ -28,19 +29,22 @@ import { ORDERING_LIMITS } from './setup-contract';
 /** Our clock when we answered, as an ISO time: on every 200 and 304 of the GET. The device's clock may be wrong. */
 export const SERVER_TIME_HEADER = 'x-server-time';
 
-const id = z.string().min(1).max(64);
+const id = typedText().min(1).max(64);
 const paise = z.number().int().min(0);
 /** By the device's own clock. The server corrects it by how far `sentAt` is from its own. */
 const deviceTime = z.iso.datetime();
-const tableSchema = z.object({ id, name: z.string().min(1).max(ORDERING_LIMITS.tableName) });
+const tableSchema = z.object({ id, name: typedText().min(1).max(ORDERING_LIMITS.tableName) });
 
 /** A line as it was sold: with its price, after any deal. A combo can split one dish into two lines. */
-export const soldLineSchema = orderLineSchema.pick({ itemId: true, categoryId: true, diet: true, size: true, quantity: true, note: true }).extend({
-  name: z.string().min(1).max(MENU_LIMITS.name),
-  nameHi: z.string().max(MENU_LIMITS.name),
+export const soldLineSchema = orderLineSchema.pick({ diet: true, quantity: true, note: true }).extend({
+  itemId: id,
+  categoryId: id,
+  name: typedText().min(1).max(MENU_LIMITS.name),
+  nameHi: typedText().max(MENU_LIMITS.name),
+  size: typedText().max(MENU_LIMITS.sizeLabel),
   paise: paise.max(MAX_PAISE),
   /** The promo whose price this is, and what the menu charged. */
-  deal: z.object({ id, name: z.string().min(1).max(PROMO_LIMITS.headline), menuPaise: paise.max(MAX_PAISE) }).optional(),
+  deal: z.object({ id, name: typedText().min(1).max(PROMO_LIMITS.headline), menuPaise: paise.max(MAX_PAISE) }).optional(),
 });
 export type SoldLine = z.infer<typeof soldLineSchema>;
 
@@ -57,7 +61,7 @@ export const offlineOrderSchema = z
     table: tableSchema.nullable(),
     pickupName: placeOrderSchema.shape.pickupName,
     lines: z.array(soldLineSchema).min(1).max(STORED_LINES),
-    totalPaise: paise,
+    totalPaise: paise.max(MOST_PAISE, { error: 'This order comes to too much to record.' }),
     /** The kitchen has it: its ticket went to the printer, or staff said so. It arrives as served. */
     told: z.boolean(),
     /** Staff cancelled it on the device before it was ever sent. */
@@ -81,7 +85,7 @@ export const offlinePaymentSchema = z.object({
   seenTotalPaise: paise,
   discount: discountSchema.nullable(),
   payments: payRequestSchema.shape.payments,
-  /** The kitchen was told of the orders in it that waited for payment (Pay first). True when none did: the kitchen has the others already. */
+  /** The kitchen was told of the orders in it that waited for payment (Pay first), so they arrive as served, unless a cook has started. True when none did: the kitchen has the others already. */
   told: z.boolean(),
 });
 export type OfflinePayment = z.infer<typeof offlinePaymentSchema>;

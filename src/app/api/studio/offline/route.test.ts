@@ -187,6 +187,17 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect((await send(payment([{ secret: input.secret }], 12_000, { minutesAgo: 10 }))).status).toBe(200);
     });
 
+    it('is refused, not a fault, when it comes to more than one payment can be', async () => {
+      const [dosa] = sale('dosa').lines;
+      const lines = Array.from({ length: 11 }, () => ({ ...dosa, quantity: 20, paise: 10_000_000 }));
+      expect(await send(sale('dosa', { lines, totalPaise: 2_200_000_000 }))).toMatchObject({ status: 422 });
+    });
+
+    it('with half an emoji or a null character in its words is recorded with the rest of them', async () => {
+      const { data } = await send(sale('dosa: no\u0000 chilli \ud83c', { pickupName: 'Asha\u0000 \ud83c' }));
+      expect(await stored(data.orderId)).toMatchObject({ pickupName: 'Asha \ufffd', lines: [{ note: 'no chilli \ufffd' }] });
+    });
+
     it('cancelled on the device leaves a trace, never rings and can’t be paid', async () => {
       const made = sale('dosa', { told: false, cancelled: true });
       const sent = await send(made);
@@ -376,6 +387,21 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         if (state === 'placed') expect(tickets[0].queuedAt).toBe(new Date().toISOString());
         expect([...(await today()).open, ...(await today()).done]).toMatchObject([{ refundDue: false }]);
       });
+    });
+
+    it('for orders that come to more than one bill can be is refused, and nothing is recorded', async () => {
+      const [dosa] = sale('dosa').lines;
+      const lines = Array.from({ length: 6 }, () => ({ ...dosa, quantity: 20, paise: 10_000_000 }));
+      const orders = [sale('dosa', { table: 0, lines, totalPaise: 1_200_000_000 }), sale('dosa', { table: 0, lines, totalPaise: 1_200_000_000 })];
+      for (const order of orders) expect((await send(order)).status).toBe(200);
+      expect(await send(payment(orders.map(({ secret }) => ({ secret })), 2_400_000_000))).toMatchObject({ status: 409, error: expect.stringContaining('fewer orders') });
+      expect(await bills()).toEqual([]);
+    });
+
+    it('with half an emoji or a null character in the discount’s reason is recorded', async () => {
+      const { id } = await live('dosa');
+      const { data } = await send(payment([{ orderId: id }], 12_000, { discount: { kind: 'amount', value: 500, reason: 'Regular\u0000 \ud83c' }, payments: [{ method: 'cash', paise: 11_500 }] }));
+      expect((await loadBill(cafe.restaurant, data.billId))?.bill.discount).toMatchObject({ reason: 'Regular \ufffd' });
     });
 
     it('for a Pay first order that is still open reaches the kitchen, unless it was told', async () => {

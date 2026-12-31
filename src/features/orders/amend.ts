@@ -1,4 +1,5 @@
-import { OrderingError, totalOf, withLines } from './lifecycle';
+import { MOST_PAISE } from './bill';
+import { OrderingError, rupeesText, totalOf, withLines } from './lifecycle';
 import { isOver, type Order, type OrderLine } from './schema';
 
 /** Staff changing an order that is already placed (MT-111). Pure; the page uses `withoutLines` to show the new total first. */
@@ -74,6 +75,8 @@ export function amendOrder(order: Order, { key, add, remove, seenTotalPaise }: A
   const lines = [...withoutLines(order.lines, remove), ...add.map((line) => ({ ...line, addedAt: at }))];
   if (!lines.some((line) => line.state !== 'unavailable')) throw new OrderingError('That takes everything off. Cancel the order instead.');
   if (lines.length > MOST_LINES) throw new OrderingError(`Order ${order.number} is full. Start a new order for more dishes.`);
-  if (totalOf(lines.filter((line) => line.state !== 'unavailable')) !== seenTotalPaise) throw new OrderingError('This order or its prices just changed. Check the new total, then send it again.');
+  const totalPaise = totalOf(lines.filter((line) => line.state !== 'unavailable'));
+  if (totalPaise > MOST_PAISE) throw new OrderingError(`One order can’t come to more than ${rupeesText(MOST_PAISE)}. Start a new order for more dishes.`);
+  if (totalPaise !== seenTotalPaise) throw new OrderingError('This order or its prices just changed. Check the new total, then send it again.');
   return { ...withLines(order, lines, at), changeKeys: [...(order.changeKeys ?? []), key].slice(-KEYS_KEPT) };
 }

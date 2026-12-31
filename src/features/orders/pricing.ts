@@ -5,6 +5,7 @@ import type { LocalClock } from '@/lib/local-date';
 import { promoDishes, promoStatus } from '@/features/promos/status';
 import type { Promo } from '@/features/promos/schema';
 import type { OrderRefusal } from './contract';
+import { MOST_PAISE } from './bill';
 import { applyDeals, type Deal } from './deals';
 import { ORDER_LIMITS, type OrderLine, type PlaceOrderInput } from './schema';
 
@@ -63,7 +64,9 @@ export function priceCart(menu: Menu, cart: PlaceOrderInput['lines'], clock: Loc
   const priced = lines
     .flatMap((line, index) => parts[index].map(({ paise, quantity, deal }) => ({ ...line, paise, quantity, ...(deal ? { deal: { id: deal.id, name: deal.name, menuPaise: line.paise } } : {}) })))
     .map((line, index): OrderLine => ({ id: `${orderId}:${group}${index + 1}`, ...line }));
-  return { ok: true, lines: priced, totalPaise: priced.reduce((sum, line) => sum + line.paise * line.quantity, 0) };
+  const totalPaise = priced.reduce((sum, line) => sum + line.paise * line.quantity, 0);
+  if (totalPaise > MOST_PAISE) return refuse(priced[priced.length - 1].itemId, 'Your order comes to too much for one order. Remove some dishes to place it.');
+  return { ok: true, lines: priced, totalPaise };
 }
 
 /** Whether dishes sold earlier would cost anything else by the menu and the same deals as they are now (MT-115). */

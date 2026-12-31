@@ -42,6 +42,11 @@ describe('changing an order that is already placed', () => {
     expect(() => amendOrder(order(), change({ add: [chai()], seenTotalPaise: 14_000 }), later(1))).toThrow('Check the new total');
   });
 
+  it('refuses to grow past what one payment can be', () => {
+    const add = Array.from({ length: 11 }, (_, index) => chai({ id: `o1:x-${index}`, paise: 10_000_000, quantity: 20 }));
+    expect(() => amendOrder(order(), change({ add, seenTotalPaise: 2_200_012_000 }), later(1))).toThrow('can’t come to more than');
+  });
+
   it('puts the rest of a combo back to the menu price when staff take one dish off', () => {
     const lines = [line({ paise: 9_800, deal: { ...combo, menuPaise: 12_000 } }), chai({ paise: 3_200, deal: { ...combo, menuPaise: 4_000 } })];
     expect(withoutLines(lines, ['o1:x-1'])).toMatchObject([{ paise: 12_000, deal: undefined }]);
