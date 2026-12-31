@@ -16,26 +16,26 @@ vi.mock('@/lib/document-store', async (original) => (await import('./verify-stor
 const TOKEN = 'kitchen-token';
 const NOW = new Date('2027-01-01T06:30:00.000Z');
 const fresh = newOrdering(mint);
-const place = (id: string) => ({ id, name: `Table ${id}`, link: id.repeat(22), paused: false, extra: `x-${id}` });
+const place = (id: string) => ({ id, name: `Table ${id}`, link: id.repeat(22), paused: false, extra: `x@${id}` });
 
 const fileFromLater = {
   version: 1,
-  shared: 'x-file',
+  shared: 'x@file',
   restaurants: {
     r1: {
       ...fresh,
       mode: 'on',
-      counters: [{ id: 'c1', secret: 'x-counter' }],
-      reception: { ...fresh.reception, extra: 'x-reception' },
+      counters: [{ id: 'c1', secret: 'x@counter' }],
+      reception: { ...fresh.reception, extra: 'x@reception' },
       tables: [place('1'), place('2')],
-      stations: [{ ...fresh.stations[0], extra: 'x-kitchen' }, { id: 's2', name: 'Bar', categoryIds: ['drinks'], extra: 'x-bar' }],
+      stations: [{ ...fresh.stations[0], extra: 'x@kitchen' }, { id: 's2', name: 'Bar', categoryIds: ['drinks'], extra: 'x@bar' }],
       devices: [
-        { id: 'd1', kind: 'kitchen', name: 'Pass', stationIds: ['s2'], tokenHash: hashSecret(TOKEN), createdAt: NOW.toISOString(), extra: 'x-pass' },
-        { id: 'd2', kind: 'kiosk', name: 'Door', stationIds: null, tokenHash: hashSecret('other'), createdAt: NOW.toISOString(), extra: 'x-door' },
+        { id: 'd1', kind: 'kitchen', name: 'Pass', stationIds: ['s2'], tokenHash: hashSecret(TOKEN), createdAt: NOW.toISOString(), extra: 'x@pass' },
+        { id: 'd2', kind: 'kiosk', name: 'Door', stationIds: null, tokenHash: hashSecret('other'), createdAt: NOW.toISOString(), extra: 'x@door' },
       ],
-      bill: { address: 'MG Road', phone: '', footer: '', extra: 'x-bill' },
+      bill: { address: 'MG Road', phone: '', footer: '', extra: 'x@bill' },
     },
-    r2: { ...newOrdering(mint), extra: 'x-other-restaurant' },
+    r2: { ...newOrdering(mint), extra: 'x@other-restaurant' },
   },
 };
 
@@ -66,16 +66,16 @@ describe.each(STORES)('Orders setup fields this version doesn’t know, on %s', 
     await change((current) => updateDevice(current, 'd1', { name: 'Hot pass', stationIds: ['s2'] }));
     await repo().addDevice('r1', { kind: 'kitchen', name: 'Second', stationIds: null }, NOW);
     const file = await stored();
-    expect(file.shared).toBe('x-file');
+    expect(file.shared).toBe('x@file');
     expect(file.restaurants.r2).toEqual(fileFromLater.restaurants.r2);
     expect(file.restaurants.r1).toMatchObject({
       payFirst: true,
       counters: fileFromLater.restaurants.r1.counters,
-      reception: { paused: true, extra: 'x-reception' },
-      tables: [{ name: 'Window', extra: 'x-1' }, { extra: 'x-2' }, { name: 'Terrace' }],
-      stations: [{ extra: 'x-kitchen' }, { name: 'Cold bar', extra: 'x-bar' }],
-      devices: [{ name: 'Hot pass', extra: 'x-pass' }, { extra: 'x-door' }, { name: 'Second' }],
-      bill: { address: 'MG Road', extra: 'x-bill' },
+      reception: { paused: true, extra: 'x@reception' },
+      tables: [{ name: 'Window', extra: 'x@1' }, { extra: 'x@2' }, { name: 'Terrace' }],
+      stations: [{ extra: 'x@kitchen' }, { name: 'Cold bar', extra: 'x@bar' }],
+      devices: [{ name: 'Hot pass', extra: 'x@pass' }, { extra: 'x@door' }, { name: 'Second' }],
+      bill: { address: 'MG Road', extra: 'x@bill' },
     });
   });
 
@@ -84,20 +84,20 @@ describe.each(STORES)('Orders setup fields this version doesn’t know, on %s', 
     await change((current) => removeStation(current, 's2'));
     await change((current) => removeDevice(current, 'd2'));
     const { r1 } = (await stored()).restaurants;
-    expect(r1).toMatchObject({ tables: [{ extra: 'x-2' }], stations: [{ extra: 'x-kitchen' }], devices: [{ extra: 'x-pass' }] });
-    expect(JSON.stringify(r1)).not.toMatch(/x-1|x-bar|x-door/);
+    expect(r1).toMatchObject({ tables: [{ extra: 'x@2' }], stations: [{ extra: 'x@kitchen' }], devices: [{ extra: 'x@pass' }] });
+    expect(JSON.stringify(r1)).not.toMatch(/x@1|x@bar|x@door/);
   });
 
   it('stay on the bill details when an owner saves those', async () => {
     const { saveBillDetailsAction } = await import('@/app/studio/orders/actions');
     expect(await saveBillDetailsAction({ address: 'Church Street', phone: '', footer: 'Thank you' })).toMatchObject({ status: 'ok' });
-    expect((await stored()).restaurants.r1.bill).toEqual({ address: 'Church Street', phone: '', footer: 'Thank you', extra: 'x-bill' });
+    expect((await stored()).restaurants.r1.bill).toEqual({ address: 'Church Street', phone: '', footer: 'Thank you', extra: 'x@bill' });
   });
 
   it('never leave storage: nothing the rest of the app is given has them', async () => {
     const given = [await repo().get('r1'), await change((current) => ({ ...current, payFirst: true })), await repo().findPlace('1'.repeat(22)), await repo().findPlace(fresh.reception.link), await repo().findDevice('kitchen', TOKEN)];
     expect(given).toMatchObject([{ mode: 'on' }, { payFirst: true }, { place: { id: '1' } }, { kind: 'reception' }, { device: { id: 'd1' } }]);
-    expect(JSON.stringify(given)).not.toMatch(/x-|counters/);
+    expect(JSON.stringify(given)).not.toMatch(/x@|counters/);
   });
 
   it('are kept without saving a wrong known field', async () => {
