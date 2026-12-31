@@ -51,6 +51,29 @@ it('sends the same payment again with the same key, and a different one with ano
   expect(keys[2]).not.toBe(keys[0]);
 });
 
+it('leaves the page alone after a refusal until someone asks what changed, or closes it', async () => {
+  show(vi.fn().mockResolvedValue({ status: 'error', message: 'Table 4 has another order, 2.' }));
+  tap('Cash');
+  fireEvent.change(screen.getByLabelText(/Cash they gave, to work out/), { target: { value: '500' } });
+  tap('Record ₹100');
+  await screen.findByText('Table 4 has another order, 2.');
+  expect(router.refresh).not.toHaveBeenCalled();
+  tap('Show what changed');
+  await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+  expect(screen.getByLabelText(/Cash they gave, to work out/)).toHaveProperty('value', '500');
+  tap('Close');
+  fireEvent(screen.getByRole('dialog', { hidden: true }), new Event('close'));
+  await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(2));
+});
+
+it('lists what is paid as paid at once', async () => {
+  show(vi.fn().mockResolvedValue({ status: 'ok', bill }));
+  tap('Cash');
+  tap('Record ₹100');
+  await screen.findByText('Bill 7');
+  expect(router.refresh).toHaveBeenCalledOnce();
+});
+
 it('still says why a payment was refused when nothing is left to pay', async () => {
   const take = vi.fn().mockResolvedValue({ status: 'error', message: 'Order 1 is already paid.' });
   const { rerender } = show(take);

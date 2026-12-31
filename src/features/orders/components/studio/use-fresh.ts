@@ -6,21 +6,24 @@ import { useEffect } from 'react';
 /** shortcut: the counter asks for the page again every few seconds; give it the kitchen's event stream if that gets slow or costly. */
 const REFRESH_MS = 6_000;
 
-/** Whether we can be reached now. A refresh that fails makes Next load the whole page again, and a half-taken order would be lost with it. */
+/** Whether we can be reached now. A refresh that fails makes Next load the whole page again, and what is typed on it would be lost. */
 export const reachable = (): Promise<boolean> =>
   fetch('/order-sw.js', { method: 'HEAD', cache: 'no-store' }).then(
     () => true,
     () => false,
   );
 
-/** Keeps the page current while someone is looking at it and nothing is open on top of it. */
+/**
+ * Keeps the page current while someone is looking at it and no sheet is open on it. `paused` for as long as something is
+ * typed: `reachable` only makes it unlikely that the refresh after it fails.
+ */
 export function useFresh(paused: boolean, everyMs = REFRESH_MS): void {
   const router = useRouter();
   useEffect(() => {
     if (paused) return;
     let isOn = true;
     const look = async (): Promise<void> => {
-      if (!document.hidden && (await reachable()) && isOn) router.refresh();
+      if (!document.hidden && (await reachable()) && isOn && !document.querySelector('dialog[open]')) router.refresh();
     };
     const timer = setInterval(look, everyMs);
     document.addEventListener('visibilitychange', look);

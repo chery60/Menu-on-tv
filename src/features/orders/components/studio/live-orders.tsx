@@ -215,9 +215,10 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
   const saved = useSaved();
   const [showAll, setShowAll] = useState(false);
   const back = useRun();
-  useFresh(open !== null || paying !== null || back.pending);
+  const isBusy = open !== null || paying !== null || back.pending;
+  useFresh(isBusy);
   // Taken on this device in a cut and still on its way to us: nobody should take it twice.
-  const slips = usePaidHere(orders);
+  const slips = usePaidHere(orders, isBusy);
   const corrects = toCorrect(useSales().all);
   /** A table goes on paying for what it ordered since. */
   const toPay = (tab: Tab) => {

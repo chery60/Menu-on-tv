@@ -18,7 +18,7 @@ const payPlace = ({ sale }: KeptSale) => ({ at: 'pay', id: sale.kind === 'order'
 /** The counter in a cut (MT-115): the live one's desk, and the order is kept on this device. */
 export function OrderHere({ menu }: { readonly menu: CounterMenu }) {
   const online = useInternet();
-  const { typed, change, startAgain } = useOrderDraft(true);
+  const { typed, change, startAgain } = useOrderDraft(null);
   const { cart, destination, secret, maybeSent } = typed;
   const [clearing, setClearing] = useState<string | null>(null);
   const { pending, state, run } = useRun();

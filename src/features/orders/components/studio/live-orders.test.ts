@@ -201,7 +201,7 @@ describe('an order paid on this device and not recorded yet', () => {
       });
     const round = [row(31, atTable), row(32, { ...atTable, totalPaise: 9_000 })];
 
-    it('keeps the total of the rest until we list it as paid, and asks for that at once', async () => {
+    it('keeps the total of the rest until we list it as paid, and asks for that once the payment is closed', async () => {
       await paidHere('o31');
       take.mockResolvedValue({ status: 'error', message: 'No.' });
       const { rerender } = render(live(today(round)));
@@ -209,13 +209,29 @@ describe('an order paid on this device and not recorded yet', () => {
       fireEvent.click(inSheet().getByRole('button', { name: 'UPI', hidden: true }));
       change({ kind: 'sent', number: 7, untold: [], sentAt: NOW });
       change(null);
-      await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
       fireEvent.click(inSheet().getByRole('button', { name: 'Record ₹90', hidden: true }));
       await waitFor(() => expect(take).toHaveBeenCalledOnce());
       expect(take.mock.calls[0][0] as PayRequest).toMatchObject({ orderIds: ['o32'], leftOutIds: ['o31'] });
+      await inSheet().findByText('No.');
+      // A refresh that fails loads the page again, and what is typed here would be gone.
+      expect(router.refresh).not.toHaveBeenCalled();
+      fireEvent.click(inSheet().getByRole('button', { name: 'Show what changed', hidden: true }));
+      await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
       // Not recorded after all, as when an owner sorted it out: it is to pay again.
       rerender(live(today(round)));
       await waitFor(() => expect(inSheet().getByText('Order 31')).toBeTruthy());
+    });
+
+    it('asks for newer orders as soon as the payment is closed', async () => {
+      await paidHere('o31');
+      render(live(today(round)));
+      fireEvent.click(button(/Table 4.*₹90/));
+      change(null);
+      await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+      expect(router.refresh).not.toHaveBeenCalled();
+      fireEvent.click(button('Close'));
+      fireEvent(screen.getByRole('dialog', { hidden: true }), new Event('close'));
+      await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
     });
 
     it('is to pay again when we refuse the payment', async () => {

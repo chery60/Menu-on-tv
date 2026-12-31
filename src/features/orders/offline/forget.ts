@@ -8,18 +8,21 @@ const FORGOTTEN_KEY = 'menuontv.counter.forgotten';
 /** Longer than signing out takes, so a refresh in the middle of it doesn't bring the menu back. */
 const FORGOTTEN_MS = 10_000;
 
-/** The order being typed, which only this tab has. */
+/** Each order that dishes are being added to has its own: they must never turn up as a new order. */
+const keyOf = (orderId: string | null): string => (orderId === null ? DRAFT_KEY : `${DRAFT_KEY}.${orderId}`);
+
+/** The order being typed, or with an `orderId` the change to that one, which only this tab has. */
 export const draftStore = {
-  read: (): string | null => {
+  read: (orderId: string | null): string | null => {
     try {
-      return window.sessionStorage.getItem(DRAFT_KEY);
+      return window.sessionStorage.getItem(keyOf(orderId));
     } catch {
       return null;
     }
   },
-  write: (text: string): void => {
+  write: (orderId: string | null, text: string): void => {
     try {
-      window.sessionStorage.setItem(DRAFT_KEY, text);
+      window.sessionStorage.setItem(keyOf(orderId), text);
     } catch {
       // The order is still on the page. Only a reload would lose it, as before.
     }
@@ -27,9 +30,18 @@ export const draftStore = {
 };
 
 /** Once it is sent, saved or cleared. */
-export function clearDraft(): void {
+export function clearDraft(orderId: string | null = null): void {
   try {
-    window.sessionStorage.removeItem(DRAFT_KEY);
+    window.sessionStorage.removeItem(keyOf(orderId));
+  } catch {
+    // Blocked storage holds nothing to clear.
+  }
+}
+
+function clearDrafts(): void {
+  try {
+    const keys = Object.keys(window.sessionStorage).filter((key) => key.startsWith(DRAFT_KEY));
+    keys.forEach((key) => window.sessionStorage.removeItem(key));
   } catch {
     // Blocked storage holds nothing to clear.
   }
@@ -43,7 +55,7 @@ export const isForgetting = (): boolean => Math.abs(Date.now() - Number(forgotte
 
 /** For signing out, and for handing the browser to a kitchen or to guests: the menu, the unpaid orders and the half-taken order go. Unsent sales stay. */
 export function forgetSnapshot(): void {
-  clearDraft();
+  clearDrafts();
   // Before the mark: it makes room for it.
   remove(SNAPSHOT_KEY);
   try {

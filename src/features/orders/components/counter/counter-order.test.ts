@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CounterMenu, CounterOrder as OpenOrder } from '../../counter-contract';
-import { readDraft } from '../../offline';
+import { forgetSnapshot, readDraft } from '../../offline';
+import { keepSnapshot } from '../../offline/fixtures';
 import { CounterOrder } from './counter-order';
 import { saySaved, useSaved } from '../studio/saved-order';
 import { addedLine } from './order-panel';
@@ -22,6 +23,7 @@ beforeEach(() => {
   };
   window.scrollTo = () => undefined;
   sessionStorage.clear();
+  localStorage.clear();
   sayTyped(null);
   // There is internet; only the order's own answer gets lost.
   vi.stubGlobal('fetch', vi.fn(async () => new Response()));
@@ -30,6 +32,7 @@ afterEach(cleanup);
 
 const dish = (id: string, name: string, paise: number) => ({ id, name, nameHi: '', diet: 'veg', description: '', soldOut: false, prices: [{ size: '', paise }], badges: [] });
 const menu = { categories: [{ id: 'all', name: 'All day', nameHi: '', dishes: [dish('dosa', 'Masala dosa', 12_000), dish('chai', 'Chai', 3_000)] }], deals: [], payFirst: false, tables: [], warning: null } as unknown as CounterMenu;
+const LOADED = '2026-12-29T07:00:00.000Z';
 const open: OpenOrder = { orderId: 'o1', number: 4, service: 'takeaway', table: null, pickupName: '', lines: [{ id: 'o1:1', itemId: 'idli', name: 'Idli', size: '', quantity: 1, paise: 6_000, note: '', state: 'waiting', deal: undefined }] };
 const sent = { orderId: 'o1', number: 4, totalPaise: 12_000, table: null };
 const tap = (name: string | RegExp): boolean => fireEvent.click(screen.getAllByRole('button', { name })[0]);
@@ -39,7 +42,7 @@ const lost = async (): Promise<void> => {
   await answered();
 };
 const show = (action: () => Promise<object>, order: OpenOrder | null = null) =>
-  render(createElement(CounterOrder, { menu, order, actions: { placeCounterOrderAction: action, changeOrderAction: action } as never }));
+  render(createElement(CounterOrder, { menu, asOf: LOADED, order, actions: { placeCounterOrderAction: action, changeOrderAction: action } as never }));
 
 const SIGNED_OUT = { status: 'error', message: 'You’ve been signed out. Sign in again, then try again.' };
 const buttons = (name: string | RegExp): readonly HTMLElement[] => screen.queryAllByRole('button', { name });
@@ -107,7 +110,7 @@ describe('a new order that may have been sent', () => {
     tap('Send to kitchen');
     await lost();
     const soldOut = { ...menu, categories: menu.categories.map((category) => ({ ...category, dishes: category.dishes.map((entry) => ({ ...entry, soldOut: true })) })) };
-    rerender(createElement(CounterOrder, { menu: soldOut, order: null, actions: { placeCounterOrderAction: place, changeOrderAction: place } as never }));
+    rerender(createElement(CounterOrder, { menu: soldOut, asOf: LOADED, order: null, actions: { placeCounterOrderAction: place, changeOrderAction: place } as never }));
     expect(screen.getByText('Sold out now.')).toBeTruthy();
     expect(screen.queryByText('₹0')).toBeNull();
     tap('Send again');
@@ -174,7 +177,7 @@ it('lets go of a dish marked to take off once the kitchen has started it', async
   const change = vi.fn().mockResolvedValue({ status: 'ok', sent: { ...sent, again: false } });
   const { rerender } = show(change, open);
   tap('Take off Idli');
-  rerender(createElement(CounterOrder, { menu, order: { ...open, lines: [{ ...open.lines[0], state: 'cooking' }] }, actions: { placeCounterOrderAction: change, changeOrderAction: change } as never }));
+  rerender(createElement(CounterOrder, { menu, asOf: LOADED, order: { ...open, lines: [{ ...open.lines[0], state: 'cooking' }] }, actions: { placeCounterOrderAction: change, changeOrderAction: change } as never }));
   tap(/Veg ?Chai/);
   tap('Save the order');
   saySaved(null);
@@ -232,4 +235,165 @@ it('offers no clearing on an order the kitchen has', () => {
   show(vi.fn(), open);
   tap(/Veg ?Chai/);
   expect(screen.queryByRole('button', { name: 'Clear this order' })).toBeNull();
+});
+
+describe('while something is typed, whatever the line does', () => {
+  /** Staff were on another tab and come back: the page looks for what is new. */
+  const comeBack = async (): Promise<void> => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+  };
+  const REFUSED = { status: 'error', message: 'This order or its prices just changed. Check the new total, then send it again.', notPlaced: true };
+
+  it('asks for the page again only while nothing is', async () => {
+    show(vi.fn());
+    await comeBack();
+    expect(router.refresh).toHaveBeenCalledOnce();
+    tap(/Veg ?Chai/);
+    await comeBack();
+    expect(router.refresh).toHaveBeenCalledOnce();
+    tap('Remove Chai');
+    fireEvent.change(screen.getAllByRole('textbox', { name: /Guest’s name/ })[0], { target: { value: 'Asha' } });
+    await comeBack();
+    expect(router.refresh).toHaveBeenCalledOnce();
+    fireEvent.change(screen.getAllByRole('textbox', { name: /Guest’s name/ })[0], { target: { value: '' } });
+    await comeBack();
+    expect(router.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('holds still for a dish marked to take off too', async () => {
+    show(vi.fn(), open);
+    tap('Take off Idli');
+    await comeBack();
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it('holds still while it shows what was typed for an order we have', async () => {
+    show(vi.fn().mockResolvedValue({ status: 'error', message: 'Order 4 was already sent with other dishes.', exists: { orderId: 'o1', number: 4 } }));
+    tap(/Veg ?Chai/);
+    tap('Send to kitchen');
+    await screen.findByRole('link', { name: 'Open order 4' });
+    await answered();
+    await comeBack();
+    expect(router.refresh).not.toHaveBeenCalled();
+    tap('Nothing is missing');
+    await comeBack();
+    expect(router.refresh).toHaveBeenCalledOnce();
+  });
+
+  it('shows what changed after a refused change only when someone asks for it', async () => {
+    show(vi.fn().mockResolvedValue(REFUSED), open);
+    tap(/Veg ?Chai/);
+    tap('Save the order');
+    await screen.findByText(/Check the new total/);
+    await answered();
+    expect(router.refresh).not.toHaveBeenCalled();
+    tap('Show what changed');
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    expect(dishes()).toHaveLength(1);
+  });
+
+  it('gets prices and sold out from this device when it has them newer than the page', async () => {
+    show(vi.fn());
+    tap(/Veg ?Masala dosa/);
+    act(() => {
+      keepSnapshot({ savedAt: '2026-12-29T07:05:00.000Z' });
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    });
+    // The menu on the device has no dosa.
+    await screen.findByText('Not on the menu right now. Remove it to send the order.');
+    act(() => {
+      keepSnapshot({ savedAt: '2026-12-29T06:00:00.000Z' });
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    });
+    expect(screen.queryByText(/Not on the menu right now/)).toBeNull();
+  });
+});
+
+describe('a change to an order, after a reload', () => {
+  const ok = { status: 'ok', sent: { ...sent, again: false } };
+  const isOff = (): boolean => screen.queryAllByRole('button', { name: 'Keep Idli' }).length > 0;
+  const soon = (): Promise<void> => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+
+  it('is still there, on that order only', async () => {
+    const before = show(vi.fn(), open);
+    tap(/Veg ?Chai/);
+    tap('Take off Idli');
+    before.unmount();
+    expect(readDraft()).toBeNull();
+    for (const order of [null, { ...open, orderId: 'o9' }]) {
+      const other = show(vi.fn(), order);
+      await soon();
+      expect([dishes().length, isOff()]).toEqual([0, false]);
+      tap(/Veg ?Masala dosa/);
+      other.unmount();
+    }
+    show(vi.fn(), open);
+    await screen.findByRole('button', { name: 'Remove Chai' });
+    expect([dishes().length, isOff()]).toEqual([1, true]);
+  });
+
+  it('is gone once it is saved, taken back by hand, or this browser is signed out', async () => {
+    const save = vi.fn().mockResolvedValue(ok);
+    const ways = [
+      async () => {
+        tap('Save the order');
+        await waitFor(() => expect(router.push).toHaveBeenCalled());
+      },
+      async () => {
+        tap('Remove Chai');
+        tap('Keep Idli');
+      },
+      async () => forgetSnapshot(),
+    ];
+    for (const way of ways) {
+      const before = show(save, open);
+      tap(/Veg ?Chai/);
+      tap('Take off Idli');
+      await way();
+      before.unmount();
+      const after = show(save, open);
+      await soon();
+      expect([dishes().length, isOff(), sessionStorage.length]).toEqual([0, false, 0]);
+      after.unmount();
+    }
+  });
+
+  it('goes again as it was when its answer was lost, though the order has the dishes by now', async () => {
+    const change = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ status: 'ok', sent: { ...sent, again: true } });
+    const before = show(change, open);
+    tap(/Veg ?Chai/);
+    tap('Take off Idli');
+    tap('Save the order');
+    await screen.findAllByText(/This change may already be saved/);
+    await answered();
+    before.unmount();
+    show(change, { ...open, lines: [{ ...open.lines[0], id: 'o1:2', itemId: 'chai', name: 'Chai', paise: 3_000 }] });
+    await screen.findAllByText(/This change may already be saved/);
+    // It would count the same dishes twice.
+    expect(screen.queryByText('Total')).toBeNull();
+    tap('Save again');
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/studio/orders'));
+    const [first, again] = change.mock.calls.map(([asked]) => asked);
+    expect([again.key, again.add, again.remove]).toEqual([first.key, first.add, first.remove]);
+  });
+
+  it('still says what wasn’t saved when an earlier try had gone through', async () => {
+    const change = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(SIGNED_OUT).mockResolvedValue({ status: 'ok', sent: { ...sent, again: true } });
+    const before = show(change, open);
+    tap(/Veg ?Chai/);
+    tap('Save the order');
+    await screen.findAllByText(/This change may already be saved/);
+    await answered();
+    tap('Save again');
+    await screen.findByText(/You’ve been signed out/);
+    await answered();
+    before.unmount();
+    show(change, open);
+    await screen.findByRole('button', { name: 'Remove Chai' });
+    tap(/Veg ?Masala dosa/);
+    tap('Save the order');
+    await screen.findByText(/add what’s missing/);
+    expect(router.push).not.toHaveBeenCalled();
+  });
 });

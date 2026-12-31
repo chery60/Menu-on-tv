@@ -39,7 +39,7 @@ async function CounterContent({ searchParams }: PageProps) {
   return (
     <>
       <h1 className="mt-1 mb-6 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">{order ? `Order ${order.number}, ${order.table ?? 'takeaway'}.` : 'New order.'}</h1>
-      <CounterOrder key={orderId ?? 'new'} menu={menu} order={order} actions={{ placeCounterOrderAction, changeOrderAction }} />
+      <CounterOrder key={orderId ?? 'new'} menu={menu} asOf={now.toISOString()} order={order} actions={{ placeCounterOrderAction, changeOrderAction }} />
     </>
   );
 }

@@ -9,17 +9,18 @@ import { closeSheet } from '@/features/menu/components/sheet';
 import { IDLE } from '@/app/studio/action-state';
 import { withoutLines } from '../../amend';
 import type { CounterActions, CounterMenu, CounterOrder as OpenOrder, CounterSent, CounterState } from '../../counter-contract';
-import { counterNow, orderSale, orKeep, sendDraft } from '../../offline';
+import { catchUp, counterNow, orderSale, orKeep, sendChange, sendDraft, useCounterMenu, useSnapshot } from '../../offline';
 import { lineKey, plural, priceCart, rupees, toOrder } from '../guest/cart';
 import { CarryOn, goTo, useAtWork, useCut } from '../offline/carry-on';
 import type { Place } from '../offline/place';
 import { dishText } from '../order-name';
 import { saySaved } from '../studio/saved-order';
+import { ShowChanges } from '../studio/show-changes';
 import { useFresh } from '../studio/use-fresh';
 import { useRun } from '../studio/use-run';
 import { ClearOrder, OrderDesk } from './order-desk';
 import { sayTyped, useTyped } from './typed-before';
-import { draftOf, missingFrom, useOrderDraft } from './use-order-draft';
+import { draftOf, isTyped, missingFrom, useOrderDraft } from './use-order-draft';
 
 /** Prices, sold out and the kitchen's state while an order is being taken. */
 const MENU_REFRESH_MS = 20_000;
@@ -31,6 +32,8 @@ const WARNINGS: Readonly<Record<NonNullable<CounterMenu['warning']>, string>> = 
 
 interface CounterOrderProps {
   readonly menu: CounterMenu;
+  /** When `menu` was read, by our clock. */
+  readonly asOf: string;
   readonly order: OpenOrder | null;
   readonly actions: CounterActions;
 }
@@ -40,41 +43,46 @@ interface Sent extends CounterSent {
   readonly older: boolean;
 }
 
+/** What is served, from this device when it heard of it later than the page: the page isn't refreshed under what is typed. */
+function useLatest(menu: CounterMenu, asOf: string): CounterMenu {
+  const here = useCounterMenu();
+  const savedAt = useSnapshot()?.savedAt ?? '';
+  return here && savedAt > asOf ? { ...here, payFirst: menu.payFirst, warning: menu.warning } : menu;
+}
+
 /** Staff take an order at the counter, or add dishes to one (MT-111). */
-export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
+export function CounterOrder({ menu: served, asOf, order, actions }: CounterOrderProps) {
   const router = useRouter();
-  const { typed, change, setMaybeSent, startAgain } = useOrderDraft(order === null);
-  const { cart, destination, secret, maybeSent } = typed;
-  const [removed, setRemoved] = useState<readonly string[]>([]);
+  const { typed, change, setMaybeSent, startAgain } = useOrderDraft(order?.orderId ?? null);
+  const { cart, destination, removed, lost, secret, maybeSent } = typed;
+  const menu = useLatest(served, asOf);
   /** What to ask before the dishes go, or null. */
   const [clearing, setClearing] = useState<string | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
-  /** Each different change to an order that got no answer, with this secret: only the first one that arrived was made. */
-  const lost = useRef<ReadonlySet<string>>(new Set());
   const { pending, state, run } = useRun();
   /** What was answered about an order that is gone. */
   const [past, setPast] = useState(state);
   const panel = useRef<HTMLDivElement>(null);
   const before = useTyped();
-  // What may have been sent is shown as it was.
-  useFresh(pending || maybeSent, MENU_REFRESH_MS);
+  // A refresh that fails loads the page again, and what was typed for an order we have is only in memory.
+  useFresh(pending || isTyped(typed) || before !== null, MENU_REFRESH_MS);
   const { isCut, canCarryOn } = useCut();
   const place: Place | null = order ? null : { at: 'order' };
   useAtWork(place);
 
   const priced = priceCart(cart, menu);
-  // What the kitchen has started since can't come off any more.
-  const takenOff = order ? removed.filter((id) => order.lines.some((line) => line.id === id && line.state === 'waiting')) : [];
+  // What the kitchen has started since can't come off any more. A change that may be made already goes again as it was.
+  const takenOff = maybeSent ? removed : order ? removed.filter((id) => order.lines.some((line) => line.id === id && line.state === 'waiting')) : [];
   const kept = order ? withoutLines(order.lines, takenOff).filter((line) => line.state !== 'unavailable') : [];
   const totalPaise = priced.totalPaise + kept.reduce((sum, line) => sum + line.paise * line.quantity, 0);
   // It goes again as it was, whatever has sold out or was started since.
   const missing = maybeSent ? null : !order ? missingFrom(typed, priced.blocked) : priced.blocked ? 'Remove the dishes you can’t sell now.' : cart.length + takenOff.length === 0 ? 'Add or take off a dish first.' : null;
 
+  const isRefused = state.status === 'error' && state !== past && !isCut;
+
   const reset = (): void => {
-    lost.current = new Set();
     closeSheet(panel.current);
     startAgain();
-    setRemoved([]);
     setClearing(null);
     setPast(state);
   };
@@ -88,10 +96,13 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
     // As it would be kept on this device if the internet goes before the answer comes.
     const sale = order ? null : orderSale(cart, menu, { secret, service: destination.service, tableId: destination.tableId || null, pickupName: destination.name, now: counterNow() });
     const input = toOrder(cart, { secret, service: destination.service, tableId: destination.service === 'dine-in' ? destination.tableId : null, pickupName: destination.service === 'takeaway' ? destination.name.trim() : '', seenTotalPaise: totalPaise });
-    const asked = JSON.stringify([input, takenOff]);
+    const asked = JSON.stringify([input.lines, takenOff]);
     run(
       async (): Promise<CounterState> => {
-        const act = () => (order ? actions.changeOrderAction({ orderId: order.orderId, key: secret, add: input.lines, remove: takenOff, seenTotalPaise: totalPaise }) : sendDraft(draftOf(typed), () => actions.placeCounterOrderAction(input)));
+        const act = () =>
+          order
+            ? sendChange(draftOf(typed), order.orderId, asked, () => actions.changeOrderAction({ orderId: order.orderId, key: secret, add: input.lines, remove: [...takenOff], seenTotalPaise: totalPaise }))
+            : sendDraft(draftOf(typed), () => actions.placeCounterOrderAction(input));
         let result: CounterState;
         try {
           const done = sale ? await orKeep(act, sale) : { kept: false as const, result: await act() };
@@ -101,13 +112,12 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
           }
           result = done.result;
         } catch {
-          lost.current = new Set([...lost.current, asked]);
-          setMaybeSent(true);
+          setMaybeSent(true, order ? asked : undefined);
           return { status: 'error', message: `We didn’t get an answer. Check the internet, then ${order ? 'save' : 'send'} it again. If that doesn’t help, reload the page.` };
         }
         if (result.status !== 'error') return result;
-        // Refused because something changed: show the menu and the order as they are now.
-        router.refresh();
+        // Refused because something changed: this device asks for the menu as it is now, without touching the page.
+        void catchUp();
         if (result.exists) {
           sayTyped({ orderId: result.exists.orderId, number: result.exists.number, message: result.message ?? '', cart });
           reset();
@@ -120,7 +130,7 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
       },
       ({ sent: done }) => {
         // Before leaving too: Next keeps this page as it was for when staff come back to it.
-        const older = order !== null && done?.again === true && [...lost.current].some((earlier) => earlier !== asked);
+        const older = order !== null && done?.again === true && lost.some((earlier) => earlier !== asked);
         reset();
         // An earlier try went through instead of this one: stay, and say what is missing.
         if (order && !older) {
@@ -129,7 +139,8 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
           return router.push('/studio/orders');
         }
         if (thenPay && done) return router.push(`/studio/orders?pay=${done.orderId}`);
-        if (order) router.refresh();
+        // Nothing is typed now, and in a rush the timer never gets its turn.
+        router.refresh();
         if (done) setSent({ ...done, older });
         window.scrollTo({ top: 0 });
       },
@@ -190,10 +201,11 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
         busy={pending}
         order={order}
         removed={takenOff}
-        onRemove={(lineId, off) => setRemoved(off ? [...takenOff, lineId] : takenOff.filter((id) => id !== lineId))}
+        onRemove={(lineId, off) => change({ removed: off ? [...takenOff, lineId] : takenOff.filter((id) => id !== lineId) })}
         destination={destination}
         onDestination={(next) => change({ destination: next })}
-        totalPaise={maybeSent && priced.blocked ? null : totalPaise}
+        // An order that has the change by now would count it twice.
+        totalPaise={maybeSent && (order || priced.blocked) ? null : totalPaise}
         lock={!maybeSent ? null : order ? 'This change may already be saved. Save it again first, then change more.' : isCut ? 'This order may already be with the kitchen, so it can’t be changed until we have an answer.' : 'This order may already be with the kitchen. Send it again first, then change it in Orders.'}
         title={order ? `Order ${order.number}` : 'New order'}
         bar={order ? `Order ${order.number}: ${cart.length + takenOff.length === 0 ? 'see it' : 'check and save'}` : maybeSent && !isCut ? 'Check it and send again' : cart.length > 0 ? `Check the order, ${plural(priced.dishes, 'dish', 'dishes')}` : null}
@@ -222,7 +234,8 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
           <p className="mt-2 text-sm text-night-soft">{missing}</p>
         ) : null}
         {menu.payFirst && !order ? <p className="mt-2 text-sm text-night-soft">Pay first is on, so the kitchen starts once it’s paid.</p> : null}
-        <Feedback state={state.status === 'error' && state !== past && !isCut ? state : { status: 'idle' }} />
+        <Feedback state={isRefused ? state : { status: 'idle' }} />
+        {order && isRefused && !maybeSent && !pending ? <ShowChanges /> : null}
       </OrderDesk>
     </div>
   );

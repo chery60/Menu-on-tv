@@ -64,6 +64,7 @@
  *   `ticketsOf(snapshot, all, kept).map(({ ticket, lines }) => ticketRows(ticket, lines))`.
  * Afterwards: `markTold(id)`, `cancelSale(id)`, `trySaleAgain(id)`, `sortOutSale(id)` (owners only; ask twice first).
  * The order being typed: `saveDraft(draft)` on each change, `readDraft()` once the page is there, `clearDraft()`.
+ *   A change to an order we have: the same three with its `orderId`, and `sendChange` around the action. Each order has its own.
  * "Try again" allows a discount only when an owner taps it, and only for that try. Until then an owner's sign-in doesn't send it.
  * Signing out: `forgetSnapshot()` just before, and only with internet: without the menu this device can't sell in a cut. The
  *   half-taken order goes too, in every tab; unsent sales stay. A page that needs only this imports `offline/forget`, which is small.
@@ -77,7 +78,7 @@
  *   BillRow.pricesDiffer, .receivedAt        the same for a bill, and on `BillPage.bill`; `createdAt` is when the device says it was
  *                                            paid. Never on the guest's paper.
  */
-export { readDraft, saveDraft, sendDraft, type DraftHere, type OrderDraft } from './draft';
+export { readDraft, saveDraft, sendChange, sendDraft, type DraftHere, type OrderDraft } from './draft';
 export { clearDraft, forgetSnapshot } from './forget';
 export { CounterKeeper, useCounterMenu, useInternet, useSales, useSending, useSnapshot } from './hooks';
 export { isAnswer } from './noted';
@@ -85,5 +86,5 @@ export { orKeep, type OrKept } from './or-keep';
 export { hasOfflinePage, OFFLINE_PAGE } from './page-cache';
 export { cancelSale, markTold, paymentsBehind, saveSale, seenUntold, sortOutSale, trySaleAgain, type KeptSale, type SaleDraft, type Sales, type Saved } from './sales';
 export { amountSlip, menuAt, nameOf, orderSale, paidSlip, paymentSale, tabsHere, ticketsOf, type SlipHere, type TabHere, type TicketHere, type UnpaidHere } from './selling';
-export type { Arrival, Sending } from './sending';
+export { catchUp, type Arrival, type Sending } from './sending';
 export { counterNow } from './snapshot';
