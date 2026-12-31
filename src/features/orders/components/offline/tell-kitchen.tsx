@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Busy, card, Feedback, primary, quiet, textLink } from '@/components/owner/ui';
 import { cancelSale, markTold, ticketsOf, useSales, useSnapshot, type KeptSale } from '../../offline';
 import { ticketRows } from '../../print/slip';
 import { AskFirst } from '../studio/controls';
 import { useRun } from '../studio/use-run';
 import { onDevice } from './on-device';
+import { focusOn, isLost } from './use-goes-on';
 import { usePaper } from './use-paper';
 import { whereOf } from './words';
 
@@ -72,14 +73,28 @@ export function TellKitchen({ kept, isNext = false }: { readonly kept: KeptSale;
 
 /** For a mistake, while nobody paid for it and it never left this device. */
 export function CancelOrder({ kept: { id, sale } }: { readonly kept: KeptSale }) {
+  const here = useRef<HTMLDivElement>(null);
+  const hasTapped = useRef(false);
+  // Once it is cancelled the button goes, and the keyboard's place with it: on to the order it was about.
+  useEffect(() => {
+    const about = here.current?.closest<HTMLElement>('li, section');
+    return () => {
+      if (hasTapped.current && isLost()) focusOn(about);
+    };
+  }, []);
   return (
-    <AskFirst
-      label="Cancel the order"
-      className={`${textLink} min-h-11 text-sm`}
-      question={sale.told ? `Cancel ${sale.ref}? The kitchen has it, so tell them to stop.` : `Cancel ${sale.ref}? Nobody has to cook or pay for it.`}
-      yes="Cancel the order"
-      action={() => onDevice(() => cancelSale(id), 'It can’t be cancelled here any more. Look in Orders once there is internet.')}
-    />
+    <div ref={here} className="contents">
+      <AskFirst
+        label="Cancel the order"
+        className={`${textLink} min-h-11 text-sm`}
+        question={sale.told ? `Cancel ${sale.ref}? The kitchen has it, so tell them to stop.` : `Cancel ${sale.ref}? Nobody has to cook or pay for it.`}
+        yes="Cancel the order"
+        action={() => {
+          hasTapped.current = true;
+          return onDevice(() => cancelSale(id), 'It can’t be cancelled here any more. Look in Orders once there is internet.');
+        }}
+      />
+    </div>
   );
 }
 

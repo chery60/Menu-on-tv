@@ -185,6 +185,35 @@ describe('someone who doesn’t use a pointer', () => {
     await said('The kitchen has KTP-2.');
   });
 
+  const cancel = async (): Promise<void> => {
+    tap('Cancel the order');
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^Cancel KTP-2\?/));
+    tap('Cancel the order');
+  };
+
+  it('stays with an order cancelled in “Saved here”, also when the kitchen had it', async () => {
+    keep(order('a', { told: true }), 'KTP-2');
+    open();
+    await cancel();
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('LI'));
+    expect(document.activeElement?.textContent).toMatch(/^KTP-2, .*Cancelled/);
+  });
+
+  it.each([true, false])('stays with what was just kept when it is cancelled, kitchen told: %s', async (told) => {
+    keep(order('a', { told }), 'KTP-2');
+    open('#kept=KTP-2');
+    await cancel();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Order KTP-2 is cancelled.' })));
+  });
+
+  it('goes on at the page’s heading when the only order to tell the kitchen about is cancelled', async () => {
+    keep(order('a'), 'KTP-2');
+    open();
+    await cancel();
+    await waitFor(() => expect(document.activeElement).toBe(heading('Sell without internet.')));
+    await said('KTP-2 is cancelled.');
+  });
+
   it('starts at the new view’s heading, there and back', async () => {
     open();
     tap('New order');
