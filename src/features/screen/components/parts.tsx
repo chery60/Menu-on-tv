@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import type { Badge, Diet, LocalAd, MenuCategory, MenuItem, Promo } from '../types';
 import { ALLERGEN_LABELS } from '@/features/menu/allergens';
 import { allergenKey, ALLERGEN_MARKS, caloriesText, factsLines, REFERENCE_LINE } from '../fssai';
-import { busiestColumn, formatRupees, menuRowSpacing, type MenuFrame } from '../loop';
+import { formatRupees, menuRowSpacing, planColumns, type MenuFrame } from '../loop';
 import { BADGE_LABEL, fitNames } from '../name-fit';
 import { PromoCountdown } from './promo-countdown';
 
@@ -91,14 +91,14 @@ export function FactsFooter({ items }: { readonly items: readonly MenuItem[] }) 
 /** Names longer than this are set in Archivo's narrow width in the header and on Spotlight; menu rows go by width (name-fit.ts). */
 export const LONG_NAME_CHARS = 24;
 
-function ItemRow({ item, bilingual }: { readonly item: MenuItem; readonly bilingual: boolean }) {
+function ItemRow({ item, bilingual, startsColumn }: { readonly item: MenuItem; readonly bilingual: boolean; readonly startsColumn: boolean }) {
   const { fit } = item;
   const badge = item.soldOut || fit?.badge === 'none' ? undefined : item.badges?.[0];
   const facts = factsLines(item);
   const hindi = bilingual && item.nameHi;
   const labelClass = ['scr-row-label', fit?.narrow ? 'is-long' : '', fit?.twoLines ? 'is-wrap' : ''].filter(Boolean).join(' ');
   return (
-    <li className={['scr-row', item.soldOut ? 'is-sold-out' : '', facts === 0 ? '' : `has-facts-${facts}`].join(' ').trim()}>
+    <li className={['scr-row', item.soldOut ? 'is-sold-out' : '', facts === 0 ? '' : `has-facts-${facts}`, startsColumn ? 'starts-column' : ''].filter(Boolean).join(' ')}>
       <DietMark diet={item.diet} />
       <span className="scr-row-name">
         <span className={`scr-row-title${fit?.badge === 'below' ? '' : ' is-beside'}`}>
@@ -130,11 +130,11 @@ export function MenuColumns({
   readonly rowWeight?: number;
 }) {
   const categories = fitNames(page, frame, rowWeight, bilingual);
-  const running = categories.length === 1 && busiestColumn(categories, 1, rowWeight) > frame.rows ? ' is-running' : '';
+  const { isRunning, starts } = planColumns(categories, frame, rowWeight);
   return (
     <div className="scr-columns" style={{ columnCount: frame.columns, '--air': menuRowSpacing(categories, frame, rowWeight) } as CSSProperties}>
-      {categories.map((category) => (
-        <section key={category.id} className={`scr-category${running}`}>
+      {categories.map((category, index) => (
+        <section key={category.id} className={['scr-category', isRunning ? 'is-running' : starts.includes(index) ? 'starts-column' : ''].filter(Boolean).join(' ')}>
           <h3 className="scr-cat-title">
             <span className="scr-cat-name">{category.name}</span>
             {bilingual && category.nameHi ? (
@@ -144,8 +144,8 @@ export function MenuColumns({
             ) : null}
           </h3>
           <ul>
-            {category.items.map((item) => (
-              <ItemRow key={item.id} item={item} bilingual={bilingual} />
+            {category.items.map((item, at) => (
+              <ItemRow key={item.id} item={item} bilingual={bilingual} startsColumn={isRunning && starts.includes(at)} />
             ))}
           </ul>
         </section>
