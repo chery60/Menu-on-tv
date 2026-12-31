@@ -91,7 +91,7 @@ describe('a payment and its order that was refused', () => {
     keep(payment('p1', [{ secret: secret('a') }]), 'KTP-3', orderFirst);
     open();
     expect(await screen.findByText(GONE)).toBeTruthy();
-    expect(screen.getByText('To count this money, enter the order in Orders and record the payment there. Don’t ask the guest to pay again. If they didn’t get the food, give the money back.')).toBeTruthy();
+    expect(screen.getByText('To count this money, tell the kitchen the food is already made, then enter the order in Orders and record the payment there. Don’t ask the guest to pay again. If they didn’t get the food, give the money back.')).toBeTruthy();
     expect(screen.queryByText(/Try again|Send the order first/)).toBeNull();
     expect(screen.getByRole('button', { name: 'It’s sorted out' })).toBeTruthy();
   });
@@ -117,7 +117,7 @@ describe('a payment and its order that was refused', () => {
     keep(payment('p1', [{ secret: secret('a') }, { orderId: 'o12' }]), 'KTP-3', orderFirst);
     open();
     expect(await screen.findByText('One of its orders was sorted out here, so this payment can’t be recorded by itself.')).toBeTruthy();
-    expect(screen.getByText(/^To count this money, enter that order in Orders and record the payment for all of them there\./)).toBeTruthy();
+    expect(screen.getByText(/^To count this money, tell the kitchen the food is already made, then enter that order in Orders and record the payment for all of them there\./)).toBeTruthy();
   });
 });
 

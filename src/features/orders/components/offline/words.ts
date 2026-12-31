@@ -154,7 +154,7 @@ export function lookOf({ sale, state, takenBy }: KeptSale, time: string, isOwner
         return {
           ...base,
           title: `${isOneOfMore ? 'One of its orders' : 'Its order'} was sorted out here, so this payment can’t be recorded by itself.`,
-          next: `To count this money, enter ${isOneOfMore ? 'that order in Orders and record the payment for all of them there' : 'the order in Orders and record the payment there'}. Don’t ask the guest to pay again. If they didn’t get the food, give the money back.`,
+          next: `To count this money, tell the kitchen the food is already made, then enter ${isOneOfMore ? 'that order in Orders and record the payment for all of them there' : 'the order in Orders and record the payment there'}. Don’t ask the guest to pay again. If they didn’t get the food, give the money back.`,
           step: null,
         };
       }
