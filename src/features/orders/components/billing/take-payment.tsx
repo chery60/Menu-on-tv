@@ -113,7 +113,7 @@ export function cashProblem(given: string, duePaise: number): string | null {
   if (given.trim() === '' || duePaise === 0) return null;
   const paise = paiseFrom(given);
   if (paise === null) return 'Check the amount they gave.';
-  return paise < duePaise ? `${rupees(duePaise - paise)} short. If the rest is paid another way, pick A mix.` : null;
+  return paise < duePaise ? `${rupees(duePaise - paise)} short. Pick “A mix” for the rest.` : null;
 }
 
 /** What a guest is likely to hand over: the next round amounts above what is due. */

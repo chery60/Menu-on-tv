@@ -84,7 +84,7 @@ it('doesn’t record cash that is less than what is due, and never asks for the 
   expect(record()).toHaveProperty('disabled', false);
   fireEvent.change(cash(), { target: { value: '50' } });
   expect(record()).toHaveProperty('disabled', true);
-  expect(screen.getByText('₹50 short. If the rest is paid another way, pick A mix.')).toBeTruthy();
+  expect(screen.getByText('₹50 short. Pick “A mix” for the rest.')).toBeTruthy();
   fireEvent.change(cash(), { target: { value: '5o0' } });
   expect(record()).toHaveProperty('disabled', true);
   expect(screen.getByText('Check the amount they gave.')).toBeTruthy();
