@@ -270,7 +270,7 @@ export async function billSlipAction(billId: string): Promise<BillSlipState> {
 }
 
 export async function saveBillDetailsAction(details: BillDetails): Promise<ActionState> {
-  return changeSetup('bills.details_failed', billDetailsSchema, details, (ordering, bill) => ({ ...ordering, bill }), 'Saved. It shows on new bills.');
+  return changeSetup('bills.details_failed', billDetailsSchema, details, (ordering, bill) => ({ ...ordering, bill: { ...ordering.bill, ...bill } }), 'Saved. It shows on new bills.');
 }
 
 export async function setStaffDiscountsAction(allowed: boolean): Promise<ActionState> {
