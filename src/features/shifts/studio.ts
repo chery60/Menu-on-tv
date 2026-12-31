@@ -41,6 +41,7 @@ function toResult(shift: Shift, count: Count, cash: readonly CashMoved[], show: 
     countedPaise: count.paise,
     staysPaise: endOf(shift)?.paise ?? null,
     latePaise: lateIn(shift, count, cash),
+    needsLook: count.record.needsLook ?? null,
   };
 }
 

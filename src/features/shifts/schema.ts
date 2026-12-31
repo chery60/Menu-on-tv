@@ -22,6 +22,8 @@ export const shiftRecordSchema = z.object({
   discounts: z.array(event.extend({ billId: id, billNumber: z.number().int(), reason: z.string() })),
   refunds: z.array(event.extend({ billId: id, billNumber: z.number().int(), method: z.enum(PAY_METHODS) })),
   cancellations: z.array(event.extend({ orderNumber: z.number().int() })),
+  /** Only what the device that counted said: never added to anything. */
+  needsLook: z.object({ sales: z.number().int(), cashPaise: paise }).optional(),
 });
 export type FrozenRecord = z.infer<typeof shiftRecordSchema>;
 
@@ -66,5 +68,5 @@ export const moveCashSchema = z.object({
   paise: cash.min(1, { error: AMOUNT }),
   reason: typedText().trim().min(1, { error: 'Say what it’s for, like “Paid for milk”.' }).max(SHIFT_LIMITS.reason, { error: `Keep the reason to ${SHIFT_LIMITS.reason} characters.` }),
 });
-export const countShiftSchema = z.object({ key: id, shiftId: id, countedPaise: cash, onDevice: z.object({ waiting: count, needsLook: count }), again: z.object({ why }).optional() });
+export const countShiftSchema = z.object({ key: id, shiftId: id, countedPaise: cash, onDevice: z.object({ waiting: count, needsLook: z.object({ sales: count, cashPaise: count }) }), again: z.object({ why }).optional() });
 export const endShiftSchema = z.object({ key: id, shiftId: id, count: z.union([z.literal(1), z.literal(2)]), staysPaise: cash, why });

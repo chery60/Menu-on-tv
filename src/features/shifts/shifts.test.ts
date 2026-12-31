@@ -32,7 +32,7 @@ vi.mock('next/headers', () => ({
 const { startShiftAction, moveCashAction, countShiftAction, endShiftAction } = await import('@/app/studio/bills/shifts/actions');
 const { loadDrawer, loadOpenShift, loadShift, loadShifts } = await import('./studio');
 
-const NONE_WAITING = { waiting: 0, needsLook: 0 };
+const NONE_WAITING = { waiting: 0, needsLook: { sales: 0, cashPaise: 0 } };
 const RUPEE = 100;
 let phones = 9_700_000_000;
 
@@ -209,10 +209,10 @@ describe.each(STORES)('shifts, on %s', (store) => {
     await start(0);
     const taken = now().toISOString();
     pass(1);
-    expect(await count(0, { onDevice: { waiting: 1, needsLook: 0 } })).toEqual({ status: 'error', message: expect.stringMatching(/hasn’t reached us/) });
-    expect(await count(0, { onDevice: { waiting: 0, needsLook: 2 } })).toEqual({ status: 'error', message: expect.stringMatching(/needs a look/) });
+    expect(await count(0, { onDevice: { ...NONE_WAITING, waiting: 1 } })).toEqual({ status: 'error', message: expect.stringMatching(/hasn’t reached us/) });
     await worked(count(0));
     const before = (await counted()).result;
+    expect(before?.needsLook).toBeNull();
 
     pass(20);
     const secret = generateToken();
@@ -232,6 +232,19 @@ describe.each(STORES)('shifts, on %s', (store) => {
     await start(120);
     await worked(count(120));
     expect((await counted()).result).toMatchObject({ takenPaise: 0, latePaise: 0 });
+  });
+
+  it('are counted with a sale that needs a look, which is told beside the result and changes nothing', async () => {
+    await start(500);
+    const { shiftId } = await open();
+    const needsLook = { sales: 1, cashPaise: 28_000 };
+    await worked(count(780, { onDevice: { waiting: 0, needsLook } }));
+    expect((await counted()).result).toMatchObject({ takenPaise: 0, expectedPaise: 50_000, countedPaise: 78_000, latePaise: 0, needsLook });
+    expect((await loadShift(await access(), shiftId))?.result.needsLook).toEqual(needsLook);
+    // Somebody sorted it out before the second count.
+    await worked(count(780, { shiftId, again: { why: '' } }));
+    expect((await counted()).result?.needsLook).toBeNull();
+    for (const wrong of [{ sales: -1, cashPaise: 0 }, { sales: 1, cashPaise: 0.5 }]) expect(await count(780, { shiftId, onDevice: { waiting: 0, needsLook: wrong } })).toMatchObject({ status: 'error' });
   });
 
   it('keep one count when two people end the shift at once, and tell the other (check 18)', async () => {

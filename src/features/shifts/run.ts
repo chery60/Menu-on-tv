@@ -45,15 +45,14 @@ export const moveCash = (restaurantId: string, { key, shiftId, kind, paise, reas
   });
 
 export async function countShift(restaurantId: string, { key, shiftId, countedPaise, onDevice, again }: z.infer<typeof countShiftSchema>, by: DoneBy): Promise<void> {
-  // Before anything else, and with nothing about the cash: what is on the device isn't in it yet.
+  // Before anything else, and with nothing about the cash: it isn't in there yet, and goes by itself in a moment.
   if (onDevice.waiting > 0) throw new ShiftError('A sale on this device hasn’t reached us yet. Wait until it’s sent, then count.');
-  if (onDevice.needsLook > 0) throw new ShiftError('A sale on this device needs a look. Sort it out first, then count.');
   await add(restaurantId, key, { kind: 'count', paise: countedPaise }, async (latest, now) => {
     const shift = current(latest, shiftId);
     const [first, second] = countsOf(shift);
     if (second || Boolean(first) !== Boolean(again)) throw stale(COUNTED);
     const at = notBefore(now, shift.entries.at(-1)?.at ?? shift.startedAt);
-    const record = recordOf(shift, await getOrdersRepository().during(restaurantId, spanOf(shift, at)));
+    const record = { ...recordOf(shift, await getOrdersRepository().during(restaurantId, spanOf(shift, at))), ...(onDevice.needsLook.sales > 0 ? { needsLook: onDevice.needsLook } : {}) };
     return { kind: 'count', shiftId, paise: countedPaise, note: (again && noteOn(first, again.why)) ?? null, turn: first ? 2 : 1, record, at, key, by };
   });
 }

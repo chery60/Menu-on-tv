@@ -95,6 +95,17 @@ export interface ShiftResult {
   readonly staysPaise: number | null;
   /** Cash from the shift that reached us after the count, less any given back. It changes nothing above. 0 when there is none. */
   readonly latePaise: number;
+  /**
+   * What needed a look on the device that counted, at that moment and by its own word, or null. It isn't in anything above.
+   * It stays as it was: once somebody sorted the sale out, its cash is in `latePaise` too.
+   */
+  readonly needsLook: NeedsLook | null;
+}
+
+export interface NeedsLook {
+  readonly sales: number;
+  /** 0 when none of it was cash, or we can't tell. */
+  readonly cashPaise: number;
 }
 
 /** `loadShift`: one that was counted. `record` only for someone who sees every shift. */
@@ -171,8 +182,8 @@ export interface MoveCash extends Keyed {
 export interface CountShift extends Keyed {
   readonly shiftId: string;
   readonly countedPaise: number;
-  /** What this device hasn't sent yet, from `useSales`: `waiting` and `paying` together, and `needsLook` with `unreadable`. Anything but zero is refused. */
-  readonly onDevice: { readonly waiting: number; readonly needsLook: number };
+  /** `onDeviceNow(sales, startedAt)` in `on-device.ts`. `waiting` goes by itself, and refuses the count until it has gone. `needsLook` doesn't: it is kept with the count. */
+  readonly onDevice: { readonly waiting: number; readonly needsLook: NeedsLook };
   /** Set to count again: why the first count didn't match, or empty. Without it this is the first count. */
   readonly again?: { readonly why: string };
 }

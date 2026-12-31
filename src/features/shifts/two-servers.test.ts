@@ -11,7 +11,7 @@ vi.mock('server-only', () => ({}));
 vi.mock('next/server', async (original) => ({ ...(await original<object>()), after: () => undefined }));
 
 const BY = { kind: 'person', id: 'u1', name: 'Asha' } as const;
-const NONE_WAITING = { waiting: 0, needsLook: 0 };
+const NONE_WAITING = { waiting: 0, needsLook: { sales: 0, cashPaise: 0 } };
 const EVER = { after: '2000-01-01T00:00:00.000Z', until: '2100-01-01T00:00:00.000Z' };
 
 describe.skipIf(!REAL_POSTGRES)('two servers with one drawer', { timeout: 60_000 }, () => {
