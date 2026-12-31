@@ -111,9 +111,11 @@ export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: K
             Print the bill
           </button>
         ) : null}
-        <button type="button" className={`${isAsking || isPayNext || (kept && isOnOther(kept)) ? quiet : primary} h-12! px-2!`} onClick={() => enter({ at: 'order' })}>
-          New order
-        </button>
+        {snapshot ? (
+          <button type="button" className={`${isAsking || isPayNext || (kept && isOnOther(kept)) ? quiet : primary} h-12! px-2!`} onClick={() => enter({ at: 'order' })}>
+            New order
+          </button>
+        ) : null}
       </div>
       <Feedback state={state} />
       <div className="mt-1 -mb-2 flex flex-wrap items-start justify-between gap-x-5">

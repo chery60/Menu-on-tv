@@ -116,7 +116,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
         {isKept ? null : <Title>{online ? 'Sales on this device.' : 'Sell without internet.'}</Title>}
         {!online && waiting.length > 0 ? <p className="mt-2 font-semibold">{savedText(waiting.length)} Don’t clear this browser’s data.</p> : null}
         {online && banner && !['cut', 'look', 'untold'].includes(banner.kind) && 'text' in banner ? <p className="mt-2 font-semibold">{banner.text}</p> : null}
-        {online && !banner && snapshot ? <p className="mt-2 text-night-soft">Everything is sent. If the internet goes, you can keep selling from here.</p> : null}
+        {online && !banner && snapshot && !isKept ? <p className="mt-2 text-night-soft">Everything is sent. If the internet goes, you can keep selling from here.</p> : null}
         {!snapshot ? (
           <p className="mt-3 border-l-4 border-masala bg-masala-soft p-4 text-lg font-semibold">
             This device hasn’t got the menu. Open Orders here once with internet. Until then, write sales on paper.
@@ -130,7 +130,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
       {online || (snapshot && (!isKept || dishes > 0)) ? (
         <div className="flex flex-wrap gap-2">
           {online ? (
-            <a href={mustSignIn ? SIGN_IN : '/studio/orders'} className={`${isKept ? `${quiet} h-12!` : primary} ${wide}`}>
+            <a href={mustSignIn ? SIGN_IN : '/studio/orders'} className={`${isKept && snapshot ? `${quiet} h-12!` : primary} ${wide}`}>
               {mustSignIn ? 'Sign in' : 'Go to Orders'}
             </a>
           ) : null}

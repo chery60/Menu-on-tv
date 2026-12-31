@@ -94,6 +94,8 @@ describe('what became of the sale that was just kept', () => {
     elsewhere(() => localStorage.removeItem(SNAPSHOT_KEY));
     expect(heading('We can’t find KTP-2 here now.')).toBeTruthy();
     expect(screen.getByText('Nobody is signed in. If it isn’t sent yet, it stays on this device until you sign in again.')).toBeTruthy();
+    // Without the menu it can't take one.
+    expect(screen.queryByRole('button', { name: 'New order' })).toBeNull();
   });
 });
 
