@@ -54,6 +54,7 @@ const nextConfig: NextConfig = {
       ...SECRET_LINK_PAGES.map((source) => ({ source, headers: SECRET_LINK_HEADERS })),
       { source: '/sw.js', headers: SERVICE_WORKER_HEADERS },
       { source: '/order-sw.js', headers: SERVICE_WORKER_HEADERS },
+      { source: '/counter-sw.js', headers: SERVICE_WORKER_HEADERS },
       {
         // llms.txt discovery for agents, plus content negotiation for the Markdown copy.
         source: '/',

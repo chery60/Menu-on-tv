@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, renderHook } from '@testing-library/react';
+import { createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeLocks, keepSnapshot, newTab, order, secret } from './fixtures';
+import { clearDraft, readDraft, saveDraft } from './draft';
+import { useCounterMenu, useInternet, useSales, useSnapshot } from './hooks';
+import { checkInternet } from './internet';
+import { orderSale } from './selling';
+import { saveSale } from './sales';
+import { counterNow } from './snapshot';
+
+const HOUR = 60 * 60_000;
+const calls: string[] = [];
+let hasLine: boolean;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  sessionStorage.clear();
+  fakeLocks();
+  keepSnapshot();
+  calls.length = 0;
+  hasLine = true;
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    calls.push(`${init.method ?? 'GET'} ${url}`);
+    if (!hasLine) throw new TypeError('Failed to fetch');
+    if (url === '/order-sw.js') return new Response('');
+    if (init.method === 'POST') return Response.json({ success: true, data: { orderId: 'o47', number: 47, servedUntold: false } });
+    return new Response(null, { status: 304, headers: { 'x-server-time': new Date().toISOString() } });
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+const pass = (ms: number): Promise<void> =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+const hide = (hidden: boolean): void => {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+  document.dispatchEvent(new Event('visibilitychange'));
+};
+
+it('starts a happy hour during the cut by our clock, with this device’s 3 hours wrong', async () => {
+  // 3:58 pm in India; this device thinks it is 6:58 pm, when happy hour is over.
+  vi.setSystemTime(new Date('2026-12-30T10:28:00.000Z').getTime() + 3 * HOUR);
+  keepSnapshot({}, -3 * HOUR);
+  const { result } = renderHook(useCounterMenu);
+  const coffee = () => result.current && orderSale([{ itemId: 'coffee', name: '', size: '', quantity: 1, note: '' }], result.current, { secret: secret('a'), service: 'takeaway', tableId: null, pickupName: '', now: counterNow() });
+  expect(coffee()).toMatchObject({ totalPaise: 12_000 });
+  await pass(3 * 60_000);
+  expect(coffee()).toMatchObject({ totalPaise: 9000, at: expect.stringMatching(/^2026-12-30T10:31/) });
+});
+
+it('shows a sale at once, one from another tab too, and nothing without a snapshot', async () => {
+  const { result } = renderHook(() => ({ sales: useSales(), snapshot: useSnapshot() }));
+  expect(result.current.snapshot?.savedAt).toBe('2026-12-30T06:30:00.000Z');
+  await act(() => saveSale(order('a')));
+  expect(result.current.sales.waiting).toHaveLength(1);
+  const other = await newTab();
+  await act(() => other.saveSale(order('b')));
+  act(() => void window.dispatchEvent(new Event('storage')));
+  expect(result.current.sales.waiting).toHaveLength(2);
+  localStorage.setItem('menuontv.counter.snapshot', '{}');
+  act(() => void window.dispatchEvent(new Event('storage')));
+  expect(result.current).toMatchObject({ snapshot: null, sales: { waiting: [], elsewhere: 2 } });
+});
+
+describe('whether there is internet', () => {
+  it('takes two misses to say no, and one answer to say it is back', async () => {
+    const { result } = renderHook(useInternet);
+    expect(result.current).toBeNull();
+    await act(() => checkInternet());
+    expect(result.current).toBe(true);
+    hasLine = false;
+    calls.length = 0;
+    const looking = checkInternet();
+    await pass(10);
+    expect(result.current).toBe(true);
+    await pass(2_000);
+    await looking;
+    expect(result.current).toBe(false);
+    expect(calls).toHaveLength(2);
+    hasLine = true;
+    calls.length = 0;
+    await act(() => checkInternet());
+    expect(result.current).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe('the keeper', () => {
+  it('refreshes every 20 seconds, sends a sale at once, and does nothing while the page is hidden', async () => {
+    const { CounterKeeper, saveSale: save, readSales } = await newTab();
+    render(createElement(CounterKeeper));
+    await pass(100);
+    expect(calls).toEqual(['GET /api/studio/offline']);
+    await act(() => save(order('a')));
+    await pass(1_500);
+    expect(calls).toContain('POST /api/studio/offline');
+    expect(readSales().all).toEqual([]);
+    calls.length = 0;
+    await pass(60_000);
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    expect(calls.length).toBeLessThanOrEqual(4);
+    hide(true);
+    calls.length = 0;
+    await pass(10 * 60_000);
+    expect(calls).toEqual([]);
+    hide(false);
+    await pass(100);
+    expect(calls).toEqual(['GET /api/studio/offline']);
+  });
+
+  it('sends by itself when the line is back, and stops when the page is left', async () => {
+    hasLine = false;
+    const { CounterKeeper, saveSale: save, readSales } = await newTab();
+    const { unmount } = render(createElement(CounterKeeper));
+    await act(() => save(order('a')));
+    await pass(30_000);
+    expect(readSales().waiting).toHaveLength(1);
+    hasLine = true;
+    await pass(12_000);
+    expect(readSales().all).toEqual([]);
+    unmount();
+    calls.length = 0;
+    await pass(60_000);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('the order being taken', () => {
+  const draft = { cart: [{ itemId: 'chai', name: 'Masala chai', size: '', quantity: 2, note: 'Less sugar' }], service: 'dine-in' as const, tableId: 't1', pickupName: '', secret: secret('a') };
+
+  it('comes back after a reload, for 30 minutes from the last touch', async () => {
+    saveDraft(draft);
+    expect((await newTab()).readDraft()).toEqual(draft);
+    vi.advanceTimersByTime(29 * 60_000);
+    saveDraft(draft);
+    vi.advanceTimersByTime(29 * 60_000);
+    expect(readDraft()).toEqual(draft);
+    vi.advanceTimersByTime(60_000);
+    expect(readDraft()).toBeNull();
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('is gone once cleared, and never shows at another restaurant', () => {
+    saveDraft(draft);
+    clearDraft();
+    expect(readDraft()).toBeNull();
+    saveDraft(draft);
+    keepSnapshot({ restaurantId: 'r2' });
+    expect(readDraft()).toBeNull();
+  });
+});

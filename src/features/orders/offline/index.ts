@@ -1,0 +1,43 @@
+/**
+ * Selling without internet, on the device (MT-115, ADR-014). What the pages use:
+ *
+ *   <CounterKeeper />                        once on every owner page. Draws nothing: keeps the menu and the page for a cut
+ *                                            ready, and sends what is waiting. Without it nothing is sent.
+ *   const online = useInternet();            false: no internet. null: not known yet, for the first seconds.
+ *   const snapshot = useSnapshot();          null: this device hasn't got the menu. Else `savedAt`, `tables`, `canDiscount`, `isOwner`.
+ *   const menu = useCounterMenu();           what is served at this minute, for `DishPicker` and `priceCart`.
+ *   const { waiting, needsLook, elsewhere, unreadable, all } = useSales();
+ *       kept.sale.ref, kept.sale.told        "KTP-2"; false: ask about the kitchen (not for a cancelled one).
+ *       kept.state.kind === 'look'           then `state.message` and `state.refusal`.
+ *       kept.state.kind === 'sent'           `state.untold` are order numbers to check on; `seenUntold(kept.id)` puts it away.
+ *   const { isSending, total, arrived, isSignedOut } = useSending();
+ *                                            "Sending {total} sales", "{arrived.length} sales sent", "Sign in to send {waiting.length} sales".
+ *
+ * Taking an order and a payment in a cut:
+ *
+ *   const sale = orderSale(cart, menu, { secret, service, tableId, pickupName, now: counterNow() });   null: it can't be sold as it is
+ *   const saved = sale && (await saveSale(sale));   only `saved.ok` means "Saved on this device"; else show `saved.message`
+ *   const tabs = snapshot ? tabsHere(snapshot, all) : [];                                              what is still to pay
+ *   await saveSale(paymentSale(request, tab.orders, counterNow()));                                    `request` is TakePayment's
+ *   After saving: `clearDraft()`, and a new secret for the next order.
+ *
+ * On the live pages, around the action:
+ *
+ *   const done = await orKeep(() => placeCounterOrderAction(input), sale);
+ *   if (done.kept) { clearDraft(); window.location.assign(OFFLINE_PAGE); return; }   not router.push: that needs the internet
+ *   done.result                              what the action answered. It throws as the action does while there is internet.
+ *
+ * Printing: `billRows(amountSlip(snapshot, tab.orders, counterNow()))`, `paidSlip(snapshot, all, payment)`, and
+ *   `ticketsOf(snapshot, all, kept).map(({ ticket, lines }) => ticketRows(ticket, lines))`.
+ * Afterwards: `markTold(id)`, `cancelSale(id)`, `trySaleAgain(id)`, `sortOutSale(id)` (owners only; ask twice first).
+ * The order being typed: `saveDraft(draft)` on each change, `readDraft()` once the page is there, `clearDraft()`.
+ * Signing out: `forgetSnapshot()` just before, and only with internet: without the menu this device can't sell in a cut.
+ */
+export { clearDraft, readDraft, saveDraft, type OrderDraft } from './draft';
+export { CounterKeeper, useCounterMenu, useInternet, useSales, useSending, useSnapshot } from './hooks';
+export { orKeep, type OrKept } from './or-keep';
+export { OFFLINE_PAGE } from './page-cache';
+export { cancelSale, markTold, saveSale, seenUntold, sortOutSale, trySaleAgain, type KeptSale, type SaleDraft, type Sales, type Saved } from './sales';
+export { amountSlip, menuAt, nameOf, orderSale, paidSlip, paymentSale, tabsHere, ticketsOf, type SlipHere, type TabHere, type TicketHere, type UnpaidHere } from './selling';
+export type { Arrival, Sending } from './sending';
+export { counterNow, forgetSnapshot } from './snapshot';
