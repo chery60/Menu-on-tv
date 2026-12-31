@@ -31,7 +31,7 @@ export const SERVER_TIME_HEADER = 'x-server-time';
 
 const id = typedText().min(1).max(64);
 const paise = z.number().int().min(0);
-/** By the device's own clock. The server corrects it by how far `sentAt` is from its own. */
+/** By our clock as the device knows it from SERVER_TIME_HEADER. The server still corrects it by how far `sentAt` is from its own. */
 const deviceTime = z.iso.datetime();
 const tableSchema = z.object({ id, name: typedText().min(1).max(ORDERING_LIMITS.tableName) });
 
@@ -96,7 +96,7 @@ export type OfflineSale = z.infer<typeof offlineSaleSchema>;
 export const offlineSendSchema = z.object({
   version: z.literal(1),
   restaurantId: id,
-  /** The device's clock as it sends this, set anew for each try. */
+  /** The time as it sends this, by the same clock as the sale's `at`, set anew for each try. */
   sentAt: deviceTime,
   sale: offlineSaleSchema,
 });
@@ -135,6 +135,8 @@ export type SaleRefusal = z.infer<typeof saleRefusalSchema>;
 
 export const unpaidOrderSchema = z.object({
   orderId: id,
+  /** SHA-256 of the order's secret, in hex: a device that kept this order too can tell it is the same one. Never log it. */
+  secretHash: z.string().regex(/^[a-f0-9]{64}$/),
   number: z.number().int(),
   service: z.enum(SERVICES),
   table: z.object({ id, name: z.string() }).nullable(),
@@ -142,13 +144,14 @@ export const unpaidOrderSchema = z.object({
   totalPaise: paise,
   /** Pay first is on and the kitchen hasn't had it: ask whether the kitchen was told once it is paid. */
   awaitingPayment: z.boolean(),
-  lines: z.array(billLineSchema),
+  /** `note` only while it waits for payment, for the ticket the kitchen gets when it is paid: it can be an allergy. */
+  lines: z.array(billLineSchema.extend({ note: z.string().optional() })),
 });
 export type UnpaidOrder = z.infer<typeof unpaidOrderSchema>;
 
 /**
- * What a device needs to sell without internet. No guest's name and no note. Read it with this schema when it comes back
- * from the device's storage, too: a copy an older version saved may not fit.
+ * What a device needs to sell without internet. No guest's name, and a note only where `unpaidOrderSchema` says. Read it
+ * with this schema when it comes back from the device's storage, too: a copy an older version saved may not fit.
  *
  * Prices come from the server's own functions: `servedNow` and `dealsServed` (`served.ts`), `dealsOnAir` and `priceCart`
  * (`pricing.ts`), `localClock` (`lib/local-date.ts`) and `billLines` (`settle.ts`).

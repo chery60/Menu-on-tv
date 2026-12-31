@@ -14,6 +14,8 @@ export interface OrdersRepository {
   /** Places an order once: the same secret again gives back the first one. Caps and the number are settled together. */
   place(request: PlaceRequest, now: Date): Promise<PlaceOutcome>;
   bySecret(secretHash: string, now: Date): Promise<Order | null>;
+  /** The hash of each of these orders' secrets, by order id. Ids from another restaurant are left out. */
+  secretHashes(restaurantId: string, orderIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /** Everything not finished, oldest first, whatever day it is from. */
   open(restaurantId: string, now: Date): Promise<readonly Order[]>;
   /** Orders that finished in one of these states since a moment, newest first; a null limit gives all of them. */

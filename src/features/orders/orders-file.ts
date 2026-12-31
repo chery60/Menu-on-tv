@@ -62,6 +62,11 @@ export class FileOrdersRepository implements OrdersRepository {
     return record ? tick(record.order, now) : null;
   }
 
+  async secretHashes(restaurantId: string, orderIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const { orders } = await this.store.read();
+    return new Map(orders.filter(({ order }) => order.restaurantId === restaurantId && orderIds.includes(order.id)).map(({ order, secretHash }) => [order.id, secretHash]));
+  }
+
   async open(restaurantId: string, now: Date): Promise<readonly Order[]> {
     return (await this.ordersOf(restaurantId)).filter((order) => !isOver(order.state)).map((order) => tick(order, now));
   }

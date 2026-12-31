@@ -11,7 +11,7 @@ import { businessDay } from './day';
 import { draftOrder, timeZoneOf } from './guest';
 import { versionOf } from './guest-view';
 import { asServed, canStillCook, FORGET_MS, isAwaitingPayment, OrderingError, rupeesText } from './lifecycle';
-import type { OfflineOrder, OfflinePayment, OfflineSend, OfflineSnapshot, SentOrder, SentPayment, SentSale } from './offline-contract';
+import type { OfflineOrder, OfflinePayment, OfflineSend, OfflineSnapshot, SentOrder, SentPayment, SentSale, UnpaidOrder } from './offline-contract';
 import { getOrderingRepository } from './ordering-repository';
 import type { PlaceRequest } from './orders-repository';
 import { getOrdersRepository } from './orders-store';
@@ -28,6 +28,7 @@ const NOT_YOURS = 'This order can’t be recorded here.';
 
 export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boolean, now: Date): Promise<OfflineSnapshot> {
   const [ordering, menu, promos, unpaid] = await Promise.all([getOrderingRepository().get(restaurant.id), getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id), unpaidOrders(restaurant, now)]);
+  const hashes = await getOrdersRepository().secretHashes(restaurant.id, unpaid.map(({ id }) => id));
   const content = {
     restaurantId: restaurant.id,
     name: restaurant.name,
@@ -40,13 +41,14 @@ export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boole
       .sort((a, b) => a.placedAt.localeCompare(b.placedAt) || a.number - b.number)
       .map((order) => ({
         orderId: order.id,
+        secretHash: hashOf(order, hashes),
         number: order.number,
         service: order.service,
         table: order.table,
         placedAt: order.placedAt,
         totalPaise: order.totalPaise,
         awaitingPayment: isAwaitingPayment(order),
-        lines: [...billLines(order.lines)],
+        lines: [...(isAwaitingPayment(order) ? linesWithNotes(order) : billLines(order.lines))],
       })),
     bill: ordering.bill,
     canDiscount: isOwner || ordering.staffDiscounts,
@@ -54,6 +56,15 @@ export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boole
   };
   return { version: versionOf(content), savedAt: now.toISOString(), ...content };
 }
+
+/** Without it a device could show the order twice, so rather no answer: it keeps the copy it has. */
+function hashOf({ id }: Order, hashes: ReadonlyMap<string, string>): string {
+  const hash = hashes.get(id);
+  if (!hash) throw new Error('An unpaid order has no secret hash.');
+  return hash;
+}
+
+const linesWithNotes = ({ lines }: Order): UnpaidOrder['lines'] => lines.flatMap((line) => billLines([line]).map((dish) => (line.note ? { ...dish, note: line.note } : dish)));
 
 /** When it was sold by our clock: as long ago as the device says, never in the future and at most 7 days back. */
 function saleTime(at: string, sentAt: string, now: Date): Date {

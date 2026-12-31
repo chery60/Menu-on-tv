@@ -11,7 +11,7 @@ import { boardOf, cart, changeOrdering, dishes, editMenu, linesOf, MINUTE, openC
 import { closeStorage, openStorage, startPostgres, stopPostgres, storedText, STORES } from '@/features/orders/verify-storage';
 import { getPromosRepository } from '@/features/promos/repository';
 import { promoInputSchema } from '@/features/promos/schema';
-import { generateToken } from '@/features/screens/tokens';
+import { generateToken, hashSecret } from '@/features/screens/tokens';
 import { BusyError } from '@/lib/lanes';
 
 vi.mock('server-only', () => ({}));
@@ -540,6 +540,29 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect([same.status, same.headers.get(SERVER_TIME_HEADER)]).toEqual([304, new Date().toISOString()]);
       await setPrice(cafe, 'chai', 3_500);
       expect((await again()).status).toBe(200);
+    });
+
+    it('says which order is which by the hash of its secret, never the secret', async () => {
+      const made = sale('dosa');
+      const { data } = await send(made);
+      const taken = cart(dishes('chai'), { service: 'takeaway' });
+      const order = await placeCounterOrder(cafe.restaurant, taken, new Date());
+      const known = await snapshot();
+      expect(known.unpaid.map(({ orderId, secretHash }) => [orderId, secretHash])).toEqual(expect.arrayContaining([[data.orderId, hashSecret(made.secret)], [order.id, hashSecret(taken.secret)]]));
+      for (const secret of [made.secret, taken.secret]) expect(JSON.stringify(known)).not.toContain(secret);
+      const logged = JSON.stringify(vi.mocked(console.info).mock.calls);
+      for (const secret of [made.secret, taken.secret]) expect(logged).not.toContain(hashSecret(secret));
+    });
+
+    it('has a guest’s note only on its own dish in an order that waits for payment', async () => {
+      await live('dosa: extra hot');
+      await changeOrdering(cafe, { payFirst: true });
+      const waiting = await live('dosa: no nuts, dosa, chai');
+      const linesNow = async () => (await snapshot()).unpaid.find(({ orderId }) => orderId === waiting.id)?.lines;
+      expect((await linesNow())?.map(({ name, quantity, note }) => [name, quantity, note])).toEqual([['Masala dosa', 1, 'no nuts'], ['Masala dosa', 1, undefined], ['Chai', 1, undefined]]);
+      expect(JSON.stringify(await snapshot())).not.toContain('extra hot');
+      await send(payment([{ orderId: waiting.id }], 27_000, { told: false }));
+      expect(JSON.stringify(await snapshot())).not.toContain('no nuts');
     });
   });
 });

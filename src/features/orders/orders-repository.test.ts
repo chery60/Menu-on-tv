@@ -79,6 +79,15 @@ describe.each(stores)('orders in %s', (_name, open) => {
     expect(await placed({ id: 'c' }, 'same', later(2))).toMatchObject({ id: first.id, state: 'cancelled' });
   });
 
+  it('gives the secret’s hash of the restaurant’s own orders that are asked for', async () => {
+    const one = await placed({}, 'hash-one');
+    const two = await placed({ state: 'completed', readyAt: NOW.toISOString(), endedAt: NOW.toISOString() }, 'hash-two');
+    await placed({}, 'hash-three');
+    const elsewhere = await placed({ restaurantId: 'r2' }, 'hash-four');
+    expect(await orders.secretHashes('r1', [one.id, two.id, elsewhere.id, 'gone'])).toEqual(new Map([[one.id, 'hash-one'], [two.id, 'hash-two']]));
+    expect(await orders.secretHashes('r1', [])).toEqual(new Map());
+  });
+
   it('keeps an order that is already over when it is placed among the finished ones', async () => {
     const { id } = await placed({ state: 'completed', readyAt: NOW.toISOString(), endedAt: NOW.toISOString() });
     expect(await orders.open('r1', later(1))).toEqual([]);
