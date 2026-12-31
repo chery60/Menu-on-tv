@@ -4,7 +4,7 @@ import { card, heading, textLink } from '@/components/owner/ui';
 import type { PastDay, PastDayOrders, PastDays, PastOrder } from '../../past-orders-contract';
 import { plural, rupees } from '../guest/cart';
 import { StepArrow } from './period-bar';
-import { dateText, listDate, placeName } from './words';
+import { dateText, endingText, listDate, placeName } from './words';
 
 /** Why this isn't what Sales says. */
 const WHY_DIFFERENT = 'Before discounts, and with orders nobody paid for.';
@@ -72,7 +72,7 @@ function OrderItem({ order, time }: { readonly order: PastOrder; readonly time: 
   const { number, ref, table, source, service, placedAt, state, reason, totalPaise, paid, billId, dishes } = order;
   const isMade = state === 'completed';
   const facts = [time.format(new Date(placedAt)), table && source === 'table' ? null : placeName(source), ref ? `slip ${ref}` : null, isMade && paid ? 'paid' : null].filter(Boolean).join(', ');
-  const ending = isMade ? (paid ? null : 'Not paid') : `${state === 'cancelled' ? 'Cancelled' : 'Closed'}${reason ? `: ${reason}` : ''}`;
+  const ending = isMade ? (paid ? null : 'Not paid') : endingText(state, reason);
   const row = (
     <>
       <span className="tabular w-12 shrink-0 font-display text-[1.5rem] leading-none">
