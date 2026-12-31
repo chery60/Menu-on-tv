@@ -74,7 +74,7 @@ async function BillsContent({ searchParams }: PageProps<'/studio/bills'>) {
                     {bill.refundedPaise > 0 ? `, ${rupees(bill.refundedPaise)} given back` : ''}
                     {bill.slip ? `, slip ${bill.slip}` : ''}
                   </span>
-                  {bill.note ? <span className="block text-sm font-semibold">{bill.note}</span> : null}
+                  {bill.note ? <span className="mt-0.5 block text-sm">{bill.note}</span> : null}
                 </span>
                 <span className="tabular shrink-0 font-semibold">{rupees(bill.totalPaise)}</span>
                 <ArrowRight className="size-4 shrink-0" aria-hidden="true" />

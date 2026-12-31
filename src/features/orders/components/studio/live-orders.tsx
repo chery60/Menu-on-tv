@@ -154,7 +154,7 @@ function OrderCard({ order, note, paidSlip, now, move, onOpen, onPay, onMoved }:
       {order.test ? <p className={`${kicker} mt-2`}>Test order, not counted in today’s total</p> : null}
       {order.reason ? <p className="mt-2 text-sm text-night-soft">Guest was told: {order.reason}</p> : null}
       <Dishes order={order} />
-      {note ? <p className="mt-2 text-sm font-semibold">Sold without internet. {note}</p> : null}
+      {note ? <p className="mt-2 text-sm">Sold without internet. {note}</p> : null}
       <div className="mt-auto flex flex-wrap gap-2 pt-4">
         {payFirst ? (
           <button type="button" className={`${primary} flex-1 basis-full`} onClick={onPay} aria-label={`Take payment for order ${order.number}`}>
@@ -300,7 +300,7 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
                     {isOwed(entry) ? slips.has(entry.orderId) ? <span className="text-chutney-deep">, paid here, {slips.get(entry.orderId)}</span> : <strong className="text-night">, not paid</strong> : null}
                     {entry.reason ? `. ${entry.reason}` : ''}
                   </p>
-                  {noteOf(entry, timeZone) ? <p className="text-sm font-semibold">{noteOf(entry, timeZone, true)}</p> : null}
+                  {noteOf(entry, timeZone) ? <p className="mt-0.5 text-sm">{noteOf(entry, timeZone, true)}</p> : null}
                 </div>
                 <div className="flex flex-wrap gap-2">
                 {isOwed(entry) && !slips.has(entry.orderId) ? (

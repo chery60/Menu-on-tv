@@ -5,7 +5,8 @@ const LATE_MS = 2 * 60 * 60_000;
 /** "31 Dec, 9:10 am", by the restaurant's clock. */
 function momentText(at: string, timeZone: string): string {
   const part = (options: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat('en-IN', { timeZone, ...options }).format(new Date(at));
-  return `${part({ day: 'numeric', month: 'short' })}, ${part({ hour: 'numeric', minute: '2-digit', hour12: true })}`;
+  // Kept whole on a narrow phone: "pm" alone on a line reads as nothing.
+  return `${part({ day: 'numeric', month: 'short' })}, ${part({ hour: 'numeric', minute: '2-digit', hour12: true })}`.replace(/(\d)\s/g, '$1\u00a0');
 }
 
 /** Only when it came much later: on another ordering day, or more than two hours after it was sold. */

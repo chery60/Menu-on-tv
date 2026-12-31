@@ -33,7 +33,7 @@ async function BillContent({ params }: PageProps<'/studio/bills/[billId]'>) {
           Bills
         </Link>
         <h1 className="mt-1 mb-4 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">Bill {bill.number}.</h1>
-        {note ? <p className="-mt-1 mb-4 max-w-xl font-semibold">Paid without internet. {note}</p> : null}
+        {note ? <p className="-mt-1 mb-4 max-w-xl">Paid without internet. {note}</p> : null}
         <PrintBill bill={slip} />
       </div>
       <Receipt {...slip} />

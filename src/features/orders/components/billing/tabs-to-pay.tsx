@@ -23,7 +23,7 @@ export function TabsToPay({ tabs, isNarrow = false, onPay }: { readonly tabs: re
             <span className="min-w-0">
               <span className="block font-semibold break-words">{title}</span>
               <span className="line-clamp-2 text-sm break-words text-night-soft">{detail}</span>
-              {note ? <span className="block text-sm font-semibold break-words">{note}</span> : null}
+              {note ? <span className="mt-0.5 block text-sm break-words">{note}</span> : null}
             </span>
             <span className="shrink-0 text-right">
               <span className="tabular block font-bold">{rupees(totalPaise)}</span>

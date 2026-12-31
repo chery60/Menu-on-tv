@@ -11,7 +11,11 @@ import { enter, settle } from './use-place';
 import { usePaper } from './use-paper';
 import { amountOf, asksKitchen, whereOf, withRefs } from './words';
 
-function titleOf({ sale: { kind, ref }, state }: KeptSale): string {
+const isCancelled = ({ sale }: KeptSale): boolean => sale.kind === 'order' && Boolean(sale.cancelled);
+
+function titleOf(kept: KeptSale): string {
+  const { sale: { kind, ref }, state } = kept;
+  if (isCancelled(kept)) return `Order ${ref} is cancelled.`;
   if (state.kind === 'look') return kind === 'payment' ? `Slip ${ref} needs a look.` : `Order ${ref} needs a look.`;
   if (kind === 'payment') return state.kind === 'sent' ? `Paid. Slip ${ref} is now bill ${state.number}.` : `Paid, slip ${ref}.`;
   return state.kind === 'sent' ? `Order ${ref} is now order ${state.number}.` : `Order ${ref} is saved.`;
@@ -21,7 +25,9 @@ function titleOf({ sale: { kind, ref }, state }: KeptSale): string {
 const arrivedTitle = (reference: string, arrival: Arrival | undefined): string =>
   !arrival ? `${reference} is sent.` : arrival.kind === 'payment' ? `Paid. Slip ${reference} is now bill ${arrival.number}.` : `Order ${reference} is now order ${arrival.number}.`;
 
-function detailOf({ sale, state }: KeptSale): string {
+function detailOf(kept: KeptSale): string {
+  const { sale, state } = kept;
+  if (isCancelled(kept)) return sale.told ? 'Tell the kitchen to stop. Nobody has to pay for it.' : 'Nobody has to cook or pay for it.';
   const what = [whereOf(sale), amountOf(sale)].filter(Boolean).join(', ');
   if (state.kind === 'sent') return `${what}. We have it now.`;
   if (state.kind === 'look') return `${what}. See what to do below.`;
@@ -65,7 +71,7 @@ export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: K
       <p className="mt-1">{kept ? detailOf(kept) : 'It’s in Orders and Bills now.'}</p>
       {kept?.tried && kept.state.kind === 'waiting' && triedText(kept) ? <p className="mt-3 border-l-4 border-masala bg-masala-soft px-4 py-3 font-semibold">{triedText(kept)}</p> : null}
       {changePaise > 0 ? <p className="mt-3 text-xl font-bold">Give {rupees(changePaise)} change.</p> : null}
-      {kept?.sale.kind === 'order' && !isAsking && kept.state.kind === 'waiting' ? (
+      {kept?.sale.kind === 'order' && !isCancelled(kept) && !isAsking && kept.state.kind === 'waiting' ? (
         <p className="mt-3 flex items-center gap-2.5 font-semibold">
           <Mark tone="chutney" /> The kitchen has it.
         </p>
