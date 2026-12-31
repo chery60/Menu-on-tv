@@ -27,7 +27,8 @@ interface ItemRowProps {
 export function DietMark({ diet }: { readonly diet: MenuItemData['diet'] }) {
   return (
     <span role="img" aria-label={diet === 'veg' ? 'Veg' : 'Non-veg'} className={`grid size-4 shrink-0 place-items-center rounded-[3px] border-2 ${diet === 'veg' ? 'border-chutney' : 'border-[#8b4513]'}`}>
-      <span className={`size-1.5 rounded-full ${diet === 'veg' ? 'bg-chutney' : 'bg-[#8b4513]'}`} />
+      {/* Two shapes, as on food packets in India: the colours alone look the same to some people. */}
+      <span className={`size-1.5 ${diet === 'veg' ? 'rounded-full bg-chutney' : 'bg-[#8b4513] [clip-path:polygon(50%_0,100%_100%,0_100%)]'}`} />
     </span>
   );
 }
