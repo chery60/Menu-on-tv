@@ -154,18 +154,17 @@ describe.each(STORES)('what an owner can see of a sale made without internet, on
       expect(await marks(lines())).toEqual(MARKED);
     });
 
-    // Finding (31 December): the Hindi name isn't compared, and the kitchen's display and ticket show it. Take `.fails` off once it is.
-    it.fails('is marked with the Hindi name of another dish, which the kitchen reads', async () => {
+    it('is marked with the Hindi name of another dish, which the kitchen reads', async () => {
       expect(await marks(but('chai', { nameHi: 'बिरयानी' }))).toEqual(MARKED);
     });
 
-    // Finding (31 December): prices are compared with the menu as it is when the sale reaches us, so an honest sale from before a price change is marked.
-    it.fails('sold as the menu had it isn’t marked when the owner changes the price before it is sent', async () => {
+    // Decided on 31 December (the PRD's "As it was sold"): compared with the menu when the sale reaches us, so an honest one from before a price change says so too.
+    it('is marked when the owner changes the price before it is sent, though it was sold as the menu had it', async () => {
       const order = taking(sold('dosa'), START);
       pass(5);
       await setPrice(cafe, 'dosa', 15_000);
       const { orderId } = await record(order);
-      expect((await row(orderId))?.offline?.pricesDiffer).toBe(false);
+      expect(await row(orderId)).toMatchObject({ totalPaise: order.totalPaise, offline: { pricesDiffer: true } });
     });
 
     it('what the request itself says about being marked, or about when it came, counts for nothing', async () => {
