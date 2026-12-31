@@ -88,10 +88,10 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
       <Group key="look" id={LOOK} title="Needs a look" count={looks} note="Not in your orders or takings yet.">
         <ul className="space-y-3">
           {needsLook.map((entry) => (
-            <LookCard key={entry.id} kept={entry} paid={paidFor(entry.id, all)} time={time(entry.sale.at)} isOwner={isOwner} />
+            <LookCard key={entry.id} kept={entry} paid={paidFor(entry.id, sales)} time={time(entry.sale.at)} isOwner={isOwner} />
           ))}
           {unreadable.map((entry) => (
-            <UnreadableCard key={entry.id} {...entry} paid={paidFor(entry.id, all)} isOwner={isOwner} />
+            <UnreadableCard key={entry.id} {...entry} paid={paidFor(entry.id, sales)} isOwner={isOwner} />
           ))}
         </ul>
       </Group>

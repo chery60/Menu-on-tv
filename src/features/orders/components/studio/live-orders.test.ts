@@ -167,6 +167,43 @@ describe('an order paid on this device and not recorded yet', () => {
     expect(take.mock.calls[0][0] as PayRequest).toMatchObject({ orderIds: ['o32'], leftOutIds: ['o31'], seenTotalPaise: 9_000 });
   });
 
+  describe('and then sent while its table’s next round is being paid', () => {
+    const change = (state: object | null): void =>
+      act(() => {
+        const key = Object.keys(localStorage).find((name) => name.startsWith('menuontv.sale.')) ?? '';
+        if (state) localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? ''), state }));
+        else localStorage.removeItem(key);
+        window.dispatchEvent(new StorageEvent('storage', { key: null }));
+      });
+    const round = [row(31, atTable), row(32, { ...atTable, totalPaise: 9_000 })];
+
+    it('keeps the total of the rest until we list it as paid, and asks for that at once', async () => {
+      await paidHere('o31');
+      take.mockResolvedValue({ status: 'error', message: 'No.' });
+      const { rerender } = render(live(today(round)));
+      fireEvent.click(button(/Table 4.*₹90/));
+      fireEvent.click(inSheet().getByRole('button', { name: 'UPI', hidden: true }));
+      change({ kind: 'sent', number: 7, untold: [], sentAt: NOW });
+      change(null);
+      await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+      fireEvent.click(inSheet().getByRole('button', { name: 'Record ₹90', hidden: true }));
+      await waitFor(() => expect(take).toHaveBeenCalledOnce());
+      expect(take.mock.calls[0][0] as PayRequest).toMatchObject({ orderIds: ['o32'], leftOutIds: ['o31'] });
+      // Not recorded after all, as when an owner sorted it out: it is to pay again.
+      rerender(live(today(round)));
+      await waitFor(() => expect(inSheet().getByText('Order 31')).toBeTruthy());
+    });
+
+    it('is to pay again when we refuse the payment', async () => {
+      await paidHere('o31');
+      render(live(today(round)));
+      fireEvent.click(button(/Table 4.*₹90/));
+      change({ kind: 'look', message: 'No.', refusal: { kind: 'amount', orderNumbers: [31], totalPaise: 5_000 } });
+      expect(inSheet().getByText('Order 31')).toBeTruthy();
+      expect(inSheet().queryByText(/is paid here/)).toBeNull();
+    });
+  });
+
   it('is plain text once all of its table is paid here', async () => {
     const ref = await paidHere('o31', 'o32');
     render(live(today([row(31, atTable), row(32, atTable)])));

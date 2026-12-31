@@ -59,14 +59,14 @@ it('says on a refused order what was taken for it', () => {
   keep(order('a'), 'KTP-2', refused);
   keep(payment('p1', [{ secret: secret('a') }]), 'KTP-3');
   open();
-  expect(screen.getByText('₹120 is already taken for it, slip KTP-3. It waits here too, so don’t take it again.')).toBeTruthy();
+  expect(screen.getByText('Already taken for it: ₹120 by cash, slip KTP-3. It waits here too, so don’t take it again.')).toBeTruthy();
 });
 
 it('says on a sale it can’t read what was taken for it', () => {
   localStorage.setItem(`menuontv.sale.${secret('a')}`, '{"restaurantId":"r1","sale":{"ref":"KTP-2"}}');
   keep(payment('p1', [{ secret: secret('a') }]), 'KTP-3');
   open();
-  expect(screen.getByText(/^₹120 is already taken for it, slip KTP-3\./)).toBeTruthy();
+  expect(screen.getByText(/^Already taken for it: ₹120 by cash, slip KTP-3\./)).toBeTruthy();
 });
 
 describe('what became of the sale that was just kept', () => {
@@ -152,6 +152,16 @@ describe('someone who doesn’t use a pointer', () => {
 
 describe('a device with no room left', () => {
   const NOT_SAVED = 'This device couldn’t save that. Try again.';
+
+  it('says that “Try again” didn’t work', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response()));
+    keep(payment('p1', [{ orderId: 'o1' }]), 'KTP-2', refused);
+    full();
+    open();
+    await screen.findByRole('button', { name: 'Try again' });
+    tap('Try again');
+    await screen.findByText(NOT_SAVED);
+  });
 
   it('says that “They did” didn’t work, here and on the bar of every owner page', async () => {
     keep(order('a'), 'KTP-2', sent([47]));

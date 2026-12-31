@@ -1,4 +1,4 @@
-import type { KeptSale, Sales, Sending, SlipHere, useSnapshot } from '../../offline';
+import { paymentsBehind, type KeptSale, type Sales, type Sending, type SlipHere, type useSnapshot } from '../../offline';
 import type { BillSlip } from '../../print/slip';
 import { METHOD_NAMES } from '../../bill';
 import { rupees } from '../guest/cart';
@@ -163,6 +163,9 @@ export function readableOf(text: string): string | null {
 /** Taken on this device and still to be recorded. One that waits for an owner's OK goes in as it was taken; any other refused payment may have to be taken again. */
 const isTaken = ({ sale, state }: KeptSale): boolean => sale.kind === 'payment' && (state.kind === 'waiting' || (state.kind === 'look' && state.refusal?.kind === 'discount'));
 
+/** The slips of payments that may have to be taken again. */
+export const refusedSlips = (all: Sales['all']): ReadonlySet<string> => new Set(all.filter((kept) => kept.sale.kind === 'payment' && kept.state.kind === 'look' && !isTaken(kept)).map(({ sale }) => sale.ref));
+
 /** The orders this device took the money for while it couldn't tell us, by our id, with the slip. */
 export function paidHere(all: Sales['all']): ReadonlyMap<string, string> {
   const ourId = (secret: string): string | undefined => {
@@ -186,12 +189,12 @@ export function paidHere(all: Sales['all']): ReadonlyMap<string, string> {
 export const paidHereText = (orders: readonly { readonly orderId: string; readonly number: number; readonly offline?: { readonly ref: string } }[], slips: ReadonlyMap<string, string>): string =>
   orders.flatMap(({ orderId, number, offline }) => (slips.has(orderId) ? [`${orderName({ number, ref: offline?.ref })} is paid here, slip ${slips.get(orderId)}.`] : [])).join(' ');
 
-/** What was already taken for an order that needs a look, while that payment waits here. Null when nothing was. */
-export function paidFor(id: string, all: Sales['all']): string | null {
-  const texts = all.flatMap(({ sale, state }) => {
-    if (sale.kind !== 'payment' || state.kind !== 'waiting' || !sale.orders.some((order) => 'secret' in order && order.secret === id)) return [];
+/** What was already taken for an order that needs a look, while that payment waits behind it. Null when nothing was. */
+export function paidFor(id: string, sales: Parameters<typeof paymentsBehind>[1]): string | null {
+  const texts = paymentsBehind(id, sales).flatMap(({ sale }) => {
+    if (sale.kind !== 'payment') return [];
     const others = sale.orders.length - 1;
-    return [`${amountOf(sale)} is already taken for it${others > 0 ? ` and ${others} more ${others === 1 ? 'order' : 'orders'}` : ''}, slip ${sale.ref}. It waits here too, so don’t take it again.`];
+    return [`Already taken for it${others > 0 ? ` and ${others} more ${others === 1 ? 'order' : 'orders'}` : ''}: ${waysOf(sale)}, slip ${sale.ref}. It waits here too, so don’t take it again.`];
   });
   return texts.join(' ') || null;
 }

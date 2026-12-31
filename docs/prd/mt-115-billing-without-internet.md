@@ -54,7 +54,7 @@ What we can't record waits here, with what was taken, when and how. Every owner 
 | We have the order with other dishes | "Order 13 was already sent with other dishes. Change it in Orders.", and the dishes this device has | Open Orders and add what is missing to that order. Never tell the kitchen about this one, and never try it again: the first dishes would be made twice. |
 | Anything else | "We couldn't record this", and why | **Try again** |
 
-When a payment for a refused order waits here, the order's card says so: "₹120 is already taken for it, slip KTP-3. It waits here too, so don't take it again."
+When a payment for a refused order waits here, the order's card says so: "Already taken for it: ₹120 by cash, slip KTP-3. It waits here too, so don't take it again." When we have the order with other dishes, its payment goes by itself.
 
 Each one also has **It's sorted out**, which asks a second time and says the payment won't be in the takings. Nothing else removes it. Only an owner can tap it, because money was taken; staff see "Ask an owner". The founder can change that.
 

@@ -11,12 +11,12 @@ import { METHOD_NAMES, PAY_METHODS } from '../../bill';
 import type { BillingActions } from '../../billing-contract';
 import type { KitchenMove } from '../../schema';
 import type { OrderingActions, OrderRow, OrdersToday } from '../../setup-contract';
-import { useSales } from '../../offline';
 import { TabsToPay } from '../billing/tabs-to-pay';
 import { TakePayment } from '../billing/take-payment';
 import { newOrderSecret } from '../guest/order-api';
 import { CANCEL_REASONS, agoText, where } from '../kitchen/board-view';
-import { paidHere, paidHereText } from '../offline/words';
+import { usePaidHere } from '../offline/use-paid-here';
+import { paidHereText } from '../offline/words';
 import { orderName, orderNames } from '../order-name';
 import { soldOfflineText } from '../sold-offline';
 import { groupOrders, isFinished, isOwed, isUrgent, stateText, tabIdOf, unpaidTabs, type OrderGroup, type Tab } from './order-groups';
@@ -214,7 +214,7 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
   const back = useRun();
   useFresh(open !== null || paying !== null || back.pending);
   // Taken on this device in a cut and still on its way to us: nobody should take it twice.
-  const slips = paidHere(useSales().all);
+  const slips = usePaidHere(orders);
   /** A table goes on paying for what it ordered since. */
   const toPay = (tab: Tab) => {
     const owing = tab.orders.filter(({ orderId }) => !slips.has(orderId));

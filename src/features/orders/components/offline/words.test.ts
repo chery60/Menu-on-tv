@@ -138,15 +138,15 @@ it('knows an order as paid here too when we have it with other dishes, or the pa
   expect([...paidHere([look(paid, 'No.', { kind: 'discount' })])]).toEqual([['o12', 'KTP-2']]);
 });
 
-it('says on a refused order what was already taken for it, while that waits here', () => {
+it('says on an order that needs a look what was already taken for it, while that waits here', () => {
   const refused = look(kept(order('a')), 'No.', null);
   const alone = kept(payment('p5', [{ secret: secret('a') }]));
-  const table = kept(payment('p6', [{ secret: secret('a') }, { orderId: 'o12' }]));
-  expect(paidFor(refused.id, [refused, alone])).toBe('₹120 is already taken for it, slip KTP-2. It waits here too, so don’t take it again.');
-  expect(paidFor(refused.id, [refused, table])).toContain('₹120 is already taken for it and 1 more order, slip KTP-2.');
-  expect(paidFor(refused.id, [refused])).toBeNull();
+  const table = kept(payment('p6', [{ secret: secret('a') }, { orderId: 'o12' }], { payments: [{ method: 'cash', paise: 20_000 }, { method: 'upi', paise: 14_000 }] }));
+  expect(paidFor(refused.id, salesOf([refused, alone]))).toBe('Already taken for it: ₹120 by cash, slip KTP-2. It waits here too, so don’t take it again.');
+  expect(paidFor(refused.id, salesOf([refused, table]))).toContain('Already taken for it and 1 more order: ₹200 by cash and ₹140 by UPI, slip KTP-2.');
+  expect(paidFor(refused.id, salesOf([refused]))).toBeNull();
   // Refused itself, it has its own card.
-  expect(paidFor(refused.id, [refused, look(alone, 'No.', null)])).toBeNull();
+  expect(paidFor(refused.id, salesOf([refused, look(alone, 'No.', null)]))).toBeNull();
 });
 
 it('says the time of a sale in the restaurant’s own zone, with the day when it wasn’t today', () => {

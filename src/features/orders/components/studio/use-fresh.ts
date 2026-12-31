@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 const REFRESH_MS = 6_000;
 
 /** Whether we can be reached now. A refresh that fails makes Next load the whole page again, and a half-taken order would be lost with it. */
-const reachable = (): Promise<boolean> =>
+export const reachable = (): Promise<boolean> =>
   fetch('/order-sw.js', { method: 'HEAD', cache: 'no-store' }).then(
     () => true,
     () => false,
