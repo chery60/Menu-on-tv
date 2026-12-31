@@ -108,7 +108,7 @@ function discountText(sale: KeptSale['sale']): string {
 }
 
 /** What to say about a sale we couldn't record, and the one step that helps (the PRD's table). */
-export function lookOf({ sale, state }: KeptSale, time: string, isOwner = false): Look | null {
+export function lookOf({ sale, state, takenBy }: KeptSale, time: string, isOwner = false): Look | null {
   if (state.kind !== 'look') return null;
   const isPayment = sale.kind === 'payment';
   const amount = amountOf(sale);
@@ -127,6 +127,11 @@ export function lookOf({ sale, state }: KeptSale, time: string, isOwner = false)
     case 'cancelled':
       return { ...base, title: `Order ${state.refusal.orderNumber} was cancelled. You took ${amount}.`, next: 'Give the money back, or enter a new order if they ate.', step: { label: 'New order', href: `${ORDERS}/new` } };
     case 'discount':
+      // An owner's own, refused only because staff were signed in when it was sent.
+      if (takenBy === 'owner') {
+        const next = isOwner ? 'It can’t be sent while staff are signed in. You’re an owner, so try again now.' : 'An owner has to sign in here to send it. Then try again.';
+        return { ...base, title: `An owner gave ${discountText(sale)} off.`, next, step: TRY_AGAIN };
+      }
       // Trying it again is how an owner allows it (`trySaleAgain`), so the button says so.
       if (isOwner) return { ...base, title: `Staff gave ${discountText(sale)} off.`, next: 'They need an owner’s OK for that. Allow it and the payment goes in as it was taken.', step: { label: 'Allow this discount', href: null } };
       return { ...base, title: 'You can’t give a discount.', next: 'An owner signs in here, or allows staff discounts in Orders setup. Then try again.', step: TRY_AGAIN };

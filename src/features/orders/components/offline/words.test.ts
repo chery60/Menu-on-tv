@@ -88,6 +88,13 @@ describe('what a refused sale says', () => {
     expect(lookOf(kept, '1:20 pm')?.title).toBe('You can’t give a discount.');
   });
 
+  it('doesn’t call an owner’s own discount staff’s, whoever is signed in', () => {
+    const sale = { ...paid.sale, discount: { kind: 'percent' as const, value: 10, reason: 'Regular guest' } } as KeptSale['sale'];
+    const kept = { ...look(paid, '…', { kind: 'discount' }), sale, takenBy: 'owner' as const };
+    expect(lookOf(kept, '1:20 pm')).toMatchObject({ title: 'An owner gave 10% off.', next: 'An owner has to sign in here to send it. Then try again.', step: { label: 'Try again', href: null } });
+    expect(lookOf(kept, '1:20 pm', true)).toMatchObject({ title: 'An owner gave 10% off.', next: 'It can’t be sent while staff are signed in. You’re an owner, so try again now.', step: { label: 'Try again', href: null } });
+  });
+
   it('is only for one that was refused', () => {
     expect(lookOf(paid, '1:20 pm')).toBeNull();
   });

@@ -77,7 +77,7 @@ it('says what was odd about a sale made without internet, also once it is finish
   const cancelled = { ref: 'KTP-2', pricesDiffer: false, receivedAt: NOW, told: true };
   render(view(today([], [row(21, { ...atTable, state: 'completed', placedAt: '2026-12-28T13:10:00.000Z', offline }), row(22, { state: 'cancelled', reason: 'Cancelled at the counter.', offline: cancelled })])));
   // Under "Tables to pay" and in "Finished today".
-  expect(screen.getAllByText('A price or a name differs from your menu. Sold 28 Dec, 6:40 pm. Arrived 29 Dec, 9:10 am.')).toHaveLength(2);
+  expect(screen.getAllByText('A price or a name differs from your menu now. Sold 28 Dec, 6:40 pm. Arrived 29 Dec, 9:10 am.')).toHaveLength(2);
   expect(screen.getByText('The kitchen had been told.')).toBeTruthy();
 });
 

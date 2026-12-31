@@ -20,7 +20,7 @@ describe('what an owner is told about a sale made without internet', () => {
   });
 
   it('names another price, and whether a cancelled order had reached the kitchen', () => {
-    expect(plain(soldOfflineText({ soldAt: at('2026-12-30T13:00'), pricesDiffer: true }, ZONE))).toBe('A price or a name differs from your menu.');
+    expect(plain(soldOfflineText({ soldAt: at('2026-12-30T13:00'), pricesDiffer: true }, ZONE))).toBe('A price or a name differs from your menu now.');
     expect(plain(soldOfflineText({ soldAt: at('2026-12-30T13:00'), told: true }, ZONE))).toBe('The kitchen had been told.');
     expect(plain(soldOfflineText({ soldAt: at('2026-12-30T13:00'), told: false }, ZONE))).toBe('The kitchen hadn’t been told.');
   });

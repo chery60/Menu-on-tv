@@ -27,5 +27,5 @@ interface SoldOffline {
 export function soldOfflineText({ soldAt, receivedAt, pricesDiffer, told }: SoldOffline, timeZone: string, saysSold = false): string {
   const late = receivedAt && isLate(soldAt, receivedAt, timeZone) ? `${saysSold ? `Sold ${momentText(soldAt, timeZone)}. ` : ''}Arrived ${momentText(receivedAt, timeZone)}.` : '';
   const kitchen = told === undefined ? '' : told ? 'The kitchen had been told.' : 'The kitchen hadn’t been told.';
-  return [pricesDiffer ? 'A price or a name differs from your menu.' : '', late, kitchen].filter(Boolean).join(' ');
+  return [pricesDiffer ? 'A price or a name differs from your menu now.' : '', late, kitchen].filter(Boolean).join(' ');
 }

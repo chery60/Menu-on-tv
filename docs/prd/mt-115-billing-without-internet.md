@@ -49,7 +49,7 @@ What we can't record waits here, with what was taken, when and how. Every owner 
 | Already paid | "Order 12 is already paid, bill 31. This device also took ₹340 by UPI." | Open the bill. Give the money back if the guest paid twice. Take any rounds still unpaid in Orders. |
 | Amount changed | "Order 12 is now ₹280. You took ₹340." | Take the payment in Orders at the new amount, and settle the difference with the guest. |
 | Cancelled | "Order 12 was cancelled. You took ₹340." | Give the money back, or enter a new order if they ate. |
-| Discount not allowed | Staff: "You can't give a discount." Owner: "Staff gave 10% off." | Staff: an owner signs in here, or allows staff discounts, then **Try again**. Owner: **Allow this discount**, which sends it again. |
+| Discount not allowed | Staff: "You can't give a discount." Owner: "Staff gave 10% off." If an owner gave it: "An owner gave 10% off." | Staff: an owner signs in here, or allows staff discounts, then **Try again**. Owner: **Allow this discount**, which sends it again. If an owner gave it: an owner signs in here, then **Try again**. |
 | Anything else | "We couldn't record this", and why | **Try again** |
 
 Each one also has **It's sorted out**, which asks a second time and says the payment won't be in the takings. Nothing else removes it. Only an owner can tap it, because money was taken; staff see "Ask an owner". The founder can change that.
@@ -82,7 +82,7 @@ At a glance the owner can tell:
 - *Can't be read:* shown under "Needs a look" with its slip's reference when we can find it.
 - *Long names, notes and Hindi* wrap. A guest's note is in a box, on the card and on the paper.
 
-**On Orders and Bills** what the owner should notice is one plain line under the sale: "A price or a name differs from your menu. Arrived 31 Dec, 9:10 am." An order cancelled on the device also says whether the kitchen had been told. It is never on the guest's paper.
+**On Orders and Bills** what the owner should notice is one plain line under the sale: "A price or a name differs from your menu now. Arrived 31 Dec, 9:10 am." An order cancelled on the device also says whether the kitchen had been told. It is never on the guest's paper.
 
 ## Data it touches
 - **On the device:** the menu, promos, tables, bill details and unpaid orders without guests' names, removed on signing out (a guest's note only for a Pay first order the kitchen hasn't had); and each unsent sale until it is sent or sorted out. A takeaway name goes with its sale.
