@@ -54,9 +54,9 @@ function Spotlight({ item, pairs, bilingual, fssai }: { readonly item: MenuItem;
       </div>
       <div className="scr-spotlight-copy">
         <div className="scr-spotlight-badges">{item.badges?.map((badge) => <BadgePill key={badge} badge={badge} />)}</div>
-        <h2 className="scr-spotlight-name">{item.name}</h2>
+        <h2 className={`scr-spotlight-name${item.name.length > LONG_NAME_CHARS ? ' is-long' : ''}`}>{item.name}</h2>
         {bilingual && item.nameHi ? (
-          <p className="scr-hi scr-spotlight-hi" lang="hi">
+          <p className={`scr-hi scr-spotlight-hi${item.nameHi.length > LONG_NAME_CHARS ? ' is-long' : ''}`} lang="hi">
             {item.nameHi}
           </p>
         ) : null}

@@ -54,3 +54,9 @@ it('a long name goes narrow sooner beside a long price', () => {
   expect(label('Gulab jamun, two pieces', 90)).toBe(false);
   expect(label('Party snack platter, big', 1250)).toBe(true);
 });
+
+it('Spotlight sets a long name narrow, so it stays on two lines above the price', () => {
+  const hero = (name: string) => stage('spotlight', { ...cafe, categories: [{ id: 'c', name: 'Chai', items: [dish('a', { name })] }] });
+  expect(hero('Paneer tikka kathi roll with mint chutney')).toContain('scr-spotlight-name is-long');
+  expect(hero('Masala chai')).not.toContain('is-long');
+});

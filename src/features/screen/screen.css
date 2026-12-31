@@ -965,8 +965,21 @@
   display: grid;
   grid-template-columns: 1fr 1.05fr;
   align-items: center;
+  grid-template-rows: minmax(0, 1fr);
   gap: 4cqmin;
   height: 100%;
+}
+
+/* The name and price always show whole; pairs are what gives way when a long name leaves less room (.scr-pairs). */
+.scr-spotlight-copy {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  min-width: 0;
+}
+
+.scr-spotlight-copy > * {
+  flex: none;
 }
 
 .scr-spotlight-art {
@@ -1010,6 +1023,7 @@
 .scr-spotlight-copy > .scr-facts {
   margin-top: 1.4cqmin;
   font-size: 2.8cqmin;
+  line-height: 3.4cqmin;
 }
 
 .scr-spotlight-copy > .scr-facts .scr-mark {
@@ -1025,9 +1039,29 @@
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
+.scr-spotlight-name.is-long,
+.scr-spotlight-name.is-long:has(+ .scr-spotlight-hi) {
+  font-size: 8.8cqmin;
+  font-stretch: var(--scr-narrow);
+  letter-spacing: -0.015em;
+}
+
+.scr-spotlight-hi.is-long {
+  font-size: 6.6cqmin;
+  line-height: 1.2;
+}
+
 .scr-spotlight-price {
   margin: 1.6cqmin 0 4cqmin;
   font-size: 15cqmin;
+}
+
+.scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-price {
+  margin-bottom: 1.6cqmin;
+}
+
+.scr-spotlight:has(> .scr-facts-footer) {
+  row-gap: 2.4cqmin;
 }
 
 .scr-pairs-title {
@@ -1039,12 +1073,25 @@
 
 /* Goes well with: rows between hairlines, like the site's cells. */
 .scr-pairs {
-  display: grid;
+  /* A pair that doesn't fit wraps out of sight, so none is ever cut through. */
+  display: flex;
+  flex: 0 1 auto;
+  flex-flow: column wrap;
+  min-height: 0;
+  overflow: hidden;
   border-top: var(--scr-hair) solid var(--scr-line);
+}
+
+/* Nothing tall comes first, so even the first pair can wrap away whole. */
+.scr-pairs::before {
+  width: 100%;
+  height: 0;
+  content: '';
 }
 
 .scr-pairs li {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 1.6cqmin;
   padding: 1cqmin 0;
