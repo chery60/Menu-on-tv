@@ -17,7 +17,7 @@ function note(sale: Omit<OfflinePayment, 'ref'>): void {
   const snapshot = readSnapshot();
   if (!snapshot) return;
   try {
-    write(NOTE_PREFIX + sale.key, JSON.stringify({ restaurantId: snapshot.restaurantId, takenBy: snapshot.isOwner ? 'owner' : 'staff', sale } satisfies Note));
+    write(NOTE_PREFIX + sale.key, JSON.stringify({ restaurantId: snapshot.restaurantId, takenBy: snapshot.isOwner ? 'owner' : 'staff', madeById: snapshot.personId, sale } satisfies Note));
   } catch (error) {
     // Without room for the note the payment goes ahead all the same, as it always did.
     if (!(error instanceof StorageError)) throw error;

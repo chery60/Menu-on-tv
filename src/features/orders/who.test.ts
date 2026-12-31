@@ -26,6 +26,7 @@ vi.mock('next/headers', () => ({
   headers: async () => new Headers({ host: 'localhost:3000' }),
   cookies: async () => ({ get: (name: string) => (session.token && name === 'mt_session' ? { name, value: session.token } : undefined), set: () => undefined, delete: () => undefined }),
 }));
+const { GET, POST } = await import('@/app/api/studio/offline/route');
 const actions: OrderingActions & CounterActions & BillingActions = await import('@/app/studio/orders/actions');
 
 const STAFF = '+919811111111';
@@ -152,6 +153,63 @@ describe.each(STORES)('who did it, on %s', (store) => {
     expect((await loadBill(cafe.restaurant, 'before', true))?.who).toEqual({ payments: [null], discount: null });
   });
 
+  describe('a sale made without internet', () => {
+    const at = (): string => now().toISOString();
+    const dosa = { itemId: 'dosa', categoryId: 'mains', name: 'Masala dosa', nameHi: '', diet: 'veg', size: '', quantity: 1, note: '', paise: 12_000 };
+    const sold = (change: object = {}) => ({ kind: 'order', secret: generateToken(), ref: 'KTP-1', at: at(), service: 'takeaway', table: null, pickupName: '', lines: [dosa], totalPaise: 12_000, told: true, ...change });
+    const paidFor = ({ secret }: { readonly secret: string }, change: object = {}) => ({ kind: 'payment', key: generateToken(), ref: 'KTP-2', at: at(), orders: [{ secret }], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'cash', paise: 12_000 }], told: true, ...change });
+    const headers = { 'content-type': 'application/json', origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin' };
+    const send = async (sale: object, beside: object = {}): Promise<{ readonly orderId: string; readonly billId: string }> => {
+      const response = await POST(new Request('http://localhost:3000/api/studio/offline', { method: 'POST', headers, body: JSON.stringify({ version: 1, restaurantId: cafe.id, sentAt: at(), sale, ...beside }) }));
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { data: { orderId: string; billId: string } }).data;
+    };
+
+    it('is under whoever made it, whoever sends it, and stays so when it is sent again', async () => {
+      const { data } = (await (await GET(new Request('http://localhost:3000/api/studio/offline'))).json()) as { data: { personId: string } };
+      expect(data.personId).toBe(staffId);
+      session.token = cafe.token;
+      const order = sold();
+      const payment = paidFor(order, { discount: { kind: 'percent', value: 10, reason: 'Friend' }, payments: [{ method: 'cash', paise: 10_800 }] });
+      const { orderId } = await send(order, { madeById: data.personId });
+      const { billId } = await send(payment, { madeById: data.personId });
+      await send(order);
+      expect(await send(payment, { madeById: generateToken() })).toMatchObject({ billId });
+      expect((await rowOf(orderId))?.who).toEqual({ placedBy: zarina(), paidBy: zarina(), dishesOff: [] });
+      expect((await loadBill(cafe.restaurant, billId, true))?.who).toEqual({ payments: [zarina()], discount: zarina() });
+    });
+
+    it('says who cancelled it on the device, who may be someone else', async () => {
+      const { orderId } = await send(sold({ cancelled: true }), { madeById: staffId, cancelledById: (await getAccountsRepository().access(cafe.token, now()))?.user.id });
+      expect((await rowOf(orderId))?.who).toMatchObject({ placedBy: zarina(), cancelledBy: { kind: 'person', id: expect.not.stringMatching(staffId) } });
+    });
+
+    it('is taken as not recorded when it doesn’t say, or names someone who isn’t one of this restaurant’s people', async () => {
+      const theirs = await openCafe();
+      const other = (await getAccountsRepository().access(theirs.token, now()))?.user.id;
+      for (const madeById of [undefined, other, 'made-up', '', 7, null, { id: staffId }, 'x'.repeat(200)]) {
+        const order = sold();
+        const { orderId } = await send(order, { madeById });
+        const { billId } = await send(paidFor(order), { madeById });
+        expect((await rowOf(orderId))?.who).toMatchObject({ placedBy: null, paidBy: null });
+        expect((await loadBill(cafe.restaurant, billId, true))?.who).toEqual({ payments: [null] });
+      }
+    });
+
+    it('still arrives once they have another job, and once they have left', async () => {
+      const [first, second] = [sold(), sold()];
+      await getAccountsRepository().renamePerson(cafe.id, staffId, 'Zarina K');
+      session.token = cafe.token;
+      expect((await rowOf((await send(first, { madeById: staffId })).orderId))?.who?.placedBy).toMatchObject({ id: staffId, name: 'Zarina K' });
+      await getAccountsRepository().removePerson(cafe.id, staffId);
+      const { orderId } = await send(second, { madeById: staffId });
+      const { billId } = await send(paidFor(second), { madeById: staffId });
+      expect((await rowOf(orderId))?.who).toMatchObject({ placedBy: null, paidBy: null });
+      expect((await loadBill(cafe.restaurant, billId, true))?.bill.totalPaise).toBe(12_000);
+      expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toContain(staffId);
+    });
+  });
+
   it('reaches nobody but who may see it: no slip, guest, kitchen, TV, sales file, device, log, or anyone who didn’t ask as an owner', async () => {
     const order = await take('dosa', '2 chai');
     const [, chai] = (await getOrdersRepository().byIds(cafe.id, [order.orderId], now()))[0].lines;
@@ -178,7 +236,7 @@ describe.each(STORES)('who did it, on %s', (store) => {
     expect(given[0]).toMatchObject({ status: 'ok' });
     for (const answer of given) expect(JSON.stringify(answer)).not.toContain(NAME);
     for (const answer of given) expect(JSON.stringify(answer)).not.toContain(staffId);
-    expect(JSON.stringify(await loadOfflineSnapshot(cafe.restaurant, false, now()))).not.toContain(NAME);
+    expect(JSON.stringify(await loadOfflineSnapshot(cafe.restaurant, false, now(), staffId))).not.toContain(NAME);
     expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toContain(NAME);
   });
 });

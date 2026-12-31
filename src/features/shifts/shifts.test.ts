@@ -1,0 +1,436 @@
+import { randomUUID } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { NextRequest } from 'next/server';
+import { getAccountsRepository } from '@/features/accounts/repository';
+import { currentAccess, hasRestaurant, type RestaurantAccess } from '@/features/accounts/session';
+import { takePayment } from '@/features/orders/billing';
+import { placeCounterOrder } from '@/features/orders/counter';
+import { personOf } from '@/features/orders/done-by';
+import { moveOrders } from '@/features/orders/kitchen';
+import { offlineSaleSchema } from '@/features/orders/offline-contract';
+import { recordSale } from '@/features/orders/offline-sales';
+import type { Order } from '@/features/orders/schema';
+import type { PayRequest } from '@/features/orders/settle';
+import { sendTestOrder } from '@/features/orders/studio';
+import { cart, dishes, MINUTE, openCafe, pass, PRICES, setClock, START, type Cafe } from '@/features/orders/verify-harness';
+import { closeStorage, openStorage, query, startPostgres, stopPostgres, STORES } from '@/features/orders/verify-storage';
+import { generateToken } from '@/features/screens/tokens';
+import type { CountedShift, CountShift, NoShift, OpenShift, ShiftActionState } from './contract';
+
+/** Shifts through the real actions, on both kinds of storage (MT-118, checks 11 to 13, 17, 18 and 20). */
+
+vi.mock('server-only', () => ({}));
+vi.mock('next/cache', () => ({ refresh: vi.fn() }));
+vi.mock('next/server', async (original) => ({ ...(await original<{ NextRequest: typeof NextRequest }>()), connection: async () => undefined, after: () => undefined }));
+vi.mock('@/lib/document-store', async (original) => (await import('@/features/orders/verify-storage')).switchable(await original<typeof import('@/lib/document-store')>()));
+const session = vi.hoisted(() => ({ token: null as string | null }));
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers({ host: 'localhost:3000' }),
+  cookies: async () => ({ get: (name: string) => (session.token && name === 'mt_session' ? { name, value: session.token } : undefined) }),
+}));
+const { startShiftAction, moveCashAction, countShiftAction, endShiftAction } = await import('@/app/studio/bills/shifts/actions');
+const { loadDrawer, loadOpenShift, loadShift, loadShifts } = await import('./studio');
+
+const NONE_WAITING = { waiting: 0, needsLook: { sales: 0, cashPaise: 0 } };
+const RUPEE = 100;
+let phones = 9_700_000_000;
+
+beforeAll(startPostgres, 60_000);
+afterAll(stopPostgres);
+
+describe.each(STORES)('shifts, on %s', (store) => {
+  let cafe: Cafe;
+  let ravi: string;
+  const logs: string[] = [];
+  const now = (): Date => new Date();
+
+  /** A new person at the cafe, signed in. Gives their session. */
+  const join = async (name: string): Promise<string> => {
+    const accounts = getAccountsRepository();
+    const phone = { channel: 'phone', value: `+91${(phones += 1)}` } as const;
+    await accounts.addPerson(cafe.id, phone, 'staff', now(), name);
+    const started = await accounts.startSignIn(phone, now());
+    const verified = started.status === 'sent' && (await accounts.verifySignIn(started.challengeId, started.code, now()));
+    if (!verified || verified.status !== 'signed-in') throw new Error('expected to sign in');
+    return verified.token;
+  };
+  /** As someone else, for one thing. */
+  const as = async <T>(token: string | null, run: () => Promise<T>): Promise<T> => {
+    const before = session.token;
+    session.token = token;
+    try {
+      return await run();
+    } finally {
+      session.token = before;
+    }
+  };
+  const access = async (): Promise<RestaurantAccess> => {
+    const found = await currentAccess();
+    if (!hasRestaurant(found)) throw new Error('Nobody is signed in.');
+    return found;
+  };
+  const drawer = async <S extends NoShift | OpenShift | CountedShift>(status: S['status']): Promise<S> => {
+    const page = await loadDrawer(await access(), now());
+    expect(page.drawer.status).toBe(status);
+    return page.drawer as S;
+  };
+  const everyShift = async (before: number | null) => {
+    const page = await loadShifts(await access(), before);
+    if (!page) throw new Error('This person doesn’t see every shift.');
+    return page;
+  };
+  const open = () => drawer<OpenShift>('open');
+  const counted = () => drawer<CountedShift>('counted');
+  const none = () => drawer<NoShift>('none');
+  const worked = async (action: Promise<ShiftActionState>): Promise<void> => {
+    expect(await action).toEqual({ status: 'ok' });
+    pass(1);
+  };
+
+  const start = (rupees: number) => worked(startShiftAction({ key: randomUUID(), cashPaise: rupees * RUPEE }));
+  const moveCash = async (kind: 'in' | 'out', rupees: number, reason: string) => worked(moveCashAction({ key: randomUUID(), shiftId: (await open()).shiftId, kind, paise: rupees * RUPEE, reason }));
+  const count = async (rupees: number, change: Partial<CountShift> = {}) => countShiftAction({ key: randomUUID(), shiftId: change.shiftId ?? (await open()).shiftId, countedPaise: rupees * RUPEE, onDevice: NONE_WAITING, ...change });
+  const end = async (rupees: number, why = '') => {
+    const shift = await counted();
+    return endShiftAction({ key: randomUUID(), shiftId: shift.shiftId, count: shift.count, staysPaise: rupees * RUPEE, why });
+  };
+
+  const order = async (dish: string): Promise<Order> => {
+    const placed = await placeCounterOrder(cafe.restaurant, cart(dishes(dish), { service: 'takeaway' }), now(), personOf(await access()));
+    pass(1);
+    return placed;
+  };
+  /** Sold and paid for by whoever is signed in. */
+  const sell = async (dish: string, method: 'cash' | 'upi' | 'card' = 'cash', change: Partial<PayRequest> = {}): Promise<Order> => {
+    const sold = await order(dish);
+    await takePayment(cafe.restaurant, { key: randomUUID(), orderIds: [sold.id], leftOutIds: [], seenTotalPaise: sold.totalPaise, discount: null, payments: [{ method, paise: sold.totalPaise }], ...change }, true, now(), personOf(await access()));
+    pass(1);
+    return sold;
+  };
+  const giveBack = async (sold: Order, method: 'cash' | 'upi' = 'cash') => {
+    const by = personOf(await access());
+    await moveOrders(cafe.restaurant, { type: 'cancel', orderId: sold.id, reason: 'Ran out' }, true, now(), by);
+    pass(1);
+    await moveOrders(cafe.restaurant, { type: 'refunded', orderId: sold.id, key: randomUUID(), method, amountPaise: sold.totalPaise }, true, now(), by);
+    pass(1);
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    setClock(START);
+    await openStorage(store);
+    logs.splice(0);
+    for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation((line) => void logs.push(String(line)));
+    cafe = await openCafe();
+    session.token = cafe.token;
+    ravi = await join('Ravi');
+  });
+  afterEach(async () => {
+    session.token = null;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    await closeStorage();
+  });
+
+  it('add up a shift, and say nothing about it before the count (check 11)', async () => {
+    session.token = ravi;
+    await start(500);
+    await sell('kebab');
+    const naan = await sell('naan');
+    await sell('biryani', 'upi');
+    await sell('idli');
+    await giveBack(naan);
+    await moveCash('out', 100, 'Paid for milk');
+    await moveCash('in', 30, 'Change from the bank');
+    const [taken, back] = [PRICES.kebab + PRICES.naan + PRICES.idli, PRICES.naan];
+    const expected = 50_000 + taken - back - 10_000 + 3_000;
+    // Neither them nor the owner: no total, no sale and no word of what should be there.
+    for (const token of [ravi, cafe.token]) {
+      const page = await as(token, async () => JSON.stringify([await loadDrawer(await access(), now()), await loadShifts(await access(), null)]));
+      expect(page).not.toMatch(/expected|taken|givenBack/i);
+      for (const secret of [taken, taken - back, expected]) expect(page).not.toContain(String(secret));
+    }
+    const { shiftId } = await open();
+    expect(await as(cafe.token, async () => loadShift(await access(), shiftId))).toBeNull();
+
+    expect(await count(700)).toEqual({ status: 'ok' });
+    const shift = await counted();
+    expect(shift).toMatchObject({ count: 1, canCountAgain: true, startPaise: 50_000, countedPaise: 70_000, result: { startPaise: 50_000, takenPaise: taken, givenBackPaise: back, expectedPaise: expected, countedPaise: 70_000, latePaise: 0, staysPaise: null } });
+    expect(shift.result?.takenOut).toMatchObject([{ reason: 'Paid for milk', paise: 10_000 }]);
+    expect(shift.result?.putIn).toMatchObject([{ reason: 'Change from the bank', paise: 3_000 }]);
+    pass(1);
+    await worked(end(500));
+    expect(await none()).toMatchObject({ leftPaise: 50_000, cashSince: false, last: { staysPaise: 50_000, expectedPaise: expected } });
+  });
+
+  it('count cash taken by someone else on another device, under their name (check 12)', async () => {
+    await start(100);
+    await as(ravi, () => sell('kebab'));
+    await sell('naan');
+    await as(ravi, () => sell('idli', 'card'));
+    await worked(count(100));
+    const { shiftId, result } = await counted();
+    expect(result).toMatchObject({ takenPaise: PRICES.kebab + PRICES.naan, expectedPaise: 10_000 + PRICES.kebab + PRICES.naan });
+    const record = (await loadShift(await access(), shiftId))?.record;
+    expect(record?.cashBy).toMatchObject([{ by: { kind: 'person', name: 'Ravi' }, takenPaise: PRICES.kebab, givenBackPaise: 0 }, { by: { kind: 'person' }, takenPaise: PRICES.naan }]);
+    expect(record).toMatchObject({ cardPaise: PRICES.idli, upiPaise: 0 });
+  });
+
+  it('have cash that is given back days after the sale', async () => {
+    const sold = await sell('kebab');
+    await moveOrders(cafe.restaurant, { type: 'cancel', orderId: sold.id, reason: 'Ran out' }, true, now(), personOf(await access()));
+    setClock(now().getTime() + 5 * 24 * 60 * MINUTE);
+    await start(500);
+    await moveOrders(cafe.restaurant, { type: 'refunded', orderId: sold.id, key: randomUUID(), method: 'cash', amountPaise: PRICES.kebab }, true, now(), personOf(await access()));
+    pass(1);
+    await worked(count(500));
+    expect((await counted()).result).toMatchObject({ takenPaise: 0, givenBackPaise: PRICES.kebab, expectedPaise: 50_000 - PRICES.kebab, latePaise: 0 });
+  });
+
+  it('are never needed to take money, and the next start says cash came in (check 13)', async () => {
+    expect(await none()).toMatchObject({ leftPaise: null, cashSince: false, last: null });
+    await sell('kebab', 'upi');
+    expect(await none()).toMatchObject({ cashSince: false });
+    await sell('kebab');
+    expect(await none()).toMatchObject({ cashSince: true });
+    await start(220);
+    await worked(count(220));
+    // What was in the drawer at the start isn't counted twice.
+    expect(await counted()).toMatchObject({ cashSince: false, result: { takenPaise: 0, expectedPaise: 22_000 } });
+    await sell('idli');
+    expect(await counted()).toMatchObject({ cashSince: true });
+    await worked(end(220));
+    await start(280);
+    expect((await open()).startPaise).toBe(28_000);
+  });
+
+  it('can’t be counted with a sale waiting on the device, and list one that reaches us later (check 17)', async () => {
+    await start(0);
+    const taken = now().toISOString();
+    pass(1);
+    expect(await count(0, { onDevice: { ...NONE_WAITING, waiting: 1 } })).toEqual({ status: 'error', message: expect.stringMatching(/hasn’t reached us/) });
+    await worked(count(0));
+    const before = (await counted()).result;
+    expect(before?.needsLook).toBeNull();
+
+    pass(20);
+    const secret = generateToken();
+    const [, , , table] = cafe.tables;
+    const line = { itemId: 'dosa', categoryId: 'mains', name: 'Masala dosa', nameHi: '', diet: 'veg', size: '', paise: PRICES.dosa, quantity: 1, note: '' };
+    const sales = [
+      { kind: 'order', secret, at: taken, ref: 'KTP-1', service: 'dine-in', table: { id: table.id, name: table.name }, pickupName: '', lines: [line], totalPaise: PRICES.dosa, told: true },
+      { kind: 'payment', key: randomUUID(), at: taken, ref: 'KTP-2', orders: [{ secret }], seenTotalPaise: PRICES.dosa, discount: null, payments: [{ method: 'cash', paise: PRICES.dosa }], told: true },
+    ];
+    for (const sale of sales) await recordSale(cafe.restaurant, { sale: offlineSaleSchema.parse(sale), sentAt: now().toISOString() }, true, now());
+    const after = await counted();
+    expect(after.result).toEqual({ ...before, latePaise: PRICES.dosa });
+    expect(after.cashSince).toBe(false);
+    expect((await everyShift(null)).shifts).toMatchObject([{ counted: { expectedPaise: 0, countedPaise: 0, latePaise: PRICES.dosa } }]);
+    // The next shift doesn't have it either.
+    await worked(end(0));
+    await start(120);
+    await worked(count(120));
+    expect((await counted()).result).toMatchObject({ takenPaise: 0, latePaise: 0 });
+  });
+
+  it('are counted with a sale that needs a look, which is told beside the result and changes nothing', async () => {
+    await start(500);
+    const { shiftId } = await open();
+    const needsLook = { sales: 1, cashPaise: 28_000 };
+    await worked(count(780, { onDevice: { waiting: 0, needsLook } }));
+    expect((await counted()).result).toMatchObject({ takenPaise: 0, expectedPaise: 50_000, countedPaise: 78_000, latePaise: 0, needsLook });
+    expect((await loadShift(await access(), shiftId))?.result.needsLook).toEqual(needsLook);
+    // Somebody sorted it out before the second count.
+    await worked(count(780, { shiftId, again: { why: '' } }));
+    expect((await counted()).result?.needsLook).toBeNull();
+    for (const wrong of [{ sales: -1, cashPaise: 0 }, { sales: 1, cashPaise: 0.5 }]) expect(await count(780, { shiftId, onDevice: { waiting: 0, needsLook: wrong } })).toMatchObject({ status: 'error' });
+  });
+
+  it('keep one count when two people end the shift at once, and tell the other (check 18)', async () => {
+    await start(500);
+    const { shiftId } = await open();
+    const both = await Promise.all([count(500, { shiftId }), count(480, { shiftId })]);
+    expect(both.filter(({ status }) => status === 'ok')).toHaveLength(1);
+    expect(both.find(({ status }) => status === 'error')).toEqual({ status: 'error', message: expect.stringMatching(/just counted/), isStale: true });
+    expect((await loadShift(await access(), shiftId))?.record?.counts).toHaveLength(1);
+    const starts = await Promise.all([startShiftAction({ key: randomUUID(), cashPaise: 1 }), startShiftAction({ key: randomUUID(), cashPaise: 2 })]);
+    expect(starts.map(({ status }) => status).sort()).toEqual(['error', 'ok']);
+  });
+
+  it('record a save that is sent twice once, and say so when the second says something else', async () => {
+    const begin = { key: randomUUID(), cashPaise: 50_000 };
+    await worked(startShiftAction(begin));
+    await worked(startShiftAction(begin));
+    const { shiftId } = await open();
+    const milk = { key: randomUUID(), shiftId, kind: 'out', paise: 1_000, reason: 'Milk' } as const;
+    await worked(moveCashAction(milk));
+    await worked(moveCashAction(milk));
+    for (const change of [{ paise: 9_000 }, { kind: 'in' } as const]) expect(await moveCashAction({ ...milk, ...change })).toMatchObject({ status: 'error', isStale: true });
+    expect((await open()).moves).toHaveLength(1);
+    const first = { key: randomUUID(), shiftId, countedPaise: 49_000, onDevice: NONE_WAITING };
+    await worked(countShiftAction(first));
+    await worked(countShiftAction(first));
+    expect((await counted()).count).toBe(1);
+    const last = { key: randomUUID(), shiftId, count: 1, staysPaise: 0, why: '' } as const;
+    await worked(endShiftAction(last));
+    await worked(endShiftAction(last));
+    expect((await everyShift(null)).shifts).toHaveLength(1);
+  });
+
+  it('can be counted again once, keep both counts and what was said about each', async () => {
+    await start(500);
+    const { shiftId } = await open();
+    await worked(count(50));
+    await sell('idli');
+    expect(await count(560, { shiftId })).toMatchObject({ status: 'error', isStale: true });
+    await worked(count(550, { shiftId, again: { why: 'I missed a zero' } }));
+    expect(await counted()).toMatchObject({ count: 2, canCountAgain: false, result: { expectedPaise: 50_000 + PRICES.idli, countedPaise: 55_000 } });
+    expect(await count(560, { shiftId, again: { why: '' } })).toMatchObject({ status: 'error', isStale: true });
+    expect(await endShiftAction({ key: randomUUID(), shiftId, count: 1, staysPaise: 0, why: '' })).toMatchObject({ status: 'error', isStale: true });
+    expect(await end(551)).toMatchObject({ status: 'error', message: expect.stringMatching(/more than you counted/) });
+    await worked(end(500, 'A guest got too much back'));
+    expect((await loadShift(await access(), shiftId))?.record?.counts).toMatchObject([
+      { countedPaise: 5_000, expectedPaise: 50_000, why: 'I missed a zero' },
+      { countedPaise: 55_000, expectedPaise: 50_000 + PRICES.idli, why: 'A guest got too much back' },
+    ]);
+    // Nothing goes on it any more, and a count that matched keeps no reason.
+    expect(await moveCashAction({ key: randomUUID(), shiftId, kind: 'in', paise: 100, reason: 'Late' })).toMatchObject({ status: 'error', isStale: true });
+    await start(500);
+    await worked(count(500));
+    await worked(end(0, 'Not needed'));
+    const [newest] = (await everyShift(null)).shifts;
+    expect((await loadShift(await access(), newest.shiftId))?.record?.counts).toMatchObject([{ why: null }]);
+  });
+
+  it('show an owner each discount, refund and cancellation with a name, and no test order', async () => {
+    await start(0);
+    const { shiftId } = await open();
+    await as(ravi, () => sell('kebab', 'cash', { discount: { kind: 'amount', value: 2_000, reason: 'Regular' }, payments: [{ method: 'cash', paise: PRICES.kebab - 2_000 }] }));
+    await giveBack(await sell('naan', 'upi'), 'cash');
+    const waiting = await order('idli');
+    await as(ravi, async () => moveOrders(cafe.restaurant, { type: 'cancel', orderId: waiting.id, reason: 'Changed their mind' }, false, now(), personOf(await access())));
+    pass(1);
+    await sendTestOrder(cafe.restaurant, now());
+    pass(1);
+    await worked(count(0));
+    const record = (await loadShift(await access(), shiftId))?.record;
+    expect(record).toMatchObject({
+      upiPaise: PRICES.naan,
+      discounts: [{ paise: 2_000, reason: 'Regular', billNumber: 1, by: { name: 'Ravi' } }],
+      refunds: [{ paise: PRICES.naan, method: 'cash', billNumber: 2, by: { kind: 'person' } }],
+      cancellations: [{ paise: PRICES.naan }, { paise: PRICES.idli, orderNumber: waiting.number, by: { name: 'Ravi' } }],
+    });
+    expect((await counted()).result).toMatchObject({ takenPaise: PRICES.kebab - 2_000, givenBackPaise: PRICES.naan });
+  });
+
+  it('show staff only their own, without names, and nobody another restaurant’s', async () => {
+    await start(500);
+    await moveCash('out', 20, 'Lemons');
+    const { shiftId } = await open();
+    await worked(count(470));
+    await as(ravi, async () => {
+      const theirs = await counted();
+      expect(theirs).toMatchObject({ result: null, startedAt: expect.any(String), countedPaise: 47_000 });
+      expect(JSON.stringify(theirs)).not.toMatch(/expected|48000/i);
+      expect(await loadShift(await access(), shiftId)).toBeNull();
+      expect(await loadShifts(await access(), null)).toBeNull();
+      await worked(end(400));
+      expect((await none()).last).toBeNull();
+      await start(400);
+      expect(await loadDrawer(await access(), now())).toMatchObject({ seesAll: false });
+      const own = await open();
+      expect(own).not.toHaveProperty('startedBy');
+      await worked(count(400));
+      const page = await loadShift(await access(), own.shiftId);
+      expect(page?.result).toMatchObject({ expectedPaise: 40_000 });
+      expect(page).not.toHaveProperty('record');
+      expect(JSON.stringify([page, await loadDrawer(await access(), now())])).not.toContain('"by"');
+    });
+    const other = await openCafe();
+    await as(other.token, async () => {
+      expect(await none()).toMatchObject({ last: null, leftPaise: null });
+      expect(await loadShift(await access(), shiftId)).toBeNull();
+      expect(await count(0, { shiftId })).toMatchObject({ status: 'error', isStale: true });
+    });
+    await as(null, async () => expect(await startShiftAction({ key: randomUUID(), cashPaise: 0 })).toMatchObject({ status: 'error', message: expect.stringMatching(/signed out/) }));
+  });
+
+  it('refuse what isn’t an amount or a reason', async () => {
+    for (const cashPaise of [-1, 1.5, Number.NaN, 2 ** 40]) expect(await startShiftAction({ key: 'k', cashPaise })).toMatchObject({ status: 'error' });
+    await start(500);
+    const { shiftId } = await open();
+    expect(await moveCashAction({ key: 'k', shiftId, kind: 'out', paise: 0, reason: 'Milk' })).toMatchObject({ status: 'error' });
+    expect(await moveCashAction({ key: 'k', shiftId, kind: 'out', paise: 100, reason: '  ' })).toMatchObject({ status: 'error' });
+    expect(await count(0, { again: { why: '' } })).toMatchObject({ status: 'error', isStale: true });
+    expect((await open()).moves).toEqual([]);
+  });
+
+  it('run past 4 am, and are long after 16 hours', async () => {
+    expect(await loadOpenShift(cafe.restaurant, now())).toBeNull();
+    await start(0);
+    const started = Date.parse((await open()).startedAt);
+    setClock(started + 15 * 60 * MINUTE);
+    await sell('kebab');
+    expect(await loadOpenShift(cafe.restaurant, now())).toMatchObject({ isLong: false });
+    setClock(started + 16 * 60 * MINUTE + MINUTE);
+    expect(await loadOpenShift(cafe.restaurant, now())).toMatchObject({ isLong: true });
+    await sell('kebab');
+    await worked(count(0));
+    expect((await counted()).result).toMatchObject({ expectedPaise: 2 * PRICES.kebab });
+    expect(await loadOpenShift(cafe.restaurant, now())).toBeNull();
+  });
+
+  it('list every shift, newest first, a page at a time', async () => {
+    for (let index = 0; index < 32; index += 1) {
+      await start(index);
+      await worked(count(index));
+    }
+    const page = await everyShift(null);
+    expect(page.shifts).toHaveLength(30);
+    expect(page.shifts[0].counted?.countedPaise).toBe(3_100);
+    const rest = await everyShift(page.before);
+    expect(rest.shifts.map((shift) => shift.counted?.countedPaise)).toEqual([100, 0]);
+    expect(rest.before).toBeNull();
+  });
+
+  it('never put a reason, a note or a name in a log', async () => {
+    await start(500);
+    await moveCash('out', 10, 'Paid Suresh for milk');
+    const { shiftId } = await open();
+    await worked(count(480));
+    await worked(count(470, { shiftId, again: { why: 'Suresh took it' } }));
+    await worked(end(0, 'Ask Suresh'));
+    expect(logs.join('\n')).not.toMatch(/Suresh|Ravi/);
+  });
+
+  it.runIf(store === 'the JSON file')('keep fields a newer version saved, and give none of them out', async () => {
+    await start(500);
+    const file = process.env.SHIFTS_DATA_FILE ?? '';
+    const saved = JSON.parse(await readFile(file, 'utf8'));
+    Object.assign(saved, { later: 'x@file' });
+    Object.assign(saved.restaurants[cafe.id][0], { counter: 'x@shift' });
+    await writeFile(file, JSON.stringify(saved));
+    await worked(count(500));
+    await worked(end(0));
+    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ later: 'x@file', restaurants: { [cafe.id]: [{ counter: 'x@shift', entries: [{}, {}] }] } });
+    const page = [await loadDrawer(await access(), now()), await everyShift(null)];
+    expect(JSON.stringify(page)).not.toContain('x@');
+  });
+
+  it.runIf(store === 'Postgres')('are only ever added to, and money is taken while their tables are gone', async () => {
+    await start(500);
+    await worked(count(500));
+    for (const table of ['shifts', 'shift_entries']) {
+      await expect(query(`UPDATE ${table} SET key = 'x'`)).rejects.toThrow(/never changed/);
+      await expect(query(`DELETE FROM ${table}`)).rejects.toThrow(/never changed/);
+    }
+    for (const table of ['shifts', 'shift_entries']) await query(`ALTER TABLE ${table} RENAME TO ${table}_away`);
+    try {
+      await giveBack(await sell('kebab'));
+      expect(await loadOpenShift(cafe.restaurant, now())).toBeNull();
+    } finally {
+      for (const table of ['shifts', 'shift_entries']) await query(`ALTER TABLE ${table}_away RENAME TO ${table}`);
+    }
+  });
+});

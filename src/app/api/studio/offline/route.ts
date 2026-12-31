@@ -16,10 +16,10 @@ const sales = new RateLimiter(1200, 60_000);
 export async function GET(request: Request): Promise<Response> {
   const checked = await gate('offline.sell');
   if (!checked.ok) return fail(checked.message, checked.status);
-  const { restaurant, role } = checked.access;
+  const { restaurant, role, user } = checked.access;
   const now = new Date();
   try {
-    const snapshot = await loadOfflineSnapshot(restaurant, may(role, 'offline.sort-out'), now);
+    const snapshot = await loadOfflineSnapshot(restaurant, may(role, 'offline.sort-out'), now, user.id);
     return versioned(request, snapshot.version, snapshot, { [SERVER_TIME_HEADER]: now.toISOString() });
   } catch (error) {
     return failure('orders.offline_snapshot_failed', error);
