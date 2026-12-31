@@ -85,15 +85,20 @@ export const inviteSchema = z.object({
   createdAt: z.string(),
 });
 
-export const accountsFileSchema = z.object({
+/**
+ * Fields it doesn't know are kept and written back: a newer version may have saved them before we went back to this one,
+ * and dropping them would erase people's jobs and names for good (ADR-017). They are left out of the types and of
+ * everything the repository gives out.
+ */
+export const accountsFileSchema = z.looseObject({
   version: z.literal(1),
-  users: z.array(userSchema),
-  sessions: z.array(sessionSchema),
-  codes: z.array(codeSchema),
-  sends: z.array(sendSchema),
-  restaurants: z.array(restaurantSchema),
-  members: z.array(memberSchema),
-  invites: z.array(inviteSchema),
+  users: z.array(userSchema.loose()),
+  sessions: z.array(sessionSchema.loose()),
+  codes: z.array(codeSchema.loose()),
+  sends: z.array(sendSchema.loose()),
+  restaurants: z.array(restaurantSchema.extend({ outlets: z.array(outletSchema.loose()).min(1) }).loose()),
+  members: z.array(memberSchema.loose()),
+  invites: z.array(inviteSchema.loose()),
 });
 
 export type User = z.infer<typeof userSchema>;
@@ -102,7 +107,16 @@ export type SignInCode = z.infer<typeof codeSchema>;
 export type Restaurant = z.infer<typeof restaurantSchema>;
 export type Member = z.infer<typeof memberSchema>;
 export type Invite = z.infer<typeof inviteSchema>;
-export type AccountsFile = z.infer<typeof accountsFileSchema>;
+export interface AccountsFile {
+  readonly version: 1;
+  readonly users: readonly User[];
+  readonly sessions: readonly Session[];
+  readonly codes: readonly SignInCode[];
+  readonly sends: readonly z.infer<typeof sendSchema>[];
+  readonly restaurants: readonly Restaurant[];
+  readonly members: readonly Member[];
+  readonly invites: readonly Invite[];
+}
 
 export const restaurantInputSchema = z.object({
   name: z.string().trim().min(1, { error: 'Give your restaurant its name, as guests know it.' }).max(60, { error: 'Use 60 characters or fewer.' }),
