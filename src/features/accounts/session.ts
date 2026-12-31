@@ -6,6 +6,7 @@ import { cache } from 'react';
 import { hashSecret } from '@/features/screens/tokens';
 import { SESSION_COOKIE } from './cookie';
 import { getAccountsRepository, type Access } from './repository';
+import { may, type Permission } from './permissions';
 import type { Restaurant, Role } from './schema';
 
 /** The owner app's session: a random token in an HttpOnly cookie, stored on our side only as a hash. */
@@ -35,6 +36,13 @@ export async function requireRestaurant(nextPath: string): Promise<RestaurantAcc
   const access = await currentAccess();
   if (!access) redirect(`/sign-in?next=${encodeURIComponent(nextPath)}`);
   if (!hasRestaurant(access)) redirect('/studio/setup');
+  return access;
+}
+
+/** The same for a page not everyone may open: someone who may not goes to `elsewhere`. */
+export async function requirePermission(nextPath: string, permission: Permission, elsewhere = '/studio/orders'): Promise<RestaurantAccess> {
+  const access = await requireRestaurant(nextPath);
+  if (!may(access.role, permission)) redirect(elsewhere);
   return access;
 }
 

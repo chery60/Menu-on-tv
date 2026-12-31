@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
+import type { Permission } from '@/features/accounts/permissions';
 import type { Restaurant } from '@/features/accounts/schema';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { applyEdit, findItem, isSoldOut } from '@/features/menu/edit';
@@ -16,14 +17,14 @@ import type { RecordRequest } from '@/features/stock/movements';
 import { copySchema, ingredientChangeSchema, itemIdsSchema, newIngredientSchema, recordSchema, stockIdSchema, usesSchema, type StockBook } from '@/features/stock/schema';
 import { getStockBooks, getStockLedger } from '@/features/stock/store';
 import { localDate } from '@/lib/local-date';
-import { EVERYONE, guarded, OWNER_ONLY } from '../guard';
+import { guarded } from '../guard';
 
 const SAVED: StockActionState = { status: 'ok', message: 'Saved.' };
 const CHECK = 'Check the form and try again.';
 
 /** `guarded`, for input that is checked first and refusals that tell the page more than a sentence. */
-function stockAction<S extends z.ZodType>(roles: Parameters<typeof guarded>[0], event: string, schema: S, input: unknown, run: (access: RestaurantAccess, input: z.output<S>) => Promise<StockActionState>): Promise<StockActionState> {
-  return guarded<StockActionState>(roles, event, async (access) => {
+function stockAction<S extends z.ZodType>(permission: Permission, event: string, schema: S, input: unknown, run: (access: RestaurantAccess, input: z.output<S>) => Promise<StockActionState>): Promise<StockActionState> {
+  return guarded<StockActionState>(permission, event, async (access) => {
     const parsed = schema.safeParse(input);
     if (!parsed.success) return { status: 'error', message: parsed.error.issues[0]?.message ?? CHECK };
     try {
@@ -38,7 +39,7 @@ function stockAction<S extends z.ZodType>(roles: Parameters<typeof guarded>[0], 
 /* ---- Owners and staff ---- */
 
 export async function recordStockAction(record: StockRecord): Promise<StockActionState> {
-  return stockAction(EVERYONE, 'stock.record_failed', recordSchema, record, async ({ restaurant, role, user }, { kind, key, entries }) => {
+  return stockAction('stock.record', 'stock.record_failed', recordSchema, record, async ({ restaurant, role, user }, { kind, key, entries }) => {
     const now = new Date();
     const amounts = readEntries(await getStockBooks().get(restaurant.id), kind, entries);
     const day = businessDay(now, restaurant.outlets[0].timeZone);
@@ -62,11 +63,11 @@ function readEntries(book: StockBook, kind: StockRecord['kind'], entries: readon
 }
 
 export async function sellOutDishesAction(itemIds: readonly string[]): Promise<StockActionState> {
-  return stockAction(EVERYONE, 'stock.sold_out_failed', itemIdsSchema, itemIds, async ({ restaurant }, ids) => ({ status: 'ok', soldOut: await setSoldOut(restaurant, ids, true) }));
+  return stockAction('menu.sold-out', 'stock.sold_out_failed', itemIdsSchema, itemIds, async ({ restaurant }, ids) => ({ status: 'ok', soldOut: await setSoldOut(restaurant, ids, true) }));
 }
 
 export async function undoSellOutAction(itemIds: readonly string[]): Promise<StockActionState> {
-  return stockAction(EVERYONE, 'stock.sold_out_failed', itemIdsSchema, itemIds, async ({ restaurant }, ids) => {
+  return stockAction('menu.sold-out', 'stock.sold_out_failed', itemIdsSchema, itemIds, async ({ restaurant }, ids) => {
     await setSoldOut(restaurant, ids, false);
     return { status: 'ok' };
   });
@@ -91,7 +92,7 @@ async function setSoldOut(restaurant: Restaurant, itemIds: readonly string[], so
 /* ---- Owners ---- */
 
 export async function addIngredientAction(ingredient: NewIngredient): Promise<StockActionState> {
-  return stockAction(OWNER_ONLY, 'stock.ingredient_failed', newIngredientSchema, ingredient, async ({ restaurant }, input) => {
+  return stockAction('stock.set-up', 'stock.ingredient_failed', newIngredientSchema, ingredient, async ({ restaurant }, input) => {
     const ingredientId = randomUUID();
     await getStockBooks().update(restaurant.id, (book) => addIngredient(book, input, ingredientId));
     return { ...SAVED, ingredientId };
@@ -99,7 +100,7 @@ export async function addIngredientAction(ingredient: NewIngredient): Promise<St
 }
 
 export async function changeIngredientAction(change: IngredientChange): Promise<StockActionState> {
-  return stockAction(OWNER_ONLY, 'stock.ingredient_failed', ingredientChangeSchema, change, async ({ restaurant }, input) => {
+  return stockAction('stock.set-up', 'stock.ingredient_failed', ingredientChangeSchema, change, async ({ restaurant }, input) => {
     const hasMoved = input.unit !== undefined && (await getStockLedger().levels(restaurant.id)).has(input.ingredientId);
     await getStockBooks().update(restaurant.id, (book) => changeIngredient(book, input, hasMoved));
     return SAVED;
@@ -107,18 +108,18 @@ export async function changeIngredientAction(change: IngredientChange): Promise<
 }
 
 export async function stopTrackingAction(ingredientId: string): Promise<StockActionState> {
-  return stockAction(OWNER_ONLY, 'stock.ingredient_failed', stockIdSchema, ingredientId, async ({ restaurant }, id) => {
+  return stockAction('stock.set-up', 'stock.ingredient_failed', stockIdSchema, ingredientId, async ({ restaurant }, id) => {
     await getStockBooks().update(restaurant.id, (book) => stopTracking(book, id));
     return SAVED;
   });
 }
 
 export async function saveUsesAction(changes: readonly UseChange[]): Promise<StockActionState> {
-  return stockAction(OWNER_ONLY, 'stock.recipe_failed', usesSchema, changes, ({ restaurant }, input) => changeRecipes(restaurant, (book, menu, now) => saveUses(book, menu, input, now)));
+  return stockAction('stock.set-up', 'stock.recipe_failed', usesSchema, changes, ({ restaurant }, input) => changeRecipes(restaurant, (book, menu, now) => saveUses(book, menu, input, now)));
 }
 
 export async function copyRecipeAction(from: DishSizeName, to: DishSizeName): Promise<StockActionState> {
-  return stockAction(OWNER_ONLY, 'stock.recipe_failed', copySchema, { from, to }, ({ restaurant }, input) => changeRecipes(restaurant, (book, menu, now) => copyRecipe(book, menu, input.from, input.to, now)));
+  return stockAction('stock.set-up', 'stock.recipe_failed', copySchema, { from, to }, ({ restaurant }, input) => changeRecipes(restaurant, (book, menu, now) => copyRecipe(book, menu, input.from, input.to, now)));
 }
 
 async function changeRecipes(restaurant: Restaurant, change: (book: StockBook, menu: Menu, now: Date) => StockBook): Promise<StockActionState> {

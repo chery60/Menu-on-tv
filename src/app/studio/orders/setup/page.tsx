@@ -1,12 +1,11 @@
 import { ArrowLeft } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { textLink } from '@/components/owner/ui';
 import { typedAddress } from '@/config/site';
-import { requireRestaurant } from '@/features/accounts/session';
+import { requirePermission } from '@/features/accounts/session';
 import { BillSettings } from '@/features/orders/components/billing/bill-settings';
 import { UpiSettings } from '@/features/orders/components/billing/upi-settings';
 import { Devices } from '@/features/orders/components/studio/devices';
@@ -25,8 +24,7 @@ async function SetupContent({ searchParams }: PageProps<'/studio/orders/setup'>)
   const query = await searchParams;
   const code = typeof query.code === 'string' ? query.code.replace(/[^A-Za-z0-9]/g, '').slice(0, 8) : '';
   const kind = query.kind === 'kiosk' ? 'kiosk' : 'kitchen';
-  const { restaurant, role } = await requireRestaurant(code ? `/studio/orders/setup?kind=${kind}&code=${code}` : '/studio/orders/setup');
-  if (role !== 'owner') redirect('/studio/orders');
+  const { restaurant } = await requirePermission(code ? `/studio/orders/setup?kind=${kind}&code=${code}` : '/studio/orders/setup', 'orders.set-up');
   const [setup, origin] = await Promise.all([loadOrderingSetup(restaurant, new Date()), requestOrigin()]);
   return (
     <div className="space-y-6 sm:space-y-8">

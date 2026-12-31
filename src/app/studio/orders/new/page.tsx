@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { card, textLink } from '@/components/owner/ui';
-import { requireRestaurant } from '@/features/accounts/session';
+import { requirePermission } from '@/features/accounts/session';
 import { CounterOrder } from '@/features/orders/components/counter/counter-order';
 import { loadCounter, loadCounterOrder } from '@/features/orders/counter';
 import { changeOrderAction, placeCounterOrderAction } from '../actions';
@@ -20,7 +20,7 @@ interface PageProps {
 }
 
 async function CounterContent({ searchParams }: PageProps) {
-  const { restaurant } = await requireRestaurant('/studio/orders/new');
+  const { restaurant } = await requirePermission('/studio/orders/new', 'orders.take');
   const { order: wanted } = await searchParams;
   const now = new Date();
   const orderId = typeof wanted === 'string' ? wanted : null;

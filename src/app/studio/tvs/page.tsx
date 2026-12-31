@@ -4,7 +4,8 @@ import { OwnerFrame } from '@/components/owner/owner-frame';
 import { OpenLater } from '@/components/owner/open-later';
 import { card, heading, kicker } from '@/components/owner/ui';
 import { newScreenLook } from '@/features/accounts/schema';
-import { requireRestaurant } from '@/features/accounts/session';
+import { may } from '@/features/accounts/permissions';
+import { requirePermission } from '@/features/accounts/session';
 import { screenProfile } from '@/features/menu/to-screen';
 import { MenuPreview } from '@/features/menu/components/menu-preview';
 import { getMenusRepository } from '@/features/menu/repository';
@@ -96,10 +97,10 @@ function ScreenCard({ screen, isOwner, now, playing }: { readonly screen: Screen
 async function TvsContent({ searchParams }: TvsPageProps) {
   const query = await searchParams;
   const initialCode = typeof query.code === 'string' ? query.code.replace(/[^A-Za-z0-9]/g, '').slice(0, 8) : '';
-  const { restaurant, role } = await requireRestaurant(initialCode ? `/studio/tvs?code=${initialCode}` : '/studio/tvs');
+  const { restaurant, role } = await requirePermission(initialCode ? `/studio/tvs?code=${initialCode}` : '/studio/tvs', 'tvs.see');
   const now = new Date();
   const [screens, menu, origin] = await Promise.all([getScreensRepository().listScreens(restaurant.id), getMenusRepository().get(restaurant.id, now), requestOrigin()]);
-  const isOwner = role === 'owner';
+  const isOwner = may(role, 'tvs.change');
   const playing: PickerMenu = { menu, clock: localClock(now, restaurant.outlets[0].timeZone), profile: screenProfile(restaurant) };
 
   return (

@@ -70,10 +70,17 @@ export async function announceReady(restaurant: Restaurant, changes: readonly Ch
   if (ready.some(({ after }) => after.test)) await getOrderingRepository().update(restaurant.id, (ordering) => (ordering.testOrderDone ? ordering : { ...ordering, testOrderDone: true }));
 }
 
+const PAID_ALREADY = 'This order is paid, so an owner has to cancel it.';
+
 /** One tap from a kitchen display or the owner app, on this restaurant's orders only. Throws when nothing could move. */
-export async function moveOrders(restaurant: Restaurant, move: KitchenMove, now: Date): Promise<void> {
+export async function moveOrders(restaurant: Restaurant, move: KitchenMove, mayCancelPaid: boolean, now: Date): Promise<void> {
   if (move.type === 'paid' || move.type === 'refunded') return moveMoney(restaurant, move, now);
-  const changes = await getOrdersRepository().change(restaurant.id, ordersIn(move), (order) => applyMove(order, move, now), now);
+  const apply = (order: Order): Order => {
+    // Asked under the lock: it may have been paid since the page showed it.
+    if (move.type === 'cancel' && order.paidAt !== null && !mayCancelPaid) throw new OrderingError(PAID_ALREADY);
+    return applyMove(order, move, now);
+  };
+  const changes = await getOrdersRepository().change(restaurant.id, ordersIn(move), apply, now);
   // "We're out" may be sent again after a lost reply: the order is done with it, but the menu may not be.
   if (move.type !== 'unavailable' && !changes.some(({ before, after }) => after !== before)) throw new OrderingError(ALREADY_MOVED);
   if (changes.length === 0) throw new OrderingError(ALREADY_MOVED);

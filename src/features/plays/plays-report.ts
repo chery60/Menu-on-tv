@@ -1,5 +1,6 @@
 import 'server-only';
 import type { Restaurant } from '@/features/accounts/schema';
+import { may } from '@/features/accounts/permissions';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
 import { businessDay, daysOn, eachDay, startOf } from '@/features/orders/day';
@@ -23,17 +24,17 @@ export const lastDays = (count: number, now: Date, timeZone: string): readonly s
 
 const zoneOf = (restaurant: Restaurant): string => restaurant.outlets[0].timeZone;
 
-/** Null for anyone but an owner. */
+/** Null for someone who may not see them. */
 export async function loadPlays({ restaurant, role }: RestaurantAccess, now: Date): Promise<PlaysReport | null> {
-  if (role !== 'owner') return null;
+  if (!may(role, 'tvs.plays')) return null;
   const days = lastDays(REPORT_DAYS, now, zoneOf(restaurant));
   const { hours, names } = await readPlayed(restaurant, days[0], now);
   return addUp(hours, names, days, zoneOf(restaurant));
 }
 
-/** The week's plays for the TVs tab: the report's own total, without reading what played. Null for anyone but an owner. */
+/** The week's plays for the TVs tab: the report's own total, without reading what played. Null for someone who may not see them. */
 export async function countPlays({ restaurant, role }: RestaurantAccess, now: Date): Promise<number | null> {
-  if (role !== 'owner') return null;
+  if (!may(role, 'tvs.plays')) return null;
   const timeZone = zoneOf(restaurant);
   return getPlaysRepository().total(restaurant.id, startOf(lastDays(REPORT_DAYS, now, timeZone)[0], timeZone));
 }

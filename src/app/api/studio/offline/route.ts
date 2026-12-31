@@ -1,4 +1,5 @@
-import { EVERYONE, gate } from '@/app/studio/guard';
+import { gate } from '@/app/studio/guard';
+import { may } from '@/features/accounts/permissions';
 import { offlineSendSchema, SERVER_TIME_HEADER } from '@/features/orders/offline-contract';
 import { loadOfflineSnapshot, recordSale } from '@/features/orders/offline-sales';
 import { failure, versioned } from '@/features/orders/order-api';
@@ -13,12 +14,12 @@ import { RateLimiter } from '@/lib/rate-limit';
 const sales = new RateLimiter(1200, 60_000);
 
 export async function GET(request: Request): Promise<Response> {
-  const checked = await gate(EVERYONE);
+  const checked = await gate('offline.sell');
   if (!checked.ok) return fail(checked.message, 401);
   const { restaurant, role } = checked.access;
   const now = new Date();
   try {
-    const snapshot = await loadOfflineSnapshot(restaurant, role === 'owner', now);
+    const snapshot = await loadOfflineSnapshot(restaurant, may(role, 'offline.sort-out'), now);
     return versioned(request, snapshot.version, snapshot, { [SERVER_TIME_HEADER]: now.toISOString() });
   } catch (error) {
     return failure('orders.offline_snapshot_failed', error);
@@ -27,7 +28,7 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   if (!(await isSameOrigin(request))) return fail('Send this from MenuOnTV itself.', 403);
-  const checked = await gate(EVERYONE);
+  const checked = await gate('offline.sell');
   if (!checked.ok) return fail(checked.message, 401);
   const { restaurant, role } = checked.access;
   const refusal = rateLimited(sales, request, 'offline-sale', restaurant.id);
@@ -36,7 +37,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!parsed.success) return fail('We can’t read this sale.', 422, describeIssues(parsed.error));
   if (parsed.data.restaurantId !== restaurant.id) return fail('This was sold at another restaurant. Sign in there to send it.', 403);
   try {
-    const response = ok(await recordSale(restaurant, parsed.data, role === 'owner', new Date()));
+    const response = ok(await recordSale(restaurant, parsed.data, may(role, 'bills.discount'), new Date()));
     response.headers.set(SERVER_TIME_HEADER, new Date().toISOString());
     return response;
   } catch (error) {

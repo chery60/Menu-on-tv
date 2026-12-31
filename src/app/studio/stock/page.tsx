@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { card, heading, quiet } from '@/components/owner/ui';
-import { requireRestaurant, type RestaurantAccess } from '@/features/accounts/session';
+import { requirePermission, type RestaurantAccess } from '@/features/accounts/session';
 import { PageTop } from '@/features/orders/components/sales/page-parts';
 import { TryAgain } from '@/features/orders/components/sales/try-again';
 import { RecipesCard } from '@/features/stock/components/recipes-card';
@@ -31,7 +31,7 @@ async function load(access: RestaurantAccess) {
 }
 
 async function StockContent() {
-  const access = await requireRestaurant('/studio/stock');
+  const access = await requirePermission('/studio/stock', 'stock.record');
   const stock = await load(access);
   if (!stock) {
     return (

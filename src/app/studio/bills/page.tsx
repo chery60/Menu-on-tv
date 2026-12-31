@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { card, field, heading, hint, label, primary, quiet, textLink } from '@/components/owner/ui';
-import { requireRestaurant } from '@/features/accounts/session';
+import { may } from '@/features/accounts/permissions';
+import { requirePermission } from '@/features/accounts/session';
 import { METHOD_NAMES, PAY_METHODS } from '@/features/orders/bill';
 import { loadBills } from '@/features/orders/billing';
 import { rupees } from '@/features/orders/components/guest/cart';
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
 
 async function BillsContent({ searchParams }: PageProps<'/studio/bills'>) {
   const { day: asked } = await searchParams;
-  const { restaurant, role } = await requireRestaurant('/studio/bills');
+  const { restaurant, role } = await requirePermission('/studio/bills', 'bills.see');
   const { day, today, takings, bills: rows } = await loadBills(restaurant, typeof asked === 'string' ? asked : null, new Date());
   const name = day === today ? 'Today' : new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(day));
   const { timeZone } = restaurant.outlets[0];
@@ -53,7 +54,7 @@ async function BillsContent({ searchParams }: PageProps<'/studio/bills'>) {
           ))}
         </dl>
         <p className="mt-3 text-sm text-night-soft">What you and your staff recorded, after refunds. We don’t check payments with your bank.</p>
-        {role === 'owner' ? (
+        {may(role, 'sales.see') ? (
           <Link href={`/studio/sales?by=day&on=${day}`} className={`${textLink} mt-1 inline-flex min-h-11 items-center gap-2`}>
             See sales for this day
             <ArrowRight className="size-4" aria-hidden="true" />

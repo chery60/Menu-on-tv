@@ -1,4 +1,5 @@
 import 'server-only';
+import { may } from '@/features/accounts/permissions';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { onceEach } from './board';
 import { businessDay, countsOn, daysBetween, daysOn, eachDay, isDay, orderingDay, type OrderingDay } from './day';
@@ -26,9 +27,9 @@ function totalsOf(day: string, orders: readonly EndedOrder[]): PastDay {
   return { day, completedCount: completed.length, completedPaise: completed.reduce((sum, order) => sum + order.totalPaise, 0), notMadeCount: orders.length - completed.length };
 }
 
-/** Null for anyone but an owner. */
+/** Null for someone who may not see them. */
 export async function loadPastDays({ restaurant, role }: RestaurantAccess, now: Date): Promise<PastDays | null> {
-  if (role !== 'owner') return null;
+  if (!may(role, 'sales.see')) return null;
   const { timeZone } = restaurant.outlets[0];
   const today = businessDay(now, timeZone);
   const days = eachDay(daysOn(today, 1 - PAST_DAYS), today).map((day) => orderingDay(day, timeZone));
@@ -41,9 +42,9 @@ export async function loadPastDays({ restaurant, role }: RestaurantAccess, now: 
   return { today, days: totals.slice(oldest < 0 ? -1 : oldest).reverse() };
 }
 
-/** `asked` is as the address has it. Null for anyone but an owner, and for a day whose orders are gone. */
+/** `asked` is as the address has it. Null for someone who may not see them, and for a day whose orders are gone. */
 export async function loadPastDay({ restaurant, role }: RestaurantAccess, asked: unknown, now: Date): Promise<PastDayOrders | null> {
-  if (role !== 'owner') return null;
+  if (!may(role, 'sales.see')) return null;
   const { timeZone } = restaurant.outlets[0];
   const today = businessDay(now, timeZone);
   const day = typeof asked === 'string' && isDay(asked) && asked <= today ? asked : today;

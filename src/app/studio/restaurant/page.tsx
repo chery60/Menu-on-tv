@@ -4,7 +4,8 @@ import { OwnerFrame } from '@/components/owner/owner-frame';
 import { card, heading, kicker } from '@/components/owner/ui';
 import { formatIdentifier, formatPerson } from '@/features/accounts/identifier';
 import { getAccountsRepository } from '@/features/accounts/repository';
-import { requireRestaurant } from '@/features/accounts/session';
+import { may } from '@/features/accounts/permissions';
+import { requirePermission } from '@/features/accounts/session';
 import { dishesWithoutCalories } from '@/features/menu/calories';
 import { LISTED_WITHOUT_CALORIES } from '@/features/menu/components/calorie-flags';
 import { getMenusRepository } from '@/features/menu/repository';
@@ -26,8 +27,8 @@ function inviteLink(channel: 'phone' | 'email', destination: string, restaurant:
 }
 
 async function RestaurantContent() {
-  const { restaurant, role, user } = await requireRestaurant('/studio/restaurant');
-  const isOwner = role === 'owner';
+  const { restaurant, role, user } = await requirePermission('/studio/restaurant', 'restaurant.see');
+  const isOwner = may(role, 'restaurant.change');
   const [team, origin, menu] = await Promise.all([isOwner ? getAccountsRepository().team(restaurant.id) : null, requestOrigin(), isOwner ? getMenusRepository().get(restaurant.id, new Date()) : null]);
   const owners = team?.members.filter((member) => member.role === 'owner').length ?? 0;
   const noCalories = menu ? dishesWithoutCalories(menu) : [];

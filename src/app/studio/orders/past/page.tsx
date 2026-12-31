@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
+import { may } from '@/features/accounts/permissions';
 import { requireRestaurant, type RestaurantAccess } from '@/features/accounts/session';
 import { Blocks, OwnersOnly, PageTop } from '@/features/orders/components/sales/page-parts';
 import { PastDaysView, PastDayView } from '@/features/orders/components/sales/past-view';
@@ -35,7 +36,7 @@ async function PastOrders({ access, on }: { readonly access: RestaurantAccess; r
 
 async function PastContent({ searchParams }: { readonly searchParams: Search }) {
   const [access, { on }] = await Promise.all([requireRestaurant('/studio/orders/past'), searchParams]);
-  if (access.role !== 'owner') {
+  if (!may(access.role, 'sales.see')) {
     return (
       <>
         <PageTop title="Past orders." />
