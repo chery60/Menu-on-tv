@@ -50,6 +50,7 @@ What we can't record waits here, with what was taken, when and how. Every owner 
 | Amount changed | "Order 12 is now ₹280. You took ₹340." | Take the payment in Orders at the new amount, and settle the difference with the guest. |
 | Cancelled | "Order 12 was cancelled. You took ₹340." | Give the money back, or enter a new order if they ate. |
 | Discount not allowed | Staff: "You can't give a discount." Owner: "Staff gave 10% off." If an owner gave it: "An owner gave 10% off." | Staff: an owner signs in here, or allows staff discounts, then **Try again**. Owner: **Allow this discount**, which sends it again. If an owner gave it: an owner signs in here, then **Try again**. |
+| We have the order with other dishes | "Order 13 was already sent with other dishes. Change it in Orders.", and the dishes this device has | Open Orders and add what is missing to that order. Never tell the kitchen about this one, and never try it again: the first dishes would be made twice. |
 | Anything else | "We couldn't record this", and why | **Try again** |
 
 Each one also has **It's sorted out**, which asks a second time and says the payment won't be in the takings. Nothing else removes it. Only an owner can tap it, because money was taken; staff see "Ask an owner". The founder can change that.
@@ -71,6 +72,8 @@ At a glance the owner can tell:
 | What needs a look? | A card each: what happened, what was taken, and the one step that helps. In a cut it is below "Tell the kitchen", because food can't wait; with internet it is above. |
 
 **After a save** the page's title makes way for what was saved, with one chilli button: the next thing to do. That is "I've told the kitchen", then "Take payment" for takeaway, or "New order" for a table, since a table goes on ordering. An order or payment that may have reached us says so in a marked box above the buttons.
+
+**An order that may have been sent** reads as text: its table or name, dishes and notes, with the dish picker faded. One line above the total says why. The chilli button is **Send again**, or **Save the order** in a cut. If a dish in it isn't on the device's menu any more, a cut can't save it: the page says it has to wait for the internet. "Clear this order" always asks first. If we have it with other dishes, the basket is emptied and what was typed stays in view, also on that order's own page, until it is saved or staff say nothing is missing. A change to an order we have is locked the same way, until we answer.
 
 **Layout.** At 375px: one column, and after a save the buttons are in view without scrolling, also on a phone 667px tall. On a computer: the kitchen and what needs a look on the left, money on the right.
 
