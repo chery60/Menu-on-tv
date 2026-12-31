@@ -345,6 +345,18 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         expect((await today()).open).toMatchObject([{ orderId: order.id, paid: true, refundDue: false }]);
       });
 
+      it('forgets the guest’s name and note 23 hours after a Pay first order was placed, even while the kitchen has it again', async () => {
+        await changeOrdering(cafe, { payFirst: true });
+        const order = await placeCounterOrder(cafe.restaurant, cart(dishes('dosa: for Meenakshi'), { service: 'takeaway', pickupName: 'Meenakshi' }), new Date());
+        pass(20 * HOUR);
+        await send(payment([{ orderId: order.id }], 12_000, { minutesAgo: 10, told: false }));
+        expect(await stored(order.id)).toMatchObject({ state: 'placed', pickupName: 'Meenakshi' });
+        pass(3 * HOUR);
+        await getOrdersRepository().sweep(new Date());
+        expect(await storedText()).not.toContain('Meenakshi');
+        expect(await stored(order.id)).toMatchObject({ state: 'placed' });
+      });
+
       it.each([
         { told: false, sentAfter: 30, state: 'placed', untold: false },
         { told: true, sentAfter: 30, state: 'completed', untold: false },

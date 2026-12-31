@@ -147,15 +147,19 @@ const end =
 
 const forget = (order: Order): Order => ({ ...order, pickupName: '', lines: order.lines.map((line) => ({ ...line, note: '' })) });
 
-/** The next thing the clock does to this order, if any. */
+/** The next thing the clock does to this order, if any. A guest's words go by the order's age, whatever its state (D3). */
 function nextDue(order: Order): Due | null {
-  if (!isOver(order.state)) {
-    if (isAwaitingPayment(order)) return { at: after(order.placedAt, UNPAID_CLOSES_MS), apply: end('closed', NOT_PAID) };
-    if (order.state === 'ready' && order.readyAt) return { at: after(order.readyAt, READY_COMPLETES_MS), apply: end('completed', null) };
-    // From when the kitchen got it: a payment sent late can bring back an old order (MT-115).
-    return { at: after(order.queuedAt ?? order.placedAt, UNFINISHED_CLOSES_MS), apply: end('closed', null) };
-  }
-  return hasWords(order) ? { at: after(order.placedAt, FORGET_MS), apply: forget } : null;
+  const ends = isOver(order.state) ? null : nextEnd(order);
+  const forgets = hasWords(order) ? { at: after(order.placedAt, FORGET_MS), apply: forget } : null;
+  return ends && forgets ? (ends.at <= forgets.at ? ends : forgets) : (ends ?? forgets);
+}
+
+/** How the clock ends an order that isn't over. */
+function nextEnd(order: Order): Due {
+  if (isAwaitingPayment(order)) return { at: after(order.placedAt, UNPAID_CLOSES_MS), apply: end('closed', NOT_PAID) };
+  if (order.state === 'ready' && order.readyAt) return { at: after(order.readyAt, READY_COMPLETES_MS), apply: end('completed', null) };
+  // From when the kitchen got it: a payment sent late can bring back an old order (MT-115).
+  return { at: after(order.queuedAt ?? order.placedAt, UNFINISHED_CLOSES_MS), apply: end('closed', null) };
 }
 
 /** When the clock next changes this order: what the sweep looks for. */
