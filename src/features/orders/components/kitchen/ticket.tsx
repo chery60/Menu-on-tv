@@ -107,6 +107,7 @@ export function Ticket({ ticket, board, now, place, settled, nameStation, onMove
         </span>
         <span className="kds-where">
           <strong>{where(ticket)}</strong>
+          {ticket.firstTable ? <span className="kds-was">Was {ticket.firstTable}</span> : null}
           {ticket.pickupName ? <span>{ticket.pickupName}</span> : null}
         </span>
         <span className="kds-age">

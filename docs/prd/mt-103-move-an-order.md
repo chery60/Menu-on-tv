@@ -44,6 +44,7 @@ Taps from Orders: the order, Move, the table, the button. Four, or five for only
 The order's table, and the table it was first placed at, for "Was Table 4". Moving it back clears that. Its number, prices, time and where it was ordered stay, so reports (MT-117) and stock (MT-116) don't change.
 
 ## Rules and edge cases
+- **"Cancel waiting orders" at a table leaves out orders that were moved away from it.** It stops fake orders from that table's code, and staff know about an order they moved.
 - **Only unpaid orders at a table.** Not takeaway, cancelled, closed or test orders. A paid one says "Order 14 is paid, so it stays at Table 4. Tell the kitchen where to take it." When all of a table's orders move, its paid ones stay.
 - **Someone was quicker.** If an order was paid, cancelled or moved meanwhile, nothing moves, and staff see it as it is now. All the chosen orders move, or none.
 - **A payment sheet open for either table** can't take the wrong amount: nothing is taken and the new total shows.

@@ -1441,6 +1441,16 @@ html:has(.od-panel[open]) {
   text-wrap: pretty;
 }
 
+/* Staff moved them to another table: a fact, so a hairline and no chilli. */
+.od-moved {
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--od-line-strong);
+  background: var(--od-slip);
+  color: var(--od-ink);
+  text-wrap: pretty;
+}
+
 .od-alerts {
   display: grid;
   gap: 0.6rem;

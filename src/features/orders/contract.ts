@@ -107,6 +107,8 @@ export interface GuestOrder {
   readonly number: number;
   readonly service: OrderService;
   readonly table: string | null;
+  /** Staff moved it to `table` from the one it was placed at (MT-103). */
+  readonly moved?: true;
   readonly pickupName: string;
   readonly state: OrderState;
   readonly awaitingPayment: boolean;
@@ -149,6 +151,8 @@ export interface BoardTicket {
   readonly service: OrderService;
   readonly source: OrderSource;
   readonly table: string | null;
+  /** The table it was placed at, while it is at another one: "Was Table 4" (MT-103). */
+  readonly firstTable?: string;
   readonly pickupName: string;
   readonly station: string;
   /** This display is standing in for the ticket's station, which has no display on. */
@@ -181,6 +185,8 @@ export interface BoardOrder {
   readonly ref?: string;
   readonly service: OrderService;
   readonly table: string | null;
+  /** As on a ticket, until it is served. */
+  readonly firstTable?: string;
   readonly pickupName: string;
   readonly totalPaise: number;
   readonly paid: boolean;

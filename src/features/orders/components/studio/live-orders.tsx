@@ -3,13 +3,15 @@
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ActionState } from '@/app/studio/action-state';
 import { Busy, card, Feedback, heading, kicker, primary, quiet, textLink } from '@/components/owner/ui';
 import { Sheet } from '@/features/menu/components/sheet';
 import { formatRupees } from '@/features/screen/loop';
 import { METHOD_NAMES, PAY_METHODS } from '../../bill';
 import type { BillingActions } from '../../billing-contract';
-import { useSales } from '../../offline';
+import type { TableMove } from '../../move-table';
+import { useInternet, useSales } from '../../offline';
 import type { KitchenMove } from '../../schema';
 import type { OrderingActions, OrderRow, OrdersToday } from '../../setup-contract';
 import { TabsToPay } from '../billing/tabs-to-pay';
@@ -21,6 +23,7 @@ import { BEING_PAID, paidHereText, paidLabel, paidText, toCorrect } from '../off
 import { orderName, orderNames } from '../order-name';
 import { soldOfflineText } from '../sold-offline';
 import { groupOrders, isFinished, isOwed, isUrgent, stateText, tabIdOf, unpaidTabs, type OrderGroup, type Tab } from './order-groups';
+import { MoveToTable, type TableToPick } from './move-to-table';
 import { saySaved, useSaved } from './saved-order';
 import { useFresh } from './use-fresh';
 import { useRun } from './use-run';
@@ -51,26 +54,60 @@ function Dishes({ order }: { readonly order: OrderRow }) {
 }
 
 /** Asks first: cancelling and money can't be taken back. */
-function OrderSheet({ order, paidSlip, canChange, startWithCancel, move, onPay, onClose }: { readonly order: OrderRow; readonly paidSlip: string | undefined; /** Its dishes: not while a payment for them waits on this device. */ readonly canChange: boolean; readonly startWithCancel: boolean; readonly move: Move; readonly onPay: () => void; readonly onClose: () => void }) {
+interface OrderSheetProps {
+  readonly order: OrderRow;
+  readonly paidSlip: string | undefined;
+  /** Its dishes: not while a payment for them waits on this device. */
+  readonly canChange: boolean;
+  readonly startWithCancel: boolean;
+  /** Everything unpaid at its table, and the tables to move to. Null when it can't be moved. */
+  readonly moves: { readonly together: readonly OrderRow[]; readonly tables: readonly TableToPick[] } | null;
+  readonly move: Move;
+  readonly moveToTable: OrderingActions['moveToTableAction'];
+  readonly onPay: () => void;
+  readonly onMoved: (message: string) => void;
+  readonly onClose: () => void;
+}
+
+function OrderSheet({ order, paidSlip, canChange, startWithCancel, moves, move, moveToTable, onPay, onMoved, onClose }: OrderSheetProps) {
   // With the way it was given, so another way after a lost reply is refused instead of passing for the first.
   const [key] = useState(newOrderSecret);
   const [cancelling, setCancelling] = useState(startWithCancel);
+  const [movingTable, setMovingTable] = useState(false);
   const router = useRouter();
   const { pending, state, run } = useRun();
-  const act = (next: KitchenMove): void =>
-    run(async () => {
-      const result = await move(next);
-      // Refused because the order changed: show what it is now, since nothing refreshes while this is open.
-      if (result.status === 'error') router.refresh();
-      return result;
-    }, onClose);
+  // Refused because the order changed: show what it is now, since nothing refreshes while this is open.
+  const orRefresh = async (answer: Promise<ActionState>): Promise<ActionState> => {
+    const result = await answer;
+    if (result.status === 'error') router.refresh();
+    return result;
+  };
+  const act = (next: KitchenMove): void => run(() => orRefresh(move(next)), onClose);
+  const actTable = (next: TableMove): void =>
+    run(
+      () => orRefresh(moveToTable(next)),
+      ({ message }) => {
+        onClose();
+        onMoved(message ?? '');
+      },
+    );
+  const title = `${orderName(named(order))}, ${where(order)}`;
+  if (movingTable && moves) {
+    return (
+      <Sheet title={title} held={pending} onClose={onClose}>
+        {/* Somewhere else since: they pick again, from where it is now. */}
+        <MoveToTable key={order.tableId} order={order} {...moves} pending={pending} state={state} onMove={actTable} onKeep={() => setMovingTable(false)} />
+      </Sheet>
+    );
+  }
   return (
-    <Sheet title={`${orderName(named(order))}, ${where(order)}`} held={pending} onClose={onClose}>
+    <Sheet title={title} held={pending} onClose={onClose}>
       <p className="font-semibold">
         {stateText(order)}, {rupees(order.totalPaise)}
         {order.paid ? ', paid' : paidSlip ? `, ${paidText(paidSlip)}` : ''}
       </p>
       <Dishes order={order} />
+      {order.paid && order.tableId && !isFinished(order) && !order.test ? <p className="mt-3 text-sm">Paid, so it stays at {order.table}. If they moved, tell the kitchen where to take it.</p> : null}
       <div className="mt-5 grid gap-2 border-t border-hairline pt-5">
         {cancelling ? (
           <>
@@ -110,6 +147,11 @@ function OrderSheet({ order, paidSlip, canChange, startWithCancel, move, onPay, 
                 Add or take off dishes
               </Link>
             )}
+            {moves ? (
+              <button type="button" className={`${quiet} h-12`} onClick={() => setMovingTable(true)}>
+                Move to another table
+              </button>
+            ) : null}
             {isFinished(order) ? null : (
               <button type="button" className={`${quiet} h-12`} onClick={() => setCancelling(true)}>
                 Cancel this order
@@ -195,6 +237,9 @@ interface LiveOrdersProps {
   readonly now: number;
   readonly timeZone: string;
   readonly move: Move;
+  readonly moveToTable: OrderingActions['moveToTableAction'];
+  /** The restaurant's tables, to move an order to. */
+  readonly places: readonly Omit<TableToPick, 'owesPaise'>[];
   readonly take: BillingActions['takePaymentAction'];
   readonly loadSlip: BillingActions['billSlipAction'];
   readonly canDiscount: boolean;
@@ -203,7 +248,7 @@ interface LiveOrdersProps {
 }
 
 /** Today's orders at the counter, live, for owners and staff. */
-export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDiscount, payFor }: LiveOrdersProps) {
+export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, take, loadSlip, canDiscount, payFor }: LiveOrdersProps) {
   const router = useRouter();
   const tabs = unpaidTabs(orders);
   const [paying, setPaying] = useState<(Pick<Tab, 'id' | 'title'> & { /** Of the payment recorded in its sheet. */ readonly key?: string }) | null>(() => tabs.find((tab) => tab.orders.some((order) => order.orderId === payFor)) ?? null);
@@ -213,7 +258,15 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
   };
   const [open, setOpen] = useState<{ readonly orderId: string; readonly cancel: boolean } | null>(null);
   const [last, setLast] = useState<OrderRow | null>(null);
+  /** Said once orders are at another table. A new object each time, so the same words are said again. */
+  const [moved, setMoved] = useState<{ readonly text: string } | null>(null);
+  const news = useRef<HTMLDivElement>(null);
+  // The card that was tapped may be somewhere else now, so the keyboard goes to what happened.
+  useEffect(() => {
+    if (moved) news.current?.focus();
+  }, [moved]);
   const saved = useSaved();
+  const isCut = useInternet() === false;
   const [showAll, setShowAll] = useState(false);
   const back = useRun();
   const isBusy = open !== null || paying !== null || back.pending;
@@ -244,9 +297,22 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
   const order = find(open?.orderId);
   // As it is now: it may have been paid since. A table still pays, from "Tables to pay".
   const lastOwes = last !== null && last.tableId === null && !last.test && !slips.has(last.orderId) && !(find(last.orderId) ?? last).paid;
-  const handedOver = (moved: OrderRow): void => {
+  const handedOver = (given: OrderRow): void => {
     saySaved(null);
-    setLast(moved);
+    setMoved(null);
+    setLast(given);
+  };
+  const atNewTable = (text: string): void => {
+    saySaved(null);
+    setLast(null);
+    setMoved({ text });
+  };
+  const movesFor = (entry: OrderRow) => {
+    if (isCut || entry.tableId === null || slips.has(entry.orderId)) return null;
+    const together = (tabs.find((tab) => tab.id === entry.tableId)?.orders ?? []).filter(({ orderId }) => !slips.has(orderId));
+    const isUnpaid = together.some(({ orderId }) => orderId === entry.orderId);
+    if (!isUnpaid || !places.some(({ id }) => id !== entry.tableId)) return null;
+    return { together, tables: places.map((place) => ({ ...place, owesPaise: tables.find((tab) => tab.id === place.id && !tab.paidSlip)?.totalPaise ?? 0 })) };
   };
   const section = (group: OrderGroup) => (
     <div key={group.id}>
@@ -268,11 +334,13 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
         <h2 id="live-title" className={heading}>
           Orders now.
         </h2>
-        <div role="status" className="flex items-center gap-3 text-sm">
+        <div ref={news} role="status" tabIndex={-1} className="flex items-center gap-3 text-sm outline-none">
           {saved ? (
             <span className="font-semibold">
               Order {saved.number} saved, {rupees(saved.totalPaise)}.
             </span>
+          ) : moved ? (
+            <span className="font-semibold">{moved.text}</span>
           ) : last ? (
             <>
               Order {last.number} {last.service === 'takeaway' ? 'collected' : 'served'}
@@ -345,7 +413,7 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
           </button>
         ) : null}
       </details>
-      {order ? <OrderSheet key={order.orderId} order={order} paidSlip={slips.get(order.orderId)} canChange={!slips.has(order.orderId) || corrects.has(order.orderId)} startWithCancel={open?.cancel ?? false} move={move} onPay={() => pay(order)} onClose={() => setOpen(null)} /> : null}
+      {order ? <OrderSheet key={order.orderId} order={order} paidSlip={slips.get(order.orderId)} canChange={!slips.has(order.orderId) || corrects.has(order.orderId)} startWithCancel={open?.cancel ?? false} moves={movesFor(order)} move={move} moveToTable={moveToTable} onPay={() => pay(order)} onMoved={atNewTable} onClose={() => setOpen(null)} /> : null}
       {paying ? (
         <TakePayment
           key={paying.id}

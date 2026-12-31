@@ -116,6 +116,7 @@ export function guestOrder(restaurant: string, order: Order, open: readonly Orde
     number: order.number,
     service: order.service,
     table: order.table?.name ?? null,
+    ...(order.firstTable ? { moved: true as const } : {}),
     pickupName: order.pickupName,
     state: order.state,
     awaitingPayment: isAwaitingPayment(order),
