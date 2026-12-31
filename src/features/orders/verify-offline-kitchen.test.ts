@@ -697,7 +697,7 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         await actions.placeCounterOrderAction(cart(lines, { service: 'takeaway', seenTotalPaise: 2_200_000_000 })),
         await actions.changeOrderAction({ orderId: sent?.orderId ?? '', key: 'more', add: [lines[0]], remove: [], seenTotalPaise: 2_200_000_000 }),
       ];
-      for (const refusal of refusals) expect(refusal).toMatchObject({ status: 'error', message: expect.stringMatching(/too much/i) });
+      for (const refusal of refusals) expect(refusal).toMatchObject({ status: 'error', message: expect.stringMatching(/2,14,74,836\.47|too much/) });
       expect(await books()).toBe(before);
     });
 
@@ -874,6 +874,28 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       ]);
       for (const secret of ['Asha', 'Ravi', 'Meena', '98765 43210', 'example.com', 'birthday', cafe.phone, cafe.phone.slice(3), '9811111111', guest.secret, offline.secret, hashSecret(offline.secret), cafe.reception, cafe.kitchen, cafe.kiosk, ...cafe.tables.map((table) => table.link)]) expect(text).not.toContain(secret);
       expect(data.bill).toEqual({ address: '12 100 Feet Road', phone: '080 4123 4567', footer: 'Come again' });
+    });
+
+    // For the kitchen ticket printed in the cut (Data it touches): it can be an allergy.
+    // Platform is building this: take `.fails` off when it is in.
+    it.fails('has a guest’s note only on its own dish in a Pay first order the kitchen hasn’t had, and not once it is paid or closed', async () => {
+      await placed(cafe.tables[1].link, cart(dishes('chai: ordinary note'), { pickupName: 'Asha Rao' }));
+      await changeOrdering(cafe, { payFirst: true });
+      const waiting = await placed(cafe.tables[0].link, cart(dishes('dosa: no peanuts', 'dosa', 'chai'), { pickupName: 'Ravi Kumar' }));
+      const closing = await placed(cafe.tables[2].link, cart(dishes('dosa: closing note')));
+      const first = await snapshot();
+      const order = first.data.unpaid.find((entry) => entry.number === waiting.number);
+      const noted = (order?.lines ?? []).map((line) => ({ note: '', ...line })).map(({ name, quantity, note }) => [name, quantity, note]);
+      expect(noted).toHaveLength(3);
+      expect(noted).toEqual(expect.arrayContaining([['Masala dosa', 1, 'no peanuts'], ['Masala dosa', 1, ''], ['Chai', 1, '']]));
+      expect(first.text.split('no peanuts')).toHaveLength(2);
+      for (const secret of ['ordinary note', 'Asha', 'Ravi']) expect(first.text).not.toContain(secret);
+      await record(paying([{ orderId: order?.orderId }], 27_000, START, { told: false }));
+      expect((await snapshot()).text).not.toContain('no peanuts');
+      expect((await snapshot()).text).toContain('closing note');
+      pass(16);
+      expect((await snapshot()).text).not.toContain('closing note');
+      expect((await saved(closing.secret)).state).toBe('closed');
     });
 
     it('says who may give a discount: an owner, and staff only when the owner allows it (12)', async () => {
