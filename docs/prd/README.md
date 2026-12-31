@@ -25,6 +25,7 @@ PRDs so far, in build order. List each new one here with one line on what it doe
 - [MT-111 Counter orders, bills and payments](mt-111-counter-and-bills.md) (approved): staff take orders, charge what the TV says, and take cash, UPI or card for an order or a table; no tax details until the accountant answers.
 - [MT-114 Print bills and kitchen tickets](mt-114-receipt-printing.md) (approved, not tried on a real printer): one-tap bills and automatic kitchen tickets on a Bluetooth or USB receipt printer, from the browser.
 - [MT-115 Billing without internet](mt-115-billing-without-internet.md) (approved): the counter keeps taking orders and payments in an internet cut, sends each one once when it is back, and shows what needs a look.
+- [MT-117 Sales and past orders](mt-117-sales-and-past-orders.md) (draft): how a day, week or month went, what sells, when it's busy and how guests paid, with a CSV of the bills; and the last 30 days of orders (MT-94).
 - [MT-98 "Try it" on phones](mt-98-try-it-on-phones.md) (approved): the home page's live TV stays in view while an owner types on a phone.
 
 ## Format
