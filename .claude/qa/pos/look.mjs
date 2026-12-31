@@ -49,7 +49,8 @@ export async function person(browser, who, width = 375, height = 812) {
       }, words);
       const element = handle.asElement();
       if (!element) throw new Error(`Nothing to tap says “${words}”. On the page: ${(await this.text()).slice(0, 400)}`);
-      await element.scrollIntoView();
+      // To the middle of the screen, clear of the bars at the top and bottom, as a person would.
+      await element.evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await element.click();
       await new Promise((resolve) => setTimeout(resolve, 500));
       await settle();
