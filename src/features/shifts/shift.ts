@@ -1,3 +1,5 @@
+import type { Restaurant } from '@/features/accounts/schema';
+import { businessDay } from '@/features/orders/day';
 import type { MoneyDuring, Span } from '@/features/orders/orders-repository';
 import type { DoneBy } from '@/features/orders/done-by';
 import type { ShiftActionState } from './contract';
@@ -27,6 +29,10 @@ export const whyOf = (shift: Shift, count: Count): string | null => shift.entrie
 const isPerson = (by: DoneBy | undefined, userId: string): boolean => by?.kind === 'person' && by.id === userId;
 /** Theirs: they started it or counted it. */
 export const isOwn = (shift: Shift, userId: string): boolean => isPerson(shift.by, userId) || countsOf(shift).some(({ by }) => isPerson(by, userId));
+
+export const zoneOf = (restaurant: Restaurant): string => restaurant.outlets[0].timeZone;
+/** It began on an earlier ordering day than now. */
+export const isFromBefore = ({ startedAt }: Pick<Shift, 'startedAt'>, now: Date, timeZone: string): boolean => businessDay(new Date(startedAt), timeZone) < businessDay(now, timeZone);
 
 /** From the start to a count. Cash taken after it belongs to the next shift. */
 export const spanOf = ({ startedAt }: Pick<Shift, 'startedAt'>, until: string): Span => ({ after: startedAt, until });

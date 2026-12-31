@@ -60,7 +60,7 @@ const cash = z.number({ error: AMOUNT }).int({ error: AMOUNT }).min(0, { error: 
 const why = typedText().trim().max(SHIFT_LIMITS.why, { error: `Keep it to ${SHIFT_LIMITS.why} characters.` });
 const count = z.number().int().min(0);
 
-export const startShiftSchema = z.object({ key: id, cashPaise: cash });
+export const startShiftSchema = z.object({ key: id, cashPaise: cash, over: id.optional() });
 export const moveCashSchema = z.object({
   key: id,
   shiftId: id,

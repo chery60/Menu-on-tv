@@ -58,6 +58,8 @@ export interface OpenShift {
   readonly moves: readonly CashMove[];
   /** Open for longer than `LONG_SHIFT_MS`. */
   readonly isLong: boolean;
+  /** It began on an earlier ordering day, which turns over at 4 am: a new one can start over it (`StartShift.over`). */
+  readonly isFromBefore: boolean;
   /** Only for someone who sees every shift. */
   readonly startedBy?: Who;
 }
@@ -158,7 +160,9 @@ export interface ShiftRow {
   readonly shiftId: string;
   readonly startedAt: string;
   readonly startedBy: Who;
-  /** Null while it is open: there is nothing to say about its cash until it is counted. */
+  /** A later shift has started, so nothing more is added to this one. With `counted` null, nobody ever counted it. */
+  readonly isOver: boolean;
+  /** Null until it is counted: there is nothing to say about its cash before that. */
   readonly counted: { readonly endedAt: string; readonly by: Who; readonly expectedPaise: number; readonly countedPaise: number; readonly latePaise: number } | null;
 }
 
@@ -171,6 +175,8 @@ interface Keyed {
 
 export interface StartShift extends Keyed {
   readonly cashPaise: number;
+  /** The open shift this one starts over, because nobody counted it. Only one that `isFromBefore`, and still the latest. */
+  readonly over?: string;
 }
 
 export interface MoveCash extends Keyed {

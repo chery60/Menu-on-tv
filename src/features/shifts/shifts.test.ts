@@ -381,6 +381,42 @@ describe.each(STORES)('shifts, on %s', (store) => {
     expect(await loadOpenShift(cafe.restaurant, now())).toBeNull();
   });
 
+  it('start a new day over a shift nobody counted, and never over one that is running', async () => {
+    const over = async (shiftId: string) => startShiftAction({ key: randomUUID(), cashPaise: 20_000, over: shiftId });
+    setClock('2026-12-29T18:30:00.000Z'); // Midnight in India: the same ordering day until 4.
+    session.token = ravi;
+    await start(500);
+    const lastNight = await open();
+    expect(lastNight.isFromBefore).toBe(false);
+    setClock('2026-12-29T22:29:00.000Z');
+    expect(await over(lastNight.shiftId)).toMatchObject({ status: 'error', isStale: true });
+    setClock('2026-12-30T01:30:00.000Z');
+    expect(await open()).toMatchObject({ shiftId: lastNight.shiftId, isFromBefore: true, isLong: false });
+    expect(await startShiftAction({ key: randomUUID(), cashPaise: 0 })).toMatchObject({ status: 'error', isStale: true });
+    expect(await over('another')).toMatchObject({ status: 'error', isStale: true });
+    const request = { key: randomUUID(), cashPaise: 20_000, over: lastNight.shiftId };
+    await worked(startShiftAction(request));
+    await worked(startShiftAction(request));
+    expect(await over(lastNight.shiftId)).toMatchObject({ status: 'error', isStale: true });
+    const today = await open();
+    expect(today).toMatchObject({ startPaise: 20_000, isFromBefore: false });
+    // Last night's is over for good: a page left open can't add to it or count it.
+    expect(await count(500, { shiftId: lastNight.shiftId })).toMatchObject({ status: 'error', isStale: true });
+    await sell('kebab');
+    await worked(count(0));
+    expect((await counted()).result).toMatchObject({ expectedPaise: 20_000 + PRICES.kebab });
+    // Once it is counted, the next one starts as always, and a page that still names last night's starts nothing.
+    expect(await over(lastNight.shiftId)).toMatchObject({ status: 'error', isStale: true });
+    await start(0);
+    session.token = cafe.token;
+    expect((await everyShift(null)).shifts.map(({ shiftId, counted: sum, isOver }) => [shiftId === lastNight.shiftId, sum !== null, isOver])).toEqual([
+      [false, false, false],
+      [false, true, true],
+      [true, false, true],
+    ]);
+    expect(await loadShift(await access(), lastNight.shiftId)).toBeNull();
+  });
+
   it('list every shift, newest first, a page at a time', async () => {
     for (let index = 0; index < 32; index += 1) {
       await start(index);
