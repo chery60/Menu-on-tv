@@ -23,6 +23,8 @@ export interface ScreenStageProps {
   readonly showBadge?: boolean;
   /** Shift static content a few pixels each minute, for TVs that run all day. */
   readonly burnInShift?: boolean;
+  /** Holds the first page with nothing moving: a small TV in a picker, where only the chosen one plays (MT-34). */
+  readonly still?: boolean;
   readonly className?: string;
   readonly label?: string;
   /** Milliseconds to add to this device's clock, from the heartbeat. */
@@ -31,8 +33,11 @@ export interface ScreenStageProps {
   readonly onBoundary?: (slide: string) => void;
 }
 
+/** Nothing to follow while still, so the stage stays on its first slide. */
+const NO_LOOPS: readonly (readonly Slide[])[] = [];
+
 /** The first slide, used before the clock starts so server and client render the same thing. */
-function at(loop: readonly Slide[], position: SlideAt | null): SlideAt {
+function at(loop: readonly Slide[], position: SlideAt | null | undefined): SlideAt {
   return position ?? { index: 0, slide: loop[0], elapsedMs: 0, endsAt: loop[0].durationMs };
 }
 
@@ -97,6 +102,7 @@ export function ScreenStage({
   qrCodes = {},
   showBadge = true,
   burnInShift = false,
+  still = false,
   className = '',
   label,
   clockOffsetMs = 0,
@@ -110,7 +116,7 @@ export function ScreenStage({
   const hindiPages = useMemo(() => (language === 'en-then-hi' ? paginateMenu(inHindi(restaurant).categories, frame, rowWeight) : pages), [language, restaurant, frame, rowWeight, pages]);
   const loops = useMemo(() => [mainSlides(layout, restaurant, rowWeight, timing), sideLoop(restaurant, timing)], [layout, restaurant, rowWeight, timing]);
   const starts = useMemo(() => [0, sideLoopStart(restaurant, timing)], [restaurant, timing]);
-  const { positions, syncing } = useLoopPositions(loops, clockOffsetMs, starts);
+  const { positions, syncing } = useLoopPositions(still ? NO_LOOPS : loops, clockOffsetMs, starts);
   const [mainPosition, sidePosition] = positions;
   const main = at(loops[0], mainPosition);
   const side = at(loops[1], sidePosition);
@@ -200,7 +206,7 @@ export function ScreenStage({
 
   return (
     <div
-      className={`scr scr-layout-${layout} ${burnInShift ? 'scr-burn-in' : ''} ${syncing ? 'scr-syncing' : ''} ${className}`}
+      className={`scr scr-layout-${layout} ${burnInShift ? 'scr-burn-in' : ''} ${syncing ? 'scr-syncing' : ''} ${still ? 'scr-still' : ''} ${className}`}
       style={themeStyle(theme)}
       lang={onHindi ? 'hi' : undefined}
       role="region"
