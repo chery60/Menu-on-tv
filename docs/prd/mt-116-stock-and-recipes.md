@@ -1,0 +1,92 @@
+# Stock and recipes
+
+Status: draft
+Tracker: MT-116
+Surface: owner app
+
+## What it is
+Pick the few things you run out of. Say once how much goes into each dish. Every sale takes it off, and Today tells you before it's gone. Track five ingredients and ignore the rest.
+
+## Who uses it
+- **Owners:** everything.
+- **Staff:** see what's left, record bought, wasted and counted, and mark dishes sold out. They never get recipe amounts, prices or costs, from the page or the server.
+
+## Where it is
+No new tab. **Stock** (`/studio/stock`) opens from a link on Menu and from the low stock card on Today. Both show once the restaurant has turned ordering on, because stock moves with orders.
+
+## The first five, in minutes
+One ingredient at a time, saved as you go, so stopping halfway loses nothing.
+1. **"What do you run out of?"** Tap from common ones (milk, paneer, chicken, eggs, bread, cheese, potato, coffee), each with its unit set, or type a name and pick kg, litre or piece.
+2. **"How much is there now?"** One box. "Warn me at" is a second box. Both can wait.
+3. **"Which dishes use it?"** The menu to tick, with dishes that have its name in theirs at the top ("Paneer roll") and one tap to tick those. Nothing is ticked for the owner.
+4. **"How much in one?"** One box fills every ticked dish and size. Change only the ones that differ. "Save", then "Add another".
+
+The same recipe can be changed from its dish on Stock, with "Copy from" another size or dish.
+
+## Stock
+- **The list:** what's low first, then by name. Each says what's left (**"1.2 kg left"**), its warning mark, and how many dishes use it.
+- **Bought, Wasted, Count:** three buttons. Each opens the list with a box beside each name; fill the ones you need, leave the rest empty, save once. Opened from one ingredient, it shows only that one. Count says what we expect: "We think 3.2 kg." A count sets what's left; bought and wasted add and take away.
+- **An ingredient's page:** what's left, the dishes that use it, and the last 30 days: each purchase, wastage and count with its time and who did it, and one line a day for what dishes used. An owner sees the person as People shows them; staff see "You", "Owner" or "Staff". A wrong number is put right with a count.
+- **Price** (owners, optional): rupees for one kg, litre or piece. **A dish** then says "₹28 for what's in its recipe" beside its menu price, for each size, and "Only what you've added here is counted." If one ingredient has no price: "Add a price for bread to see this."
+- **States.** Nothing yet: the question in step 1. Not counted: "Not counted yet", never 0, and no warning; what's bought is listed, and the first count starts the number. Loading: grey blocks. An error: "That didn't save. Try again.", with what was typed still there.
+
+## Low stock on Today
+An ingredient at or below its mark: "Paneer is low: 400 g left. Used in Paneer roll, Paneer tikka and 1 more." One tap, **"Mark 3 dishes sold out"**, then Undo. It is the same sold out as everywhere: every size, on TVs, phones and the kiosk, until tomorrow. Dishes already sold out aren't counted, and Undo leaves them as they were. Nothing is ever marked by itself. Several low ones are one card, most urgent first.
+
+## Design
+Design writes this part.
+
+## What takes stock (ADR-016)
+| What happens | Stock |
+| --- | --- |
+| The kitchen starts a dish, or the order is paid or completed | Taken once, however many of these happen |
+| Undo of a start, on an unpaid order | Put back |
+| Ran out, or taken off the order | Put back |
+| Cancelled or closed | Dishes the kitchen had started stay taken; the rest are put back, paid or not |
+| Sold without internet | Taken when it reaches us |
+| A test order, or a dish with no recipe | Nothing |
+
+## Rules and edge cases
+- **Stock never stops a sale.** If it can't be saved, the order goes through and stock catches up.
+- **Below zero** is shown: "−400 g. More was used than we know about. Did you buy some? Count it." It counts as low if it has a mark.
+- **Amounts** are kept in whole g, ml or pieces; people type "2.5 kg" or "400 g". Less than 1 g, or half a piece, is refused with what to type instead. Bought and wasted must be more than zero; a count can be zero.
+- **The unit is fixed** once the ingredient is in a recipe or has moved. To change it, add it again.
+- **A recipe counts from when it's saved,** new or changed: dishes made before take nothing more. Anything put back returns what it took.
+- **Two people at once.** Bought and wasted both count. If someone counted since you opened Count, it says "Counted 2 minutes ago: 3 kg" and asks once before yours replaces it. Both stay in the list. One save sent twice is recorded once.
+- **Deleted dish:** its recipe goes; food already on an order still counts. **Renamed dish:** nothing changes. **Renamed, added or removed size:** a recipe whose size is gone is shown to the owner, "This was for Half. Use it for Small?", and until then the new size takes nothing.
+- **Deleted ingredient:** asks first, naming its dishes, then leaves their recipes. Its history is kept.
+- **Limits:** 100 ingredients, 15 in a recipe, names up to 40 letters and never the same twice, Hindi welcome.
+- **After an internet cut,** a sale that arrives after a count is still taken off, so count again.
+
+## Data it touches
+A `stock` document (ingredients, recipes, prices), and a movements table with a level for each ingredient, only added to. Reads orders and the menu; writes only the menu's sold-out marks. Nothing about guests.
+
+## Not in this version
+Suppliers, purchase orders and what a purchase cost. Expiry dates. Batches made ahead (a pot of gravy). Packets as a unit. Reasons for wastage. Profit and what to feature (MT-52). Marking sold out by itself. Messages to a phone.
+
+## Slices
+1. **Platform:** `src/features/stock/contract.ts` (types, landed first), schema, units, the comparison, both kinds of storage and the migration.
+2. **Platform:** `src/app/studio/stock/actions.ts`, the reads, and the comparison after each order write, when Stock opens and in the hourly clean-up.
+3. **Design:** `src/app/studio/stock/` pages and `src/features/stock/components/`: setup, list, the three buttons, recipes.
+4. **Design:** the low stock card, one line in `src/app/studio/page.tsx`, and the link in `src/app/studio/menu/page.tsx`. After the menu work (MT-25, MT-34), which also changes Today.
+
+## How we'll know it works
+1. On a phone, someone new adds five ingredients with amounts, marks and recipes for ten dishes in under five minutes, typing only numbers for common ingredients.
+2. Leave after the second ingredient: both are there on return.
+3. With 100 g of paneer in a roll, starting 2 rolls takes 200 g. Marking them done, paying and completing takes nothing more.
+4. A paid order takes its stock before the kitchen starts. Cancel it before it starts: all of it is back.
+5. Cancel an unpaid order nobody started: nothing changed. Cancel one with 1 of 2 dishes started: only the started one stays taken.
+6. Start then Undo puts it back. The same tap, payment or offline sale sent twice takes it once.
+7. Change a roll from 100 g to 150 g after one was started, then undo that one: 100 g comes back. The next takes 150 g.
+8. At the mark, the card is on Today with the dishes' names. One tap marks them sold out on the TV, the QR menu and the kiosk. Undo brings back only those.
+9. A purchase, a wastage and a count each change what's left, and say who and when.
+10. Two phones open Count at 3 kg. One saves 2 kg; the other is told before its 2.5 kg replaces it. Both are listed.
+11. Below zero is shown with its message, and the dish can still be ordered and paid for.
+12. With stock's storage failing, an order is placed, cooked and paid as usual. Once it works, opening Stock shows the right level.
+13. 100 g at ₹400 a kg and 1 bun at ₹8.50 shows ₹48.50. Take the bun's price away: no amount, and it asks for the price.
+14. Staff can record and mark sold out. They can't change an ingredient, recipe or price, even by calling the action, and nothing sent to their browser holds a price, cost or recipe amount.
+15. "2.5 kg" is 2,500 g and "400 g" is 400 g. "0.5" pieces is refused and says why.
+16. A test order and a dish without a recipe take nothing.
+17. Rename "Half" to "Small": the owner is asked, and after one tap Small takes what Half did.
+18. An ingredient nobody counted says "Not counted yet" and never warns.
+19. Another restaurant's owner sees and changes none of it.
