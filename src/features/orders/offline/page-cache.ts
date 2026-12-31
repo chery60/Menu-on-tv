@@ -3,6 +3,8 @@
 export const OFFLINE_PAGE = '/studio/offline';
 /** The worker reads the same one. */
 export const PAGE_CACHE = 'menuontv-counter';
+/** A file that hangs would keep every tab from filling the cache. */
+const FILE_MS = 60_000;
 const FILES = '/_next/static/';
 const MATCH: CacheQueryOptions = { ignoreVary: true };
 
@@ -27,7 +29,7 @@ export function filesNamedIn(text: string, from: string): readonly string[] {
 async function keepFile(cache: Cache, path: string): Promise<Response> {
   const kept = await cache.match(path, MATCH);
   if (kept) return kept;
-  const response = await fetch(path);
+  const response = await fetch(path, { signal: AbortSignal.timeout(FILE_MS) });
   if (response.status !== 200 || response.redirected) throw new Error(`No ${path}`);
   await cache.put(path, response.clone());
   return response;
@@ -35,7 +37,7 @@ async function keepFile(cache: Cache, path: string): Promise<Response> {
 
 /** Fetches the page and its files. The page goes in last and what it no longer names goes after that, so whatever happens, the page that is kept has all of its files. */
 async function fill(): Promise<void> {
-  const response = await fetch(OFFLINE_PAGE, { cache: 'no-cache' });
+  const response = await fetch(OFFLINE_PAGE, { cache: 'no-cache', signal: AbortSignal.timeout(FILE_MS) });
   // Signed out, it leads to the sign-in page.
   if (response.status !== 200 || response.redirected) return;
   const cache = await caches.open(PAGE_CACHE);

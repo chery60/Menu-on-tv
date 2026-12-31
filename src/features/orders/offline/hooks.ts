@@ -93,7 +93,8 @@ export function CounterKeeper(): null {
       if (!isOn || document.hidden) return;
       try {
         await catchUp();
-        if (hasInternet()) await keepPage();
+        // Never waited for: on a line that hung, the browser may not finish with the worker, and sales would wait for it.
+        if (hasInternet()) void keepPage();
       } finally {
         clearTimeout(timer);
         if (isOn && !document.hidden) timer = setTimeout(look, hasInternet() === false ? LOOK_MS : nextIn(REFRESH_MS));

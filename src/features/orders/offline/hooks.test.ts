@@ -35,6 +35,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 const pass = (ms: number): Promise<void> =>
@@ -115,6 +116,19 @@ describe('the keeper', () => {
     hide(false);
     await pass(100);
     expect(calls).toEqual(['GET /api/studio/offline']);
+  });
+
+  it('sends while the browser never finishes with the worker or the cached page', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks: navigator.locks, serviceWorker: { register: () => new Promise(() => undefined) } }));
+    const { CounterKeeper, saveSale: save, readSales } = await newTab();
+    await save(order('a'));
+    // The page opens on a dead line that is back a moment later.
+    hasLine = false;
+    setTimeout(() => (hasLine = true), 500);
+    render(createElement(CounterKeeper));
+    await pass(30_000);
+    expect(readSales().all).toEqual([]);
   });
 
   it('says there is no internet within 15 seconds on a line that hangs', async () => {
