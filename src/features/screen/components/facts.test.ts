@@ -60,3 +60,12 @@ it('Spotlight sets a long name narrow, so it stays on two lines above the price'
   expect(hero('Paneer tikka kathi roll with mint chutney')).toContain('scr-spotlight-name is-long');
   expect(hero('Masala chai')).not.toContain('is-long');
 });
+
+it('Spotlight offers fewer pairs when names and calories fill it, and its key explains only the ones shown', () => {
+  const hero = dish('a', { name: 'Paneer tikka kathi roll with mint chutney', nameHi: 'पनीर टिक्का काठी रोल पुदीना चटनी', kcal: 320, allergens: ['milk'], badges: ['new'] });
+  const items = [hero, dish('b', { allergens: ['soy'] }), dish('d', { allergens: ['fish'] }), dish('e', { allergens: ['egg'] })];
+  const slide = (fssai: true | undefined) => text(stage('spotlight', { ...cafe, fssai, categories: [{ id: 'c', name: 'Chai', items }] }, 'en-hi'));
+  expect(slide(true)).toContain('So Soy');
+  expect(slide(true)).not.toMatch(/Fi Fish|Eg Egg|Dish d/);
+  expect(slide(undefined)).toContain('Dish e');
+});
