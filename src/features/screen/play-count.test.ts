@@ -55,7 +55,8 @@ function tv(start = ONE_PM, { wrongBy = 0, storage = memory() }: { wrongBy?: num
   };
   const beat = (plays: PlayCount, isCounted = true): readonly HourCount[] => {
     const sent = plays.unsent();
-    plays.answered(sent, { serverNow: state.time, hourStart: 30, isCounted });
+    // The server read its clock a moment before its answer got here.
+    plays.answered(sent, { serverNow: state.time - 40, hourStart: 30, isCounted });
     return sent;
   };
   return { state, storage, open, play, beat };
@@ -220,6 +221,21 @@ describe('a TV that restarts', () => {
 });
 
 describe('a TV with a wrong clock', () => {
+  it('and one with a right clock: what it played without internet stays in its hour, for this page and the one before', () => {
+    const set = tv(ONE_PM + 5 * MINUTE);
+    const before = set.open();
+    set.play(before, promo('a'));
+    before.save();
+    const plays = set.open();
+    set.play(plays, promo('b'));
+    set.state.time += 2 * HOUR;
+    set.beat(plays);
+    expect(totals(plays.unsent())).toEqual([
+      { hour: '2027-01-01T07:30:00.000Z', slides: { 'promo:a': [1, 7] } },
+      { hour: '2027-01-01T07:30:00.000Z', slides: { 'promo:b': [1, 7] } },
+    ]);
+  });
+
   it('moves what it counted before it reached us to the real hours, and goes on under a new id', () => {
     const set = tv(ONE_PM + 50 * MINUTE, { wrongBy: -400 * 24 * HOUR - 23 * MINUTE });
     const plays = set.open();

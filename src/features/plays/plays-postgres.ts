@@ -18,10 +18,12 @@ export class PostgresPlaysRepository implements PlaysRepository {
     const { rows } = await this.pool.query(
       `WITH sent AS (
          SELECT * FROM jsonb_to_recordset($1::jsonb) AS s (link_id text, hour timestamptz, run_id text, restaurant_id text, screen_id text, link_made_at timestamptz, plays int, slides jsonb)
+       ), known AS (
+         SELECT sent.*, EXISTS (SELECT 1 FROM plays p WHERE p.link_id = sent.link_id AND p.hour = sent.hour AND p.run_id = sent.run_id) AS is_kept FROM sent
+       ), numbered AS (
+         SELECT *, row_number() OVER (PARTITION BY link_id, hour, is_kept ORDER BY run_id) AS place FROM known
        ), allowed AS (
-         SELECT * FROM sent
-         WHERE EXISTS (SELECT 1 FROM plays p WHERE p.link_id = sent.link_id AND p.hour = sent.hour AND p.run_id = sent.run_id)
-            OR (SELECT count(*) FROM plays p WHERE p.link_id = sent.link_id AND p.hour = sent.hour) < $2
+         SELECT * FROM numbered WHERE is_kept OR place + (SELECT count(*) FROM plays p WHERE p.link_id = numbered.link_id AND p.hour = numbered.hour) <= $2
        ), written AS (
          INSERT INTO plays (link_id, hour, run_id, restaurant_id, screen_id, link_made_at, plays, slides)
          SELECT DISTINCT ON (link_id, hour, run_id) link_id, hour, run_id, restaurant_id, screen_id, link_made_at, plays, slides FROM allowed ORDER BY link_id, hour, run_id, plays DESC

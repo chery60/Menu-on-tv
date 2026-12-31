@@ -9,6 +9,11 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 /** Until the server has told us the time and the outlet's hours. Every time zone's hours start on a quarter. */
 const QUARTER_MS = 15 * MINUTE_MS;
+/**
+ * The server's time is a moment old when it reaches us, so a right clock looks a little fast: without this, a quarter that
+ * starts on the hour would fall into the hour before.
+ */
+const SETTLE_MS = MINUTE_MS;
 const KEEP_MS = 7 * 24 * HOUR_MS;
 /** Runs kept on the TV, for one that restarts all day without internet. */
 const MAX_RUNS = 50;
@@ -195,7 +200,8 @@ export function createPlayCount(token: string, device: PlayCountDevice = browser
     if (!isEmpty(runs.get(own)?.hours ?? {})) startRun();
     for (const [id, run] of [...runs]) {
       if (run.isChecked) continue;
-      const hours = moved(run.hours, (start) => hourOf(start + (id === own ? ownShift : deviceShift)));
+      const shift = SETTLE_MS + (id === own ? ownShift : deviceShift);
+      const hours = moved(run.hours, (start) => hourOf(Math.min(start + shift, now())));
       change(id, { isChecked: true, hours: without(hours, (start) => start > now()) });
     }
   };

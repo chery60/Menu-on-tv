@@ -144,6 +144,9 @@ describe.each(STORES)('what TVs played, in %s', (store) => {
     expect((await send(Array.from({ length: 20 }, (_, index) => load(index, 1)))).data?.counts).toEqual({ saved: 20, refused: 0 });
     expect((await send([load(20, 1), load(0, 2)])).data?.counts).toEqual({ saved: 1, refused: 1 });
     expect((await report()).plays).toBe(21);
+    const inOneBeat = Array.from({ length: 24 }, (_, index) => ({ ...load(index, 1), hour: ist('2027-01-01T11:00') }));
+    expect((await send(inOneBeat)).data?.counts).toEqual({ saved: 20, refused: 4 });
+    expect((await report()).plays).toBe(41);
   });
 
   it('never cost a TV its heartbeat: not when they can’t be saved, nor when they make no sense', async () => {
