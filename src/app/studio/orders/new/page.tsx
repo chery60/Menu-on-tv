@@ -1,9 +1,10 @@
+import { ArrowLeft } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
-import { card, kicker, textLink } from '@/components/owner/ui';
+import { card, textLink } from '@/components/owner/ui';
 import { requireRestaurant } from '@/features/accounts/session';
 import { CounterOrder } from '@/features/orders/components/counter/counter-order';
 import { loadCounter, loadCounterOrder } from '@/features/orders/counter';
@@ -47,11 +48,10 @@ async function CounterContent({ searchParams }: PageProps) {
 export default function CounterPage({ searchParams }: PageProps) {
   return (
     <OwnerFrame current="orders">
-      <p className={kicker}>
-        <Link href="/studio/orders" className="inline-flex min-h-11 items-center underline underline-offset-4">
-          Orders
-        </Link>
-      </p>
+      <Link href="/studio/orders" className={`${textLink} inline-flex min-h-11 items-center gap-2`}>
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Orders
+      </Link>
       <Suspense fallback={<div className="h-96 animate-pulse bg-page" aria-label="Loading" />}>
         <CounterContent searchParams={searchParams} />
       </Suspense>

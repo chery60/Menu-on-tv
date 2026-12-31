@@ -1,9 +1,9 @@
 import { ArrowRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
-import { card, kicker } from '@/components/owner/ui';
+import { card, kicker, primary } from '@/components/owner/ui';
 import { typedAddress } from '@/config/site';
 import { requireRestaurant } from '@/features/accounts/session';
 import { PausedPlaces } from '@/features/orders/components/studio/cancel-waiting';
@@ -19,6 +19,19 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/** With New order beside it, so taking one is never below a warning on a phone. */
+function Title({ children }: { readonly children?: ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <p className={kicker}>Tables, takeaway and kiosk</p>
+        <h1 className="mt-1 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">Orders.</h1>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   const { pay } = await searchParams;
   const payFor = typeof pay === 'string' ? pay : null;
@@ -29,9 +42,13 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   const hasDisplay = setup.devices.some((device) => device.kind === 'kitchen');
 
   if (setup.mode === 'off') {
-    if (!isOwner) return <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p>;
     const everSetUp = setup.tables.length > 0 || setup.devices.length > 0;
-    return everSetUp ? <OrderingOff turnOn={setOrderingModeAction} /> : <TurnOnOrdering hasMenu={setup.hasMenu} turnOn={turnOnOrderingAction} />;
+    return (
+      <>
+        <Title />
+        {!isOwner ? <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p> : everSetUp ? <OrderingOff turnOn={setOrderingModeAction} /> : <TurnOnOrdering hasMenu={setup.hasMenu} turnOn={turnOnOrderingAction} />}
+      </>
+    );
   }
 
   const orders = await loadOrdersToday(restaurant, now);
@@ -47,29 +64,36 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
     />
   ) : null;
   return (
-    <div className="space-y-6 sm:space-y-8">
-      <OrderingStatus restaurantId={restaurant.id} isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} waiting={orders.waiting} maxWaiting={setup.maxWaiting} actions={{ setOrderingModeAction, useThisDeviceAction }} />
-      <PausedPlaces places={[setup.reception, ...setup.tables].filter((place) => place.paused && place.waiting > 0).map(({ id, name, waiting }) => ({ id, name, waiting }))} action={cancelWaitingAction} />
-      {guestsWait ? null : checklist}
-      <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} move={moveOrderAction} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={isOwner || setup.staffDiscounts} payFor={payFor} />
-      <Link href="/studio/bills" className={`${card} flex items-center justify-between gap-4 hover:border-night`}>
-        <span>
-          <span className="block font-semibold">Bills and takings</span>
-          <span className="block text-night-soft">Today’s cash, UPI and card, and every bill to open or print.</span>
-        </span>
-        <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
-      </Link>
-      {guestsWait ? checklist : null}
-      {isOwner ? (
-        <Link href="/studio/orders/setup" className={`${card} flex items-center justify-between gap-4 hover:border-night`}>
+    <>
+      <Title>
+        <Link href="/studio/orders/new" className={primary}>
+          New order
+        </Link>
+      </Title>
+      <div className="space-y-6 sm:space-y-8">
+        <OrderingStatus restaurantId={restaurant.id} isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} waiting={orders.waiting} maxWaiting={setup.maxWaiting} actions={{ setOrderingModeAction, useThisDeviceAction }} />
+        <PausedPlaces places={[setup.reception, ...setup.tables].filter((place) => place.paused && place.waiting > 0).map(({ id, name, waiting }) => ({ id, name, waiting }))} action={cancelWaitingAction} />
+        {guestsWait ? null : checklist}
+        <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} move={moveOrderAction} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={isOwner || setup.staffDiscounts} payFor={payFor} />
+        <Link href="/studio/bills" className={`${card} flex items-center justify-between gap-4 hover:border-night`}>
           <span>
-            <span className="block font-semibold">Change the setup</span>
-            <span className="block text-night-soft">Tables and cards, kitchen displays, kiosk, stations, cooking times, Pay first and what bills say.</span>
+            <span className="block font-semibold">Bills and takings</span>
+            <span className="block text-night-soft">Today’s cash, UPI and card, and every bill to open or print.</span>
           </span>
           <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
         </Link>
-      ) : null}
-    </div>
+        {guestsWait ? checklist : null}
+        {isOwner ? (
+          <Link href="/studio/orders/setup" className={`${card} flex items-center justify-between gap-4 hover:border-night`}>
+            <span>
+              <span className="block font-semibold">Change the setup</span>
+              <span className="block text-night-soft">Tables and cards, kitchen displays, kiosk, stations, cooking times, Pay first and what bills say.</span>
+            </span>
+            <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+          </Link>
+        ) : null}
+      </div>
+    </>
   );
 }
 
@@ -77,9 +101,14 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
 export default function OrdersPage(props: PageProps<'/studio/orders'>) {
   return (
     <OwnerFrame current="orders">
-      <p className={kicker}>Tables, takeaway and kiosk</p>
-      <h1 className="mt-1 mb-6 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">Orders.</h1>
-      <Suspense fallback={<div className="h-96 animate-pulse bg-page" aria-label="Loading" />}>
+      <Suspense
+        fallback={
+          <>
+            <Title />
+            <div className="h-96 animate-pulse bg-page" aria-label="Loading" />
+          </>
+        }
+      >
         <OrdersContent {...props} />
       </Suspense>
     </OwnerFrame>

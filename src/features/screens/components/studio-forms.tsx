@@ -284,7 +284,7 @@ export function RemoveScreenButton({ screenId, name }: { readonly screenId: stri
       }}
     >
       <input type="hidden" name="screenId" value={screenId} />
-      <button type="submit" className="text-sm font-semibold text-masala underline underline-offset-4" disabled={pending}>
+      <button type="submit" className="min-h-11 text-sm font-semibold text-masala underline underline-offset-4" disabled={pending}>
         Remove screen
       </button>
       <Feedback state={state} />

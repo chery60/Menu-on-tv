@@ -98,7 +98,7 @@ async function TodayContent() {
       <div>
         <p className={kicker}>{restaurant.city}</p>
         <h1 className="mt-1 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">{restaurant.name}.</h1>
-        {isOwner ? null : <p className="mt-2 text-night-soft">You’re signed in as staff: you can mark dishes sold out and edit the menu.</p>}
+        {isOwner ? null : <p className="mt-2 text-night-soft">You’re signed in as staff: you can take orders and payments, mark dishes sold out and edit the menu.</p>}
       </div>
 
       <RightNowToday restaurant={restaurant} now={now} />

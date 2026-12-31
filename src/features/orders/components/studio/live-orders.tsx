@@ -184,7 +184,10 @@ function TablesToPay({ tabs, onPay }: { readonly tabs: readonly Tab[]; readonly 
                   {tab.orders.length === 1 ? 'Order' : 'Orders'} {tab.orders.map((order) => order.number).join(', ')}
                 </span>
               </span>
-              <span className="tabular shrink-0 font-bold">{rupees(tab.totalPaise)}</span>
+              <span className="shrink-0 text-right">
+                <span className="tabular block font-bold">{rupees(tab.totalPaise)}</span>
+                <span className="block text-sm font-semibold underline underline-offset-4">Take payment</span>
+              </span>
             </button>
           </li>
         ))}
@@ -229,9 +232,6 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
         <h2 id="live-title" className={heading}>
           Orders now.
         </h2>
-        <Link href="/studio/orders/new" className={`${primary} order-last`}>
-          New order
-        </Link>
         <div role="status" className="flex items-center gap-3 text-sm">
           {last ? (
             <>
