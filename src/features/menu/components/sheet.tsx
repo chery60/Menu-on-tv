@@ -6,6 +6,9 @@ import { useEffect, useRef, type ReactNode } from 'react';
 /** A sheet's last row (its action and any error): sticks to the bottom so it is in reach however long the form is. */
 export const sheetFooter = 'sticky bottom-0 -mx-5 -mb-6 mt-6 border-t border-hairline bg-page px-5 pt-3 pb-5';
 
+/** Closed by its page, not by the browser. */
+const DONE = 'done';
+
 /**
  * A modal sheet: slides up from the bottom on a phone, a centred dialog on a larger screen. Esc and the X close it,
  * except while `held`: something is being saved, and its answer shows here.
@@ -32,8 +35,12 @@ export function Sheet({ title, onClose, held = false, children }: { readonly tit
         if (held) event.preventDefault();
       }}
       onClose={() => {
+        const dialog = ref.current;
         // Only when someone closed it, not when its page was left.
-        if (!away.current && !ref.current?.open) onClose();
+        if (away.current || !dialog || dialog.open) return;
+        // A browser refuses only the first Esc or Back. What is being saved still has its answer to show.
+        if (held && dialog.returnValue !== DONE) dialog.showModal();
+        else onClose();
       }}
       aria-labelledby="sheet-title"
       className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-panel bg-page p-0 text-night backdrop:bg-night/50 sm:m-auto sm:max-w-xl sm:rounded-panel"
@@ -52,5 +59,5 @@ export function Sheet({ title, onClose, held = false, children }: { readonly tit
 }
 
 export function closeSheet(element: HTMLElement | null): void {
-  element?.closest('dialog')?.close();
+  element?.closest('dialog')?.close(DONE);
 }

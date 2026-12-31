@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { Activity, createElement, type ReactElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { Sheet } from './sheet';
+import { closeSheet, Sheet } from './sheet';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -11,8 +11,9 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
-  HTMLDialogElement.prototype.close = function () {
+  HTMLDialogElement.prototype.close = function (returnValue?: string) {
     if (!this.open) return;
+    if (returnValue !== undefined) this.returnValue = returnValue;
     this.open = false;
     setTimeout(() => this.dispatchEvent(new Event('close')), 0);
   };
@@ -53,4 +54,18 @@ it('stays open while something is being saved', async () => {
   screen.getByRole('dialog').dispatchEvent(escape);
   expect(escape.defaultPrevented).toBe(true);
   expect(onClose).not.toHaveBeenCalled();
+});
+
+it('comes back when a browser closes it anyway while something is being saved, but not when it is done', async () => {
+  const onClose = vi.fn();
+  render(createElement(Sheet, { title: 'Order 1', onClose, held: true, ...within('Saving') }));
+  const dialog = screen.getByRole<HTMLDialogElement>('dialog');
+  // A second Esc, or Back on a phone, can't be refused.
+  dialog.close();
+  await tick();
+  expect(dialog.open).toBe(true);
+  expect(onClose).not.toHaveBeenCalled();
+  closeSheet(dialog);
+  await tick();
+  expect(onClose).toHaveBeenCalledOnce();
 });
