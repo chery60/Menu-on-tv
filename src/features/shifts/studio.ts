@@ -92,8 +92,9 @@ function toRecord(shift: Shift, { record }: Count, show: ShowWho): ShiftRecord {
   };
 }
 
-/** Every shift, for someone who sees every one: the caller asks for `shifts.see-all`. */
-export async function loadShifts(restaurant: Restaurant, before: number | null): Promise<ShiftsPage> {
+/** Null for someone who doesn't see every shift. */
+export async function loadShifts({ restaurant, role }: RestaurantAccess, before: number | null): Promise<ShiftsPage | null> {
+  if (!may(role, 'shifts.see-all')) return null;
   const found = await getShiftsRepository().list(restaurant.id, before, PAGE + 1);
   const shifts = found.slice(0, PAGE);
   const ends = shifts.flatMap((shift) => countsOf(shift).at(-1)?.at ?? []);
