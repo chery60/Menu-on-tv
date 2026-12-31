@@ -1,4 +1,4 @@
-import type { Allergen } from '@/features/menu/schema';
+import type { Allergen } from '@/features/menu/allergens';
 
 /** The screen domain: a menu stored as data, promos, ads, and how a screen lays them out. */
 

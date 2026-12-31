@@ -1,25 +1,12 @@
 import { z } from 'zod';
 import { BADGE_IDS } from '@/features/screen/types';
+import { ALLERGENS } from './allergens';
 import { daypartSchema } from './dayparts';
 import { MAX_PAISE } from './money';
 
 /** The menu as data (ADR-003): categories and items with prices in paise, diet marks, calories and allergens. */
 
-/** The allergens FSSAI's labelling and display rules ask food businesses to declare. */
-export const ALLERGENS = ['gluten', 'crustacean', 'milk', 'egg', 'fish', 'peanut', 'tree-nut', 'soy', 'sulphite'] as const;
-export type Allergen = (typeof ALLERGENS)[number];
-
-export const ALLERGEN_LABELS: Readonly<Record<Allergen, string>> = {
-  gluten: 'Gluten',
-  crustacean: 'Crustaceans',
-  milk: 'Milk',
-  egg: 'Egg',
-  fish: 'Fish',
-  peanut: 'Peanuts',
-  'tree-nut': 'Tree nuts',
-  soy: 'Soy',
-  sulphite: 'Sulphite',
-};
+export { ALLERGEN_LABELS, ALLERGENS, type Allergen } from './allergens';
 
 export const MENU_LIMITS = {
   categories: 30,
