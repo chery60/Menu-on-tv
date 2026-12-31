@@ -1,12 +1,11 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { z } from 'zod';
 import type { Restaurant } from '@/features/accounts/schema';
 import { logger } from '@/lib/logger';
 import { takingsOf, type Bill } from './bill';
 import type { AmountToPay, BillPage, BillsPage } from './billing-contract';
 import { onceEach } from './board';
-import { businessDay, payableSince } from './day';
+import { businessDay, isDay, payableSince } from './day';
 import { ALREADY_MOVED, asPaidOffline, OrderingError } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
@@ -78,9 +77,6 @@ export async function moveMoney(restaurant: Restaurant, move: MoneyMove, now: Da
   if (!found) throw new OrderingError(ALREADY_MOVED);
   logger.info('bills.refunded');
 }
-
-/** A day that exists: `Date.parse` takes 31 February, and Postgres doesn't. */
-export const isDay = (text: string): boolean => z.iso.date().safeParse(text).success;
 
 /** The bills of one ordering day and what was taken. `asked` is a day from the address, today when it isn't one. */
 export async function loadBills(restaurant: Restaurant, asked: string | null, now: Date): Promise<BillsPage> {
