@@ -45,7 +45,42 @@ Today and the 29 days before it, newest first: each day's completed orders and w
 The day's total is called **"Completed orders"**, never sales, and says why it can differ: "Before discounts, and with orders nobody paid for. For money taken, see Sales." It follows the rule Orders uses for today, so a day reads the same tomorrow.
 
 ## Design
-Design writes this part.
+**Job:** an owner between orders reads one number, one sentence and one name, and knows how it went. **Direction:** the day's sums on a paper bill. The answer comes first in words and one big figure; bars only show the shape of numbers already written out.
+
+**How owners get here,** decided once for sales, and for stock in [MT-116](mt-116-stock-and-recipes.md):
+- **Orders:** the two loose cards at the foot ("Bills and takings", "Change the setup") become one card with a hairline row each: Bills, Sales, Past orders, Setup. Four rows take about the room the two cards took. Staff see only Bills. With ordering turned off after it was used, the owner still gets the first three, so old figures stay in reach.
+- **Bills:** one owner-only line under the day's figures, "See sales for this day".
+- **Today:** "Taken today" opens Sales for an owner and Bills for staff. Nothing is added to Today.
+- **Stock:** one quiet link beside the title on Menu, once ordering is on, and the card on Today only when something is low.
+
+**The address** is `?by=day|week|month&on=YYYY-MM-DD`, any day inside the period. The arrows, the day rows and the download all use it. Changing Day to Week keeps the date you were on. Past orders uses `?on=`.
+
+### Sales
+**Reuses** `card`, `heading`, `kicker`, `quiet`, `textLink`, `rupees` and the owner frame, with Orders lit in the tabs. No chilli button: nothing here has to be done.
+
+**On a phone,** in this order:
+1. **Period bar.** Day, Week, Month as three framed cells, the current one in ink. Under them an arrow, the period's name and an arrow: "Today" over "Friday 1 January". Every cell is 48px high. On today the forward arrow is still there, greyed and not a link, so nothing shifts.
+2. **How did we do.** "Kept" in small mono, then the figure in Archivo, the biggest thing on the page. Under it the comparison as a sentence, then "42 bills, ₹439 on average." Then the sum as a bill reads: Dishes sold, Discounts, Billed, Given back, Kept, always all five, with the rule above Billed and Kept. Under it, when it applies, "2 bills reached us later."
+3. **What sells.** A sentence naming the top dish, then the rows. A row is the name and its money on one line, the bar, then how many. Sizes sit under it in smaller text with their own count and money. "Show all 34 dishes" is a full-width outlined button. By category follows with the same rows.
+4. **When you're busy.** A sentence ("Busiest from 1 to 2 pm: ₹4,200 from 12 bills."), then a row for each hour from the first sale to the last, quiet hours between them included. **A week** has seven rows, each a link. **A month** is a calendar, Monday first: seven cells across fill the card edge to edge, so each is at least 44px on a 360px phone. A cell has the date, the amount ("18.4k", "1.2L"; in full on a computer) and a paper-2 fill as tall as the day was good. An owner reads weekends straight down it, and it is a third the length of 31 rows.
+5. **Where it was ordered,** the same rows. **How you were paid:** three plain figures with no bars, one under the other, because one can be below zero and a month's figure doesn't fit a third of a phone. A single day links to its bills.
+6. **The note and Download,** one outlined button.
+
+**On a computer,** the period bar is one line. The figure and the sum sit side by side. Below, two columns: what sells on the left; busy, places and payments on the right.
+
+**The one new piece, a bar row** (`bar-rows.tsx`): text, a figure, and a 6px square bar on one baseline. The list itself is the chart, so a screen reader and an eye get the same words and there is no tooltip and no second table. Bars are ink. Only the one the sentence above names is chilli, and the sentence says it too, so colour is never alone. A bar is never shorter than 2px when there was a sale, and ₹0 has none. No chart library, no legend, no axis.
+
+**States**
+- **Nothing sold:** "No sales on Tuesday 29 December." The bar stays, and there are no empty lists. Today, before the first bill: "No sales yet today." and "Take an order" as a text link.
+- **Only money given back:** not empty. The figure is −₹120 in ink, never red, then the sum and how it was given back. What sells, busy and places are left out.
+- **A day's row shows billed and its page shows kept,** so a row with money given back says so: "₹0, ₹100 given back".
+- **Loading:** the period bar at once, grey blocks under it. **Error:** the sentence and "Try again", in the frame with the tabs.
+- **Long and Hindi names** wrap; the figure keeps its column. **Staff:** the one sentence and a link to Orders.
+
+### Past orders
+**Days:** one card, a row each: "Thursday 31 December", "38 completed, 2 cancelled", the total and an arrow. The list ends at the oldest day with an order, so a new restaurant doesn't get 29 empty rows. A closed day in between is a quiet row that says "No orders" and leads nowhere. "Today" leads to Orders. The words "Completed orders" and why it differs sit once, above the list.
+
+**A day:** the total, then its orders, newest first. Number in Archivo, place and time, the dishes in one wrapping line, the total, and "Paid" or "Not paid" in words. "Open the bill" is its own 44px link. Cancelled and closed ones come after, under "Not made", with the reason in place of a total. Arrows go to the day before and after, as on Sales. No guest's name or note.
 
 ## Data it touches
 - **Reads** `bills` and `bill_payments` (ADR-015), and `orders` for past orders. Changes nothing.
