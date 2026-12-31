@@ -8,13 +8,15 @@ import type { NameTag, PinAnswer } from './who-here';
 
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
-vi.mock('@/features/orders/offline', () => ({ readDraft: () => ({ cart: [{}] }) }));
+const net = vi.hoisted(() => ({ isOn: true, goTo: vi.fn() }));
+vi.mock('@/features/orders/offline', () => ({ readDraft: () => ({ cart: [{}] }), useInternet: () => net.isOn }));
+vi.mock('@/features/orders/components/offline/carry-on', () => ({ useWork: () => null, goTo: net.goTo }));
 
 const people: readonly NameTag[] = [
   { userId: 'a', name: 'Ravi', job: 'cashier', hasPin: true },
   { userId: 'b', name: 'Farhan', job: 'manager', hasPin: true },
 ];
-const actions = { leave: vi.fn(async () => undefined), enter: vi.fn(async (): Promise<PinAnswer> => ({ status: 'in' })), pickOwn: vi.fn(async () => null) };
+const actions = { leave: vi.fn(async () => undefined), enter: vi.fn(async (): Promise<PinAnswer> => ({ status: 'in' })), pickOwn: vi.fn(async () => null), pickByName: vi.fn() };
 
 /** A page with something half typed, and a sheet that can be open over it. */
 function Page({ sheet = false, held = false }: { readonly sheet?: boolean; readonly held?: boolean }) {
@@ -24,7 +26,7 @@ function Page({ sheet = false, held = false }: { readonly sheet?: boolean; reado
     null,
     createElement(CounterLock, { restaurant: 'Masala Mornings', people, here: people[0], actions }),
     createElement('main', null, createElement('h1', null, 'New order.'), createElement('input', { 'aria-label': 'Note' })),
-    isOpen ? createElement(Sheet, { title: 'Take payment', held, onClose: () => setIsOpen(false), children: 'Total' }) : null,
+    isOpen ? createElement(Sheet, { title: 'Take payment', held, onClose: () => setIsOpen(false) } as Parameters<typeof Sheet>[0], 'Total') : null,
   );
 }
 const tap = (name: string | RegExp): void => void fireEvent.click(screen.getByRole('button', { name }));
@@ -48,6 +50,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  net.isOn = true;
   vi.clearAllMocks();
   vi.useRealTimers();
 });
@@ -100,5 +103,22 @@ describe('the lock on a shared counter', () => {
     rerender(createElement(Page, { sheet: true, held: false }));
     act(() => vi.advanceTimersByTime(20_000));
     expect(locked()).toBe(true);
+  });
+
+  it('takes a name without a PIN in a cut, and leaves the first person’s page for anyone else', () => {
+    net.isOn = false;
+    render(createElement(Page));
+    tap(/^Switch person/);
+    expect(screen.getByText(/No internet, so no PIN/)).toBeTruthy();
+    tap(/^Ravi/);
+    expect(locked()).toBe(false);
+    expect(net.goTo).not.toHaveBeenCalled();
+    tap(/^Switch person/);
+    tap(/^Farhan/);
+    expect(actions.pickByName).toHaveBeenLastCalledWith('b');
+    expect(net.goTo).toHaveBeenCalledOnce();
+    // The page under it was made for Ravi, so it stays covered until it has gone.
+    expect(locked()).toBe(true);
+    expect(actions.enter).not.toHaveBeenCalled();
   });
 });

@@ -23,6 +23,8 @@ interface WhoHereProps {
   /** An order was being taken on this device. */
   readonly orderKept: boolean;
   readonly onPin: (userId: string, pin: string) => Promise<PinAnswer>;
+  /** Set in a cut: nobody can check a PIN, so a name is enough (MT-118). */
+  readonly onName?: (userId: string) => void;
   /** Their own PIN, typed twice. Null when it was taken; otherwise why not, in words. */
   readonly onPickOwn: (userId: string, pin: string) => Promise<string | null>;
 }
@@ -38,11 +40,12 @@ function saysOf(answered: Answered): string {
 }
 
 /** Name tags by the till: tap yours, type four digits (MT-118). Night, so a glance across the counter says nobody is in. */
-export function WhoHere({ restaurant, people, orderKept, onPin, onPickOwn }: WhoHereProps) {
+export function WhoHere({ restaurant, people, orderKept, onPin, onName, onPickOwn }: WhoHereProps) {
   const [userId, setUserId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [answered, setAnswered] = useState<Answered>(null);
-  const person = people.find((one) => one.userId === userId) ?? null;
+  // A cut that starts while a pad is open closes it: nobody would answer.
+  const person = onName ? null : (people.find((one) => one.userId === userId) ?? null);
   const mine = answered?.userId === userId ? answered : null;
   const answer = mine?.answer ?? null;
   const deviceLock = answered?.answer?.status === 'device-locked' ? answered.answer : null;
@@ -77,7 +80,10 @@ export function WhoHere({ restaurant, people, orderKept, onPin, onPickOwn }: Who
         <h1 id="who-title" className="mt-1 font-display text-[clamp(2.1rem,6vw,3.4rem)] leading-none">
           Who’s here?
         </h1>
-        <p id="who-says" className="mt-2 mb-4 min-h-6 text-page/80">{orderKept ? 'An order is half taken. It’s kept.' : 'Tap your name.'}</p>
+        <p id="who-says" role="status" className="mt-2 mb-4 min-h-6 text-page/80">
+          {orderKept ? 'An order is half taken. It’s kept. ' : ''}
+          {onName ? 'No internet, so no PIN. The record says you were picked.' : orderKept ? '' : 'Tap your name.'}
+        </p>
         <ul ref={tags} className="grid grid-cols-2 gap-2 lg:grid-cols-3">
           {people.map(({ userId: id, name, job, hasPin }) => (
             <li key={id} className="flex">
@@ -86,7 +92,7 @@ export function WhoHere({ restaurant, people, orderKept, onPin, onPickOwn }: Who
                 data-person={id}
                 disabled={!hasPin || deviceLock !== null}
                 aria-pressed={id === userId}
-                onClick={() => pick(id)}
+                onClick={() => (onName ? onName(id) : pick(id))}
                 className={`flex min-h-[4.75rem] w-full flex-col items-start justify-center gap-1 border-2 px-3 py-2 text-left touch-manipulation xl:min-h-24 xl:px-4 ${hasPin ? (id === userId ? 'border-chilli bg-chilli text-night' : 'border-page bg-page text-night hover:bg-telly-soft') : 'border-page/40 text-page/80'}`}
               >
                 <span className="max-w-full font-display text-[1.05rem] leading-[1.25] break-words sm:text-[1.2rem] xl:text-[1.4rem]">{name}</span>
@@ -121,7 +127,7 @@ export function WhoHere({ restaurant, people, orderKept, onPin, onPickOwn }: Who
               </>
             )}
           </>
-        ) : (
+        ) : onName ? null : (
           <p className="border border-page/40 p-6 text-page/80">Tap your name, then type your four digits here.</p>
         )}
       </section>

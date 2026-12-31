@@ -5,50 +5,48 @@ import { Busy, card, field, hint, label, primary, quiet } from '@/components/own
 import { paiseFrom } from '@/features/orders/components/billing/payment-sheet';
 import { rupees } from '@/features/orders/components/guest/cart';
 import { RupeeBox } from './count-cash';
-import { differenceText, sumRows, type ShiftResult } from './shift-sum';
+import { differenceText, isSmall, WHY_MAX, type ShiftResult } from './shift-sum';
+import { SumList } from './sum-list';
 
 interface ShiftResultProps {
-  readonly result: ShiftResult;
-  /** "Counted by Ravi at 10:42 pm" */
+  /** Null for another cashier's shift: they say what stays, and see nothing of what it came to. */
+  readonly result: ShiftResult | null;
+  readonly startPaise: number;
+  readonly countedPaise: number;
+  /** "Counted at 10:42 pm" */
   readonly says: string;
-  /** Null once it was counted again. */
-  readonly onCountAgain: (() => void) | null;
+  /** With what was typed for why, which belongs to the count it was typed under. Null once it was counted again. */
+  readonly onCountAgain: ((why: string) => void) | null;
   readonly onEnd: (stays: { readonly paise: number; readonly why: string }) => void;
   readonly pending?: boolean;
 }
 
 /** What the count came to, how that is made up, and what stays in the drawer (MT-118). Ink whichever way it went. */
-export function ShiftResultView({ result, says, onCountAgain, onEnd, pending = false }: ShiftResultProps) {
+export function ShiftResultView({ result, startPaise, countedPaise, says, onCountAgain, onEnd, pending = false }: ShiftResultProps) {
   const [typed, setTyped] = useState('');
   const [why, setWhy] = useState('');
-  const { startPaise, expectedPaise, countedPaise } = result;
   const stays = paiseFrom(typed);
   const isTooMuch = stays !== null && stays > countedPaise;
-  const isRight = countedPaise === expectedPaise;
+  const isRight = result === null || countedPaise === result.expectedPaise;
   return (
     <div className="grid items-start gap-6 lg:grid-cols-2">
       <section aria-labelledby="shift-title" className={card}>
         <p className={label}>{says}</p>
         <h2 id="shift-title" tabIndex={-1} className="tabular mt-2 font-display text-[clamp(2.6rem,11vw,3.8rem)] leading-none outline-none!">
-          {differenceText(result, rupees)}
+          {result ? differenceText(result, rupees) : `${rupees(countedPaise)} counted.`}
         </h2>
-        <p className="mt-3 text-lg">{isRight ? `${rupees(expectedPaise)}, as it should be.` : `There should be ${rupees(expectedPaise)}. You counted ${rupees(countedPaise)}.`}</p>
-        {isRight ? null : <p className="mt-1 text-night-soft">Small differences happen on a busy day.</p>}
-        <dl className="mt-5 border-t border-hairline pt-3">
-          {sumRows(result).map(({ name, paise }, index) => (
-            <div key={index} className="flex justify-between gap-4 py-1">
-              <dt className="min-w-0 break-words">{name}</dt>
-              <dd className="tabular shrink-0">{rupees(paise)}</dd>
-            </div>
-          ))}
-          <div className="mt-2 flex justify-between gap-4 border-t border-night pt-2 font-bold">
-            <dt>Should be there</dt>
-            <dd className="tabular">{rupees(expectedPaise)}</dd>
-          </div>
-        </dl>
+        {result ? (
+          <>
+            <p className="mt-3 text-lg">{isRight ? `${rupees(countedPaise)}, as it should be.` : `There should be ${rupees(result.expectedPaise)}. ${rupees(countedPaise)} was counted.`}</p>
+            {isSmall(result) ? <p className="mt-1 text-night-soft">Small differences happen on a busy day.</p> : null}
+            <SumList result={result} />
+          </>
+        ) : (
+          <p className="mt-3">Someone else ran this shift. Say what stays in the drawer, and it’s done.</p>
+        )}
         {onCountAgain && !isRight ? (
           <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <button type="button" className={quiet} onClick={onCountAgain}>
+            <button type="button" className={quiet} disabled={pending} onClick={() => onCountAgain(why.trim())}>
               Count again
             </button>
             <p className="text-sm text-night-soft">Once, if you mistyped. Both counts are kept.</p>
@@ -67,7 +65,7 @@ export function ShiftResultView({ result, says, onCountAgain, onEnd, pending = f
             <label htmlFor="shift-why" className={label}>
               Do you know why? <span className="text-night-dim">(optional)</span>
             </label>
-            <input id="shift-why" value={why} onChange={(event) => setWhy(event.target.value)} maxLength={120} autoComplete="off" className={field} />
+            <input id="shift-why" value={why} onChange={(event) => setWhy(event.target.value)} maxLength={WHY_MAX} autoComplete="off" className={field} />
             <p className={hint}>Like “₹50 for the vegetables, not written down”. It’s kept beside the count.</p>
           </div>
         )}

@@ -35,3 +35,10 @@ export function differenceText({ expectedPaise, countedPaise }: Pick<ShiftResult
   if (difference === 0) return 'It matches.';
   return difference < 0 ? `${rupees(-difference)} short.` : `${rupees(difference)} extra.`;
 }
+
+/** The longest answer to "Do you know why?". */
+export const WHY_MAX = 120;
+
+const SMALL_PAISE = 10_000;
+/** Up to ₹100 either way, where a kind word is true. Above that it would be wrong, so nothing is said. */
+export const isSmall = ({ expectedPaise, countedPaise }: Pick<ShiftResult, 'expectedPaise' | 'countedPaise'>): boolean => countedPaise !== expectedPaise && Math.abs(countedPaise - expectedPaise) <= SMALL_PAISE;

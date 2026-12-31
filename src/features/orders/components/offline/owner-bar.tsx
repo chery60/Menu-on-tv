@@ -74,7 +74,7 @@ function Row({ banner, untold, onChecked }: { readonly banner: Exclude<Banner, {
  * way on, in place of links that lead nowhere: the page below never moves. Anything else gets a row under it, but not
  * while someone is taking an order.
  */
-export function OwnerBar({ children }: { readonly children: ReactNode }) {
+export function OwnerBar({ person, children }: { /** Who is in on a shared counter. It holds the lock, so it stays where it is when the internet goes. */ readonly person?: ReactNode; readonly children: ReactNode }) {
   const online = useInternet();
   const sales = useSales();
   const sending = useSending();
@@ -93,9 +93,9 @@ export function OwnerBar({ children }: { readonly children: ReactNode }) {
   };
   return (
     <>
-      <div className="mx-auto h-14 max-w-[1100px] border-x border-hairline sm:h-16">
-        <div className={isCut ? 'hidden' : 'flex h-full items-stretch'}>{children}</div>
-        <div role="status">
+      <div className="mx-auto flex h-14 max-w-[1100px] items-stretch border-x border-hairline sm:h-16">
+        <div className={isCut ? 'hidden' : 'flex min-w-0 flex-1 items-stretch'}>{children}</div>
+        <div role="status" className={isCut ? 'min-w-0 flex-1' : undefined}>
           {isCut ? (
             <div className="flex h-14 items-center justify-between gap-2 px-4 sm:h-16 sm:px-6">
               <strong className="flex items-center gap-2 text-[0.95rem] font-bold whitespace-nowrap sm:text-base">
@@ -106,6 +106,7 @@ export function OwnerBar({ children }: { readonly children: ReactNode }) {
             </div>
           ) : null}
         </div>
+        {person ? <div className="flex shrink-0">{person}</div> : null}
       </div>
       <div role="status">{banner && banner.kind !== 'cut' && !work ? <Row banner={banner} untold={untoldOf(sales.all)} onChecked={checked} /> : isChecked ? <span className="sr-only">Checked.</span> : null}</div>
     </>

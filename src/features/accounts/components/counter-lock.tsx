@@ -2,7 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
-import { readDraft } from '@/features/orders/offline';
+import { goTo, useWork } from '@/features/orders/components/offline/carry-on';
+import { readDraft, useInternet } from '@/features/orders/offline';
 import { SwitchCell } from './switch-cell';
 import { WhoHere, type NameTag, type PinAnswer } from './who-here';
 
@@ -14,6 +15,8 @@ export interface CounterActions {
   readonly leave: () => Promise<unknown>;
   readonly enter: (userId: string, pin: string) => Promise<PinAnswer>;
   readonly pickOwn: (userId: string, pin: string) => Promise<string | null>;
+  /** Without internet nobody can check a PIN: this device keeps that this person was picked. */
+  readonly pickByName: (userId: string) => void;
 }
 
 interface CounterLockProps {
@@ -32,6 +35,8 @@ const isHeld = (): boolean => document.querySelector('dialog[data-held]') !== nu
  */
 export function CounterLock({ restaurant, people, here, actions }: CounterLockProps) {
   const router = useRouter();
+  const isCut = useInternet() === false;
+  const place = useWork()?.place ?? null;
   const [isLocked, setIsLocked] = useState(false);
   const [orderKept, setOrderKept] = useState(false);
   const [isReading, read] = useTransition();
@@ -131,6 +136,16 @@ export function CounterLock({ restaurant, people, here, actions }: CounterLockPr
               if (answer.status === 'in') goIn(userId);
               return answer;
             }}
+            onName={
+              isCut
+                ? (userId) => {
+                    actions.pickByName(userId);
+                    // The page can't be read again for someone else, and the one for selling needs nothing from us.
+                    if (userId === here.userId) goIn(userId);
+                    else goTo(place);
+                  }
+                : undefined
+            }
             onPickOwn={async (userId, pin) => {
               const why = await actions.pickOwn(userId, pin);
               if (why === null) goIn(userId);

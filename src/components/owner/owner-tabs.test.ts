@@ -48,4 +48,19 @@ describe('the owner app’s tabs', () => {
     expect(list?.children).toHaveLength(6);
     expect(list?.className).toContain('grid-cols-[repeat(5,minmax(0,1fr))_minmax(0,1.3fr)]');
   });
+
+  it.each(['cashier', 'kitchen'] as const)('gives a %s four, with Stock in Menu’s place (MT-118)', (job) => {
+    document.body.innerHTML = renderToStaticMarkup(OwnerFrame({ current: 'menu', job, children: 'page' }));
+    for (const nav of Array.from(document.querySelectorAll<HTMLElement>('nav[aria-label="Owner app"]'))) {
+      expect(links(nav).map(({ label, href }) => [label, href])).toEqual([['Today', '/studio'], ['Orders', '/studio/orders'], ['Stock', '/studio/stock'], ['Restaurant', '/studio/restaurant']]);
+      expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Stock');
+    }
+  });
+
+  it('has the person and Switch in Sign out’s place on a shared counter (MT-118)', () => {
+    document.body.innerHTML = renderToStaticMarkup(OwnerFrame({ current: 'orders', person: 'Ravi', children: 'page' }));
+    const header = document.querySelector('header')?.textContent;
+    expect(header).toContain('Ravi');
+    expect(header).not.toContain('Sign out');
+  });
 });

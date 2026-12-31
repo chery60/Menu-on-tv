@@ -133,9 +133,9 @@ Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of e
 
 **Ending a shift** (`shifts/components/`), from Bills
 1. **Count first.** One question, one large field: "Count the cash in the drawer." Under it: "All of it, with the ₹500 it started with. After you count, we show what was recorded." The button repeats the number: "I counted ₹4,270". Nothing on this page, or during the shift, shows a cashier how much cash was taken, and the component has no way to be told.
-2. **Then the result,** in ink, the same for short, extra and right: "₹50 short.", "₹30 extra.", "It matches." The sentence says both numbers, then the sum is written out like a bill, so the cashier can check it. No red, no warning mark, no "error". "Small differences happen on a busy day." "Count again" is there once and says both counts are kept.
+2. **Then the result,** in ink, the same for short, extra and right: "₹50 short.", "₹30 extra.", "It matches." The sentence says both numbers, then the sum is written out like a bill, so the cashier can check it. No red, no warning mark, no "error". "Small differences happen on a busy day." is there for ₹100 or less, short or extra; above that nothing is said. "Count again" is there once and says both counts are kept.
 3. **What stays:** "How much stays in the drawer?", with "₹500, as at the start" as one tap. The line under it says what to take out. "End the shift" is the chilli button.
-- **"Do you know why?"** is an optional line, only when it doesn't match, so the cashier's side is on the record beside the number. This isn't in the spec above and needs HQ's yes.
+- **"Do you know why?"** is an optional line, only when it doesn't match, so the cashier's side is on the record beside the number. HQ said yes on 1 January 2027: up to 120 characters, kept with the count it was typed under, never in a log.
 
 **Who did it** (`billing/who-did-it.tsx`) is under the bill on a phone and beside it on a computer: "Took ₹305 in cash. Ravi, 4:12 pm". Small, no colour, no pictures. It is in the part that never prints, and separate from the rows the printer gets. Only owners and managers have it; for the rest it isn't sent. Someone who left before they had a name reads "Someone who has left".
 
