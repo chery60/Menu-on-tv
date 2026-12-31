@@ -1,8 +1,9 @@
-import type { z } from 'zod';
+import { z } from 'zod';
 import { billPaymentSchema, billSchema, type Bill, type BillPayment } from './bill';
 import type { CheckIns } from './board';
 import type { OrderRefusal } from './contract';
 import { capRefusal, nextNumber, waitingFor, type OrderingDay } from './day';
+import { recordedBySchema } from './done-by';
 import type { PushTarget } from './push-target';
 import type { Refund, Settlement } from './settle';
 import { isOver, type Order, type OrderState } from './schema';
@@ -48,6 +49,11 @@ export interface OrdersRepository {
   endedSince(restaurantId: string, since: string): Promise<readonly EndedOrder[]>;
   /** The orders but tests that count on one ordering day, which runs from `start` to before `end` (see `countsOn`). */
   endedOn(restaurantId: string, day: OrderingDay, now: Date): Promise<readonly Order[]>;
+  /** Everything a shift is made of, as of one moment (MT-118). Test orders aren't in it. */
+  during(restaurantId: string, span: Span): Promise<MoneyDuring>;
+  /** Only the cash that moved, for a span of any length. */
+  cashDuring(restaurantId: string, span: Span): Promise<readonly CashMoved[]>;
+  tookCashSince(restaurantId: string, after: string): Promise<boolean>;
   /** Where to send the ready alert; null stops it. False once the order is over or unknown. */
   setPush(secretHash: string, push: PushTarget | null): Promise<boolean>;
   checkIn(restaurantId: string, deviceId: string, now: Date): Promise<void>;
@@ -105,6 +111,25 @@ export interface SalesRead {
   /** The day of the restaurant's first bill, null before there is one. */
   readonly firstDay: string | null;
 }
+
+/** After one moment, up to and including another: spans that follow each other share nothing and miss nothing. */
+export interface Span {
+  readonly after: string;
+  readonly until: string;
+}
+
+const moment = { at: z.string().transform((at) => new Date(at).toISOString()), paise: z.number().int(), by: recordedBySchema };
+const onBill = { billId: z.string(), billNumber: z.number().int() };
+/** One thing that happened to money or an order in a span. */
+export const happenedSchema = z.discriminatedUnion('what', [
+  z.object({ what: z.literal('payment'), ...moment, ...onBill, method: billPaymentSchema.shape.method }),
+  z.object({ what: z.literal('refund'), ...moment, ...onBill, method: billPaymentSchema.shape.method }),
+  z.object({ what: z.literal('discount'), ...moment, ...onBill, reason: z.string() }),
+  z.object({ what: z.literal('cancellation'), ...moment, orderNumber: z.number().int() }),
+]);
+/** Oldest first. */
+export type MoneyDuring = readonly z.infer<typeof happenedSchema>[];
+export type CashMoved = Pick<BillPayment, 'kind' | 'paise' | 'at'>;
 
 export type EndedOrder = Pick<Order, 'id' | 'state' | 'totalPaise' | 'businessDay' | 'endedAt'> & { readonly isOffline: boolean };
 

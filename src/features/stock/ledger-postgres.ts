@@ -1,16 +1,10 @@
 import type { DocumentClient, DocumentPool } from '@/lib/document-store';
-import { Lanes } from '@/lib/lanes';
+import { sideLanes } from '@/lib/side-lanes';
 import { inTransaction } from '@/lib/transaction';
 import type { Following, History, RecordOutcome, StockLedger } from './ledger';
 import { book, compareOrders, isSameRecord, newerCounts, type Booked, type Level, type Levels, type MadeMovement, type RecordMovement, type RecordRequest } from './movements';
 
 type Row = Record<string, unknown>;
-
-/**
- * Stock's own turns on this server, apart from the orders' ones, so it never keeps an order waiting. Two restaurants at
- * once, and each may read its orders on a second connection: with the orders' six, that is all of the pool's ten at worst.
- */
-const lanes = new Lanes({ width: 2, depth: 100, waitMs: 6_000 });
 
 /** One at a time per restaurant, across server instances, until the transaction ends. */
 const holdStock = (client: DocumentClient, restaurantId: string): Promise<unknown> => client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`stock/${restaurantId}`]);
@@ -109,7 +103,7 @@ export class PostgresStockLedger implements StockLedger {
   }
 
   private holding<R>(restaurantId: string, run: (client: DocumentClient) => Promise<R>): Promise<R> {
-    return lanes.run(restaurantId, () =>
+    return sideLanes.run(`stock/${restaurantId}`, () =>
       inTransaction(this.pool, async (client) => {
         await holdStock(client, restaurantId);
         return run(client);

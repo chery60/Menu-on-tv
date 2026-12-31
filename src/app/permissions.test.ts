@@ -45,7 +45,7 @@ vi.mock('@/features/accounts/permissions', async (original) => ({
 }));
 
 /** The first thing each asks, which lets it in or not. */
-const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.discount' | 'bills.who' | 'offline.sort-out'>, readonly string[]>> = {
+const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.discount' | 'bills.who' | 'shifts.see-all' | 'offline.sort-out'>, readonly string[]>> = {
   'orders.see': ['page /studio', 'page /studio/orders'],
   'orders.cook': ['start', 'done', 'undo', 'unavailable', 'complete', 'reopen'].map((type) => `action moveOrderAction ${type}`),
   'orders.pause': ['action setOrderingModeAction', 'action pausePlaceAction'],
@@ -61,6 +61,7 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'bills.take-payment': ['action takePaymentAction', 'action moveOrderAction paid', 'action billSlipAction', 'page /studio/bills/amount'],
   'bills.give-back': ['action moveOrderAction refunded'],
   'bills.see': ['page /studio/bills', 'page /studio/bills/[billId]'],
+  'shifts.run': ['action startShiftAction', 'action moveCashAction', 'action countShiftAction', 'action endShiftAction'],
   'sales.see': ['page /studio/sales', 'route GET /studio/sales/file', 'page /studio/orders/past'],
   'menu.sold-out': ['action setSoldOutAction', 'action editMenuAction set-sold-out', 'action sellOutDishesAction', 'action undoSellOutAction'],
   'menu.edit': [
