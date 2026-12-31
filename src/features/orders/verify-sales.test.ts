@@ -268,6 +268,19 @@ describe.each(STORES)('Sales, on %s', (store) => {
       expect(comparison).toMatchObject({ from: '2027-02-01', to: '2027-02-28', keptThenPaise: then * 100 });
     });
 
+    it.each([
+      ['then', 100, 150, 120, 0, 'more', 17_000],
+      ['now', 120, 0, 100, 130, 'less', 15_000],
+      ['then, at exactly zero', 100, 100, 120, 0, 'more', 12_000],
+    ] as const)('no percentage when what was kept %s is zero or less, only rupees', async (_when, soldThen, backThen, soldNow, backNow, kind, byPaise) => {
+      await books.sell({ when: '2026-12-07 10:00', sold: [chai], paid: { cash: 30 } });
+      const before = await books.sell({ when: '2026-12-15 13:00', sold: [{ ...dosa, each: soldThen }], paid: { cash: soldThen } });
+      if (backThen) await books.giveBack(before, '2026-12-15 14:00', 'cash', backThen);
+      const after = await books.sell({ when: '2026-12-22 13:00', sold: [{ ...dosa, each: soldNow }], paid: { cash: soldNow } });
+      if (backNow) await books.giveBack(after, '2026-12-22 14:00', 'cash', backNow);
+      expect((await sales('day', '2026-12-22', '2026-12-29 15:00')).comparison).toMatchObject({ kind, byPaise, percent: null });
+    });
+
     it('a restaurant’s first week has no comparison and no percentage', async () => {
       await plain('2026-12-22 12:00', 100);
       await plain('2026-12-28 12:00', 200);

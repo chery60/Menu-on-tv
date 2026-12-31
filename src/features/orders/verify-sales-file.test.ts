@@ -136,6 +136,28 @@ describe.each(STORES)('the Sales download, on %s', (store) => {
     expect(`${text}${JSON.stringify([...response.headers])}`).not.toMatch(/Meera|birthday|\btax\b|GST|invoice/i);
   });
 
+  it('Day is the ordering day the row counts on, and Paid at is when the money really moved', async () => {
+    const late = await books.sell({ when: '2026-12-29 01:10', sold: [dosa], paid: { cash: 120 } });
+    await books.sell({ when: '2026-12-29 04:00', sold: [chai], paid: { upi: 30 } });
+    await books.giveBack(late, '2026-12-30 00:05', 'cash', 20);
+    setClock(at('2026-12-30 09:00'));
+    const { head, column } = await file('?by=week&on=2026-12-29');
+    expect(head).not.toContain('Date');
+    // Monday's bill was paid at ten past one in the night to Tuesday, and Tuesday's refund just after midnight.
+    expect(column('Day')).toEqual(['2026-12-28', '2026-12-29', '2026-12-29']);
+    expect([...column('Paid at')].sort()).toEqual(['2026-12-29 01:10', '2026-12-29 04:00', '2026-12-30 00:05']);
+    expect((await file('?by=day&on=2026-12-28')).column('Paid at')).toEqual(['2026-12-29 01:10']);
+  });
+
+  it('a refund keeps the number and slip of its bill, also when the bill is from long before', async () => {
+    const old = await books.sell({ when: '2026-10-02 13:00', sold: [dosa], paid: { cash: 120 }, table: 'Table 7', reached: '2026-10-02 18:00' });
+    await books.sell({ when: '2026-12-28 13:00', sold: [chai], paid: { cash: 30 } });
+    await books.giveBack(old, '2026-12-28 14:00', 'upi', 120);
+    const { rows } = await file('?by=day&on=2026-12-28');
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row.includes('Refund'))).toEqual(expect.arrayContaining([String(old.number), 'QAA-1', '-120']));
+  });
+
   it('a day with nothing is a file with only its first row', async () => {
     const { response, rows } = await file('?by=day&on=2026-12-28');
     expect(response.status).toBe(200);
