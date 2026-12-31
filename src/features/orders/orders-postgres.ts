@@ -67,13 +67,14 @@ export class PostgresOrdersRepository implements OrdersRepository {
       if (existing) return { ok: true, order: tick(orderSchema.parse(existing), now) };
       const admitted = admit(request, { orders: (open as unknown[]).map((body) => tick(orderSchema.parse(body), now)), highestToday: Number(highest), recent: Number(recent) });
       if (!admitted.ok) return admitted;
-      await client.query('INSERT INTO orders (id, restaurant_id, secret_hash, business_day, number, placed_at, tick_at, body) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [
+      await client.query('INSERT INTO orders (id, restaurant_id, secret_hash, business_day, number, placed_at, ended_at, tick_at, body) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [
         order.id,
         order.restaurantId,
         secretHash,
         order.businessDay,
         admitted.order.number,
         order.placedAt,
+        order.endedAt,
         nextTickAt(admitted.order),
         JSON.stringify(admitted.order),
       ]);

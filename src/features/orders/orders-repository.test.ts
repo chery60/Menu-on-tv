@@ -79,6 +79,12 @@ describe.each(stores)('orders in %s', (_name, open) => {
     expect(await placed({ id: 'c' }, 'same', later(2))).toMatchObject({ id: first.id, state: 'cancelled' });
   });
 
+  it('keeps an order that is already over when it is placed among the finished ones', async () => {
+    const { id } = await placed({ state: 'completed', readyAt: NOW.toISOString(), endedAt: NOW.toISOString() });
+    expect(await orders.open('r1', later(1))).toEqual([]);
+    expect(await orders.finished('r1', NOW, ['completed'], null, later(1))).toMatchObject([{ id }]);
+  });
+
   it('stops at exactly 10 waiting orders a table, however fast they come', async () => {
     const outcomes = await Promise.all(Array.from({ length: 15 }, () => place()));
     expect(outcomes.filter((outcome) => outcome.ok)).toHaveLength(10);
