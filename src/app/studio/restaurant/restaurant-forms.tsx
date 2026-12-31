@@ -93,7 +93,7 @@ export function FssaiSwitch({ on, missingCount, missing }: FssaiSwitchProps) {
       <Feedback state={state} />
       {asking ? (
         <Sheet title="Turn on calories and allergens" onClose={() => setAsking(false)}>
-          <p className="text-pretty">{caloriesWarning(missingCount)}</p>
+          <p data-autofocus tabIndex={-1} className="text-pretty outline-none">{caloriesWarning(missingCount)}</p>
           <ul className="mt-4 divide-y divide-hairline border-y border-hairline">
             {missing.map((dish) => (
               <li key={dish.id} className="py-2.5 font-semibold">

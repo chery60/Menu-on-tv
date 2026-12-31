@@ -10,8 +10,11 @@ export function focusOn(element: HTMLElement | null | undefined): void {
   element.focus({ preventScroll: true });
 }
 
+/** Where a sheet's focus waits until someone uses it (sheet.tsx). */
+const SHEET_TITLE = 'sheet-title';
+
 /** The button that was tapped went with what it was in, so nothing has the keyboard. */
-export const isLost = (): boolean => document.activeElement === null || document.activeElement === document.body;
+export const isLost = (): boolean => document.activeElement === null || document.activeElement === document.body || document.activeElement.id === SHEET_TITLE;
 
 /** One sale in one of the page's lists. `list` is the id of that list's heading. */
 export interface Card {
