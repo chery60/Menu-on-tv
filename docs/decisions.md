@@ -153,3 +153,25 @@ What this means:
 - **A walk of every screen first,** as a new owner, a busy counter, a guest, a cook and a kiosk. What slowed people down was fixed before anything new: Today shows orders and money, sold out is one search away, guests can search and pick Veg only, and the counter's dish search stays in reach.
 - **One film** of the whole product, made from the real screens.
 - **Then receipt printing** (MT-114), next in [the roadmap](roadmap-pos.md).
+
+## D9: Ease of use first, then a counter that works without internet, built by the specialists
+
+2026-12-31
+
+> "proceed with next set of development"
+
+> "also make sure the current build ux is correct and the easy of use and ui design has to be top priority"
+
+> "you are using the respective agents ri8?? if not then make sure you use them, as they are specialised agent"
+
+What this means:
+- **The current build is checked for ease of use first,** by walking every screen as the guest, the cook, the counter and the owner. What gets in the way is fixed before anything new.
+- **Then MT-115:** the counter keeps taking orders and payments when the internet drops ([ADR-014](architecture.md)).
+- **The roles do their own jobs:** Product writes the PRD, Platform builds, Design owns the screens, and QA checks from the PRD. HQ hands out the work and checks it.
+- The work is on `feature/offline-counter`. Merging and publishing wait for the founder.
+
+Calls HQ made, which the founder can overrule:
+- **The kitchen gets orders from a cut on paper or by voice.** A kitchen display on the same Wi-Fi can't hear the counter without the internet; that would need a box or an app in the restaurant.
+- **A sale made in a cut is kept as it was sold.** The guest has paid and eaten, so a price or a sold-out mark changed later doesn't refuse it.
+- **Its bill number comes when the internet is back.** Until then the slip has its own reference, which stays on the bill. Whether GST allows that is question 3 for the accountant.
+- **Not in a cut:** guests ordering from their phones or the kiosk, refunds, and changing an order already sent.
