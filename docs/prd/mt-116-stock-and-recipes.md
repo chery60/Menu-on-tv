@@ -69,7 +69,8 @@ One card under Right now, headed "Running low.", a row for each. The sentence in
 | The kitchen starts a dish, or the order is paid or completed | Taken once, however many of these happen |
 | Undo of a start, on an unpaid order | Put back |
 | Ran out, or taken off the order | Put back |
-| Cancelled or closed | Dishes the kitchen had started stay taken; the rest are put back, paid or not |
+| Cancelled, or closed without being paid | Dishes the kitchen had started stay taken; the rest are put back |
+| Paid, and nobody marked it made | Stays taken. After 6 hours it completes by itself |
 | Sold without internet | Taken when it reaches us, unless the ingredient was counted after the sale |
 | A test order, or a dish with no recipe | Nothing |
 

@@ -195,6 +195,7 @@ What this means:
 - **The roadmap said each phase waits until the one before it has been used in a real restaurant.** The founder asked for the next ones now, so they are built now. A real restaurant is still the test that counts.
 - **Fewer things, finished.** A piece joins the morning's build only when QA has checked it from its PRD and Design has walked it on a phone. Anything else stays on its own branch and is listed.
 - Pushing, merging to `main` and publishing wait for the founder.
+- **A paid order the clock ends is completed, never a refund to give.** The old rule (MT-107) said a paid order nobody started was owed back after 6 hours. It was written when every order went through a kitchen display. At a counter without one, nobody taps Start, so every paid order would have asked staff to give the money back. Found while building stock.
 
 Calls HQ made, which the founder can overrule:
 - **No seventh tab.** Sales and stock are reached from the pages owners already open.
