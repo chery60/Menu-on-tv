@@ -112,6 +112,11 @@ describe('sales added up', () => {
     expect(comparison({ firstDay: '2026-12-21' })).toMatchObject({ kind: 'more', byPaise: 50_000, percent: null });
     const givenBack = paid(today, { kind: 'refund', paise: 1_000, businessDay: '2026-12-22', at: ist('2026-12-22T13:00').toISOString() });
     expect(comparison({ payments: [givenBack, paid(today)] })).toMatchObject({ byPaise: 51_000, percent: null, keptThenPaise: -1_000 });
+    const lastWeek = paid(today, { businessDay: '2026-12-22', at: ist('2026-12-22T13:00').toISOString() });
+    const allBack = paid(today, { kind: 'refund' });
+    const givenBackToday = paid(today, { kind: 'refund', paise: 1_000 });
+    expect(comparison({ payments: [lastWeek, paid(today), allBack] })).toMatchObject({ kind: 'less', byPaise: 50_000, percent: null, keptThenPaise: 50_000 });
+    expect(comparison({ payments: [lastWeek, paid(today), allBack, givenBackToday] })).toMatchObject({ kind: 'less', byPaise: 51_000, percent: null });
   });
 
   it('gives a renamed dish one row, under its latest name, with its sizes', () => {

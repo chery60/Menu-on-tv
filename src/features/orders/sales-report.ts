@@ -91,7 +91,7 @@ function compared({ payments, firstDay }: SalesRead, keptPaise: number, period: 
   const keptThenPaise = takingsOf(payments.filter((payment) => isIn(earlier, payment) && (!isSoFar || payment.at <= until))).keptPaise;
   const change = keptPaise - keptThenPaise;
   const byPaise = Math.abs(change);
-  return { kind: change > 0 ? 'more' : change < 0 ? 'less' : 'same', byPaise, percent: keptThenPaise > 0 ? Math.round((byPaise / keptThenPaise) * 100) : null, keptThenPaise, ...earlier, isSoFar };
+  return { kind: change > 0 ? 'more' : change < 0 ? 'less' : 'same', byPaise, percent: keptPaise > 0 && keptThenPaise > 0 ? Math.round((byPaise / keptThenPaise) * 100) : null, keptThenPaise, ...earlier, isSoFar };
 }
 
 interface Sums {
