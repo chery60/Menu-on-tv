@@ -135,7 +135,9 @@ async function shows(d, what, wanted) {
   const show = await d.find(['Show what changed'], { ms: 1_500 });
   if (show) await d.press(show);
   else note(`${what}: there was no Show what changed`);
-  await sleep(1_200);
+  const came = await until(() => d.page.evaluate(() => document.querySelectorAll('dialog[open] svg[role=img]').length > 0), Boolean, 10_000);
+  if (!came) return void wrong.push(`${what}: no new code within 10 s`);
+  await sleep(400);
   await bring(d, what);
   same(`${what}: the new code`, await amountOf(d, 'new'), wanted);
 }
@@ -432,12 +434,13 @@ const CHECKS = {
     const one = await guestOrders('t5', LUNCH);
     const other = await guestOrders('t5', [['Vada pav', 1]]);
     const d = await phone('cashier');
-    await openSheet(d, one.number);
+    await d.go('/studio/orders', 1_500);
+    await d.tap(['Take payment'], { near: 'Table 5' });
     await tapInPlace(d, 'UPI');
     same('both of Table 5', await amountOf(d, 'first'), '385.00');
     const mover = await Device.open('captain', { who: 's', width: 1280, height: 900 });
     await mover.go('/studio/orders', 1_500);
-    await mover.tap([`Order ${other.number}`], { near: `Order ${other.number}` });
+    await mover.tap([`Change order ${other.number}`]);
     await mover.tap(['Move to another table']);
     await mover.tap([`Only order ${other.number}`]);
     await mover.tap(['Table 4']);
@@ -445,6 +448,18 @@ const CHECKS = {
     await gone(d, 'one of two moved away', '385.00', null);
     yes('it says it moved', await d.sees(/moved to Table 4|isn't to pay any more/));
     await shows(d, 'one of two moved away', '340.00');
+    // Then the only one left goes too, so nothing at this table is to pay.
+    await mover.go('/studio/orders', 1_500);
+    await mover.tap([`Change order ${one.number}`]);
+    await mover.tap(['Move to another table']);
+    await mover.tap(['Table 3']);
+    await mover.tap(['Move order']);
+    await gone(d, 'the only one moved away', '340.00', null);
+    const show = await d.find(['Show what changed'], { ms: 1_500 });
+    if (show) await d.press(show);
+    await sleep(2_500);
+    same('no code for a table that owes nothing', await scan(d, 'all-moved'), null);
+    note(`the sheet then says: ${(await d.page.evaluate(() => [...document.querySelectorAll('dialog[open]')].at(-1)?.innerText ?? '').then(plain)).slice(0, 200)}`);
     await d.shot('moved');
   },
 
