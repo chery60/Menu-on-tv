@@ -61,7 +61,7 @@ A kitchen display that hears the counter without internet; seeing another device
 Design writes this. At a glance the owner must be able to tell: whether there is internet, what still works, how many sales wait to be sent, which orders the kitchen hasn't been told about, and what needs a look.
 
 ## Data it touches
-- **On the device:** the menu, promos, tables, bill details and unpaid orders without guests' names, removed on signing out; and each unsent sale until it is sent or sorted out. A takeaway name goes with its sale.
+- **On the device:** the menu, promos, tables, bill details and unpaid orders without guests' names, removed on signing out (a guest's note only for a Pay first order the kitchen hasn't had); and each unsent sale until it is sent or sorted out. A takeaway name goes with its sale.
 - **On the server:** the reference on orders and bills. Bills and payments still can't be changed or deleted.
 
 ## Slices
