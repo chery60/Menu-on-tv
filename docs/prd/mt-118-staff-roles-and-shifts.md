@@ -1,13 +1,13 @@
 # Staff roles and shifts
 
-Status: draft
+Status: approved
 Tracker: MT-118
 Surface: owner app
 
 ## What it is
 Give each person only what their job needs. Know who gave a discount, who gave money back and who cancelled. At the end of a shift, count the drawer and see if it's right.
 
-**It must not go on the live site until sign-in codes are sent by email or SMS (MT-14).** While codes show on the screen, anyone who knows an owner's number can sign in as the owner, and roles protect nothing. It also needs its own security review before it joins a build ([D10](../decisions.md)), and an ADR for the shared counter before slice 4.
+**It must not go on the live site until sign-in codes are sent by email or SMS (MT-14).** While codes show on the screen, anyone who knows an owner's number can sign in as the owner, and roles protect nothing. It also needs its own security review before it joins a build ([D10](../decisions.md)), and it is built on [ADR-017](../architecture.md).
 
 ## Who uses it
 Owners set up people. A manager runs the day, a cashier takes orders and money, the kitchen cooks. Guests never see any of it.
@@ -103,10 +103,10 @@ Each is safe alone. Platform's come first; Design never edits a file Platform ow
 1. **Platform:** the table as code, `src/features/accounts/permissions.ts`; `guard.ts` and every action, page and route ask it, by move type and edit type. `EVERYONE` goes. Nobody notices anything.
 2. **Platform:** names on people, and who did it on new bills, refunds, orders and offline sales. **Design:** showing them in `components/billing/`, `components/studio/` and People.
 3. **Platform:** the new roles and changing one. **Design:** People in `restaurant/`, hidden tabs, the "you can't open this" page.
-4. **Platform:** the counter device, switching, PINs. **Design:** "Who's here?" and Switch. After the ADR.
+4. **Platform:** the counter device, switching, PINs. **Design:** "Who's here?" and Switch.
 5. **Platform:** `src/features/shifts/`. **Design:** its pages, from Bills.
 
-**For Platform:** all accounts sit in one file checked against the list of roles. Once a new role is saved, an older version of the app can't read that file, so nobody could sign in. Going back needs a plan before slice 3 goes out.
+**For Platform:** build it as [ADR-017](../architecture.md) says. All accounts sit in one file that an older version of the app must still be able to read, so a new job is kept beside the role, not in it.
 
 ## How we'll know it works
 1. One test runs every action, move type, menu edit type, page and route as each of the five roles, and matches the table. It fails when something new isn't in the table.
@@ -127,4 +127,5 @@ Each is safe alone. Platform's come first; Design never edits a file Platform ow
 16. A sale kept by the version before this is sent, and says "Not recorded".
 17. Ending a shift with a sale waiting on the device is refused with the reason. A cash sale from another device that arrives after the count is listed under the shift and changes nothing else.
 18. Two people end the same shift at once: one count is kept, and the other is told.
-19. A person of another restaurant can't be picked, named or sent as who did it.
+19. After people have new jobs, the version before this still reads the accounts file and signs everyone in.
+20. A person of another restaurant can't be picked, named or sent as who did it.
