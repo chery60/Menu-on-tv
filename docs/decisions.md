@@ -174,4 +174,5 @@ Calls HQ made, which the founder can overrule:
 - **The kitchen gets orders from a cut on paper or by voice.** A kitchen display on the same Wi-Fi can't hear the counter without the internet; that would need a box or an app in the restaurant.
 - **A sale made in a cut is kept as it was sold.** The guest has paid and eaten, so a price or a sold-out mark changed later doesn't refuse it.
 - **Its bill number comes when the internet is back.** Until then the slip has its own reference, which stays on the bill. Whether GST allows that is question 3 for the accountant.
+- **Only an owner can say a payment we couldn't record is sorted out,** because money was taken. Staff can try it again.
 - **Not in a cut:** guests ordering from their phones or the kiosk, refunds, and changing an order already sent.
