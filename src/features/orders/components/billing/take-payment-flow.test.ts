@@ -42,7 +42,7 @@ it('sends the same payment again with the same key, and a different one with ano
   show(take);
   tap('Cash');
   tap('Record ₹100');
-  await screen.findByText(/didn’t reach us/);
+  await screen.findByText('We got no answer. Check the internet, then try again.');
   await ready();
   tap('Record ₹100');
   await waitFor(() => expect(take).toHaveBeenCalledTimes(2));
@@ -111,31 +111,23 @@ describe('after a refusal', () => {
     expect(document.activeElement).toBe(screen.getByLabelText(/Cash they gave, to work out/));
   });
 
-  it('never takes a second tap on "Show what changed" for a tap on the new amount', async () => {
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 48));
-    const tapAt = (clientY: number) => fireEvent.click(screen.getByRole('button', { name: 'Record ₹100', hidden: true }), { clientX: 150, clientY });
+  it('takes no payment for half a second after the new total, by finger or key, while the rest works at once', async () => {
     const refresh = await refused([row(1), row(2)]);
     tap('Show what changed');
     await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
     refresh([row(2)]);
     await screen.findByText(/This is the new total/);
-    tapAt(120);
+    tap('Record ₹100');
+    // Enter in a field, or on the button.
+    fireEvent.submit(screen.getByRole('button', { name: 'Record ₹100', hidden: true }).closest('form')!);
     expect(take).toHaveBeenCalledOnce();
-    // Nothing went out, so the news stays.
+    // Nothing went out, so the news stays, and nothing looks off.
     expect(screen.getByText(/This is the new total/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Record ₹100', hidden: true })).toHaveProperty('disabled', false);
+    tap('UPI');
+    expect(screen.getByRole('button', { name: 'UPI', hidden: true }).getAttribute('aria-pressed')).toBe('true');
     await new Promise((done) => setTimeout(done, LATE_TAP_MS));
-    tapAt(120);
-    await waitFor(() => expect(take).toHaveBeenCalledTimes(2));
-  });
-
-  it('takes a quick tap on the new amount where "Show what changed" never was', async () => {
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 48));
-    const refresh = await refused([row(1), row(2)]);
-    tap('Show what changed');
-    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
-    refresh([row(2)]);
-    await screen.findByText(/This is the new total/);
-    fireEvent.click(screen.getByRole('button', { name: 'Record ₹100', hidden: true }), { clientX: 150, clientY: 190 });
+    tap('Record ₹100');
     await waitFor(() => expect(take).toHaveBeenCalledTimes(2));
   });
 
@@ -249,7 +241,7 @@ it('asks to try again when the server itself failed: nothing was recorded', asyn
   show(vi.fn().mockRejectedValue(Object.assign(new Error('Broke'), { digest: '1' })));
   tap('Cash');
   tap('Record ₹100');
-  await screen.findByText(/didn’t reach us/);
+  await screen.findByText('We got no answer. Check the internet, then try again.');
   expect(Object.keys(localStorage).filter((key) => key.startsWith('menuontv.sale.'))).toEqual([]);
 });
 

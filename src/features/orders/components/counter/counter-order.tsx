@@ -105,6 +105,7 @@ export function CounterOrder({ menu: served, asOf, order, actions }: CounterOrde
   };
 
   const send = (thenPay = false): void => {
+    if (changes.isLateTap()) return;
     // A dish the kitchen has started since is let go of for good, so a second try asks for the same.
     const going = { ...typed, removed: takenOff };
     change({ removed: takenOff });

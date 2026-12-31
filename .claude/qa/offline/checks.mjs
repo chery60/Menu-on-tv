@@ -2536,7 +2536,6 @@ const CHECKS = {
       await c.close();
     }
   },
-  // Fails since it was written (31 December 2026): what is dropped is a tap on the very spot of the old button, and “Record” is a few pixels lower.
   'slip: a second tap a few pixels lower than the first doesn’t take the money either': async () => {
     for (const [on, size] of [
       ['phone', { width: 375, height: 760 }],
@@ -2632,6 +2631,8 @@ const CHECKS = {
       const after = await orderText(a);
       for (const words of ['Vada pav', 'Bun maska', 'No chutney']) yes(`${on}, order: “${words}” is still there`, after.includes(words));
       same(`${on}, order: the guest's name is still there`, await valueOf(a, "Guest's name"), 'Asha');
+      // For half a second it takes no tap, and nobody reads a new total that fast.
+      await sleep(500);
       await a.tap(LIVE.send);
       await recordedBy(1, 0, 8_000);
       same(
@@ -2667,6 +2668,7 @@ const CHECKS = {
       await says(a, '₹305', `${on}, change: the new total shows`);
       yes(`${on}, change: what was added is still there`, (await orderText(a)).includes('Vada pav'));
       await a.shot('change-shown');
+      await sleep(500);
       await a.tap(['Save the order']);
       await until(
         async () => orderNumber(11).totalPaise,

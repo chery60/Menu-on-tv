@@ -1,13 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { Busy, Feedback, primary } from '@/components/owner/ui';
 import { rupees } from '../guest/cart';
 import { focusOn, isLost } from '../offline/use-goes-on';
 import { reachable } from './use-fresh';
 
-/** A tap this soon after the news was on its way before it. */
+/** A tap this soon after "Show what changed" went was meant for it: nobody reads a new total that fast. */
 export const LATE_TAP_MS = 500;
 
 export interface Changes {
@@ -17,6 +17,9 @@ export interface Changes {
   readonly refused: () => void;
   readonly clear: () => void;
   readonly show: () => void;
+  readonly buttonGone: () => void;
+  /** Asked before anything is sent, by finger or key. */
+  readonly isLateTap: () => boolean;
 }
 
 /** After a refusal: the page as it is now, when someone asks for it. By itself it never refreshes under what is typed. */
@@ -24,6 +27,10 @@ export function useChanges(): Changes {
   const router = useRouter();
   const [stage, setStage] = useState<Changes['stage']>('none');
   const [isLoading, start] = useTransition();
+  const goneAt = useRef(-Infinity);
+  const buttonGone = useCallback(() => {
+    goneAt.current = performance.now();
+  }, []);
   return {
     stage,
     isLoading,
@@ -38,6 +45,8 @@ export function useChanges(): Changes {
           setStage(can ? 'shown' : 'failed');
         });
       }),
+    buttonGone,
+    isLateTap: () => performance.now() - goneAt.current < LATE_TAP_MS,
   };
 }
 
@@ -49,30 +58,12 @@ export const totalNews = (message: string, beforePaise: number, nowPaise: number
   `${message.replace(TO_CHECK, '')} ${nowPaise === beforePaise ? `The total is still ${rupees(nowPaise)}.` : `This is the new total, ${rupees(nowPaise)}. It was ${rupees(beforePaise)}.`}`.replace(/\s+/g, ' ').trim();
 
 /** Why it was refused and the way to see what changed, above the button for the old amount. `news`: what to say instead once that is on the page. */
-export function ShowChanges({ changes: { stage, isLoading, show }, message, news }: { readonly changes: Changes; readonly message: string; readonly news: string | null }) {
+export function ShowChanges({ changes: { stage, isLoading, show, buttonGone }, message, news }: { readonly changes: Changes; readonly message: string; readonly news: string | null }) {
   const said = useRef<HTMLParagraphElement>(null);
   const isShown = news !== null;
   const button = useRef<HTMLButtonElement>(null);
-  const place = useRef<DOMRect | null>(null);
-  useLayoutEffect(() => {
-    if (button.current) place.current = button.current.getBoundingClientRect();
-  });
-  // With an order fewer on the page, the button that takes the money is where this one was. A second tap here isn't for it.
-  useLayoutEffect(() => {
-    if (!isShown) return;
-    const drop = (event: MouseEvent): void => {
-      const at = place.current;
-      if (!at || event.clientX <= at.left || event.clientX >= at.right || event.clientY <= at.top || event.clientY >= at.bottom) return;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    window.addEventListener('click', drop, true);
-    const over = setTimeout(() => window.removeEventListener('click', drop, true), LATE_TAP_MS);
-    return () => {
-      clearTimeout(over);
-      window.removeEventListener('click', drop, true);
-    };
-  }, [isShown]);
+  // Also when it goes without news: whatever is below it moves up.
+  useLayoutEffect(() => (isShown ? undefined : buttonGone), [isShown, buttonGone]);
   // The button that was tapped is gone, or was off while we waited: carry on from what came of it.
   useEffect(() => {
     if (!isLost()) return;

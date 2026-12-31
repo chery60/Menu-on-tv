@@ -235,6 +235,7 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
   };
 
   const send = (): void => {
+    if (changes?.isLateTap()) return;
     setBefore({ left, draft, duePaise });
     const request = {
       orderIds: chosen.map((order) => order.orderId),

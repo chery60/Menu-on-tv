@@ -386,26 +386,49 @@ describe('while something is typed, whatever the line does', () => {
     expect(document.activeElement).toBe(buttons('Show what changed')[0]);
   });
 
-  it.each(['Send to kitchen', 'Send and take payment'])('takes no late tap for "%s" when the new total comes by itself', async (name) => {
+  /** Tapped at once it does nothing, and half a second later it works the first time. */
+  const waitsFor = async (name: string, action: () => Promise<object>): Promise<void> => {
+    tap(name);
+    expect(action).toHaveBeenCalledOnce();
+    await new Promise((done) => setTimeout(done, LATE_TAP_MS));
+    tap(name);
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(2));
+  };
+
+  it.each([
+    ['Send to kitchen', false],
+    ['Send and take payment', false],
+    // Then there is no news, and the button moves up all the same.
+    ['Send to kitchen', true],
+  ])('takes no late tap on "%s" when the newer menu comes by itself, one more dish added: %s', async (name, isMore) => {
     keepSnapshot({ savedAt: '2026-12-29T06:00:00.000Z' });
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 48));
     const action = vi.fn().mockResolvedValue(REFUSED);
     const older = { ...menu, categories: [{ ...menu.categories[0], dishes: [dish('coffee', 'Cold coffee', 11_000)] }] } as unknown as CounterMenu;
     render(page(action, null, older));
     tap(/Veg ?Cold coffee/);
     tap('Send to kitchen');
     await screen.findByRole('button', { name: 'Show what changed' });
+    if (isMore) tap('One more Cold coffee');
     act(() => {
       keepSnapshot({ savedAt: '2026-12-29T07:05:00.000Z' });
       window.dispatchEvent(new StorageEvent('storage', { key: null }));
     });
-    await screen.findByText(/This is the new total, ₹120/);
-    fireEvent.click(buttons(name)[0], { clientX: 150, clientY: 120 });
-    expect(action).toHaveBeenCalledOnce();
-    await new Promise((done) => setTimeout(done, LATE_TAP_MS));
-    fireEvent.click(buttons(name)[0], { clientX: 150, clientY: 120 });
-    await waitFor(() => expect(action).toHaveBeenCalledTimes(2));
-    vi.restoreAllMocks();
+    await waitFor(() => expect(buttons('Show what changed')).toHaveLength(0));
+    expect(screen.queryAllByText(/This is the new total, ₹120/)).toHaveLength(isMore ? 0 : 1);
+    await waitsFor(name, action);
+  });
+
+  it('takes no late tap on "Save the order" after a refused change', async () => {
+    const action = vi.fn().mockResolvedValue(REFUSED);
+    const { rerender } = show(action, open);
+    tap(/Veg ?Chai/);
+    tap('Save the order');
+    await screen.findByRole('button', { name: 'Show what changed' });
+    tap('Show what changed');
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    rerender(page(action, open, priced(4_000)));
+    await screen.findByText(/This is the new total/);
+    await waitsFor('Save the order', action);
   });
 
   it('gets prices and sold out from this device when it has them newer than the page', async () => {
