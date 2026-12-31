@@ -215,6 +215,20 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(ticketOf(await board(), number).cooking).toBe(true);
     });
 
+    // Finding (31 Dec 2026): its ticket, its bill and the page called it KTP-1, but only our number is anywhere once it is sent.
+    it.fails.each([
+      ['waiting, not told', false, false],
+      ['started, not told', true, false],
+      ['started, told', true, true],
+    ])('has the reference that is on paper beside its number, in Orders and on the display (6; Back, The number comes now): %s', async (_name, started, told) => {
+      const { secret, number } = await live();
+      if (started) await start(number);
+      const sale = taking(sold('dosa'), START, { secret, told });
+      await record(sale);
+      expect((await rows())[0]).toMatchObject({ number, offline: { ref: sale.ref } });
+      expect(ticketOf(await board(), number)).toMatchObject({ ref: sale.ref });
+    });
+
     it('stays Ready when it is ready', async () => {
       const { secret, number } = await live();
       await tap(cafe.kitchen, { type: 'done', lineIds: linesOf(ticketOf(await board(), number)) });
