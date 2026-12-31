@@ -49,7 +49,7 @@ What we can't record waits here, with what was taken, when and how. Every owner 
 | Already paid | "Order 12 is already paid, bill 31. This device also took ₹340 by UPI." | Open the bill. Give the money back if the guest paid twice. Take any rounds still unpaid in Orders. |
 | Amount changed | "Order 12 is now ₹280. You took ₹340." | Take the payment in Orders at the new amount, and settle the difference with the guest. |
 | Cancelled | "Order 12 was cancelled. You took ₹340." | Give the money back, or enter a new order if they ate. |
-| Discount not allowed | "You can't give a discount." | An owner signs in here, or allows staff discounts, then **Try again**. |
+| Discount not allowed | Staff: "You can't give a discount." Owner: "Staff gave 10% off." | Staff: an owner signs in here, or allows staff discounts, then **Try again**. Owner: **Allow this discount**, which sends it again. |
 | Anything else | "We couldn't record this", and why | **Try again** |
 
 Each one also has **It's sorted out**, which asks a second time and says the payment won't be in the takings. Nothing else removes it. Only an owner can tap it, because money was taken; staff see "Ask an owner". The founder can change that.
@@ -58,7 +58,31 @@ Each one also has **It's sorted out**, which asks a second time and says the pay
 A kitchen display that hears the counter without internet; seeing another device's unsent sales, so takings are short until it sends; changing the dishes of a saved order (cancel it and take a new one); splitting a table's bill. No GST rule: how bills made in a cut must be numbered is question 3 for the accountant ([roadmap](../roadmap-pos.md)).
 
 ## Design
-Design writes this. At a glance the owner must be able to tell: whether there is internet, what still works, how many sales wait to be sent, which orders the kitchen hasn't been told about, and what needs a look.
+**Direction:** the counter staff know, with the parts that need the internet taken away. Nobody learns a second till in a rush, so it reuses the dish picker, the order's panel, the payment sheet, "Tables to pay" and the slips.
+
+At a glance the owner can tell:
+
+| Question | Where |
+| --- | --- |
+| Is there internet? | The owner bar's own row turns into "No internet." and **Carry on without internet**. It is the same height, so nothing moves under a finger. On the page for a cut it is always at the top right. |
+| What still works? | "What works without internet", under the lists. Open until the first sale, closed after. |
+| How many wait? | One line under the title: "3 sales saved on this device, waiting for the internet. Don't clear this browser's data." |
+| Which orders hasn't the kitchen heard of? | "Tell the kitchen": a card each, with the reference as large as an order's number. |
+| What needs a look? | A card each: what happened, what was taken, and the one step that helps. In a cut it is below "Tell the kitchen", because food can't wait; with internet it is above. |
+
+**After a save** the page's title makes way for what was saved, with one chilli button: the next thing to do. That is "I've told the kitchen", then "Take payment" for takeaway, or "New order" for a table, since a table goes on ordering. An order or payment that may have reached us says so in a marked box above the buttons.
+
+**Layout.** At 375px: one column, and after a save the buttons are in view without scrolling, also on a phone 667px tall. On a computer: the kitchen and what needs a look on the left, money on the right.
+
+**States.**
+- *Not saved* (storage full or blocked): the order and the payment stay as typed, and the message under the button begins "This order isn't saved."
+- *No menu on this device:* it says so, and to open Orders once with internet. Nothing pretends to work.
+- *Sent:* "Paid. Slip KTP-2 is now bill 11."
+- *Cancelled:* "Order KTP-1 is cancelled. Tell the kitchen to stop."
+- *Can't be read:* shown under "Needs a look" with its slip's reference when we can find it.
+- *Long names, notes and Hindi* wrap. A guest's note is in a box, on the card and on the paper.
+
+**On Orders and Bills** what the owner should notice is one plain line under the sale: "A price or a name differs from your menu. Arrived 31 Dec, 9:10 am." An order cancelled on the device also says whether the kitchen had been told. It is never on the guest's paper.
 
 ## Data it touches
 - **On the device:** the menu, promos, tables, bill details and unpaid orders without guests' names, removed on signing out (a guest's note only for a Pay first order the kitchen hasn't had); and each unsent sale until it is sent or sorted out. A takeaway name goes with its sale.
@@ -83,7 +107,7 @@ Design writes this. At a glance the owner must be able to tell: whether there is
 9. An order from before the cut, paid in it, makes one bill for that order. With Pay first on, the page asks about the kitchen: told, the order arrives as served; not told, it rings. Paid or sent after the time an unpaid order closes, it is still recorded.
 10. A table paid on two devices makes one bill. The second payment is under "Needs a look" with the first bill's number.
 11. If the kitchen ran out of a dish, or the order was cancelled, after it was paid in the cut, "Needs a look" shows what was taken and what the order is now.
-12. Staff without permission see no discount. If it is taken away during the cut, the payment waits until an owner signs in and taps Try again.
+12. Staff without permission see no discount. If it is taken away during the cut, the payment waits until an owner signs in and taps Allow this discount.
 13. A sale at 3:55 am, sent at 4:10, counts in the day before. An evening payment sent the next morning is recorded on the evening's day.
 14. An order the kitchen wasn't told about rings as new when sent within minutes. Sent over 2 hours later it doesn't ring, and staff are told which it was. An order told in the cut never rings.
 15. With the printer off, the order stays marked as not told.
