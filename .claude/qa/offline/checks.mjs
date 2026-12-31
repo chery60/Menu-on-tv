@@ -1915,7 +1915,6 @@ const CHECKS = {
       }
     console.log(`      (the page went to the one for a cut ${moved} of 12 times)`);
   },
-  // Fails since it was written (31 December 2026): the live page turns into Next's black "This page couldn't load" until someone taps Reload.
   'torn: the line goes in the middle of a refresh': async () => {
     await stage();
     const a = await Device.open('a');

@@ -32,8 +32,6 @@
 - **STOPPED**: something the check needs isn't on the page, often because its words changed. They are all in `words.mjs`: `PRD` holds the PRD's own words, so a change there is a finding.
 - **BROKE**: the script itself failed.
 
-`torn` fails today, and that is a finding: when the line goes while a refresh is arriving, the live page turns into Next's black "This page couldn't load". Nothing is lost, and Reload opens the page for a cut.
-
 Pictures go to `shots/<check>/` in the work folder. Each run starts a made-up café at 1:05 pm on 30 December 2026 (`seed.mjs`), with sign-ins made up there. It never reads `data/`. It stops only what it started.
 
 It can't check Safari, a real printer or a really slow line. PRD check 23 needs a person.
