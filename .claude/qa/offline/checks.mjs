@@ -148,7 +148,7 @@ const valueOf = (d, label) =>
     );
   }, label);
 /** Runs in a page before its own code: taps the table's payment the moment it can be tapped, and notes for how long it could. */
-function watchOffers(name) {
+function watchOffers(name, isTapped = true) {
   window.__offers = { shown: 0, tappable: 0, opened: false };
   const button = () => [...document.querySelectorAll('button')].find((e) => /Take (the )?payment/.test(e.innerText) && (e.closest('li, article') ?? e).innerText.includes(name));
   let last = performance.now();
@@ -159,12 +159,72 @@ function watchOffers(name) {
     // Before the page has woken up, a tap does nothing.
     if (found && Object.keys(found).some((key) => key.startsWith('__reactProps'))) {
       window.__offers.tappable += at - last;
-      if (!window.__offers.opened) found.click();
+      if (isTapped && !window.__offers.opened) found.click();
     }
     last = at;
     if (document.querySelector('dialog[open]')) window.__offers.opened = true;
   }, 5);
 }
+/** Fills this browser's storage to the last byte, and keeps it so in this page until `makeRoom`. */
+const fillUp = (d) =>
+  d.page.evaluate(() => {
+    let n = Object.keys(localStorage).filter((key) => key.startsWith('fill-')).length;
+    const fill = () => {
+      if (localStorage.getItem('fill-stop')) return;
+      for (let size = 1 << 20; size > 0; size >>= 1)
+        for (;;) {
+          try {
+            localStorage.setItem(`fill-${(n += 1)}`, 'x'.repeat(size));
+          } catch {
+            break;
+          }
+        }
+    };
+    fill();
+    window.__filling ??= setInterval(fill, 100);
+    try {
+      localStorage.setItem('room-for', 'x');
+      localStorage.removeItem('room-for');
+      return false;
+    } catch {
+      return true;
+    }
+  });
+const makeRoom = (d) =>
+  d.page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) if (key.startsWith('fill-')) localStorage.removeItem(key);
+    localStorage.setItem('fill-stop', '1');
+  });
+const notes = (d) => d.page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('menuontv.paying.')).length);
+/** Taps that spot every 40 ms, until `ms` after the news is there. */
+const hammer = async (d, ms, slip = 0) => {
+  const button = await d.find(['Show what changed']);
+  if (!button) throw new Stopped('No “Show what changed”.');
+  const box = await button.boundingBox();
+  const [x, y] = slip ? [box.x + box.width / 2, box.y + box.height - 4] : [box.x + box.width / 2, box.y + box.height / 2];
+  await d.page.evaluate(() => {
+    window.__news = null;
+    window.__landed = [];
+    const look = () => {
+      if (/This is the new total|The total is still/.test(document.body.innerText)) window.__news = performance.now();
+      else requestAnimationFrame(look);
+    };
+    look();
+    window.addEventListener(
+      'pointerdown',
+      (event) => window.__news && window.__landed.push([Math.round(performance.now() - window.__news), event.target.closest('button')?.innerText ?? '']),
+      true,
+    );
+  });
+  const end = Date.now() + 15_000;
+  for (let n = 0; ; n += 1) {
+    await d.page.mouse.click(x, y + (n > 0 ? slip : 0));
+    if (Date.now() > end || (await d.page.evaluate((after) => window.__news !== null && performance.now() - window.__news > after, ms))) break;
+    await sleep(40);
+  }
+  await d.shot('after-the-taps');
+  return d.page.evaluate(() => window.__landed);
+};
 const takeLive = async (d, dishes, options) => {
   await d.ready('/studio/orders/new');
   await fillOrder(d, dishes, options);
@@ -2209,6 +2269,323 @@ const CHECKS = {
         await late.shot('look', true);
         await a.close();
         await b.close();
+      }
+  },
+  'noroom: a payment on a full device, its answer lost and its page closed': async () => {
+    // `room` comes back never, before it is sent, or while its answer is on its way.
+    for (const what of ['we have it', 'it never arrived', 'another device was paid'])
+      for (const tabs of [1, 2])
+        for (const room of ['never', 'before', 'halfway']) {
+          const when = `${what}, ${tabs} tab${tabs > 1 ? 's' : ''}, room ${room}`;
+          const had = what === 'we have it',
+            twice = what === 'another device was paid';
+          await stage();
+          const a = await Device.open('a');
+          const b = twice ? await Device.open('b') : null;
+          await b?.ready();
+          await a.ready();
+          await line('block?path=/api/studio/offline&method=POST');
+          await line(`hold?path=/studio/orders&forward=${had ? 1 : 0}`);
+          await pay(a, BEFORE.table, { Cash: BEFORE.rupees });
+          await until(
+            () => passed(had ? 'held, and the server had it' : 'held /studio/orders'),
+            (count) => count > 0,
+            10_000,
+          );
+          await line('hold?path=/nowhere');
+          yes(`${when}: the storage is full`, await fillUp(a));
+          same(`${when}: the payment is noted`, await notes(a), 1);
+          if (twice) {
+            await pay(b, BEFORE.table, { UPI: BEFORE.rupees });
+            await recordedBy(0, 1, 8_000);
+            await finish(b);
+            await a.page.bringToFront();
+          }
+          const front = a.page;
+          const open = [];
+          for (let n = 0; n < tabs; n += 1) {
+            const next = await a.tab();
+            await next.evaluateOnNewDocument(watchOffers, BEFORE.table, false);
+            next.on('response', (reply) => {
+              if (reply.request().method() === 'POST' && reply.url().includes('/api/studio/offline') && reply.ok())
+                yes(`${when}: the answer carries our time`, Math.abs(Date.parse(reply.headers()['x-server-time']) - now()) < 10_000);
+            });
+            open.push(next);
+          }
+          await front.close({ runBeforeUnload: false });
+          await Promise.all(open.map((page) => page.goto(`${LINE}/studio/orders`, { waitUntil: 'domcontentloaded' })));
+          for (const page of open) {
+            a.page = page;
+            await page.bringToFront();
+            await fillUp(a);
+          }
+          await line('unhold');
+          await sleep(4_000);
+          same(`${when}: still noted, and nothing more is recorded`, [await notes(a), recorded().bills.length], [1, had || twice ? 1 : 0]);
+          await a.shot('noted', true);
+          if (room === 'before') await makeRoom(a);
+          if (room === 'halfway') await line('hold?path=/api/studio/offline&forward=1');
+          await line('unblock');
+          if (room === 'halfway') {
+            const before = await passed('held, and the server had it');
+            await until(
+              () => passed('held, and the server had it'),
+              (count) => count > before,
+              40_000,
+            );
+            await makeRoom(a);
+            await line('unhold');
+          }
+          // Each tab gets its turn in front, as a hidden one waits.
+          for (let n = 0; n < 4; n += 1)
+            for (const page of open) {
+              await page.bringToFront();
+              await sleep(12_000 / tabs);
+            }
+          same(
+            `${when}: one bill, paid once`,
+            [recorded().bills.map((bill) => [bill.orderNumbers, bill.totalPaise]), recorded().payments.map(({ method, paise }) => [method, paise])],
+            [[[[11], 26_000]], [[twice ? 'upi' : 'cash', 26_000]]],
+          );
+          let seen = 0;
+          for (const [n, page] of open.entries()) {
+            a.page = page;
+            await page.bringToFront();
+            await sleep(500);
+            const { tappable } = await page.evaluate(() => window.__offers);
+            yes(`${when}: tab ${n + 1} never offered the payment (${Math.round(tappable)} ms)`, tappable < 1_000);
+            await a.go('/studio/orders', 3_000);
+            yes(`${when}: nor after a reload`, !(await offers(a, BEFORE.table)));
+            await a.shot(`tab-${n + 1}`, true);
+            if (!twice) {
+              yes(`${when}: nothing needs a look`, !PRD.needsLook.test(await a.text()));
+              continue;
+            }
+            await says(a, PRD.needsLook, `${when}: tab ${n + 1} says it needs a look`, 30_000);
+            await openLook(a);
+            await says(a, /Order 11 is already paid/, `${when}: the card says it is paid`, 30_000);
+            await says(a, 'If the guest paid twice, give the money back.', `${when}: and what to do`);
+            await says(a, /This device took ₹260 by cash at 1:\d\d pm/, `${when}: and what was taken`);
+            yes(`${when}: no number nobody has`, !/[A-Z]{3}-\d{6,}/.test(await a.text()));
+            await a.shot(`look-${n + 1}`, true);
+            seen += 1;
+          }
+          if (twice) {
+            await a.tap(PRD.sorted);
+            await sleep(500);
+            await a.tap(GUESS.confirmSorted);
+            await sleep(1_500);
+            await a.go('/studio/orders', 15_000);
+            yes(`${when}: once it is sorted out it doesn't come back`, seen > 0 && !PRD.needsLook.test(await a.text()));
+          }
+          same(`${when}: still paid once`, recorded().payments.length, 1);
+          await a.close();
+          await b?.close();
+        }
+
+    // In a cut, the page for it says that we don't know.
+    await stage();
+    const a = await Device.open('a');
+    await a.ready();
+    await line('hold?path=/studio/orders&forward=0');
+    await pay(a, BEFORE.table, { Cash: BEFORE.rupees });
+    await until(
+      () => passed('held /studio/orders'),
+      (count) => count > 0,
+      10_000,
+    );
+    await fillUp(a);
+    const front = a.page;
+    a.page = await a.tab();
+    await line('cut');
+    await line('unhold');
+    await line('cut');
+    await front.close({ runBeforeUnload: false });
+    await offline(a);
+    await fillUp(a);
+    await sleep(2_000);
+    await says(a, "We don't know if this payment reached us: ₹260 by cash for order 11.", 'in a cut: the card says so', 25_000);
+    await says(a, 'Not confirmed in your orders or takings yet.', 'in a cut: and the line above it');
+    yes('in a cut: it is not offered', !(await offers(a, BEFORE.table)));
+    await a.shot('in-the-cut', true);
+    await line('up');
+    await recordedBy(0, 1, 60_000);
+    await sleep(3_000);
+    same(
+      'in a cut: recorded once the line is back',
+      recorded().payments.map(({ method, paise }) => [method, paise]),
+      [['cash', 26_000]],
+    );
+    yes('in a cut: then the card is gone', !(await a.text()).includes("We don't know if this payment"));
+    await a.shot('back', true);
+  },
+  // Without room for even a note, one that never arrived is gone with its page: nothing says so, and the guest is asked again. This only says what happens.
+  'nonote: a payment on a device that was full before it, its answer lost': async () => {
+    for (const had of [true, false])
+      for (const leave of [false, true]) {
+        const when = `${had ? 'we have it' : 'it never arrived'}, the page ${leave ? 'closed' : 'stays'}`;
+        await stage();
+        const a = await Device.open('a');
+        await a.ready();
+        yes(`${when}: the storage is full`, await fillUp(a));
+        await line('block?path=/api/studio/offline&method=POST');
+        await line(`hold?path=/studio/orders&forward=${had ? 1 : 0}`);
+        await pay(a, BEFORE.table, { Cash: BEFORE.rupees });
+        await until(
+          () => passed(had ? 'held, and the server had it' : 'held /studio/orders'),
+          (count) => count > 0,
+          10_000,
+        );
+        const noted = await notes(a);
+        await says(a, PRD.recording, `${when}: it asks to keep the page open`);
+        yes(
+          `${when}: the browser asks before the page goes`,
+          await a.page.evaluate(() => {
+            const leaving = new Event('beforeunload', { cancelable: true });
+            window.dispatchEvent(leaving);
+            return leaving.defaultPrevented;
+          }),
+        );
+        // The line goes, so Chrome can't send it again by itself.
+        await line('cut');
+        if (leave) {
+          const front = a.page;
+          a.page = await a.tab();
+          await front.close({ runBeforeUnload: false });
+        }
+        await line('unhold');
+        await sleep(leave ? 0 : 16_000);
+        const said = leave ? '' : (await a.text()).match(/That didn't reach us[^.]*\.[^.]*\.|We got no answer[^.]*\.|not saved[^.]*\./)?.[0];
+        await a.shot('said', true);
+        await line('up');
+        if (!leave) {
+          // Staff try again on the same sheet.
+          await a.tap(GUESS.savePayment);
+          await sleep(3_000);
+          same(
+            `${when}: trying again gives one bill, paid once`,
+            recorded().payments.map(({ method, paise }) => [method, paise]),
+            [['cash', 26_000]],
+          );
+          await a.shot('again', true);
+        }
+        await line('unblock');
+        await a.go('/studio/orders', 25_000);
+        console.log(
+          `      (${when}: ${noted} notes; ${said ? `the page says “${said}”; ` : ''}${recorded().bills.length} bills; after a reload ${(await offers(a, BEFORE.table)) ? 'offered again' : 'not offered'})`,
+        );
+        yes(`${when}: at most one bill`, recorded().bills.length <= 1);
+        if (had) same(`${when}: one bill, and not offered`, [recorded().bills.length, await offers(a, BEFORE.table)], [1, false]);
+        await a.shot('after', true);
+        await a.close();
+      }
+  },
+  'latetap: more taps on “Show what changed” never take the money': async () => {
+    for (const size of [{}, { width: 375, height: 760 }]) {
+      const on = size.width ? 'phone' : 'computer';
+      // Two rounds at Table 7. The second is taken off while the payment is open.
+      await stage();
+      const b = await Device.open('b');
+      const second = await takeLive(b, [['Vada pav', 1]], { table: BEFORE.table });
+      const a = await Device.open(`a-${on}`, size);
+      await a.ready();
+      await a.tap(LIVE.takePayment, { near: BEFORE.table });
+      same(`${on}: both rounds are to pay`, await asked(a), 305);
+      // UPI asks nothing more, so on a phone "Record" moves up to where the button was.
+      await a.tap(['UPI'], { exact: true });
+      await kitchenTap({ type: 'unavailable', lineId: second.lines[0].id });
+      await a.tap(GUESS.savePayment);
+      await says(a, 'Show what changed', `${on}: it is refused`);
+      const landed = await hammer(a, 330);
+      const onRecord = landed.filter(([, name]) => /Record/.test(name));
+      console.log(`      (${on}, payment: ${landed.length} taps after the news, ${onRecord.length} of them on “Record”, the last at ${onRecord.at(-1)?.[0]} ms)`);
+      // On a phone this size “Record” ends up just below that spot.
+      if (!size.width) yes(`${on}: taps did land on Record, so this proves something`, onRecord.length > 0);
+      await sleep(1_500);
+      same(`${on}: they recorded nothing`, [recorded().bills.length, recorded().payments.length], [0, 0]);
+      await says(a, '₹260', `${on}: the new total shows`);
+      await a.tap(GUESS.savePayment);
+      await recordedBy(0, 1, 8_000);
+      same(
+        `${on}: a tap a moment later records it, once`,
+        [recorded().bills.map((bill) => [bill.orderNumbers, bill.totalPaise]), recorded().payments.map(({ method, paise }) => [method, paise])],
+        [[[[11], 26_000]], [['upi', 26_000]]],
+      );
+      await a.close();
+      await b.close();
+      // One plain double click, without waiting for anything.
+      await stage();
+      const c = await Device.open(`c-${on}`, size);
+      await c.ready();
+      await c.tap(LIVE.takePayment, { near: BEFORE.table });
+      await c.tap(['Cash'], { exact: true });
+      await kitchenTap({ type: 'unavailable', lineId: 'o11:2' }, 'drinks').catch(() => kitchenTap({ type: 'unavailable', lineId: 'o11:2' }));
+      await c.tap(GUESS.savePayment);
+      const button = await c.find(['Show what changed']);
+      await button.click({ count: 2, delay: 30 });
+      await says(c, 'This is the new total, ₹140', `${on}, double click: the new total shows`);
+      await sleep(1_500);
+      same(`${on}, double click: nothing is recorded`, recorded().bills.length, 0);
+      await c.tap(GUESS.savePayment);
+      await recordedBy(0, 1, 8_000);
+      same(
+        `${on}, double click: then one payment`,
+        recorded().payments.map(({ paise }) => paise),
+        [14_000],
+      );
+      await c.close();
+    }
+  },
+  // Fails since it was written (31 December 2026): what is dropped is a tap on the very spot of the old button, and “Record” is a few pixels lower.
+  'slip: a second tap a few pixels lower than the first doesn’t take the money either': async () => {
+    for (const [on, size] of [
+      ['phone', { width: 375, height: 760 }],
+      ['wide phone', { width: 412, height: 860 }],
+      ['computer', {}],
+    ]) {
+      await stage();
+      const b = await Device.open('b');
+      const second = await takeLive(b, [['Vada pav', 1]], { table: BEFORE.table });
+      const a = await Device.open(`a-${on.replace(' ', '-')}`, size);
+      await a.ready();
+      await a.tap(LIVE.takePayment, { near: BEFORE.table });
+      await a.tap(['UPI'], { exact: true });
+      await kitchenTap({ type: 'unavailable', lineId: second.lines[0].id });
+      await a.tap(GUESS.savePayment);
+      await says(a, 'Show what changed', `${on}: it is refused`);
+      const landed = await hammer(a, 330, 8);
+      await sleep(1_500);
+      console.log(
+        `      (${on}: taps ${landed.map(([at, name]) => `${at} ms “${name}”`).join(', ')}; ${recorded().payments.length} payments of ${recorded().payments.map(({ paise }) => paise / 100)})`,
+      );
+      same(`${on}: nothing is recorded`, recorded().payments.length, 0);
+      await a.shot('then');
+      await a.close();
+      await b.close();
+    }
+  },
+  'early: a page that stops loading halfway opens the page for a cut when it is reloaded': async () => {
+    await stage();
+    const a = await Device.open('a');
+    for (const path of ['/studio/orders', '/studio/orders/new'])
+      for (const at of [0.02, 0.1, 0.3, 0.5, 0.7, 0.9]) {
+        const when = `${path}, ${Math.round(at * 100)}% of the page came`;
+        await line('up');
+        await a.ready();
+        const before = await passed('torn');
+        await line(`tear?path=${path}&at=${at}&load=1`);
+        await a.go(path, 14_000);
+        yes(`${when}: it did stop there`, (await passed('torn')) > before);
+        const text = await a.text();
+        await a.shot(`stopped-${path.split('/').at(-1)}-${Math.round(at * 100)}`);
+        const alone = a.page.url().includes(GUESS.offlinePage);
+        console.log(`      (${when}: ${a.page.url().replace(LINE, '')} says “${text.slice(0, 110)}”)`);
+        await a.page.reload({ waitUntil: 'domcontentloaded' }).catch(() => undefined);
+        yes(
+          `${when}: ${alone ? 'it went by itself, and a reload' : 'a reload'} shows the page for a cut`,
+          (await a.sees(PRD.noInternet, 14_000)) && a.page.url().includes(GUESS.offlinePage),
+        );
+        yes(`${when}: with what is to pay`, await offers(a, BEFORE.table));
       }
   },
   'changed: a refused order, change or payment shows what changed, with what was typed still there': async () => {

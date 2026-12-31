@@ -1,6 +1,6 @@
 # Browser checks for billing without internet (MT-115)
 
-42 checks written from the PRD's "How we'll know it works": a real Chrome, a production build and a line to it that can be cut. Not Chrome's own offline switch, which doesn't reach the service worker.
+47 checks written from the PRD's "How we'll know it works": a real Chrome, a production build and a line to it that can be cut. Not Chrome's own offline switch, which doesn't reach the service worker.
 
 ## Run it
 
@@ -20,7 +20,7 @@
 3. From this folder:
 
    ```sh
-   APP_DIR=/tmp/offline-build QA_WORK=/tmp/offline-work node checks.mjs             # all, about 50 minutes
+   APP_DIR=/tmp/offline-build QA_WORK=/tmp/offline-work node checks.mjs             # all, about 85 minutes; noroom alone takes 25
    APP_DIR=/tmp/offline-build QA_WORK=/tmp/offline-work node checks.mjs 5 7 change  # only these
    ```
 
@@ -31,6 +31,8 @@
 - **PASS**, or **FAIL**: an answer was wrong, with what was expected and what came.
 - **STOPPED**: something the check needs isn't on the page, often because its words changed. They are all in `words.mjs`: `PRD` holds the PRD's own words, so a change there is a finding.
 - **BROKE**: the script itself failed.
+
+`slip` fails today, and that is a finding: after "Show what changed", a second tap a few pixels lower than the first lands on "Record" and takes the money.
 
 Pictures go to `shots/<check>/` in the work folder. Each run starts a made-up café at 1:05 pm on 30 December 2026 (`seed.mjs`), with sign-ins made up there. It never reads `data/`. It stops only what it started.
 

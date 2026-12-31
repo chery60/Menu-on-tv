@@ -6,7 +6,7 @@
 //   same moment, as Chrome sends a request again by itself when a used connection ends without an answer   /log  what passed
 import http from 'node:http';
 const [listen, target] = process.argv.slice(2).map(Number);
-// /tear?path=/x&at=0.5  the next refresh of that page (a GET with an rsc header, or with method=POST an action) gets that part of its answer,
+// /tear?path=/x&at=0.5  the next refresh of that page (a GET with an rsc header, with load=1 the page itself, with method=POST an action) gets that part of its answer,
 //   and then the line goes
 let tear = null;
 // /hold?path=/x&forward=1  matching POSTs get no answer and no end, with forward=1 after the server had them   /unhold ends them
@@ -47,7 +47,12 @@ const server = http.createServer((req, res) => {
       });
       return;
     }
-    if (tear && req.method === tear.method && (req.method === 'POST' || (req.headers.rsc && !req.headers['next-router-prefetch'])) && req.url.split('?')[0] === tear.path) {
+    if (
+      tear &&
+      req.method === tear.method &&
+      (req.method === 'POST' || (tear.load ? !req.headers.rsc && /text\/html/.test(req.headers.accept) : req.headers.rsc && !req.headers['next-router-prefetch'])) &&
+      req.url.split('?')[0] === tear.path
+    ) {
       const { at } = tear;
       tear = null;
       const parts = [];
@@ -86,7 +91,7 @@ http
       return res.end('hold\n');
     }
     if (u.pathname === '/tear') {
-      tear = { path: u.searchParams.get('path'), at: Number(u.searchParams.get('at') ?? 0.5), method: u.searchParams.get('method') ?? 'GET' };
+      tear = { path: u.searchParams.get('path'), at: Number(u.searchParams.get('at') ?? 0.5), method: u.searchParams.get('method') ?? 'GET', load: u.searchParams.has('load') };
       return res.end('tear\n');
     }
     if (u.pathname === '/unhold') {
