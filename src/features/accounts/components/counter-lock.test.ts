@@ -4,6 +4,7 @@ import { createElement, Fragment, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sheet } from '@/features/menu/components/sheet';
 import { CounterLock, LOCK_AFTER_MS } from './counter-lock';
+import { setLocked } from './locked';
 import type { NameTag, PinAnswer } from './who-here';
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -19,12 +20,12 @@ const people: readonly NameTag[] = [
 const actions = { leave: vi.fn(async () => undefined), enter: vi.fn(async (): Promise<PinAnswer> => ({ status: 'in' })), pickOwn: vi.fn(async () => null), pickByName: vi.fn() };
 
 /** A page with something half typed, and a sheet that can be open over it. */
-function Page({ sheet = false, held = false }: { readonly sheet?: boolean; readonly held?: boolean }) {
+function Page({ sheet = false, held = false, isIn = true }: { readonly sheet?: boolean; readonly held?: boolean; readonly isIn?: boolean }) {
   const [isOpen, setIsOpen] = useState(sheet);
   return createElement(
     Fragment,
     null,
-    createElement(CounterLock, { restaurant: 'Masala Mornings', people, here: people[0], actions }),
+    createElement(CounterLock, { restaurant: 'Masala Mornings', people, here: isIn ? people[0] : null, actions }),
     createElement('main', null, createElement('h1', null, 'New order.'), createElement('input', { 'aria-label': 'Note' })),
     isOpen ? createElement(Sheet, { title: 'Take payment', held, onClose: () => setIsOpen(false) } as Parameters<typeof Sheet>[0], 'Total') : null,
   );
@@ -51,6 +52,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   net.isOn = true;
+  setLocked(false);
   vi.clearAllMocks();
   vi.useRealTimers();
 });
@@ -77,6 +79,20 @@ describe('the lock on a shared counter', () => {
     expect(screen.queryByRole('dialog', { name: 'Take payment' })).toBeNull();
     expect(locked()).toBe(false);
     expect(document.activeElement?.textContent).toBe('New order.');
+  });
+
+  it('covers the page that Back brings, and one that is loaded while nobody is in', async () => {
+    const { unmount } = render(createElement(Page));
+    tap(/^Switch person/);
+    unmount();
+    render(createElement(Page));
+    expect(locked()).toBe(true);
+    await comeIn(/^Ravi/);
+    expect(locked()).toBe(false);
+    cleanup();
+    render(createElement(Page, { isIn: false }));
+    expect(locked()).toBe(true);
+    expect(screen.queryByRole('button', { name: /^Switch person/ })).toBeNull();
   });
 
   it('stays when it is closed any other way', () => {

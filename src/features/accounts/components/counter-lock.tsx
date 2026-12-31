@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { goTo, useWork } from '@/features/orders/components/offline/carry-on';
 import { readDraft, useInternet } from '@/features/orders/offline';
+import { setLocked, useLocked } from './locked';
 import { SwitchCell } from './switch-cell';
 import { WhoHere, type NameTag, type PinAnswer } from './who-here';
 
@@ -22,9 +23,16 @@ export interface CounterActions {
 interface CounterLockProps {
   readonly restaurant: string;
   readonly people: readonly NameTag[];
-  readonly here: { readonly userId: string; readonly name: string };
+  /** Null when nobody is in: the page has nothing on it yet, and starts locked. */
+  readonly here: { readonly userId: string; readonly name: string } | null;
   readonly actions: CounterActions;
 }
+
+/** An order that has dishes and isn't sent: a new one, or the change to the one on this page. */
+const isOrderKept = (): boolean => [null, new URLSearchParams(window.location.search).get('order')].some((orderId) => {
+  const draft = readDraft(orderId);
+  return draft !== null && draft.cart.length + (draft.removed?.length ?? 0) > 0;
+});
 
 /** An answer about money is on its way, and it shows in a sheet that has to stay. */
 const isHeld = (): boolean => document.querySelector('dialog[data-held]') !== null;
@@ -37,7 +45,7 @@ export function CounterLock({ restaurant, people, here, actions }: CounterLockPr
   const router = useRouter();
   const isCut = useInternet() === false;
   const place = useWork()?.place ?? null;
-  const [isLocked, setIsLocked] = useState(false);
+  const isLocked = useLocked() || here === null;
   const [orderKept, setOrderKept] = useState(false);
   const [isReading, read] = useTransition();
   const lock = useRef<HTMLDialogElement>(null);
@@ -48,8 +56,8 @@ export function CounterLock({ restaurant, people, here, actions }: CounterLockPr
 
   const { leave } = actions;
   const cover = useCallback((): void => {
-    setOrderKept((readDraft()?.cart.length ?? 0) > 0);
-    setIsLocked(true);
+    setOrderKept(isOrderKept());
+    setLocked(true);
     void leave().catch(() => undefined);
   }, [leave]);
 
@@ -101,8 +109,8 @@ export function CounterLock({ restaurant, people, here, actions }: CounterLockPr
   }, [isShown, entered]);
 
   const goIn = (userId: string): void => {
-    setIsLocked(false);
-    if (userId === here.userId) {
+    setLocked(false);
+    if (userId === here?.userId) {
       // Closed by hand, so the browser gives the keyboard back to where it was.
       lock.current?.close();
       return setEntered(null);
@@ -115,7 +123,7 @@ export function CounterLock({ restaurant, people, here, actions }: CounterLockPr
 
   return (
     <>
-      <SwitchCell name={here.name} onSwitch={cover} />
+      {here ? <SwitchCell name={here.name} onSwitch={cover} /> : null}
       {isShown ? (
         <dialog
           ref={lock}
@@ -141,7 +149,7 @@ export function CounterLock({ restaurant, people, here, actions }: CounterLockPr
                 ? (userId) => {
                     actions.pickByName(userId);
                     // The page can't be read again for someone else, and the one for selling needs nothing from us.
-                    if (userId === here.userId) goIn(userId);
+                    if (userId === here?.userId) goIn(userId);
                     else goTo(place);
                   }
                 : undefined
