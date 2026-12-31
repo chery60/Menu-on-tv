@@ -163,6 +163,16 @@ describe('the order being taken', () => {
     expect(sessionStorage).toHaveLength(0);
   });
 
+  it('is still there when the menu came, or went, in between', () => {
+    localStorage.clear();
+    saveDraft(draft);
+    keepSnapshot();
+    expect(readDraft()).toEqual(draft);
+    saveDraft(draft);
+    localStorage.clear();
+    expect(readDraft()).toEqual(draft);
+  });
+
   it('is gone once cleared, and never shows at another restaurant', () => {
     saveDraft(draft);
     clearDraft();

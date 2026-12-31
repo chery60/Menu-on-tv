@@ -47,7 +47,10 @@ export function readDraft(): OrderDraft | null {
     return null;
   }
   const kept = parsed(keptSchema, text);
-  if (kept && Date.now() - kept.typedAt < KEPT_MS && kept.restaurantId === (readSnapshot()?.restaurantId ?? null)) return kept.draft;
+  const here = readSnapshot()?.restaurantId;
+  // Without a menu on this device we don't know whose it is, and the tab is still the same.
+  const isElsewhere = Boolean(kept?.restaurantId && here && kept.restaurantId !== here);
+  if (kept && !isElsewhere && Date.now() - kept.typedAt < KEPT_MS) return kept.draft;
   if (text !== null) clearDraft();
   return null;
 }
