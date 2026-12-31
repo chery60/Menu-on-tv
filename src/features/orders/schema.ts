@@ -74,7 +74,16 @@ export const orderSchema = z.object({
   payFirst: z.boolean(),
   paidAt: time.nullable(),
   /** What the guest paid for this order, after its share of any discount. Orders marked paid before there were bills have none. */
-  payment: z.object({ billId: id, billedPaise: paise, paidPaise: paise, refundedPaise: paise }).optional(),
+  payment: z
+    .object({
+      billId: id,
+      billedPaise: paise,
+      paidPaise: paise,
+      refundedPaise: paise,
+      /** The reference on the guest's paper, when the live page made the bill but its reply was lost: a bill never changes, so it is kept here (MT-115). */
+      slip: slipRefSchema.optional(),
+    })
+    .optional(),
   refundedAt: time.nullable(),
   /** Sent by the owner to try things out; never counted in sales. */
   test: z.boolean(),

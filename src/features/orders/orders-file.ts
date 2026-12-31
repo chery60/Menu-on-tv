@@ -3,7 +3,7 @@ import { JsonFileStore } from '@/lib/json-file-store';
 import { billPaymentSchema, billSchema, type Bill } from './bill';
 import type { CheckIns } from './board';
 import { DELETE_AFTER_MS, refundPaise, tick } from './lifecycle';
-import { admit, type BillDay, type BillWithPayments, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SettleRequest } from './orders-repository';
+import { admit, withSlip, type BillDay, type BillWithPayments, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SettleRequest, type Slips } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
 import { isUnpaid, type Refund } from './settle';
 import { isOver, ORDER_RATE_WINDOW_MS, orderSchema, type Order, type OrderState } from './schema';
@@ -23,6 +23,8 @@ type OrderRecord = z.infer<typeof recordSchema>;
 
 /** The one place an order's record is rewritten: the ready alert's address goes when the order ends. */
 const saved = (record: OrderRecord, order: Order): OrderRecord => ({ ...record, order, push: isOver(order.state) ? null : record.push });
+
+const slipsIn = ({ orders }: OrdersFile): Slips => new Map(orders.flatMap(({ order: { payment } }) => (payment?.slip ? [[payment.billId, payment.slip] as const] : [])));
 
 function swept(file: OrdersFile, now: Date): OrdersFile {
   const kept = file.orders.filter(({ order }) => now.getTime() - Date.parse(order.placedAt) < DELETE_AFTER_MS);
@@ -135,15 +137,17 @@ export class FileOrdersRepository implements OrdersRepository {
   async bill(restaurantId: string, billId: string): Promise<BillWithPayments | null> {
     const file = await this.store.read();
     const found = file.bills.find(({ bill }) => bill.restaurantId === restaurantId && bill.id === billId);
-    return found ? { bill: found.bill, payments: file.payments.filter((payment) => payment.billId === billId) } : null;
+    return found ? { bill: withSlip(found.bill, slipsIn(file)), payments: file.payments.filter((payment) => payment.billId === billId) } : null;
   }
 
   async billDay(restaurantId: string, day: string): Promise<BillDay> {
     const file = await this.store.read();
+    const slips = slipsIn(file);
     return {
       bills: file.bills
         .map((entry) => entry.bill)
         .filter((bill) => bill.restaurantId === restaurantId && bill.businessDay === day)
+        .map((bill) => withSlip(bill, slips))
         .sort((a, b) => b.number - a.number),
       payments: file.payments.filter((payment) => payment.restaurantId === restaurantId && payment.businessDay === day),
     };

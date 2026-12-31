@@ -28,6 +28,7 @@ export interface OrdersRepository {
   settle(request: SettleRequest, now: Date): Promise<Bill>;
   /** Records a refund with its order, or neither. The same key again changes nothing. False when there is no such order. */
   refund(restaurantId: string, orderId: string, key: string, giveBack: (order: Order) => Refund, now: Date): Promise<boolean>;
+  /** With the reference on the guest's paper as its `slip`, also when only its orders have it. So has `billDay`. */
   bill(restaurantId: string, billId: string): Promise<BillWithPayments | null>;
   /** One ordering day's bills, newest first, and the money that moved that day, for whichever day's bill. */
   billDay(restaurantId: string, day: string): Promise<BillDay>;
@@ -66,6 +67,14 @@ export interface BillDay {
   readonly bills: readonly Bill[];
   readonly payments: readonly BillPayment[];
 }
+
+/** The references that are kept on a bill's orders and not in the bill, by bill id. */
+export type Slips = ReadonlyMap<string, string>;
+
+export const withSlip = (bill: Bill, slips: Slips): Bill => {
+  const slip = bill.slip ?? slips.get(bill.id);
+  return slip ? { ...bill, slip } : bill;
+};
 
 export type PlaceOutcome = { readonly ok: true; readonly order: Order } | { readonly ok: false; readonly refusal: OrderRefusal };
 

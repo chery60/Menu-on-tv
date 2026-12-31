@@ -4,7 +4,7 @@ import { logger } from '@/lib/logger';
 import { billPaymentSchema, billSchema, type Bill, type BillPayment } from './bill';
 import type { CheckIns } from './board';
 import { DELETE_AFTER_MS, nextTickAt, refundPaise, tick } from './lifecycle';
-import { admit, type BillDay, type BillWithPayments, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SettleRequest } from './orders-repository';
+import { admit, withSlip, type BillDay, type BillWithPayments, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SettleRequest, type Slips } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
 import type { Refund } from './settle';
 import { ORDER_RATE_WINDOW_MS, orderSchema, type Order, type OrderState } from './schema';
@@ -45,6 +45,9 @@ const addPayment = (client: DocumentClient, { id, restaurantId, billId, kind, me
   client.query('INSERT INTO bill_payments (id, restaurant_id, bill_id, kind, method, paise, business_day, key, at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [id, restaurantId, billId, kind, method, paise, businessDay, key, at]);
 
 const toOrder = (row: Record<string, unknown>): Order => orderSchema.parse(row.body);
+
+/** How many ordering days an order can be older than its bill: it reaches us up to 7 days after it was sold, and can be paid for until that day is over. */
+const ORDER_BEFORE_BILL_DAYS = 8;
 
 /** Orders in Netlify Database. Placing takes a lock per restaurant; a move locks its own rows. */
 export class PostgresOrdersRepository implements OrdersRepository {
@@ -166,15 +169,27 @@ export class PostgresOrdersRepository implements OrdersRepository {
       this.pool.query('SELECT body FROM bills WHERE restaurant_id = $1 AND id = $2', [restaurantId, billId]),
       this.pool.query(`SELECT ${PAYMENT_COLUMNS} FROM bill_payments WHERE restaurant_id = $1 AND bill_id = $2 ORDER BY at, id`, [restaurantId, billId]),
     ]);
-    return bills.rows.length > 0 ? { bill: billSchema.parse(bills.rows[0].body), payments: payments.rows.map(toPayment) } : null;
+    if (bills.rows.length === 0) return null;
+    const bill = billSchema.parse(bills.rows[0].body);
+    return { bill: withSlip(bill, await this.slips(restaurantId, bill.businessDay)), payments: payments.rows.map(toPayment) };
   }
 
   async billDay(restaurantId: string, day: string): Promise<BillDay> {
-    const [bills, payments] = await Promise.all([
+    const [bills, payments, slips] = await Promise.all([
       this.pool.query('SELECT body FROM bills WHERE restaurant_id = $1 AND business_day = $2 ORDER BY number DESC', [restaurantId, day]),
       this.pool.query(`SELECT ${PAYMENT_COLUMNS} FROM bill_payments WHERE restaurant_id = $1 AND business_day = $2 ORDER BY at, id`, [restaurantId, day]),
+      this.slips(restaurantId, day),
     ]);
-    return { bills: bills.rows.map((row) => billSchema.parse(row.body)), payments: payments.rows.map(toPayment) };
+    return { bills: bills.rows.map((row) => withSlip(billSchema.parse(row.body), slips)), payments: payments.rows.map(toPayment) };
+  }
+
+  /** Those of one day's bills, in one query. The days let it use the index on them, instead of reading the month's orders. */
+  private async slips(restaurantId: string, day: string): Promise<Slips> {
+    const { rows } = await this.pool.query(
+      `SELECT body->'payment'->>'billId' AS bill_id, body->'payment'->>'slip' AS slip FROM orders WHERE restaurant_id = $1 AND business_day BETWEEN $2::date - $3::int AND $2::date AND body->'payment'->>'slip' IS NOT NULL`,
+      [restaurantId, day, ORDER_BEFORE_BILL_DAYS],
+    );
+    return new Map(rows.map((row) => [String(row.bill_id), String(row.slip)]));
   }
 
   async setPush(secretHash: string, push: PushTarget | null): Promise<boolean> {

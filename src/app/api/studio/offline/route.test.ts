@@ -5,10 +5,11 @@ import { placeCounterOrder } from '@/features/orders/counter';
 import { offlineSnapshotSchema, SERVER_TIME_HEADER, type OfflineOrder, type OfflinePayment, type OfflineSale, type OfflineSnapshot, type SaleRefusal, type SentOrder, type SentPayment } from '@/features/orders/offline-contract';
 import type { OrdersRepository } from '@/features/orders/orders-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
+import { billRows, billSlip } from '@/features/orders/print/slip';
 import type { Order } from '@/features/orders/schema';
 import { loadOrdersToday } from '@/features/orders/studio';
 import { boardOf, cart, changeOrdering, dishes, editMenu, linesOf, MINUTE, openCafe, pass, PRICES, setClock, setPrice, sellOut, START, tap, ticketOf, type Cafe } from '@/features/orders/verify-harness';
-import { closeStorage, openStorage, startPostgres, stopPostgres, storedText, STORES } from '@/features/orders/verify-storage';
+import { closeStorage, openStorage, startPostgres, stopPostgres, storedOrders, storedText, STORES } from '@/features/orders/verify-storage';
 import { getPromosRepository } from '@/features/promos/repository';
 import { promoInputSchema } from '@/features/promos/schema';
 import { generateToken, hashSecret } from '@/features/screens/tokens';
@@ -465,6 +466,49 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       const { id } = await live('dosa');
       const { data } = await send(payment([{ orderId: id }], 12_000, { discount: { kind: 'amount', value: 500, reason: 'Regular\u0000 \ud83c' }, payments: [{ method: 'cash', paise: 11_500 }] }));
       expect((await loadBill(cafe.restaurant, data.billId))?.bill.discount).toMatchObject({ reason: 'Regular \ufffd' });
+    });
+
+    describe('the live page took already, whose reply was lost', () => {
+      /** Paid on the live page, then sent from the device with the reference on the paper the guest got. */
+      const paidLive = async (orders: readonly Order[]): Promise<{ readonly billId: string; readonly resent: OfflinePayment }> => {
+        const totalPaise = orders.reduce((sum, order) => sum + order.totalPaise, 0);
+        const resent = payment(orders.map(({ id }) => ({ orderId: id })), totalPaise);
+        const bill = await takePayment(cafe.restaurant, { key: resent.key, orderIds: orders.map(({ id }) => id), leftOutIds: [], seenTotalPaise: totalPaise, discount: null, payments: resent.payments }, true, new Date());
+        expect((await loadBill(cafe.restaurant, bill.id))?.bill.slip).toBeUndefined();
+        return { billId: bill.id, resent };
+      };
+
+      it('has the reference beside its bill, in the list, on its page and in print, and sending it again changes nothing', async () => {
+        const { billId, resent } = await paidLive([await live('dosa', 0), await live('chai', 0)]);
+        const other = await paidLive([await live('idli')]);
+        expect((await send(resent)).data).toMatchObject({ billId });
+        const shown = async () => (await bills()).map((bill) => [bill.billId, bill.slip]);
+        expect(await shown()).toEqual([[other.billId, undefined], [billId, resent.ref]]);
+        const page = await loadBill(cafe.restaurant, billId);
+        expect(page && billRows(billSlip(page))).toContainEqual(expect.objectContaining({ text: `Slip ${resent.ref}` }));
+        const saved = JSON.stringify(await storedOrders());
+        pass(5);
+        for (const again of [resent, { ...resent, ref: 'ZZZ-9' }]) expect((await send(again)).data).toMatchObject({ billId });
+        expect(JSON.stringify(await storedOrders())).toBe(saved);
+        expect(await shown()).toEqual([[other.billId, undefined], [billId, resent.ref]]);
+      });
+
+      it('finds the reference for an order sold a week before', async () => {
+        const old = await send(sale('dosa', { minutesAgo: 7 * DAY, told: true }));
+        const { billId, resent } = await paidLive([await stored(old.data.orderId)]);
+        await send(resent);
+        expect(await bills()).toMatchObject([{ billId, slip: resent.ref }]);
+        expect((await loadBill(cafe.restaurant, billId))?.bill.slip).toBe(resent.ref);
+      });
+
+      it('leaves a bill that has its own reference as it is', async () => {
+        const made = payment([{ orderId: (await live('dosa')).id }], 12_000);
+        const { data } = await send(made);
+        const saved = JSON.stringify(await storedOrders());
+        await send({ ...made, ref: 'ZZZ-9' });
+        expect(JSON.stringify(await storedOrders())).toBe(saved);
+        expect(await bills()).toMatchObject([{ billId: data.billId, slip: made.ref }]);
+      });
     });
 
     it('for a Pay first order that is still open reaches the kitchen, unless it was told', async () => {

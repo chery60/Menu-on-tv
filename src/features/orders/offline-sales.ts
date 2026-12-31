@@ -147,10 +147,14 @@ async function recordPayment(restaurant: Restaurant, sale: OfflinePayment, isOwn
   const bill = await takePayment(restaurant, { key, orderIds, leftOutIds: [], seenTotalPaise, discount, payments }, isOwner, now, { at: takenAt, slip: ref, told }).catch((error: unknown) => refusedPayment(restaurant, error));
   // The live page may have taken this payment already, and sent the order to the kitchen: staff told them by hand since, so it isn't cooked twice.
   const isCookedAlready = (order: Order): boolean => told && order.payFirst && order.state === 'placed' && order.payment?.billId === bill.id;
+  const asPaid = (order: Order): Order => withReference(isCookedAlready(order) ? asServed(order, takenAt.toISOString()) : order, bill, ref);
   // Read afterwards, so a payment that is sent again says the same.
-  const paid = await getOrdersRepository().change(restaurant.id, orderIds, (order) => (isCookedAlready(order) ? asServed(order, takenAt.toISOString()) : order), now);
+  const paid = await getOrdersRepository().change(restaurant.id, orderIds, asPaid, now);
   return { billId: bill.id, number: bill.number, servedUntold: told ? [] : paid.filter(({ after }) => after.servedUntold).map(({ after }) => after.number) };
 }
+
+/** The live page made the bill, without the reference on the guest's paper. The first one that comes stays. */
+const withReference = (order: Order, bill: Bill, ref: string): Order => (bill.slip || order.payment?.billId !== bill.id || order.payment.slip ? order : { ...order, payment: { ...order.payment, slip: ref } });
 
 async function orderIdBySecret(restaurant: Restaurant, secret: string, now: Date): Promise<string> {
   const order = await getOrdersRepository().bySecret(hashSecret(secret), now);
