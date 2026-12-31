@@ -18,6 +18,7 @@ import { newOrderSecret } from '../guest/order-api';
 import { CANCEL_REASONS, agoText, where } from '../kitchen/board-view';
 import { paidHere } from '../offline/words';
 import { orderName, orderNames } from '../order-name';
+import { soldOfflineText } from '../sold-offline';
 import { groupOrders, isFinished, isOwed, isUrgent, stateText, tabIdOf, unpaidTabs, type OrderGroup, type Tab } from './order-groups';
 import { saySaved, useSaved } from './saved-order';
 import { useFresh } from './use-fresh';
@@ -32,6 +33,7 @@ const owedPaise = (order: OrderRow): number => order.refundPaise ?? order.totalP
 const refund = (order: OrderRow): string => rupees(owedPaise(order));
 /** With the reference on its paper, when it was taken without internet. */
 const named = ({ number, offline }: OrderRow) => ({ number, ref: offline?.ref });
+const noteOf = ({ placedAt, offline }: OrderRow, timeZone: string, saysSold?: boolean): string => (offline ? soldOfflineText({ ...offline, soldAt: placedAt }, timeZone, saysSold) : '');
 
 function Dishes({ order }: { readonly order: OrderRow }) {
   return (
@@ -118,7 +120,7 @@ function OrderSheet({ order, startWithCancel, move, onPay, onClose }: { readonly
   );
 }
 
-function OrderCard({ order, paidSlip, now, move, onOpen, onPay, onMoved }: { readonly order: OrderRow; readonly paidSlip: string | undefined; readonly now: number; readonly move: Move; readonly onOpen: (cancel: boolean) => void; readonly onPay: () => void; readonly onMoved: (order: OrderRow) => void }) {
+function OrderCard({ order, note, paidSlip, now, move, onOpen, onPay, onMoved }: { readonly order: OrderRow; /** What was odd about a sale made without internet. */ readonly note: string; readonly paidSlip: string | undefined; readonly now: number; readonly move: Move; readonly onOpen: (cancel: boolean) => void; readonly onPay: () => void; readonly onMoved: (order: OrderRow) => void }) {
   const { pending, state, run } = useRun();
   const { orderId } = order;
   // One tap for handing over, since it has an Undo. Money and cancelling open the order and ask.
@@ -152,7 +154,7 @@ function OrderCard({ order, paidSlip, now, move, onOpen, onPay, onMoved }: { rea
       {order.test ? <p className={`${kicker} mt-2`}>Test order, not counted in today’s total</p> : null}
       {order.reason ? <p className="mt-2 text-sm text-night-soft">Guest was told: {order.reason}</p> : null}
       <Dishes order={order} />
-      {order.offline?.pricesDiffer ? <p className="mt-2 text-sm font-semibold">Sold without internet. Your menu’s price was different when it arrived.</p> : null}
+      {note ? <p className="mt-2 text-sm font-semibold">Sold without internet. {note}</p> : null}
       <div className="mt-auto flex flex-wrap gap-2 pt-4">
         {payFirst ? (
           <button type="button" className={`${primary} flex-1 basis-full`} onClick={onPay} aria-label={`Take payment for order ${order.number}`}>
@@ -187,6 +189,7 @@ function OrderCard({ order, paidSlip, now, move, onOpen, onPay, onMoved }: { rea
 interface LiveOrdersProps {
   readonly orders: OrdersToday;
   readonly now: number;
+  readonly timeZone: string;
   readonly move: Move;
   readonly take: BillingActions['takePaymentAction'];
   readonly loadSlip: BillingActions['billSlipAction'];
@@ -196,7 +199,7 @@ interface LiveOrdersProps {
 }
 
 /** Today's orders at the counter, live, for owners and staff. */
-export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, payFor }: LiveOrdersProps) {
+export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDiscount, payFor }: LiveOrdersProps) {
   const router = useRouter();
   const tabs = unpaidTabs(orders);
   const [paying, setPaying] = useState<Pick<Tab, 'id' | 'title'> | null>(() => tabs.find((tab) => tab.orders.some((order) => order.orderId === payFor)) ?? null);
@@ -231,7 +234,7 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
       </h3>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {group.orders.map((entry) => (
-          <OrderCard key={entry.orderId} order={entry} paidSlip={slips.get(entry.orderId)} now={now} move={move} onOpen={(cancel) => setOpen({ orderId: entry.orderId, cancel })} onPay={() => pay(entry)} onMoved={handedOver} />
+          <OrderCard key={entry.orderId} order={entry} note={noteOf(entry, timeZone)} paidSlip={slips.get(entry.orderId)} now={now} move={move} onOpen={(cancel) => setOpen({ orderId: entry.orderId, cancel })} onPay={() => pay(entry)} onMoved={handedOver} />
         ))}
       </ul>
     </div>
@@ -268,7 +271,7 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
           <h3 className="mb-2 font-semibold">
             Tables to pay <span className="tabular text-night-dim">{tables.length}</span>
           </h3>
-          <TabsToPay tabs={tables.map((tab) => ({ ...tab, detail: orderNames(tab.orders.map(named)), paidSlip: slipOf(tab) }))} onPay={(id) => setPaying(tabs.find((tab) => tab.id === id) ?? null)} />
+          <TabsToPay tabs={tables.map((tab) => ({ ...tab, detail: orderNames(tab.orders.map(named)), paidSlip: slipOf(tab), note: [...new Set(tab.orders.map((entry) => noteOf(entry, timeZone, true)).filter(Boolean))].join(' ') }))} onPay={(id) => setPaying(tabs.find((tab) => tab.id === id) ?? null)} />
         </div>
       ) : null}
       {groups.filter((group) => !isUrgent(group)).map(section)}
@@ -297,6 +300,7 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
                     {isOwed(entry) ? slips.has(entry.orderId) ? <span className="text-chutney-deep">, paid here, {slips.get(entry.orderId)}</span> : <strong className="text-night">, not paid</strong> : null}
                     {entry.reason ? `. ${entry.reason}` : ''}
                   </p>
+                  {noteOf(entry, timeZone) ? <p className="text-sm font-semibold">{noteOf(entry, timeZone, true)}</p> : null}
                 </div>
                 <div className="flex flex-wrap gap-2">
                 {isOwed(entry) && !slips.has(entry.orderId) ? (

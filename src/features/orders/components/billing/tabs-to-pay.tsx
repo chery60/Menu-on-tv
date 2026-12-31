@@ -6,6 +6,8 @@ export interface TabToPay {
   readonly title: string;
   /** Its orders and what else tells it apart. */
   readonly detail: string;
+  /** What was odd about a sale made without internet. */
+  readonly note?: string;
   readonly totalPaise: number;
   /** Paid on this device and not sent yet: its slip. It can't be paid a second time. */
   readonly paidSlip?: string;
@@ -15,12 +17,13 @@ export interface TabToPay {
 export function TabsToPay({ tabs, isNarrow = false, onPay }: { readonly tabs: readonly TabToPay[]; /** Something is beside it. */ readonly isNarrow?: boolean; readonly onPay: (id: string) => void }) {
   return (
     <ul className={`grid grid-cols-[minmax(0,1fr)] gap-2 ${isNarrow ? '' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
-      {tabs.map(({ id, title, detail, totalPaise, paidSlip }) => (
+      {tabs.map(({ id, title, detail, note, totalPaise, paidSlip }) => (
         <li key={id}>
           <button type="button" disabled={paidSlip !== undefined} className="flex min-h-16 w-full items-center justify-between gap-3 border border-hairline bg-page px-4 py-2 text-left enabled:hover:border-night" onClick={() => onPay(id)} aria-label={paidSlip ? `${title}, ${rupees(totalPaise)}, paid here, slip ${paidSlip}` : `Take payment, ${title}, ${rupees(totalPaise)}`}>
             <span className="min-w-0">
               <span className="block font-semibold break-words">{title}</span>
               <span className="line-clamp-2 text-sm break-words text-night-soft">{detail}</span>
+              {note ? <span className="block text-sm font-semibold break-words">{note}</span> : null}
             </span>
             <span className="shrink-0 text-right">
               <span className="tabular block font-bold">{rupees(totalPaise)}</span>

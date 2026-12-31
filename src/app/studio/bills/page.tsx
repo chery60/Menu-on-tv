@@ -8,6 +8,7 @@ import { requireRestaurant } from '@/features/accounts/session';
 import { METHOD_NAMES, PAY_METHODS } from '@/features/orders/bill';
 import { loadBills } from '@/features/orders/billing';
 import { rupees } from '@/features/orders/components/guest/cart';
+import { soldOfflineText } from '@/features/orders/components/sold-offline';
 import { PrinterSetup } from '@/features/orders/components/printing/printer-setup';
 
 export const metadata: Metadata = {
@@ -18,9 +19,11 @@ export const metadata: Metadata = {
 async function BillsContent({ searchParams }: PageProps<'/studio/bills'>) {
   const { day: asked } = await searchParams;
   const { restaurant } = await requireRestaurant('/studio/bills');
-  const { day, today, takings, bills } = await loadBills(restaurant, typeof asked === 'string' ? asked : null, new Date());
+  const { day, today, takings, bills: rows } = await loadBills(restaurant, typeof asked === 'string' ? asked : null, new Date());
   const name = day === today ? 'Today' : new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(day));
-  const time = new Intl.DateTimeFormat('en-IN', { timeZone: restaurant.outlets[0].timeZone, hour: 'numeric', minute: '2-digit' });
+  const { timeZone } = restaurant.outlets[0];
+  const bills = rows.map((bill) => ({ ...bill, note: soldOfflineText({ ...bill, soldAt: bill.createdAt }, timeZone) }));
+  const time = new Intl.DateTimeFormat('en-IN', { timeZone, hour: 'numeric', minute: '2-digit' });
   return (
     <div className="space-y-6 sm:space-y-8">
       <form className="flex max-w-sm items-end gap-2">
@@ -71,6 +74,7 @@ async function BillsContent({ searchParams }: PageProps<'/studio/bills'>) {
                     {bill.refundedPaise > 0 ? `, ${rupees(bill.refundedPaise)} given back` : ''}
                     {bill.slip ? `, slip ${bill.slip}` : ''}
                   </span>
+                  {bill.note ? <span className="block text-sm font-semibold">{bill.note}</span> : null}
                 </span>
                 <span className="tabular shrink-0 font-semibold">{rupees(bill.totalPaise)}</span>
                 <ArrowRight className="size-4 shrink-0" aria-hidden="true" />

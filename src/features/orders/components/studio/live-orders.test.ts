@@ -33,7 +33,7 @@ const row = (number: number, more: Partial<OrderRow> = {}): OrderRow => ({
 const atTable = { service: 'dine-in', table: 'Table 4', tableId: 't4', source: 'table' } as const;
 const today = (open: readonly OrderRow[], done: readonly OrderRow[] = []): OrdersToday => ({ open, done, completedCount: done.length, completedPaise: 0, waiting: open.length });
 const move = vi.fn(async () => ({ status: 'ok' as const }));
-const view = (orders: OrdersToday) => createElement(LiveOrders, { orders, now: Date.parse(NOW), move, take: vi.fn(), loadSlip: vi.fn(), canDiscount: true, payFor: null });
+const view = (orders: OrdersToday) => createElement(LiveOrders, { orders, now: Date.parse(NOW), timeZone: 'Asia/Kolkata', move, take: vi.fn(), loadSlip: vi.fn(), canDiscount: true, payFor: null });
 const button = (name: string | RegExp): HTMLElement => screen.getByRole('button', { name });
 const isMain = (element: HTMLElement): boolean => element.className.split(' ').includes('bg-chilli');
 
@@ -70,6 +70,15 @@ it('names what a paid order’s small button does', () => {
   expect(button('Cancel order 19').textContent).toBe('Cancel order');
   expect(button('Cancel order 19').className).toContain('underline');
   expect(button('Change order 20').textContent).toBe('Change');
+});
+
+it('says what was odd about a sale made without internet, also once it is finished', () => {
+  const offline = { ref: 'KTP-1', pricesDiffer: true, receivedAt: '2026-12-29T03:40:00.000Z' };
+  const cancelled = { ref: 'KTP-2', pricesDiffer: false, receivedAt: NOW, told: true };
+  render(view(today([], [row(21, { ...atTable, state: 'completed', placedAt: '2026-12-28T13:10:00.000Z', offline }), row(22, { state: 'cancelled', reason: 'Cancelled at the counter.', offline: cancelled })])));
+  // Under "Tables to pay" and in "Finished today".
+  expect(screen.getAllByText('A price or a name differs from your menu. Sold 28 Dec, 6:40 pm. Arrived 29 Dec, 9:10 am.')).toHaveLength(2);
+  expect(screen.getByText('The kitchen had been told.')).toBeTruthy();
 });
 
 describe('after an order was changed at the counter', () => {
