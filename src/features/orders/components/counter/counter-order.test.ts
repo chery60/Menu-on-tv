@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { CounterMenu, CounterOrder as OpenOrder } from '../../counter-contract';
 import { forgetSnapshot, readDraft } from '../../offline';
 import { keepSnapshot } from '../../offline/fixtures';
+import { plainStyle } from '../plain-style';
 import { LATE_TAP_MS } from '../studio/show-changes';
 import { CounterOrder } from './counter-order';
 import { saySaved, useSaved } from '../studio/saved-order';
@@ -13,16 +14,6 @@ import { sayTyped } from './typed-before';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
-
-/**
- * What a page with no stylesheet looks like. Finding a button by its name asks for the style of everything in it, and jsdom works
- * out all of it each time: nine tenths of this file's work, enough to run a test past its five seconds on a busy Mac.
- */
-const plainStyle = (element: Element): CSSStyleDeclaration => {
-  const isAway = element.hasAttribute('hidden') || (element.tagName === 'DIALOG' && !element.hasAttribute('open'));
-  const style: Record<string, string> = { display: isAway ? 'none' : 'block', visibility: 'visible' };
-  return { ...style, getPropertyValue: (name: string) => style[name] ?? '' } as unknown as CSSStyleDeclaration;
-};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -106,7 +97,7 @@ describe('a new order that may have been sent', () => {
     tap(/Veg ?Chai/);
     tap('Send to kitchen');
     await screen.findByText(/You’ve been signed out/);
-    await screen.findAllByText(LOCKED);
+    await lost();
     tap('Send again');
     await screen.findByText('Chai has sold out.');
     await answered();
