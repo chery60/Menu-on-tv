@@ -10,9 +10,10 @@ import type { CounterActions } from './counter-contract';
 import { guestOrderVersion } from './guest';
 import type { OfflineSnapshot } from './offline-contract';
 import { getOrderingRepository } from './ordering-repository';
+import { getOrdersRepository } from './orders-store';
 import type { OrderingActions } from './setup-contract';
 import { sendTestOrder } from './studio';
-import { boardOf, cart, changeOrdering, dishes, kioskMenu, linesOf, menuAt, openCafe, pass, placed, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
+import { boardOf, cart, changeOrdering, dishes, kioskMenu, linesOf, menuAt, openCafe, pass, placed, setPrice, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, storedBills, STORES } from './verify-storage';
 
 /**
@@ -218,6 +219,19 @@ describe.each(STORES)('paying by the owner’s UPI, on %s', (store) => {
     if ((await guest(queued.secret)).state === 'placed') await clean();
     await sendTestOrder(cafe.restaurant, new Date());
     expect((await boardOf(cafe.kitchen)).text).not.toMatch(/okbank|upi:/);
+  });
+
+  it('sends no ID with a free order or a test, and does with the same order otherwise', async () => {
+    await setPrice(cafe, 'chai', 0);
+    await board();
+    const [free, mine] = [await placed(cafe.tables[0].link, cart(dishes('chai'), { seenTotalPaise: 0 })), await placed(cafe.tables[0].link, cart(dishes('dosa')))];
+    for (const { number } of [free, mine]) await tap(cafe.kitchen, { type: 'start', lineIds: linesOf(ticketOf(await board(), number)) });
+    expect(await guest(free.secret)).toMatchObject({ state: 'preparing', totalPaise: 0 });
+    expect(JSON.stringify(await guest(free.secret))).not.toMatch(/okbank|upi:/);
+    expect(read((await guest(mine.secret)).upi?.link).am).toBe('120.00');
+    const { orderId } = ticketOf(await board(), mine.number);
+    await getOrdersRepository().change(cafe.id, [orderId], (order) => ({ ...order, test: true }), new Date());
+    expect(JSON.stringify(await guest(mine.secret))).not.toMatch(/okbank|upi:/);
   });
 
   it('an order from before 4 am belongs to the day before in its reference', async () => {

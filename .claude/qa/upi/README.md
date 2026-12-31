@@ -11,6 +11,7 @@ A real Chrome, a café of its own and `docs/prd/mt-93-owners-upi.md`. Every QR c
 | `setup` | Refused IDs, the code to check, removing it; staff get nothing |
 | `sheet` `deals` `happyhour` `table` | The code asks for what the bill then says, to the paisa; Record stays where it was |
 | `moving` `movingtable` `movingmix` `movingoff` `movingrace` `movingaway` | A code on the sheet never keeps an old total: down, up, twice, a new round, paid elsewhere, cancelled, moved, a mix, a discount, and picked as it changes |
+| `steady` | A code that is right stays while the sheet looks for changes |
 | `movingcut` `amount` | Without internet the last code stays; Amount to pay follows by itself |
 | `keys` | Enter in a mix shows the code first; the line under it is whole with less motion |
 | `paper` | The slip on a 58 mm roll, by the browser and by a receipt printer, also with the longest names |

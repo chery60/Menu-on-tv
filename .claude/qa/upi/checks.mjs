@@ -529,8 +529,9 @@ const CHECKS = {
     for (const [name, words] of Object.entries(seen[0])) {
       const mine = seen[1][name];
       if (mine === words) continue;
-      const at = [...words].findIndex((letter, index) => letter !== mine[index]);
-      note(`${name} differs: before “…${words.slice(Math.max(0, at - 30), at + 90)}”, now “…${mine.slice(Math.max(0, at - 30), at + 90)}”`);
+      const lines = (text) => text.split(/(?<=[.₹)]) |\n/).map((part) => part.trim());
+      const [a, b] = [lines(words), lines(mine)];
+      note(`${name}: gone ${JSON.stringify(a.filter((part) => !b.includes(part)))}, new ${JSON.stringify(b.filter((part) => !a.includes(part)))}`);
     }
   },
 
@@ -670,6 +671,35 @@ const CHECKS = {
     await line('up');
     await kitchenTap({ type: 'paid', orderId: one.id, amountPaise: 30_000, method: 'cash', key: 'k-paid' });
     same('paid: no code', await until(() => read('paid'), (am) => am === null, 20_000), null);
+  },
+
+  /** A code that is right stays: looking for changes never takes it away for nothing. */
+  async steady() {
+    await withUpi(UPI);
+    const eaten = await guestOrders('t4', [['Vada pav', 1]]);
+    await each(eaten.number, 'done');
+    await kitchenTap({ type: 'complete', orderId: eaten.id });
+    const short = await guestOrders('t5', LUNCH);
+    await each(short.number, 'start');
+    const bhel = (await linesOf(short.number)).find((entry) => entry.name === 'Bhel puri');
+    await kitchenTap({ type: 'unavailable', lineId: bhel.id }, bhel.display);
+    const ready = await guestOrders('rec', [['Cold coffee', 1]]);
+    await each(ready.number, 'done');
+    await withUpi(UPI, { payFirst: true });
+    const first = await guestOrders('rec', [['Bun maska', 2]]);
+    const d = await phone('cashier');
+    for (const [what, near, wanted] of [['eaten and served, not paid', 'Table 4', '45.00'], ['a dish ran out before', 'Table 5', '280.00'], ['a takeaway that is ready', `order ${ready.number}`, '120.00'], ['Pay first, waiting for payment', first.number, '80.00']]) {
+      await d.go('/studio/orders', 1_500);
+      if (typeof near === 'number') {
+        const card = await d.page.evaluateHandle((number) => [...document.querySelectorAll('li')].find((e) => e.innerText.trim().startsWith(String(number)))?.querySelector('button'), near);
+        await d.press(card.asElement());
+      } else await d.tap([near.startsWith('order') ? `Take payment for ${near}` : 'Take payment'], near.startsWith('order') ? {} : { near });
+      await tapInPlace(d, 'UPI');
+      same(`${what}: at first`, await amountOf(d, 'at-first'), wanted);
+      await sleep(16_000);
+      same(`${what}: 16 s later`, await amountOf(d, 'later'), wanted);
+      same(`${what}: nothing is said to have changed`, Boolean(await d.find(['Show what changed'], { ms: 200 })), false);
+    }
   },
 
   async movingcut() {
@@ -846,7 +876,11 @@ const CHECKS = {
     yes('Pay first at a table', has(await sent(gone.secret)));
     await J(`/api/o/${gone.secret}/cancel`, {});
     yes('cancelled by the guest', !has(await sent(gone.secret)));
-    // One the kitchen hasn't started and isn't paid first, the test order, and what the queue is sent.
+    const stopped = await guestOrders('t4', LUNCH);
+    yes('before the kitchen cancels it', has(await sent(stopped.secret)));
+    await kitchenTap({ type: 'cancel', orderId: stopped.id, reason: 'No gas' });
+    yes('cancelled by the kitchen', !has(await sent(stopped.secret)));
+    // One that waits for the kitchen and isn't paid first.
     await withUpi(UPI, { payFirst: false });
     const waiting = await guestOrders('t3', LUNCH);
     yes('waiting for the kitchen', !has(await sent(waiting.secret)));
