@@ -15,23 +15,36 @@ export interface TabToPay {
 
 /** Everything someone still has to pay for, one tap from the payment (MT-103, MT-115). */
 export function TabsToPay({ tabs, isNarrow = false, onPay }: { readonly tabs: readonly TabToPay[]; /** Something is beside it. */ readonly isNarrow?: boolean; readonly onPay: (id: string) => void }) {
+  const row = 'flex min-h-16 w-full items-center justify-between gap-3 border border-hairline bg-page px-4 py-2 text-left';
   return (
     <ul className={`grid grid-cols-[minmax(0,1fr)] gap-2 ${isNarrow ? '' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
-      {tabs.map(({ id, title, detail, note, totalPaise, paidSlip }) => (
-        <li key={id}>
-          <button type="button" disabled={paidSlip !== undefined} className="flex min-h-16 w-full items-center justify-between gap-3 border border-hairline bg-page px-4 py-2 text-left enabled:hover:border-night" onClick={() => onPay(id)} aria-label={paidSlip ? `${title}, ${rupees(totalPaise)}, paid here, slip ${paidSlip}` : `Take payment, ${title}, ${rupees(totalPaise)}`}>
+      {tabs.map(({ id, title, detail, note, totalPaise, paidSlip }) => {
+        // Read out as it is written: the button has no other name.
+        const what = (
+          <>
             <span className="min-w-0">
-              <span className="block font-semibold break-words">{title}</span>
-              <span className="line-clamp-2 text-sm break-words text-night-soft">{detail}</span>
+              <span className="block font-semibold break-words">{title}</span>{' '}
+              <span className="line-clamp-2 text-sm break-words text-night-soft">{detail}</span>{' '}
               {note ? <span className="mt-0.5 block text-sm break-words">{note}</span> : null}
-            </span>
+            </span>{' '}
             <span className="shrink-0 text-right">
-              <span className="tabular block font-bold">{rupees(totalPaise)}</span>
+              <span className="tabular block font-bold">{rupees(totalPaise)}</span>{' '}
               {paidSlip ? <span className="block text-sm font-semibold text-chutney-deep">Paid here, {paidSlip}</span> : <span className="block text-sm font-semibold underline underline-offset-4">Take payment</span>}
             </span>
-          </button>
-        </li>
-      ))}
+          </>
+        );
+        return (
+          <li key={id}>
+            {paidSlip ? (
+              <div className={row}>{what}</div>
+            ) : (
+              <button type="button" className={`${row} hover:border-night`} onClick={() => onPay(id)}>
+                {what}
+              </button>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

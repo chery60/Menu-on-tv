@@ -16,7 +16,7 @@ import { TabsToPay } from '../billing/tabs-to-pay';
 import { TakePayment } from '../billing/take-payment';
 import { newOrderSecret } from '../guest/order-api';
 import { CANCEL_REASONS, agoText, where } from '../kitchen/board-view';
-import { paidHere } from '../offline/words';
+import { paidHere, paidHereText } from '../offline/words';
 import { orderName, orderNames } from '../order-name';
 import { soldOfflineText } from '../sold-offline';
 import { groupOrders, isFinished, isOwed, isUrgent, stateText, tabIdOf, unpaidTabs, type OrderGroup, type Tab } from './order-groups';
@@ -50,7 +50,7 @@ function Dishes({ order }: { readonly order: OrderRow }) {
 }
 
 /** Asks first: cancelling and money can't be taken back. */
-function OrderSheet({ order, startWithCancel, move, onPay, onClose }: { readonly order: OrderRow; readonly startWithCancel: boolean; readonly move: Move; readonly onPay: () => void; readonly onClose: () => void }) {
+function OrderSheet({ order, paidSlip, startWithCancel, move, onPay, onClose }: { readonly order: OrderRow; readonly paidSlip: string | undefined; readonly startWithCancel: boolean; readonly move: Move; readonly onPay: () => void; readonly onClose: () => void }) {
   // With the way it was given, so another way after a lost reply is refused instead of passing for the first.
   const [key] = useState(newOrderSecret);
   const [cancelling, setCancelling] = useState(startWithCancel);
@@ -67,7 +67,7 @@ function OrderSheet({ order, startWithCancel, move, onPay, onClose }: { readonly
     <Sheet title={`${orderName(named(order))}, ${where(order)}`} held={pending} onClose={onClose}>
       <p className="font-semibold">
         {stateText(order)}, {rupees(order.totalPaise)}
-        {order.paid ? ', paid' : ''}
+        {order.paid ? ', paid' : paidSlip ? `, paid here, ${paidSlip}` : ''}
       </p>
       <Dishes order={order} />
       <div className="mt-5 grid gap-2 border-t border-hairline pt-5">
@@ -97,7 +97,7 @@ function OrderSheet({ order, startWithCancel, move, onPay, onClose }: { readonly
                 </div>
               </>
             ) : null}
-            {order.paid || order.test ? null : (
+            {order.paid || paidSlip || order.test ? null : (
               <button type="button" className={primary} onClick={onPay}>
                 Take payment
               </button>
@@ -215,14 +215,27 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
   useFresh(open !== null || paying !== null || back.pending);
   // Taken on this device in a cut and still on its way to us: nobody should take it twice.
   const slips = paidHere(useSales().all);
-  const slipOf = (tab: Pick<Tab, 'orders'>): string | undefined => tab.orders.map(({ orderId }) => slips.get(orderId)).find(Boolean);
+  /** A table goes on paying for what it ordered since. */
+  const toPay = (tab: Tab) => {
+    const owing = tab.orders.filter(({ orderId }) => !slips.has(orderId));
+    const orders = owing.length > 0 ? owing : tab.orders;
+    const odd = [...new Set(orders.map((entry) => noteOf(entry, timeZone, true)).filter(Boolean))];
+    return {
+      id: tab.id,
+      title: tab.title,
+      detail: orderNames(orders.map(named)),
+      note: [...odd, owing.length > 0 ? paidHereText(tab.orders, slips) : ''].filter(Boolean).join(' '),
+      totalPaise: orders.reduce((sum, { totalPaise }) => sum + totalPaise, 0),
+      paidSlip: owing.length > 0 ? undefined : [...new Set(orders.map(({ orderId }) => slips.get(orderId)))].join(', '),
+    };
+  };
   const tables = tabs.filter((tab) => tab.orders[0].tableId !== null);
   const groups = groupOrders(orders);
-  const owed = orders.done.filter(isOwed).length;
+  const owed = orders.done.filter((entry) => isOwed(entry) && !slips.has(entry.orderId)).length;
   const find = (orderId: string | undefined): OrderRow | undefined => [...orders.open, ...orders.done].find((entry) => entry.orderId === orderId);
   const order = find(open?.orderId);
   // As it is now: it may have been paid since. A table still pays, from "Tables to pay".
-  const lastOwes = last !== null && last.tableId === null && !last.test && !(find(last.orderId) ?? last).paid;
+  const lastOwes = last !== null && last.tableId === null && !last.test && !slips.has(last.orderId) && !(find(last.orderId) ?? last).paid;
   const handedOver = (moved: OrderRow): void => {
     saySaved(null);
     setLast(moved);
@@ -271,7 +284,7 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
           <h3 className="mb-2 font-semibold">
             Tables to pay <span className="tabular text-night-dim">{tables.length}</span>
           </h3>
-          <TabsToPay tabs={tables.map((tab) => ({ ...tab, detail: orderNames(tab.orders.map(named)), paidSlip: slipOf(tab), note: [...new Set(tab.orders.map((entry) => noteOf(entry, timeZone, true)).filter(Boolean))].join(' ') }))} onPay={(id) => setPaying(tabs.find((tab) => tab.id === id) ?? null)} />
+          <TabsToPay tabs={tables.map(toPay)} onPay={(id) => setPaying(tabs.find((tab) => tab.id === id) ?? null)} />
         </div>
       ) : null}
       {groups.filter((group) => !isUrgent(group)).map(section)}
@@ -324,12 +337,13 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
           </button>
         ) : null}
       </details>
-      {order ? <OrderSheet key={order.orderId} order={order} startWithCancel={open?.cancel ?? false} move={move} onPay={() => pay(order)} onClose={() => setOpen(null)} /> : null}
+      {order ? <OrderSheet key={order.orderId} order={order} paidSlip={slips.get(order.orderId)} startWithCancel={open?.cancel ?? false} move={move} onPay={() => pay(order)} onClose={() => setOpen(null)} /> : null}
       {paying ? (
         <TakePayment
           key={paying.id}
           title={`Payment, ${paying.title}`}
           orders={tabs.find((tab) => tab.id === paying.id)?.orders ?? []}
+          slips={slips}
           canDiscount={canDiscount}
           take={take}
           loadSlip={loadSlip}

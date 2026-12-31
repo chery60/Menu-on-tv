@@ -168,12 +168,14 @@ interface PaymentSheetProps<Taken extends ActionState> {
   readonly title: string;
   /** What is still unpaid here, kept current by the page. */
   readonly orders: readonly Payable[];
+  /** What to know about the ones that aren't to pay any more. */
+  readonly note?: string;
   readonly canDiscount: boolean;
   readonly take: (request: PayRequest, changePaise: number) => Promise<Taken>;
   /** Shown instead of the form once it is taken. */
   readonly paid: (taken: Taken, changePaise: number) => ReactNode;
-  /** The last row: a way to show the amount first. Null while there is a discount, as that page doesn't know it. */
-  readonly foot: (orderIds: readonly string[] | null) => ReactNode;
+  /** The last row: a way to show the amount first. Null while there is a discount, as that page doesn't know it. While the payment is on its way (`isTaking`) nothing here may leave the page. */
+  readonly foot: (orderIds: readonly string[] | null, isTaking: boolean) => ReactNode;
   readonly onClose: () => void;
 }
 
@@ -196,7 +198,7 @@ export function PaidHeading({ title, detail, changePaise, children }: { readonly
 }
 
 /** Takes the money for one order, or for a table's unpaid orders together. Who records it, and what comes after, is the page's. */
-export function PaymentSheet<Taken extends ActionState>({ title, orders, canDiscount, take, paid, foot, onClose }: PaymentSheetProps<Taken>) {
+export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, note: noteNow = '', canDiscount, take, paid, foot, onClose }: PaymentSheetProps<Taken>) {
   const [left, setLeft] = useState<readonly string[]>([]);
   const [draft, setDraft] = useState<DiscountDraft | null>(null);
   const [way, setWay] = useState<Way | null>(null);
@@ -207,6 +209,9 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders, canDisc
   const attempt = useRef({ contents: '', key: '' });
   const [taken, setTaken] = useState<{ readonly result: Taken; readonly changePaise: number } | null>(null);
   const { pending, state, run } = useRun();
+  // What becomes of these orders meanwhile doesn't change what is being recorded.
+  const [sent, setSent] = useState<{ readonly orders: readonly Payable[]; readonly note: string } | null>(null);
+  const { orders, note } = pending && sent ? sent : { orders: toPay, note: noteNow };
 
   const chosen = orders.filter((order) => !left.includes(order.orderId));
   const subtotalPaise = chosen.reduce((sum, order) => sum + order.totalPaise, 0);
@@ -227,6 +232,7 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders, canDisc
     if (attempt.current.contents !== contents) attempt.current = { contents, key: newOrderSecret() };
     const { key } = attempt.current;
     const changePaise = way === 'cash' ? Math.max(0, (paiseFrom(given) ?? 0) - duePaise) : 0;
+    setSent({ orders, note });
     run(
       () => take({ key, ...request }, changePaise),
       (result) => setTaken({ result, changePaise }),
@@ -239,6 +245,7 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders, canDisc
         paid(taken.result, taken.changePaise)
       ) : orders.length === 0 ? (
         <>
+          {note ? <p className="mb-2 font-semibold">{note}</p> : null}
           <p className="text-night-soft">Nothing is left to pay here.</p>
           <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
         </>
@@ -250,6 +257,7 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders, canDisc
             if (!pending && !problem) send();
           }}
         >
+          {note ? <p className="font-semibold">{note}</p> : null}
           <ul className="divide-y divide-hairline border-y border-hairline">
             {orders.map((order) => (
               <li key={order.orderId} className="py-1">
@@ -293,7 +301,7 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders, canDisc
             ) : null}
             <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
           </div>
-          {foot(chosen.length > 0 && draft === null ? chosen.map((order) => order.orderId) : null)}
+          {foot(chosen.length > 0 && draft === null ? chosen.map((order) => order.orderId) : null, pending)}
         </form>
       )}
     </Sheet>

@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { saveSale } from '../../offline';
+import { fakeLocks, keepSnapshot, payment } from '../../offline/fixtures';
+import type { PayRequest } from '../../settle';
 import type { OrderRow, OrdersToday } from '../../setup-contract';
 import { LiveOrders } from './live-orders';
 import { saySaved } from './saved-order';
@@ -106,5 +109,88 @@ describe('after an order was changed at the counter', () => {
     vi.advanceTimersByTime(20_000);
     render(view(today([])));
     expect(screen.queryByText(/saved/)).toBeNull();
+  });
+});
+
+describe('an order paid on this device and not recorded yet', () => {
+  const take = vi.fn();
+  const live = (orders: OrdersToday, payFor: string | null = null) => createElement(LiveOrders, { orders, now: Date.parse(NOW), timeZone: 'Asia/Kolkata', move, take, loadSlip: vi.fn(), canDiscount: true, payFor });
+  const paidHere = async (...orderIds: readonly string[]): Promise<string> => {
+    const saved = await saveSale(payment('p1', orderIds.map((orderId) => ({ orderId }))));
+    return saved.ok ? saved.sale.sale.ref : '';
+  };
+  const inSheet = () => within(screen.getByRole('dialog', { hidden: true }));
+  const sheetButtons = (): readonly (string | null)[] => inSheet().getAllByRole('button', { hidden: true }).map(({ textContent }) => textContent);
+
+  beforeEach(() => {
+    localStorage.clear();
+    fakeLocks();
+    keepSnapshot();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response()));
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('isn’t offered for payment again when it is opened to change it', async () => {
+    const ref = await paidHere('o31');
+    render(live(today([row(31, { state: 'preparing' })])));
+    fireEvent.click(button('Change order 31'));
+    expect(inSheet().getByText(`Being made, ₹45, paid here, ${ref}`)).toBeTruthy();
+    expect(sheetButtons()).not.toContain('Take payment');
+    expect(sheetButtons()).toContain('Cancel this order');
+  });
+
+  it('isn’t offered by an address that opens its payment', async () => {
+    const ref = await paidHere('o31');
+    render(live(today([row(31)]), 'o31'));
+    await waitFor(() => expect(inSheet().getByText(`Order 31 is paid here, slip ${ref}.`)).toBeTruthy());
+    expect(sheetButtons().filter((text) => text?.startsWith('Record'))).toEqual([]);
+  });
+
+  it('leaves the rest of its table to pay, and tells us the paid one was left out on purpose', async () => {
+    const ref = await paidHere('o31');
+    take.mockResolvedValue({ status: 'error', message: 'No.' });
+    render(live(today([row(31, atTable), row(32, { ...atTable, totalPaise: 9_000 })])));
+    const table = button(/Table 4.*₹90/);
+    expect(table.textContent).toContain('Order 32');
+    expect(table.textContent).toContain(`Order 31 is paid here, slip ${ref}.`);
+    fireEvent.click(table);
+    expect(inSheet().getByText(`Order 31 is paid here, slip ${ref}.`)).toBeTruthy();
+    fireEvent.click(inSheet().getByRole('button', { name: 'UPI', hidden: true }));
+    fireEvent.click(inSheet().getByRole('button', { name: 'Record ₹90', hidden: true }));
+    await waitFor(() => expect(take).toHaveBeenCalledOnce());
+    expect(take.mock.calls[0][0] as PayRequest).toMatchObject({ orderIds: ['o32'], leftOutIds: ['o31'], seenTotalPaise: 9_000 });
+  });
+
+  it('is plain text once all of its table is paid here', async () => {
+    const ref = await paidHere('o31', 'o32');
+    render(live(today([row(31, atTable), row(32, atTable)])));
+    expect(screen.getAllByText(`Paid here, ${ref}`).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /Table 4/ })).toBeNull();
+  });
+
+  it('isn’t called unpaid once it is handed over', async () => {
+    await paidHere('o31');
+    const { rerender } = render(live(today([row(31)])));
+    fireEvent.click(button('Collected'));
+    await screen.findByText('Undo');
+    rerender(live(today([], [row(31, { state: 'completed' })])));
+    expect(screen.queryByText(/not paid/)).toBeNull();
+  });
+
+  it('stays in its own payment while that is on its way, though it is noted here already', async () => {
+    take.mockReturnValue(new Promise(() => undefined));
+    render(live(today([row(31)]), 'o31'));
+    fireEvent.click(inSheet().getByRole('button', { name: 'UPI', hidden: true }));
+    fireEvent.click(inSheet().getByRole('button', { name: 'Record ₹45', hidden: true }));
+    await waitFor(() => expect(take).toHaveBeenCalled());
+    await act(() => paidHere('o31'));
+    expect(inSheet().getByRole('button', { name: 'Record ₹45', hidden: true })).toBeTruthy();
+    expect(inSheet().queryByText(/paid here/)).toBeNull();
   });
 });

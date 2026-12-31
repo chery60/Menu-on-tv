@@ -5,7 +5,7 @@ import { line, order, payment, secret, snapshot } from '../../offline/fixtures';
 import { amountSlip, tabsHere } from '../../offline';
 import { billRows } from '../../print/slip';
 import { hashOf, placeFrom, type Place } from './place';
-import { asksKitchen, bannerOf, canCancel, kitchenQueue, lookOf, paidHere, readableOf, timeOf, unsentCount, withRefs, type BannerFacts } from './words';
+import { asksKitchen, bannerOf, canCancel, kitchenQueue, lookOf, paidFor, paidHere, readableOf, timeOf, unsentCount, withRefs, type BannerFacts } from './words';
 
 const kept = (sale: ReturnType<typeof order> | ReturnType<typeof payment>, changes: Partial<KeptSale> = {}): KeptSale =>
   ({ id: sale.kind === 'order' ? sale.secret : sale.key, restaurantId: 'r1', sale: { ...sale, ref: 'KTP-2' }, tried: false, state: { kind: 'waiting' }, ...changes }) as KeptSale;
@@ -130,6 +130,23 @@ it('knows what was paid here and not sent yet, so it isn’t taken twice, but no
   const both = kept(payment('p3', [{ orderId: 'o12' }, { secret: secret('a') }]));
   expect([...paidHere([own, both])]).toEqual([['o12', 'KTP-2'], ['o47', 'KTP-2']]);
   expect(paidHere([look(both, 'No.', null)]).size).toBe(0);
+});
+
+it('knows an order as paid here too when we have it with other dishes, or the payment only waits for an owner’s OK', () => {
+  const other = look(kept(order('a')), 'No.', { kind: 'other-dishes', orderId: 'o13', orderNumber: 13 });
+  expect([...paidHere([other, kept(payment('p4', [{ secret: secret('a') }]))])]).toEqual([['o13', 'KTP-2']]);
+  expect([...paidHere([look(paid, 'No.', { kind: 'discount' })])]).toEqual([['o12', 'KTP-2']]);
+});
+
+it('says on a refused order what was already taken for it, while that waits here', () => {
+  const refused = look(kept(order('a')), 'No.', null);
+  const alone = kept(payment('p5', [{ secret: secret('a') }]));
+  const table = kept(payment('p6', [{ secret: secret('a') }, { orderId: 'o12' }]));
+  expect(paidFor(refused.id, [refused, alone])).toBe('₹120 is already taken for it, slip KTP-2. It waits here too, so don’t take it again.');
+  expect(paidFor(refused.id, [refused, table])).toContain('₹120 is already taken for it and 1 more order, slip KTP-2.');
+  expect(paidFor(refused.id, [refused])).toBeNull();
+  // Refused itself, it has its own card.
+  expect(paidFor(refused.id, [refused, look(alone, 'No.', null)])).toBeNull();
 });
 
 it('says the time of a sale in the restaurant’s own zone, with the day when it wasn’t today', () => {
