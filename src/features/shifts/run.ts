@@ -1,11 +1,12 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
+import type { Restaurant } from '@/features/accounts/schema';
 import type { DoneBy } from '@/features/orders/done-by';
 import { getOrdersRepository } from '@/features/orders/orders-store';
 import type { Addition, Saved } from './repository';
 import type { countShiftSchema, endShiftSchema, moveCashSchema, startShiftSchema, Shift } from './schema';
-import { countsOf, endOf, notBefore, recordOf, ShiftError, spanOf } from './shift';
+import { countsOf, endOf, isFromBefore, notBefore, recordOf, ShiftError, spanOf, zoneOf } from './shift';
 import { getShiftsRepository } from './store';
 
 /**
@@ -30,21 +31,23 @@ function current(latest: Shift | null, shiftId: string): Shift {
   return latest;
 }
 
-export const startShift = (restaurantId: string, { key, cashPaise }: z.infer<typeof startShiftSchema>, by: DoneBy): Promise<void> =>
-  add(restaurantId, key, { kind: 'start', paise: cashPaise }, (latest, now) => {
+export const startShift = (restaurant: Restaurant, { key, cashPaise, over }: z.infer<typeof startShiftSchema>, by: DoneBy): Promise<void> =>
+  add(restaurant.id, key, { kind: 'start', paise: cashPaise }, (latest, now) => {
     const last = latest && countsOf(latest).at(-1);
-    if (latest && !last) throw stale(ALREADY_OPEN);
+    // Last night's that nobody counted, named by the page, and nothing else: a shift that is running is never started over.
+    const isStuck = latest !== null && !last && latest.id === over && isFromBefore(latest, now, zoneOf(restaurant));
+    if (over ? !isStuck : latest && !last) throw stale(over ? GONE : ALREADY_OPEN);
     return { kind: 'start', id: randomUUID(), paise: cashPaise, at: notBefore(now, last?.at), key, by };
   });
 
-export const moveCash = (restaurantId: string, { key, shiftId, kind, paise, reason }: z.infer<typeof moveCashSchema>, by: DoneBy): Promise<void> =>
+export const moveCash = ({ id: restaurantId }: Restaurant, { key, shiftId, kind, paise, reason }: z.infer<typeof moveCashSchema>, by: DoneBy): Promise<void> =>
   add(restaurantId, key, { kind, paise }, (latest, now) => {
     const shift = current(latest, shiftId);
     if (countsOf(shift).length > 0) throw stale(COUNTED);
     return { kind, shiftId, paise, note: reason, at: notBefore(now, shift.entries.at(-1)?.at ?? shift.startedAt), key, by };
   });
 
-export async function countShift(restaurantId: string, { key, shiftId, countedPaise, onDevice, again }: z.infer<typeof countShiftSchema>, by: DoneBy): Promise<void> {
+export async function countShift({ id: restaurantId }: Restaurant, { key, shiftId, countedPaise, onDevice, again }: z.infer<typeof countShiftSchema>, by: DoneBy): Promise<void> {
   // Before anything else, and with nothing about the cash: it isn't in there yet, and goes by itself in a moment.
   if (onDevice.waiting > 0) throw new ShiftError('A sale on this device hasn’t reached us yet. Wait until it’s sent, then count.');
   await add(restaurantId, key, { kind: 'count', paise: countedPaise }, async (latest, now) => {
@@ -57,7 +60,7 @@ export async function countShift(restaurantId: string, { key, shiftId, countedPa
   });
 }
 
-export const endShift = (restaurantId: string, { key, shiftId, count, staysPaise, why }: z.infer<typeof endShiftSchema>, by: DoneBy): Promise<void> =>
+export const endShift = ({ id: restaurantId }: Restaurant, { key, shiftId, count, staysPaise, why }: z.infer<typeof endShiftSchema>, by: DoneBy): Promise<void> =>
   add(restaurantId, key, { kind: 'end', paise: staysPaise }, (latest, now) => {
     const shift = current(latest, shiftId);
     const last = countsOf(shift).at(-1);
