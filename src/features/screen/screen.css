@@ -13,6 +13,7 @@
   --scr-narrow: 68%;
   /* A hairline that still reads from across the room: about 2px on a 1080p TV. */
   --scr-hair: 0.2cqmin;
+  --scr-diet: 2.3cqmin;
   container-type: size;
   position: relative;
   width: 100%;
@@ -229,6 +230,91 @@
   font-size: 3.4cqmin;
 }
 
+/* Calories and allergens (MT-29) take their own line under the name and price, the column wide, so neither moves or
+   gets smaller. Its height is what loop.ts counts for it: FSSAI_LINE_ROWS, 2.6cqmin a line. */
+.scr-facts {
+  display: flex;
+  align-items: center;
+  gap: 1.2cqmin;
+  /* An owner may type the serving in Hindi, and a TV may have no Devanagari of its own. */
+  font-family: var(--font-geist-mono), var(--font-mukta), monospace;
+  font-size: 2.1cqmin;
+  font-weight: 500;
+  line-height: 2.6cqmin;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--scr-dim);
+}
+
+.scr-facts.is-two {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.scr-marks {
+  display: flex;
+  gap: 0.5cqmin;
+}
+
+.scr-mark {
+  display: inline-block;
+  padding: 0 0.3cqmin;
+  border: var(--scr-hair) solid currentColor;
+  font-size: 1.9cqmin;
+  font-weight: 600;
+  line-height: 1.9cqmin;
+  text-decoration: none;
+}
+
+.scr-row[class*='has-facts'] {
+  --facts: 2.6cqmin;
+  position: relative;
+  padding-bottom: calc((5.2cqmin * var(--air, 1) - 3.9cqmin) / 2 + var(--facts));
+}
+
+.scr-row.has-facts-2 {
+  --facts: 5.2cqmin;
+}
+
+/* Under the name, past the veg mark. */
+.scr-row > .scr-facts {
+  position: absolute;
+  left: calc(1.4cqmin + var(--scr-diet));
+  bottom: calc((5.2cqmin * var(--air, 1) - 3.9cqmin) / 2);
+}
+
+.scr-row.is-sold-out > .scr-facts {
+  opacity: 0.55;
+}
+
+/* The key for this slide's marks, then FSSAI's line in full. Below the slide's time bar; loop.ts counts its rows. */
+.scr-facts-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.7cqmin 3cqmin;
+  margin-top: 2.4cqmin;
+  font-family: var(--scr-mono);
+  font-size: 1.9cqmin;
+  line-height: 1.2;
+  /* A touch tighter, so FSSAI's line stays on one line beside a Split or L-bar's side zone. */
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  color: var(--scr-dim);
+}
+
+.scr-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5cqmin 1.8cqmin;
+}
+
+.scr-key > span {
+  white-space: nowrap;
+}
+
 /* Prices never shrink or overlap; the name goes narrow, then two lines (with sizes), and trims only after that. */
 .scr-row-name {
   display: flex;
@@ -399,6 +485,20 @@
   text-decoration-thickness: 0.09em;
 }
 
+.scr-price.has-was-above {
+  flex-wrap: wrap;
+}
+
+.scr-promo-side .scr-price.has-was-above {
+  justify-content: center;
+}
+
+.has-was-above .scr-was {
+  flex-basis: 100%;
+  margin-right: 0;
+  margin-bottom: 0.2em;
+}
+
 .scr-row.is-sold-out .scr-row-title {
   text-decoration: line-through;
   text-decoration-thickness: 0.08em;
@@ -421,8 +521,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 2.3cqmin;
-  height: 2.3cqmin;
+  width: var(--scr-diet);
+  height: var(--scr-diet);
   border: 0.3cqmin solid;
   border-radius: 0.15cqmin;
   background: #fff;
@@ -559,6 +659,7 @@
 }
 
 .scr-promo-label,
+.scr-promo-hours,
 .scr-ad-label {
   display: inline-block;
   padding: 0.4em 0.8em;
@@ -579,6 +680,23 @@
   color: var(--scr-dim);
 }
 
+/* A happy hour's times, "3 to 5 pm", outlined beside its label: when to come is half the deal. */
+.scr-promo-hours {
+  border-color: var(--scr-ink);
+  color: var(--scr-ink);
+  white-space: nowrap;
+}
+
+.scr-promo-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1cqmin;
+}
+
+.scr-promo-side .scr-promo-tags {
+  justify-content: center;
+}
+
 .scr-promo-headline {
   margin: 2cqmin 0 1.2cqmin;
   font-family: var(--scr-display);
@@ -588,14 +706,48 @@
   text-wrap: balance;
 }
 
+.scr-promo-headline[lang='hi'] {
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+/* Over 20 characters: narrow, as long dish names are, and a step smaller, so the longest (30) stays on two lines. */
+.scr-promo-headline.is-long {
+  font-stretch: var(--scr-narrow);
+}
+
+.scr-promo-headline.is-long:not([lang='hi']) {
+  letter-spacing: -0.015em;
+}
+
 .scr-promo-line {
   color: var(--scr-dim);
   text-wrap: balance;
 }
 
+/* A festival with two dishes: each with its menu price, right-aligned to compare, under a hairline. */
+.scr-promo-dishes {
+  display: grid;
+  margin-top: 1.6cqmin;
+  text-align: left;
+}
+
+.scr-promo-dishes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2cqmin;
+  padding: 1.2cqmin 0;
+  border-top: var(--scr-hair) solid var(--scr-line);
+  font-weight: 600;
+}
+
+/* The width is the code's own; the padding is white round it, at least the four modules a phone's camera needs
+   for the shortest link on the biggest code. */
 .scr-qr {
+  box-sizing: content-box;
   display: block;
-  padding: 1.4cqmin;
+  padding: 6cqmin;
   border: var(--scr-hair) solid var(--scr-line);
   background: #fff;
 }
@@ -634,7 +786,7 @@
 
 /* "Ends in 40 min" under the price, counted in minutes, never seconds (countdown.ts). */
 .scr-countdown {
-  display: inline-block;
+  width: fit-content;
   margin-top: 1.6cqmin;
   padding: 0.35em 0.7em;
   border: var(--scr-hair) solid var(--scr-ink);
@@ -669,6 +821,18 @@
   font-size: 12cqmin;
 }
 
+.scr-promo-takeover:not(.has-hi) .scr-promo-headline.is-long {
+  font-size: 10.5cqmin;
+}
+
+.scr-promo-takeover .scr-promo-dishes {
+  font-size: 4.4cqmin;
+}
+
+.scr-promo-takeover .scr-promo-dishes .scr-price {
+  font-size: 9cqmin;
+}
+
 .scr-promo-takeover .scr-promo-line {
   font-size: 3.6cqmin;
 }
@@ -687,6 +851,7 @@
   grid-template-rows: auto auto;
   align-content: center;
   justify-items: center;
+  row-gap: 1.8cqmin;
   padding: 4cqmin 3cqmin;
   border: var(--scr-hair) solid var(--scr-line);
   border-top: 1cqmin solid var(--scr-accent);
@@ -698,18 +863,44 @@
   font-size: 7cqmin;
 }
 
+.scr-promo-side:not(.has-hi) .scr-promo-headline.is-long {
+  font-size: 6cqmin;
+}
+
+.scr-promo-side .scr-promo-dishes {
+  font-size: 3.4cqmin;
+}
+
+.scr-promo-side .scr-promo-dishes .scr-price {
+  font-size: 7cqmin;
+}
+
+.scr-promo-side .scr-promo-copy {
+  width: 100%;
+}
+
+.scr-promo-side .scr-countdown {
+  margin-inline: auto;
+}
+
 .scr-promo-side .scr-promo-line {
   font-size: 2.9cqmin;
 }
 
 .scr-promo-side .scr-promo-price {
   margin-top: 2cqmin;
-  font-size: 11cqmin;
+  font-size: 12cqmin;
 }
 
 .scr-promo-side .scr-plate-lg {
   width: 30cqmin;
   font-size: 17cqmin;
+}
+
+/* The L-bar's card is shorter by its ticker: a smaller plate leaves room for hours, a line and the time left. */
+.scr-layout-lbar .scr-promo-side .scr-plate-lg {
+  width: 22cqmin;
+  font-size: 12.5cqmin;
 }
 
 .scr-promo-side .scr-qr {
@@ -740,6 +931,22 @@
   font-size: 9cqmin;
 }
 
+.scr-promo-hero:not(.has-hi) .scr-promo-headline.is-long {
+  font-size: 7.4cqmin;
+}
+
+.scr-promo-hero:not(.has-hi) .scr-promo-headline.is-long[lang='hi'] {
+  font-size: 6.2cqmin;
+}
+
+.scr-promo-hero .scr-promo-dishes {
+  font-size: 3.6cqmin;
+}
+
+.scr-promo-hero .scr-promo-dishes .scr-price {
+  font-size: 7.5cqmin;
+}
+
 .scr-promo-hero .scr-promo-line {
   font-size: 3.4cqmin;
 }
@@ -758,8 +965,21 @@
   display: grid;
   grid-template-columns: 1fr 1.05fr;
   align-items: center;
+  grid-template-rows: minmax(0, 1fr);
   gap: 4cqmin;
   height: 100%;
+}
+
+/* The name and price always show whole; pairs are what gives way when a long name leaves less room (.scr-pairs). */
+.scr-spotlight-copy {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  min-width: 0;
+}
+
+.scr-spotlight-copy > * {
+  flex: none;
 }
 
 .scr-spotlight-art {
@@ -800,9 +1020,48 @@
   font-size: 8.8cqmin;
 }
 
+.scr-spotlight-copy > .scr-facts {
+  margin-top: 1.4cqmin;
+  font-size: 2.8cqmin;
+  line-height: 3.4cqmin;
+}
+
+.scr-spotlight-copy > .scr-facts .scr-mark {
+  font-size: 2.4cqmin;
+  line-height: 2.8cqmin;
+}
+
+.scr-spotlight > .scr-facts-footer {
+  grid-column: 1 / -1;
+}
+
+.scr-spotlight:has(> .scr-facts-footer) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.scr-spotlight-name.is-long,
+.scr-spotlight-name.is-long:has(+ .scr-spotlight-hi) {
+  font-size: 8.8cqmin;
+  font-stretch: var(--scr-narrow);
+  letter-spacing: -0.015em;
+}
+
+.scr-spotlight-hi.is-long {
+  font-size: 6.6cqmin;
+  line-height: 1.2;
+}
+
 .scr-spotlight-price {
   margin: 1.6cqmin 0 4cqmin;
   font-size: 15cqmin;
+}
+
+.scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-price {
+  margin-bottom: 1.6cqmin;
+}
+
+.scr-spotlight:has(> .scr-facts-footer) {
+  row-gap: 2.4cqmin;
 }
 
 .scr-pairs-title {
@@ -814,12 +1073,25 @@
 
 /* Goes well with: rows between hairlines, like the site's cells. */
 .scr-pairs {
-  display: grid;
+  /* A pair that doesn't fit wraps out of sight, so none is ever cut through. */
+  display: flex;
+  flex: 0 1 auto;
+  flex-flow: column wrap;
+  min-height: 0;
+  overflow: hidden;
   border-top: var(--scr-hair) solid var(--scr-line);
+}
+
+/* Nothing tall comes first, so even the first pair can wrap away whole. */
+.scr-pairs::before {
+  width: 100%;
+  height: 0;
+  content: '';
 }
 
 .scr-pairs li {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 1.6cqmin;
   padding: 1cqmin 0;

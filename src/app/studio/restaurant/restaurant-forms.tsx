@@ -93,7 +93,7 @@ export function FssaiSwitch({ on, missingCount, missing }: FssaiSwitchProps) {
       <Feedback state={state} />
       {asking ? (
         <Sheet title="Turn on calories and allergens" onClose={() => setAsking(false)}>
-          <p className="text-pretty">{caloriesWarning(missingCount)}</p>
+          <p data-autofocus tabIndex={-1} className="text-pretty outline-none">{caloriesWarning(missingCount)}</p>
           <ul className="mt-4 divide-y divide-hairline border-y border-hairline">
             {missing.map((dish) => (
               <li key={dish.id} className="py-2.5 font-semibold">
@@ -107,7 +107,7 @@ export function FssaiSwitch({ on, missingCount, missing }: FssaiSwitchProps) {
               <Busy pending={pending}>Turn on anyway</Busy>
             </button>
             {/* Closed before leaving: Next keeps this page alive, hidden, and an open modal would leave the Menu page inert. */}
-            <Link href="/studio/menu" className={quiet} onClick={(event) => closeSheet(event.currentTarget)}>
+            <Link href="/studio/menu?calories" className={quiet} onClick={(event) => closeSheet(event.currentTarget)}>
               Add calories first
             </Link>
           </div>

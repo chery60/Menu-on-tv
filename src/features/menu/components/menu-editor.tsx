@@ -3,10 +3,11 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { ArrowDown, ArrowUp, Camera, ClipboardPaste, Pencil, Plus } from 'lucide-react';
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { editMenuAction, importMenuAction, removePhotoAction, uploadPhotoAction, startFromSampleAction } from '@/app/studio/menu/actions';
 import type { MenuResult } from '@/app/studio/menu/menu-result';
-import { primary, quiet } from '@/components/owner/ui';
+import { primary, quiet, textLink } from '@/components/owner/ui';
 import type { LocalClock } from '@/lib/local-date';
 import { dishesWithoutCalories } from '../calories';
 import { describeDaypart, showsAt } from '../dayparts';
@@ -40,6 +41,8 @@ interface MenuEditorProps {
   readonly previewScreen: PreviewScreen;
   /** Whether the server can read menu photos; without it, adding a menu starts from paste. */
   readonly canReadPhotos: boolean;
+  /** Came from "Add calories first" (MT-29): flag dishes without calories before the switch goes on. */
+  readonly addingCalories?: boolean;
 }
 
 function CategorySection({
@@ -162,7 +165,7 @@ function CategorySection({
 }
 
 /** The phone-first menu editor. Every change is saved at once and reaches the TVs within seconds. */
-export function MenuEditor({ initialMenu, clock, profile, previewScreen, canReadPhotos }: MenuEditorProps) {
+export function MenuEditor({ initialMenu, clock, profile, previewScreen, canReadPhotos, addingCalories = false }: MenuEditorProps) {
   const { today } = clock;
   const [menu, setMenu] = useState(initialMenu);
   const [status, setStatus] = useState<SaveStatus>({ kind: 'idle' });
@@ -260,8 +263,9 @@ export function MenuEditor({ initialMenu, clock, profile, previewScreen, canRead
   const editing = itemSheet?.kind === 'edit' ? findItem(menu, itemSheet.itemId) : null;
   const editingCategory = categorySheet?.kind === 'edit' ? (menu.categories.find((category) => category.id === categorySheet.categoryId) ?? null) : null;
   const dishes = menu.categories.reduce((total, category) => total + category.items.length, 0);
-  // Only while calories are on the TVs (MT-29): the same dishes the Restaurant tab lists before it goes on.
-  const noCalories: ReadonlySet<string> = new Set(profile.fssai ? dishesWithoutCalories(menu).map((item) => item.id) : []);
+  // While calories are on the TVs (MT-29), or on the way to it: the same dishes the Restaurant tab lists before it goes on.
+  const flagsCalories = profile.fssai || addingCalories;
+  const noCalories: ReadonlySet<string> = new Set(flagsCalories ? dishesWithoutCalories(menu).map((item) => item.id) : []);
 
   return (
     <div>
@@ -319,10 +323,17 @@ export function MenuEditor({ initialMenu, clock, profile, previewScreen, canRead
           </p>
           <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
             <div>
-              {profile.fssai ? (
-                <p role="status" className={`mb-4 font-brand-mono text-[0.8rem] ${noCalories.size > 0 ? 'text-masala' : 'text-chutney-deep'}`}>
-                  {caloriesCount(noCalories.size)}
-                </p>
+              {flagsCalories ? (
+                <div className="mb-4">
+                  <p role="status" className={`font-brand-mono text-[0.8rem] ${noCalories.size > 0 ? 'text-masala' : 'text-chutney-deep'}`}>
+                    {caloriesCount(noCalories.size)}
+                  </p>
+                  {profile.fssai ? null : (
+                    <Link href="/studio/restaurant" className={`${textLink} inline-flex min-h-11 items-center text-sm`}>
+                      Turn calories on in Restaurant
+                    </Link>
+                  )}
+                </div>
               ) : null}
               <div className="space-y-5">
                 {menu.categories.map((category, index) => (

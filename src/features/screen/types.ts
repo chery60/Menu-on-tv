@@ -19,6 +19,8 @@ export interface MenuItem {
   readonly sizes?: readonly { readonly label: string; readonly price: number }[];
   readonly diet: Diet;
   readonly badges?: readonly Badge[];
+  /** "Try it" on the home page only: the price isn't typed yet, so the row has none. Never ₹0 (MT-98). */
+  readonly unpriced?: true;
   /** Calories per serving, with `serving` and `allergens`: only while the restaurant shows them (MT-29, FSSAI). */
   readonly kcal?: number;
   readonly serving?: string;
