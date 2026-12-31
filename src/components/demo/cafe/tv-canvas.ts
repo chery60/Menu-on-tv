@@ -274,7 +274,7 @@ function drawSide(ctx: CanvasRenderingContext2D, frame: TvFrame, restaurant: Res
   const centre = x + width / 2;
   const head = 7 * CQ;
   const text = 2.9 * CQ;
-  const price = 11 * CQ;
+  const price = 12 * CQ;
   const label = 2.6 * CQ;
   setFont(ctx, `800 ${head}px ${fonts.display}`, false, -0.03 * head);
   const heads = wrap(ctx, card.headline, inner, 3);

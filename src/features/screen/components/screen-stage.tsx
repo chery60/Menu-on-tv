@@ -1,11 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
+import type { Pickup } from '@/features/pickup/on-tv';
 import { inHindi, itemInHindi, languageAt, promoInHindi, rowWeightFor } from '../language';
-import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, sideLoop, slideLabel, type LoopTiming, type Slide, type SlideAt } from '../loop';
+import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, SIDE_ZONE_LAYOUTS, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt } from '../loop';
+import type { Shown } from '../play-count';
 import { themeStyle } from '../themes';
-import type { LayoutId, MenuItem, Restaurant, ScreenLanguage, ThemeId } from '../types';
-import { AdCard, BadgePill, LONG_NAME_CHARS, MenuColumns, Plate, Price, PromoCard, Sizes, TickerBand } from './parts';
+import type { LayoutId, MenuCategory, MenuItem, Restaurant, ScreenLanguage, ThemeId } from '../types';
+import { AdCard, BadgePill, Facts, FactsFooter, LONG_NAME_CHARS, MenuColumns, Plate, Price, PromoCard, Sizes, TickerBand } from './parts';
+import { PickupStrip } from './pickup-strip';
+import { ClockOffsetContext } from './promo-countdown';
 import { useLoopPositions } from './use-loop-positions';
 
 export interface ScreenStageProps {
@@ -22,16 +26,23 @@ export interface ScreenStageProps {
   readonly showBadge?: boolean;
   /** Shift static content a few pixels each minute, for TVs that run all day. */
   readonly burnInShift?: boolean;
+  /** Ready numbers in a strip of their own (MT-40). Left out: no strip, and the menu has the whole TV. */
+  readonly pickup?: Pickup;
+  /** Holds the first page with nothing moving: a small TV in a picker, where only the chosen one plays (MT-34). */
+  readonly still?: boolean;
   readonly className?: string;
   readonly label?: string;
   /** Milliseconds to add to this device's clock, from the heartbeat. */
   readonly clockOffsetMs?: number;
-  /** Called each time a slide changes, with what the main zone now shows: the safe moment to swap content. */
-  readonly onBoundary?: (slide: string) => void;
+  /** Called each time a slide changes, with what the main zone now shows and every slide on screen: the safe moment to swap content. */
+  readonly onBoundary?: (slide: string, shown: readonly Shown[]) => void;
 }
 
+/** Nothing to follow while still, so the stage stays on its first slide. */
+const NO_LOOPS: readonly (readonly Slide[])[] = [];
+
 /** The first slide, used before the clock starts so server and client render the same thing. */
-function at(loop: readonly Slide[], position: SlideAt | null): SlideAt {
+function at(loop: readonly Slide[], position: SlideAt | null | undefined): SlideAt {
   return position ?? { index: 0, slide: loop[0], elapsedMs: 0, endsAt: loop[0].durationMs };
 }
 
@@ -40,7 +51,18 @@ function Progress({ position }: { readonly position: SlideAt }) {
   return <span key={position.index} className="scr-progress" style={style} aria-hidden="true" />;
 }
 
-function Spotlight({ item, pairs, bilingual }: { readonly item: MenuItem; readonly pairs: readonly MenuItem[]; readonly bilingual: boolean }) {
+/** Characters of a Spotlight name that stay on one line, in English and in Hindi. */
+const ONE_LINE_NAME = { en: 12, hi: 17 } as const;
+
+/** How many dishes fit under "Goes well with". Calories take room, and then each name of two lines takes one dish's place. */
+function pairsThatFit(item: MenuItem, bilingual: boolean, fssai: boolean): number {
+  if (!fssai) return 3;
+  const secondLines = [item.name.length > ONE_LINE_NAME.en, bilingual && (item.nameHi ?? '').length > ONE_LINE_NAME.hi].filter(Boolean).length;
+  return 3 - secondLines;
+}
+
+function Spotlight({ item, pairs: candidates, bilingual, fssai }: { readonly item: MenuItem; readonly pairs: readonly MenuItem[]; readonly bilingual: boolean; readonly fssai: boolean }) {
+  const pairs = candidates.slice(0, pairsThatFit(item, bilingual, fssai));
   return (
     <article className="scr-spotlight">
       <div className="scr-spotlight-art">
@@ -48,12 +70,13 @@ function Spotlight({ item, pairs, bilingual }: { readonly item: MenuItem; readon
       </div>
       <div className="scr-spotlight-copy">
         <div className="scr-spotlight-badges">{item.badges?.map((badge) => <BadgePill key={badge} badge={badge} />)}</div>
-        <h2 className="scr-spotlight-name">{item.name}</h2>
+        <h2 className={`scr-spotlight-name${item.name.length > LONG_NAME_CHARS ? ' is-long' : ''}`}>{item.name}</h2>
         {bilingual && item.nameHi ? (
-          <p className="scr-hi scr-spotlight-hi" lang="hi">
+          <p className={`scr-hi scr-spotlight-hi${item.nameHi.length > LONG_NAME_CHARS ? ' is-long' : ''}`} lang="hi">
             {item.nameHi}
           </p>
         ) : null}
+        <Facts item={item} />
         {item.sizes ? <Sizes sizes={item.sizes} className="scr-spotlight-price" /> : <Price amount={item.price} className="scr-spotlight-price" />}
         {pairs.length > 0 ? (
           <>
@@ -62,7 +85,10 @@ function Spotlight({ item, pairs, bilingual }: { readonly item: MenuItem; readon
               {pairs.map((pair) => (
                 <li key={pair.id}>
                   <Plate emoji={pair.emoji} photo={pair.photo} size="sm" />
-                  <span className="scr-pair-name">{pair.name}</span>
+                  <span className="scr-pair-name">
+                    {pair.name}
+                    <Facts item={pair} />
+                  </span>
                   <Price amount={pair.price} />
                 </li>
               ))}
@@ -70,6 +96,7 @@ function Spotlight({ item, pairs, bilingual }: { readonly item: MenuItem; readon
           </>
         ) : null}
       </div>
+      {fssai ? <FactsFooter items={[item, ...pairs]} /> : null}
     </article>
   );
 }
@@ -96,43 +123,51 @@ export function ScreenStage({
   qrCodes = {},
   showBadge = true,
   burnInShift = false,
+  pickup,
+  still = false,
   className = '',
   label,
   clockOffsetMs = 0,
   onBoundary,
 }: ScreenStageProps) {
   const bilingual = language === 'en-hi';
+  const hasStrip = pickup !== undefined;
   const rowWeight = rowWeightFor(language);
-  const frame = useMemo(() => menuFrame(layout, restaurant.fssai), [layout, restaurant.fssai]);
+  const frame = useMemo(() => menuFrame(layout, restaurant.fssai, hasStrip), [layout, restaurant.fssai, hasStrip]);
   const pages = useMemo(() => paginateMenu(restaurant.categories, frame, rowWeight), [restaurant, frame, rowWeight]);
   // The Hindi pass shows the same pages with Hindi names in place, so no dish moves between passes.
   const hindiPages = useMemo(() => (language === 'en-then-hi' ? paginateMenu(inHindi(restaurant).categories, frame, rowWeight) : pages), [language, restaurant, frame, rowWeight, pages]);
-  const loops = useMemo(() => [mainSlides(layout, restaurant, rowWeight, timing), sideLoop(restaurant, timing)], [layout, restaurant, rowWeight, timing]);
-  const { positions, syncing } = useLoopPositions(loops, clockOffsetMs);
+  const loops = useMemo(() => [mainSlides(layout, restaurant, rowWeight, timing, hasStrip), sideLoop(restaurant, timing)], [layout, restaurant, rowWeight, timing, hasStrip]);
+  const starts = useMemo(() => [0, sideLoopStart(restaurant, timing)], [restaurant, timing]);
+  const { positions, syncing } = useLoopPositions(still ? NO_LOOPS : loops, clockOffsetMs, starts);
   const [mainPosition, sidePosition] = positions;
   const main = at(loops[0], mainPosition);
   const side = at(loops[1], sidePosition);
   // Which pass the current main slide belongs to; it flips only when the main loop comes round.
   const onHindi = languageAt(language, loops[0], main.endsAt - main.slide.durationMs) === 'hi';
   const mainLabel = slideLabel(main.slide);
-  const boundary = `${main.index}:${side.index}`;
 
+  // By when each slide ends, not its index: a loop of one slide still changes slides.
   useEffect(() => {
-    onBoundary?.(mainLabel);
-  }, [boundary, mainLabel, onBoundary]);
+    onBoundary?.(mainLabel, [{ slide: main.slide, endsAt: main.endsAt }, ...(SIDE_ZONE_LAYOUTS.includes(layout) ? [{ slide: side.slide, endsAt: side.endsAt }] : [])]);
+  }, [mainLabel, main.slide, main.endsAt, side.slide, side.endsAt, layout, onBoundary]);
+
+  const pageOf = (page: number): readonly MenuCategory[] => {
+    const shown = onHindi ? hindiPages : pages;
+    return shown[page] ?? shown[0];
+  };
 
   const renderSlide = (slide: Slide, variant: 'takeover' | 'side' | 'hero'): ReactNode => {
     switch (slide.kind) {
       case 'menu': {
-        const shown = onHindi ? hindiPages : pages;
-        return <MenuColumns categories={shown[slide.page] ?? shown[0]} frame={frame} bilingual={bilingual} rowWeight={rowWeight} />;
+        return <MenuColumns categories={pageOf(slide.page)} frame={frame} bilingual={bilingual} rowWeight={rowWeight} />;
       }
       case 'promo':
         return <PromoCard promo={onHindi ? promoInHindi(slide.promo) : slide.promo} variant={variant} bilingual={bilingual} qrSvg={slide.promo.qrUrl ? qrCodes[slide.promo.id] : undefined} />;
       case 'ad':
         return <AdCard ad={slide.ad} variant={variant} />;
       case 'spotlight':
-        return <Spotlight item={onHindi ? itemInHindi(slide.item) : slide.item} pairs={onHindi ? slide.pairs.map(itemInHindi) : slide.pairs} bilingual={bilingual} />;
+        return <Spotlight item={onHindi ? itemInHindi(slide.item) : slide.item} pairs={onHindi ? slide.pairs.map(itemInHindi) : slide.pairs} bilingual={bilingual} fssai={restaurant.fssai === true} />;
     }
   };
 
@@ -149,6 +184,7 @@ export function ScreenStage({
     <div className="scr-menu-area">
       <Header restaurant={restaurant} />
       {zone(main, 'takeover', 'scr-zone-menu')}
+      {restaurant.fssai && main.slide.kind === 'menu' ? <FactsFooter items={pageOf(main.slide.page).flatMap((category) => category.items)} /> : null}
     </div>
   );
 
@@ -173,7 +209,7 @@ export function ScreenStage({
         <div className="scr-lbar">
           {menuWithHeader}
           {zone(side, 'side', 'scr-zone-side')}
-          <TickerBand lines={restaurant.ticker} />
+          {hasStrip ? null : <TickerBand lines={restaurant.ticker} />}
         </div>
       );
       break;
@@ -181,7 +217,7 @@ export function ScreenStage({
       body = (
         <div className="scr-tickerlayout">
           {menuWithHeader}
-          <TickerBand lines={restaurant.ticker} />
+          {hasStrip ? null : <TickerBand lines={restaurant.ticker} />}
         </div>
       );
       break;
@@ -197,7 +233,7 @@ export function ScreenStage({
 
   return (
     <div
-      className={`scr scr-layout-${layout} ${burnInShift ? 'scr-burn-in' : ''} ${syncing ? 'scr-syncing' : ''} ${className}`}
+      className={`scr scr-layout-${layout} ${burnInShift ? 'scr-burn-in' : ''} ${syncing ? 'scr-syncing' : ''} ${still ? 'scr-still' : ''} ${className}`}
       style={themeStyle(theme)}
       lang={onHindi ? 'hi' : undefined}
       role="region"
@@ -205,7 +241,23 @@ export function ScreenStage({
       data-slide={mainLabel}
       data-side={slideLabel(side.slide)}
     >
-      <div className="scr-canvas">{body}</div>
+      {/* The countdown reads the loop's corrected clock, so it reaches zero as the promo leaves. */}
+      <ClockOffsetContext.Provider value={clockOffsetMs}>
+        {pickup ? (
+          <div className="scr-canvas has-ready">
+            <div className="scr-over-ready">{body}</div>
+            <PickupStrip
+              pickup={pickup}
+              languages={bilingual ? ['en', 'hi'] : onHindi ? ['hi'] : ['en']}
+              isTall={layout === 'portrait'}
+              ticker={(layout === 'lbar' || layout === 'ticker') && restaurant.ticker.length > 0 ? restaurant.ticker : undefined}
+              clockOffsetMs={clockOffsetMs}
+            />
+          </div>
+        ) : (
+          <div className="scr-canvas">{body}</div>
+        )}
+      </ClockOffsetContext.Provider>
       {showBadge ? <p className="scr-powered">
           Powered by <b>Menu<span>On</span>TV</b>
         </p> : null}

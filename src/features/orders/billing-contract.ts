@@ -1,7 +1,9 @@
 import type { ActionState } from '@/app/studio/action-state';
 import type { Bill, BillDetails, BillPayment, PayMethod, Takings } from './bill';
+import type { DoneBy } from './done-by';
 import type { BillSlip } from './print/slip';
 import type { PayRequest } from './settle';
+import type { Upi } from './upi';
 
 /** What the bill pages and the payment sheet read and call. Types only. */
 
@@ -34,6 +36,16 @@ export interface BillPage {
   readonly bill: Bill;
   readonly payments: readonly Pick<BillPayment, 'kind' | 'method' | 'paise' | 'at'>[];
   readonly timeZone: string;
+  /** Only for someone who may see it (`bills.who`). Beside the bill, never in it: what is printed is made from the bill. */
+  readonly who?: BillWho;
+}
+
+/** Null: not recorded. */
+export interface BillWho {
+  /** One for each of `BillPage.payments`, in the same order. */
+  readonly payments: readonly (DoneBy | null)[];
+  /** Set when there is a discount. */
+  readonly discount?: DoneBy | null;
 }
 
 /** Before payment: no number, and not a bill. */
@@ -41,6 +53,8 @@ export interface AmountToPay extends Pick<Bill, 'restaurant' | 'table' | 'orderN
   readonly lines: readonly Bill['lines'][number][];
   readonly at: string;
   readonly timeZone: string;
+  /** What its QR code opens: the owner's UPI ID with this total (MT-93). Not set when there is no UPI ID or nothing to pay. */
+  readonly payLink?: string;
 }
 
 export interface PaymentState extends ActionState {
@@ -59,4 +73,6 @@ export interface BillingActions {
   /** Owners only. */
   saveBillDetailsAction(details: BillDetails): Promise<ActionState>;
   setStaffDiscountsAction(allowed: boolean): Promise<ActionState>;
+  /** Owners only: whoever changes it gets the money. Null removes it, and guests pay at the counter again. */
+  saveUpiAction(upi: Upi | null): Promise<ActionState>;
 }

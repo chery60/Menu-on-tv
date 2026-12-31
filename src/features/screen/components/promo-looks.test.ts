@@ -160,8 +160,8 @@ describe('MT-26 slice 4: Happy hour', () => {
     expect(text(html)).toContain('₹30 ₹ 20');
   });
 
-  // Design: "Happy hour: the hours as a mono tag ("3 to 5 pm")". The card shows "Happy hour" and no hours.
-  it.fails('shows its hours as a tag, like "3 to 5 pm" (Design, slice 4)', () => {
+  // Design: "Happy hour: the hours as a mono tag ("3 to 5 pm")".
+  it('shows its hours as a tag, like "3 to 5 pm" (Design, slice 4)', () => {
     expect(text(html)).toMatch(/3( pm)? to 5 pm/);
   });
 });
@@ -189,8 +189,8 @@ describe('MT-26 slice 4: Festival', () => {
     expect(html).not.toContain('scr-price');
   });
 
-  // PRD price table: Festival shows "The dishes' menu prices, or none". With two dishes the slide carries no price.
-  it.fails('with two dishes, shows the dishes’ menu prices (PRD price table)', () => {
+  // PRD price table: Festival shows "The dishes' menu prices, or none".
+  it('with two dishes, shows the dishes’ menu prices (PRD price table)', () => {
     const two = onTv({ template: 'festival', festival: 'diwali', dishes: [dish('Samosa'), dish('Masala chai')], headline: 'Diwali treats' });
     const shown = text(card(two));
     expect(shown).toContain('₹ 20');
@@ -233,9 +233,8 @@ describe('MT-26 slice 4: Scan the QR', () => {
   });
 
   // Design: "quiet zone kept". The QR standard (ISO/IEC 18004) asks for 4 modules of light round the code; the TV
-  // gives the SVG’s own margin plus the white box’s padding. On the TV the padding sits inside the width (border-box),
-  // which counts more modules; the browser measured 2.66 on Split, 2.23 on Portrait, 1.88 on Board.
-  it.fails.each(VARIANTS)('the %s QR keeps the standard 4-module quiet zone round the code', (variant) => {
+  // gives the SVG’s own margin plus the white box’s padding, outside the code's width (content-box).
+  it.each(VARIANTS)('the %s QR keeps the standard 4-module quiet zone round the code', (variant) => {
     const size = QRCode.create(LINK, { errorCorrectionLevel: 'M' }).modules.size;
     const svg = QRCode.toString(LINK, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
     return svg.then((markup) => {
@@ -261,8 +260,7 @@ describe('MT-26 slice 4: legibility (screen-design.md)', () => {
     expect(size).toBeLessThanOrEqual(18);
   });
 
-  // Set at 11cqmin on 2026-10-20 (8a2f430), before MT-26: 11% of a landscape TV's height on Split and L-bar.
-  it.fails('the side promo price is 12 to 18% of the screen’s short side (Split and L-bar)', () => {
+  it('the side promo price is 12 to 18% of the screen’s short side (Split and L-bar)', () => {
     expect(cqmin('.scr-promo-side .scr-promo-price', 'font-size')).toBeGreaterThanOrEqual(12);
   });
 

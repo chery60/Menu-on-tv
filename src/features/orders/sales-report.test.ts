@@ -314,6 +314,13 @@ describe.each(STORES)('sales, on %s', (store) => {
     expect(row[6]).toBe('1 × =1+1');
   });
 
+  it.each(['=1+1', '+1', '-1', '@Home', '\t1', '  =1+1', ' \u00A0+1', '＝1+1', '＋1', '－1', ' ＠Home'])('write a table called %j as text a spreadsheet doesn’t run', async (name) => {
+    const taken = await order('chai', { service: 'dine-in', tableId: cafe.tables[0].id });
+    await getOrdersRepository().change(cafe.id, [taken.id], (current) => ({ ...current, table: current.table && { ...current.table, name } }), now());
+    await pay([taken]);
+    expect((await rows(''))[1][4]).toBe(`'${name}`);
+  });
+
   it('refuse staff the file', async () => {
     const accounts = getAccountsRepository();
     const phone = { channel: 'phone', value: `+9197${cafe.phone.slice(-8)}` } as const;

@@ -6,6 +6,7 @@ import { getPromosRepository } from '@/features/promos/repository';
 import { scheduleState } from '@/features/promos/schedule';
 import type { Promo } from '@/features/promos/schema';
 import { hashSecret } from '@/features/screens/tokens';
+import { stockFollows } from '@/features/stock/after-order';
 import { localClock } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
 import type { Bill } from './bill';
@@ -57,6 +58,7 @@ export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boole
         lines: [...(isAwaitingPayment(order) ? ticketLines(order) : billLines(order.lines))],
       })),
     bill: ordering.bill,
+    ...(ordering.upi ? { upi: ordering.upi } : {}),
     canDiscount: isOwner || ordering.staffDiscounts,
     isOwner,
   };
@@ -92,6 +94,7 @@ async function recordOrder(restaurant: Restaurant, sale: OfflineOrder, soldAt: D
   if (!sale.cancelled) sameOrder(order, sale.secret, sale.lines);
   const already = (current: Order): Order => asSentAgain(restaurant, current, sale, soldAt, now);
   const kept = already(order) === order ? order : (await orders.change(restaurant.id, [order.id], already, now))[0].after;
+  stockFollows(restaurant, [kept.id]);
   return { orderId: kept.id, number: kept.number, servedUntold: kept.servedUntold === true };
 }
 
@@ -166,7 +169,7 @@ const served = <O extends Omit<Order, 'number'>>(restaurant: Restaurant, order: 
 async function recordPayment(restaurant: Restaurant, sale: OfflinePayment, isOwner: boolean, takenAt: Date, now: Date): Promise<SentPayment> {
   const { key, ref, seenTotalPaise, discount, payments, told } = sale;
   const orderIds = [...new Set(await Promise.all(sale.orders.map((order) => ('orderId' in order ? order.orderId : orderIdBySecret(restaurant, order.secret, now)))))];
-  const bill = await takePayment(restaurant, { key, orderIds, leftOutIds: [], seenTotalPaise, discount, payments }, isOwner, now, { at: takenAt, slip: ref, told }).catch((error: unknown) => refusedPayment(restaurant, error));
+  const bill = await takePayment(restaurant, { key, orderIds, leftOutIds: [], seenTotalPaise, discount, payments }, isOwner, now, undefined, { at: takenAt, slip: ref, told }).catch((error: unknown) => refusedPayment(restaurant, error));
   // The live page may have taken this payment already, and sent the order to the kitchen: staff told them by hand since, so it isn't cooked twice.
   const isCookedAlready = (order: Order): boolean => told && order.payFirst && order.state === 'placed' && order.payment?.billId === bill.id;
   const asPaid = (order: Order): Order => withReference(isCookedAlready(order) ? asServed(order, bill.createdAt) : order, bill, ref);

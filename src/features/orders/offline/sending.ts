@@ -33,11 +33,13 @@ export interface Sending {
   readonly arrived: readonly Arrival[];
   /** We were reached, but nobody is signed in here: ask someone to, and it goes on by itself. */
   readonly isSignedOut: boolean;
+  /** Someone is signed in whose job doesn't sell (MT-118). What is here stays, and goes once someone signs in whose job does. */
+  readonly isNotAllowed: boolean;
   /** The keys of payments in `useSales().paying` that nobody waits for any more and there is no room to keep: say so. They are sent all the same. */
   readonly unkept: readonly string[];
 }
 
-export const NOTHING_SENT: Sending = { isSending: false, total: 0, arrived: [], isSignedOut: false, unkept: [] };
+export const NOTHING_SENT: Sending = { isSending: false, total: 0, arrived: [], isSignedOut: false, isNotAllowed: false, unkept: [] };
 const CHANGED = 'menuontv-sending';
 let sending = NOTHING_SENT;
 
@@ -258,10 +260,13 @@ async function refresh(): Promise<boolean> {
     return false;
   }
   setInternet(true);
-  report({ isSignedOut: answer === 'signed-out' });
+  report({ isSignedOut: answer === 'signed-out', isNotAllowed: answer === 'not-allowed' });
   if (answer === 'current') await forgetSent();
   return true;
 }
+
+/** Nobody here may send, so asking for the menu now and then is all there is to do. */
+const isHeld = (): boolean => sending.isSignedOut || sending.isNotAllowed;
 
 async function catchUpNow(): Promise<void> {
   forgetOldNotes();
@@ -273,7 +278,7 @@ async function catchUpNow(): Promise<void> {
     await pause(Math.random() * SPREAD_MS);
   }
   // The clock is learned again before anything goes: devices put theirs right when the internet returns.
-  if (!(await refresh()) || sending.isSignedOut || performance.now() < notBefore) return;
+  if (!(await refresh()) || isHeld() || performance.now() < notBefore) return;
   if (readSnapshot() && (await sendInTurn())) await refresh();
 }
 
@@ -285,4 +290,4 @@ export const catchUp = (): Promise<void> =>
   }));
 
 /** How long until there is something to do again, at most `ms`. */
-export const nextIn = (ms: number): number => (nextToGo(readSales(), new Set()) && !sending.isSignedOut ? Math.min(Math.max(notBefore - performance.now(), 1_000), ms) : ms);
+export const nextIn = (ms: number): number => (nextToGo(readSales(), new Set()) && !isHeld() ? Math.min(Math.max(notBefore - performance.now(), 1_000), ms) : ms);

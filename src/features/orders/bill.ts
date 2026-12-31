@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { typedText } from '@/lib/clean-text';
+import { recordedBySchema } from './done-by';
 
 /** A bill, the money taken for it and the day's takings (MT-103, MT-113). Pure, and safe to import in the browser. */
 
@@ -61,7 +62,7 @@ export const billSchema = z.object({
   orders: z.array(z.object({ number: z.number().int().positive(), source: z.enum(SOURCES), placedAt: z.string(), paidPaise: paise })).optional(),
   lines: z.array(billLineSchema).min(1),
   subtotalPaise: paise,
-  discount: z.object({ paise, percent: z.number().nullable(), reason: z.string() }).nullable(),
+  discount: z.object({ paise, percent: z.number().nullable(), reason: z.string(), by: recordedBySchema }).nullable(),
   totalPaise: paise,
   /** The payment was taken without internet: the reference on the paper the guest got. */
   slip: slipRefSchema.optional(),
@@ -83,6 +84,8 @@ export const billPaymentSchema = z.object({
   /** One per payment or refund, so sending it twice records it once. */
   key: z.string().min(1).max(80),
   at: z.string(),
+  /** Who took the money, or gave it back. */
+  by: recordedBySchema,
 });
 export type BillPayment = z.infer<typeof billPaymentSchema>;
 

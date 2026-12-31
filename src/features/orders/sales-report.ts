@@ -1,5 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
+import { may } from '@/features/accounts/permissions';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { timeReader } from '@/lib/local-date';
 import { SOURCES, takingsOf } from './bill';
@@ -44,9 +45,9 @@ export function readAsked({ by: askedBy, on: askedOn }: SalesAsked, now: Date, t
 /** What it is compared with: the same weekday a week before, the week before or the month before. */
 const earlierThan = ({ by, from }: AskedPeriod): Days => (by === 'day' ? periodOf('day', daysOn(from, -7)) : periodOf(by, daysOn(from, -1)));
 
-/** Null for anyone but an owner. */
+/** Null for someone who may not see them. */
 export async function loadSales({ restaurant, role }: RestaurantAccess, asked: SalesAsked, now: Date): Promise<SalesReport | null> {
-  if (role !== 'owner') return null;
+  if (!may(role, 'sales.see')) return null;
   const { timeZone } = restaurant.outlets[0];
   const period = readAsked(asked, now, timeZone);
   const { from, to } = period;

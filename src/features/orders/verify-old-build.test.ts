@@ -36,7 +36,7 @@ const { POST } = await import('@/app/api/studio/offline/route');
 const actions: OrderingActions & CounterActions & BillingActions = await import('@/app/studio/orders/actions');
 
 interface Old {
-  readonly live: unknown;
+  readonly live: { readonly guest: object };
   /** The device's storage after two sales and a payment in a cut, the paper the guest got, and the bill the sale made once it was sent. */
   readonly kept: Record<string, string>;
   readonly paper: readonly SlipRow[];
@@ -136,7 +136,8 @@ describe.each(STORES)('bills beside the build before 2027, on %s', (store) => {
     expect(paid).toMatchObject({ status: 'ok', bill: { totalPaise: 65_700 } });
     const read = named({ toPay, ...((await asRead(paid.bill?.billId ?? '')) as object), guest: (await statusOf(guest.secret)).data });
     if (isWriting) written.live = read;
-    else expect(read).toEqual(old?.live);
+    // The guest's page also says how long orders take since MT-40, so its version, made from all it says, differs.
+    else expect(read).toEqual({ ...old?.live, guest: { ...old?.live.guest, readyAround: null, version: expect.any(String) } });
   });
 
   it('a sale kept on a device by the old page is read, sent once and makes the same bill', async () => {

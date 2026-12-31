@@ -56,7 +56,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 - **Someone refused is not someone signed out.** The offline route tells a device which of the two it is, so a person without the right never costs it a kept order or a sale.
 - **The server enforces "Sort out a sale" itself.** Hiding the button isn't enough.
 - **"If allowed"** is today's switch, now "Cashiers and staff can give discounts". Off to start.
-- **A page someone can't open** says so in one sentence, with a link to Orders. Tabs they can't use aren't shown.
+- **A page someone can't open** says so in one sentence, with a link to Orders. Tabs they can't use aren't shown. Cashier and kitchen get a Stock tab in Menu's place, since they may record stock and can't open Menu.
 - **Not by role:** signing in and out, creating a restaurant, guests' pages, kiosks, TVs, dish photos, pairing, our public pages and our own tracker. **A kitchen display** has a link and no person. It keeps what it does today: it can cancel and take a payment, never give money back.
 
 ## People, with names
@@ -82,7 +82,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 One drawer for the restaurant. Every cash payment and refund recorded on any device counts towards it.
 - **Start:** type the cash in the drawer. If cash came in since the last shift, it says so.
 - **During it:** "Put cash in" and "Take cash out", each with an amount and a reason ("Paid for milk").
-- **End:** type what you counted. Only then: "Expected ₹4,320. Counted ₹4,270. ₹50 short." "Count again" once if you mistyped; both counts are kept. Then say how much stays in the drawer.
+- **End:** type what you counted. Only then: "Expected ₹4,320. Counted ₹4,270. ₹50 short." "Count again" once if you mistyped; both counts are kept. When it doesn't match, "Do you know why?" takes an optional note of up to 120 letters, kept beside the count for owners and managers. Then say how much stays in the drawer.
 - **Expected** is the start, plus cash taken and put in, less cash given back and taken out.
 - **Owners and managers see every shift,** from Bills: the difference, cash by person, UPI and card totals, and each discount, refund and cancellation with its amount and name.
 - **Selling never waits for a shift.** A shift can run past 4 am. After 16 hours, Today says it is still open.
@@ -170,5 +170,5 @@ Each is safe alone. Platform's come first; Design never edits a file Platform ow
 16. A sale kept by the version before this is sent, and says "Not recorded".
 17. Ending a shift with a sale waiting on the device is refused with the reason. A cash sale from another device that arrives after the count is listed under the shift and changes nothing else.
 18. Two people end the same shift at once: one count is kept, and the other is told.
-19. After people have new jobs, the version before this still reads the accounts file and signs everyone in.
+19. After people have new jobs, the version before this still reads the accounts file and signs everyone in. It then saves something, and every job and name is still there when this version returns.
 20. A person of another restaurant can't be picked, named or sent as who did it.

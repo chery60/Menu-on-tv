@@ -46,11 +46,13 @@ interface ReadyAlertsProps {
   readonly secret: string;
   readonly pushKey: string | null;
   readonly soundOn: boolean;
+  /** The page has something else to do first, like paying. */
+  readonly isQuiet: boolean;
   readonly onSound: (on: boolean) => void;
 }
 
 /** How this phone can tell the guest: a chime while the page is open, and a notification where the phone allows one. */
-export function ReadyAlerts({ secret, pushKey, soundOn, onSound }: ReadyAlertsProps) {
+export function ReadyAlerts({ secret, pushKey, soundOn, isQuiet, onSound }: ReadyAlertsProps) {
   const [noSound, setNoSound] = useState(false);
   const [notify, setNotify] = useState<NotifyState>(() => (findOrder(secret)?.notify && canNotify() && Notification.permission === 'granted' ? 'on' : 'off'));
   const awake = useAwake(soundOn);
@@ -74,13 +76,13 @@ export function ReadyAlerts({ secret, pushKey, soundOn, onSound }: ReadyAlertsPr
   return (
     <section className="od-alerts" aria-label="Tell me when it’s ready">
       {offerNotify && notify !== 'on' ? (
-        <button type="button" className="od-primary" onClick={() => void turnOnNotify()} disabled={notify === 'asking' || notify === 'blocked'}>
+        <button type="button" className={isQuiet ? 'od-quiet' : 'od-primary'} onClick={() => void turnOnNotify()} disabled={notify === 'asking' || notify === 'blocked'}>
           <Bell aria-hidden="true" />
           Notify me when it’s ready
         </button>
       ) : null}
       {soundOn || noSound ? null : (
-        <button type="button" className={offerNotify ? 'od-quiet' : 'od-primary'} onClick={() => (allowSound() ? onSound(true) : setNoSound(true))}>
+        <button type="button" className={offerNotify || isQuiet ? 'od-quiet' : 'od-primary'} onClick={() => (allowSound() ? onSound(true) : setNoSound(true))}>
           <Volume2 aria-hidden="true" />
           Turn on sound
         </button>

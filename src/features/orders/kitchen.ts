@@ -4,11 +4,13 @@ import { getAccountsRepository } from '@/features/accounts/repository';
 import type { Restaurant } from '@/features/accounts/schema';
 import { applyEdit, MenuEditError } from '@/features/menu/edit';
 import { getMenusRepository } from '@/features/menu/repository';
+import { stockFollows } from '@/features/stock/after-order';
 import { localDate } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
 import { moveMoney } from './billing';
 import { kitchenBoard, onceEach, RECENT } from './board';
 import type { KitchenBoard } from './contract';
+import type { DoneBy } from './done-by';
 import { dayStart } from './day';
 import { ALREADY_MOVED, applyMove, isUnclaimed, OrderingError } from './lifecycle';
 import { getOrderingRepository, type FoundDevice } from './ordering-repository';
@@ -69,13 +71,21 @@ export async function announceReady(restaurant: Restaurant, changes: readonly Ch
   if (ready.some(({ after }) => after.test)) await getOrderingRepository().update(restaurant.id, (ordering) => (ordering.testOrderDone ? ordering : { ...ordering, testOrderDone: true }));
 }
 
+const PAID_ALREADY = 'This order is paid, so an owner has to cancel it.';
+
 /** One tap from a kitchen display or the owner app, on this restaurant's orders only. Throws when nothing could move. */
-export async function moveOrders(restaurant: Restaurant, move: KitchenMove, now: Date): Promise<void> {
-  if (move.type === 'paid' || move.type === 'refunded') return moveMoney(restaurant, move, now);
-  const changes = await getOrdersRepository().change(restaurant.id, ordersIn(move), (order) => applyMove(order, move, now), now);
+export async function moveOrders(restaurant: Restaurant, move: KitchenMove, mayCancelPaid: boolean, now: Date, by: DoneBy): Promise<void> {
+  if (move.type === 'paid' || move.type === 'refunded') return moveMoney(restaurant, move, now, by);
+  const apply = (order: Order): Order => {
+    // Asked under the lock: it may have been paid since the page showed it.
+    if (move.type === 'cancel' && order.paidAt !== null && !mayCancelPaid) throw new OrderingError(PAID_ALREADY);
+    return applyMove(order, move, now, by);
+  };
+  const changes = await getOrdersRepository().change(restaurant.id, ordersIn(move), apply, now);
   // "We're out" may be sent again after a lost reply: the order is done with it, but the menu may not be.
   if (move.type !== 'unavailable' && !changes.some(({ before, after }) => after !== before)) throw new OrderingError(ALREADY_MOVED);
   if (changes.length === 0) throw new OrderingError(ALREADY_MOVED);
+  stockFollows(restaurant, changes.map(({ after }) => after.id));
 
   if (move.type === 'unavailable') {
     const line = changes[0].after.lines.find((entry) => entry.id === move.lineId);
@@ -86,12 +96,13 @@ export async function moveOrders(restaurant: Restaurant, move: KitchenMove, now:
 }
 
 /** Clears a flood of fake orders: everything from one table or the reception that nobody has started or paid for. Says how many went. */
-export async function cancelWaiting(restaurant: Restaurant, placeId: string, now: Date): Promise<number> {
+export async function cancelWaiting(restaurant: Restaurant, placeId: string, now: Date, by: DoneBy): Promise<number> {
   const orders = getOrdersRepository();
   const waiting = (await orders.open(restaurant.id, now)).filter((order) => order.sourceId === placeId && isUnclaimed(order));
   // Asked again under the lock: one the kitchen starts in between stays.
-  const changes = await orders.change(restaurant.id, waiting.map((order) => order.id), (order) => (isUnclaimed(order) ? applyMove(order, { type: 'cancel', orderId: order.id, reason: COULD_NOT_TAKE }, now) : order), now);
+  const changes = await orders.change(restaurant.id, waiting.map((order) => order.id), (order) => (isUnclaimed(order) ? applyMove(order, { type: 'cancel', orderId: order.id, reason: COULD_NOT_TAKE }, now, by) : order), now);
   const cancelled = changes.filter(({ before, after }) => after !== before).length;
+  stockFollows(restaurant, changes.map(({ after }) => after.id));
   logger.info('orders.waiting_cancelled', { orders: cancelled });
   return cancelled;
 }

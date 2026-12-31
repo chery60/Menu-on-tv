@@ -71,7 +71,7 @@ const refund = async (token: string, move: Tap): Promise<Reply<KitchenBoard>> =>
     await answer('orders.move_failed', KITCHEN_GONE, async () => {
       const kitchen = await findKitchen(token);
       if (!kitchen) return null;
-      await moveOrders(kitchen.restaurant, inFull(move) as KitchenMove, new Date());
+      await moveOrders(kitchen.restaurant, inFull(move) as KitchenMove, true, new Date(), { kind: 'person', id: 'u1', name: null });
       return loadBoard(kitchen, new Date());
     }),
   );

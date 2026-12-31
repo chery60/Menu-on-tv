@@ -20,8 +20,8 @@ export function Sheet({ title, onClose, held = false, children }: { readonly tit
     const dialog = ref.current;
     away.current = false;
     if (dialog && !dialog.open) dialog.showModal();
-    // showModal focuses the first button (Close); start on the field marked to take focus instead.
-    dialog?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    // showModal focuses the first button, Close. Start on what is marked to take focus, or on the title, so Close never wears the ring.
+    (dialog?.querySelector<HTMLElement>('[data-autofocus]') ?? dialog?.querySelector<HTMLElement>('#sheet-title'))?.focus();
     // Next hides a page someone leaves instead of removing it, and a hidden modal still blocks every tap on the next one.
     return () => {
       away.current = true;
@@ -48,7 +48,7 @@ export function Sheet({ title, onClose, held = false, children }: { readonly tit
       className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-panel bg-page p-0 text-night backdrop:bg-night/50 sm:m-auto sm:max-w-xl sm:rounded-panel"
     >
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-hairline bg-page px-5 py-3">
-        <h2 id="sheet-title" className="text-lg font-bold">
+        <h2 id="sheet-title" tabIndex={-1} className="text-lg font-bold outline-none">
           {title}
         </h2>
         <button type="button" disabled={held} onClick={() => ref.current?.close()} className="grid size-11 place-items-center rounded-control hover:bg-mist disabled:opacity-40" aria-label="Close">

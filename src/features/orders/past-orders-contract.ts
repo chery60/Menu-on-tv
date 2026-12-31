@@ -1,5 +1,6 @@
 import type { OrderSource } from './bill';
 import type { OrderService } from './schema';
+import type { OrderWho } from './setup-contract';
 
 /**
  * What Past orders reads (MT-94). Types only. Money is in paise and days are ordering days, YYYY-MM-DD. Nothing here says
@@ -44,6 +45,8 @@ export interface PastOrder {
   readonly billId: string | null;
   /** "2 × Masala dosa (Large)", without the guest's note. `unavailable`: the kitchen ran out, so it isn't in the total. */
   readonly dishes: readonly { readonly text: string; readonly unavailable: boolean }[];
+  /** Only for someone who may see it (`bills.who`). */
+  readonly who?: OrderWho;
 }
 
 export interface PastDayOrders extends PastDay {

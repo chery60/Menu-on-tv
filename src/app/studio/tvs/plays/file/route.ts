@@ -1,0 +1,17 @@
+import { playsFile } from '@/features/plays/plays-csv';
+import { fail } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
+import { gate, TRY_AGAIN } from '../../../guard';
+
+/** What the restaurant's TVs played in the last 30 days as a CSV, for the owner (MT-31). */
+export async function GET(): Promise<Response> {
+  const checked = await gate('tvs.plays');
+  if (!checked.ok) return fail(checked.message, checked.status);
+  try {
+    const { name, content } = await playsFile(checked.access.restaurant, new Date());
+    return new Response(content, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'private, no-store' } });
+  } catch (error) {
+    logger.error('plays.file_failed', error);
+    return fail(TRY_AGAIN, 500);
+  }
+}

@@ -1,5 +1,6 @@
 import 'server-only';
 import type { Restaurant } from '@/features/accounts/schema';
+import { csvFile, csvText as text } from '@/lib/csv';
 import { timeReader } from '@/lib/local-date';
 import { PAY_METHODS, type PayMethod } from './bill';
 import { dishText } from './components/order-name';
@@ -12,11 +13,6 @@ import { readAsked, type SalesAsked } from './sales-report';
 /** The ordering day, so rows add up to the page, then the date and time the money really moved: a bill paid at 1 am is in the day before. */
 const COLUMNS = ['Day', 'Paid at', 'Bill number', 'Type', 'Table', 'Order numbers', 'Dishes', 'Dishes total', 'Discount', 'Billed', 'Cash', 'UPI', 'Card', 'Slip'] as const;
 
-/** Excel reads UTF-8, so ₹ and Hindi, only when a file starts with this. */
-const BYTE_ORDER_MARK = '\uFEFF';
-
-/** A cell as text. A spreadsheet runs one that starts like a formula, and a dish or a table can be called anything. */
-const text = (value: string): string => `"${(/^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
 const rupees = (paise: number): string => String(paise / 100);
 
 interface Row {
@@ -51,7 +47,7 @@ export async function salesFile(restaurant: Restaurant, asked: SalesAsked, now: 
   };
 
   const rows = [...bills.map((bill) => billRow(billOf.get(bill.id) ?? bill)), ...refunds.map(refundRow)].sort((a, b) => a.at.localeCompare(b.at));
-  return { name: `sales-${by}-${from}.csv`, content: `${BYTE_ORDER_MARK}${[COLUMNS, ...rows.map((row) => row.cells)].map((cells) => `${cells.join(',')}\r\n`).join('')}` };
+  return { name: `sales-${by}-${from}.csv`, content: csvFile(COLUMNS, rows.map((row) => row.cells)) };
 }
 
 const byMethod = (payments: readonly MovedPayment[], sign: 1 | -1): readonly string[] => PAY_METHODS.map((method: PayMethod) => rupees(payments.filter((payment) => payment.method === method).reduce((sum, payment) => sum + payment.paise * sign, 0)));

@@ -1,25 +1,32 @@
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { editMenuAction } from '@/app/studio/menu/actions';
 import { OwnerFrame } from '@/components/owner/owner-frame';
-import { card, heading, kicker, quiet, textLink } from '@/components/owner/ui';
+import { OpenLater } from '@/components/owner/open-later';
+import { card, heading, kicker, quiet } from '@/components/owner/ui';
 import type { Restaurant } from '@/features/accounts/schema';
-import { requireRestaurant } from '@/features/accounts/session';
+import { may } from '@/features/accounts/permissions';
+import { requirePermission } from '@/features/accounts/session';
+import { screenProfile } from '@/features/menu/to-screen';
 import { MenuPreview } from '@/features/menu/components/menu-preview';
 import { PricesCard } from '@/features/menu/components/price-sheet';
 import { SoldOutCard } from '@/features/menu/components/sold-out-card';
 import { TodaysSpecial } from '@/features/menu/components/special-card';
 import { canReadMenuPhotos } from '@/features/menu/photo-reader';
 import { getMenusRepository } from '@/features/menu/repository';
+import { GuidedPath, PathSteps } from '@/features/onboarding/components/guided-path';
+import { SpecialNudge } from '@/features/onboarding/components/special-nudge';
+import { firstScreenPath } from '@/features/onboarding/path';
 import { displaysOn } from '@/features/orders/board';
 import { loadBills } from '@/features/orders/billing';
 import { rightNow } from '@/features/orders/components/studio/order-groups';
 import { RightNowCard } from '@/features/orders/components/studio/right-now-card';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
+import type { Ordering } from '@/features/orders/settings';
 import { loadOrdersToday } from '@/features/orders/studio';
 import { getScreensRepository } from '@/features/screens/repository';
 import { tvStatus } from '@/features/screens/status';
@@ -36,110 +43,113 @@ interface StudioPageProps {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-/** What the preview plays before the owner has a screen: the most common choice. */
-const DEFAULT_PREVIEW = { name: 'Your first screen', layout: 'split', theme: 'paper', language: 'en' } as const;
-
-function GetStarted({ hasMenu, hasTv, pairAddress }: { readonly hasMenu: boolean; readonly hasTv: boolean; readonly pairAddress: string }) {
-  const steps = [
-    { done: hasMenu, href: '/studio/menu', text: 'Add your menu', detail: canReadMenuPhotos() ? 'Photograph it, paste it, or type the dishes and prices.' : 'Paste it, or type the dishes and prices.' },
-    { done: hasTv, href: '/studio/tvs', text: 'Connect your TV', detail: `On the TV, open its internet app and go to ${pairAddress}. Type the code it shows on the TVs tab.` },
-    { done: hasMenu && hasTv, href: '/studio', text: 'Watch it play', detail: 'The TV shows up as on air, and this page shows what it plays.' },
-  ];
-  return (
-    <section aria-labelledby="start-title" className={`${card} border-chilli`}>
-      <p className={kicker}>Your first screen</p>
-      <h2 id="start-title" className={`${heading} mt-1`}>
-        Three steps, about ten minutes.
-      </h2>
-      <ol className="mt-5 grid gap-px overflow-hidden border border-hairline bg-hairline sm:grid-cols-3">
-        {steps.map((step, index) => (
-          <li key={step.text} className="flex items-start gap-3 bg-page p-4">
-            <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center font-brand-mono text-sm font-bold ${step.done ? 'bg-chutney text-white' : 'border border-night'}`}>
-              {step.done ? <Check className="size-4" /> : String(index + 1).padStart(2, '0')}
-            </span>
-            <span>
-              <Link href={step.href} className={step.done ? 'font-semibold text-night-dim line-through' : textLink}>
-                {step.text}
-              </Link>
-              <span className="sr-only">{step.done ? ' (done)' : ''}</span>
-              <span className="mt-0.5 block text-sm text-night-dim">{step.detail}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
 /** Only for a restaurant that takes orders; one that only shows its menu on a TV never sees it. */
-async function RightNowToday({ restaurant, now }: { readonly restaurant: Restaurant; readonly now: Date }) {
-  const ordering = await getOrderingRepository().get(restaurant.id);
-  if (ordering.mode === 'off') return null;
+async function RightNowToday({ restaurant, ordering, now }: { readonly restaurant: Restaurant; readonly ordering: Ordering; readonly now: Date }) {
   const [orders, bills, checkIns] = await Promise.all([loadOrdersToday(restaurant, now), loadBills(restaurant, null, now), getOrdersRepository().checkIns(restaurant.id)]);
   return <RightNowCard now={rightNow(orders)} takenPaise={bills.takings.keptPaise} paused={ordering.mode === 'paused'} kitchenOn={displaysOn(ordering, checkIns, now.getTime()).length > 0} />;
 }
 
 async function TodayContent() {
-  const { restaurant, role } = await requireRestaurant('/studio');
+  const { restaurant, role } = await requirePermission('/studio', 'orders.see');
   const now = new Date();
-  const [screens, menu, origin] = await Promise.all([getScreensRepository().listScreens(restaurant.id), getMenusRepository().get(restaurant.id, now), requestOrigin()]);
+  const [screens, menu, ordering, origin] = await Promise.all([
+    getScreensRepository().listScreens(restaurant.id),
+    getMenusRepository().get(restaurant.id, now),
+    getOrderingRepository().get(restaurant.id),
+    requestOrigin(),
+  ]);
   const clock = localClock(now, restaurant.outlets[0].timeZone);
   const { today } = clock;
-  const isOwner = role === 'owner';
-  const hasMenu = menu.categories.some((category) => category.items.length > 0);
+  const changesTvs = may(role, 'tvs.change');
+  const takesOrders = ordering.mode !== 'off';
+  const dishes = menu.categories.reduce((total, category) => total + category.items.length, 0);
+  const hasMenu = dishes > 0;
   const links = screens.flatMap((screen) => screen.links);
   const hasTv = links.some((link) => link.lastSeenAt);
   const onAir = links.filter((link) => tvStatus(link.lastSeenAt, now.getTime()).online).length;
   const [first] = screens;
-  const preview = first ? { name: first.name, layout: first.layout, theme: first.theme, language: first.language, timing: first.timing } : DEFAULT_PREVIEW;
+  const profile = screenProfile(restaurant);
+  const path = firstScreenPath({ dishes, look: restaurant.look, screen: first ?? null, hasTv, takesOrders });
+  const place = changesTvs ? path.place : 'none';
+  const pathProps = {
+    path,
+    playing: { menu, clock, profile },
+    look: restaurant.look,
+    screens: screens.map((screen) => ({ id: screen.id, name: screen.name, tvs: screen.links.length })),
+    canReadPhotos: canReadMenuPhotos(),
+    pairAddress: typedAddress(origin, '/pair'),
+    checkAddress: typedAddress(origin, '/tv-check'),
+  };
+  // Asked once, while a TV is showing the menu. Someone who has already picked a special knows about it.
+  const asksForSpecial = changesTvs && hasMenu && onAir > 0 && !restaurant.specialNudgeAnswered && !menu.special;
 
   return (
     <div className="space-y-6 sm:space-y-8">
       <div>
         <p className={kicker}>{restaurant.city}</p>
-        <h1 className="mt-1 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">{restaurant.name}.</h1>
-        {isOwner ? null : <p className="mt-2 text-night-soft">You’re signed in as staff: you can take orders and payments, mark dishes sold out and edit the menu.</p>}
+        <h1 className="mt-1 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[1.15] break-words">{restaurant.name}.</h1>
+        {role === 'owner' ? null : <p className="mt-2 text-night-soft">You’re signed in as staff: you can take orders and payments, mark dishes sold out and edit the menu.</p>}
       </div>
 
-      <RightNowToday restaurant={restaurant} now={now} />
+      {takesOrders ? <RightNowToday restaurant={restaurant} ordering={ordering} now={now} /> : null}
 
-      {isOwner && !(hasMenu && hasTv) ? <GetStarted hasMenu={hasMenu} hasTv={hasTv} pairAddress={typedAddress(origin, '/pair')} /> : null}
+      {asksForSpecial ? <SpecialNudge menu={menu} today={today} /> : null}
 
-      {hasMenu ? (
-        <div className="grid gap-5 md:grid-cols-2">
-          <TodaysSpecial menu={menu} clock={clock} onSave={editMenuAction} />
-          <PricesCard menu={menu} onSave={editMenuAction} />
-        </div>
+      {place === 'alone' || place === 'first' ? <GuidedPath {...pathProps} takesOrders={takesOrders} /> : null}
+
+      {place === 'alone' ? null : (
+        <>
+          {hasMenu ? (
+            <div className={`grid gap-5 ${asksForSpecial ? '' : 'md:grid-cols-2'}`}>
+              {asksForSpecial ? null : <TodaysSpecial menu={menu} clock={clock} onSave={editMenuAction} />}
+              <PricesCard menu={menu} onSave={editMenuAction} />
+            </div>
+          ) : null}
+
+          {first && hasMenu && hasTv ? (
+            <section aria-labelledby="live-title" className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+              <div className="rounded-card bg-night p-3 sm:p-4">
+                <MenuPreview menu={menu} clock={clock} profile={profile} screen={{ name: first.name, layout: first.layout, theme: first.theme, language: first.language, timing: first.timing, readyNumbers: first.readyNumbers }} />
+              </div>
+              <div className={`${card} flex flex-col`}>
+                <p className="flex items-center gap-2 font-brand-mono text-[0.8rem]">
+                  <span aria-hidden="true" className={`size-2.5 rounded-full ${onAir > 0 ? 'animate-pulse bg-chutney' : 'bg-hairline'}`} />
+                  {onAir > 0 ? `On air on ${onAir} ${onAir === 1 ? 'TV' : 'TVs'}` : 'No TV on air'}
+                </p>
+                <h2 id="live-title" className={`${heading} mt-2`}>
+                  {onAir > 0 ? 'On your TVs now.' : 'How it will look on your TV.'}
+                </h2>
+                <p className="mt-2 text-night-soft">This is {first.name}, playing your menu as guests see it. It changes the moment you save a change.</p>
+                <div className="mt-auto flex flex-wrap gap-3 pt-5">
+                  <Link href="/studio/menu" className={quiet}>
+                    Edit the menu
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  </Link>
+                  <Link href="/studio/tvs" className={quiet}>
+                    {changesTvs ? 'Manage TVs' : 'See TVs'}
+                  </Link>
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          <SoldOutCard menu={menu} today={today} />
+        </>
+      )}
+
+      {place === 'folded' ? (
+        <OpenLater
+          className={card}
+          summary={
+            <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3">
+              <span className="font-semibold underline underline-offset-4">Show your menu on a TV</span>
+              <span className="text-sm text-night-soft">About 10 minutes, on any TV with an internet app.</span>
+            </summary>
+          }
+        >
+          <PathSteps {...pathProps} />
+        </OpenLater>
       ) : null}
-
-      <section aria-labelledby="live-title" className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <div className="rounded-card bg-night p-3 sm:p-4">
-          <MenuPreview menu={menu} clock={clock} profile={{ name: restaurant.name, tagline: restaurant.tagline }} screen={preview} />
-        </div>
-        <div className={`${card} flex flex-col`}>
-          <p className="flex items-center gap-2 font-brand-mono text-[0.8rem]">
-            <span aria-hidden="true" className={`size-2.5 rounded-full ${onAir > 0 ? 'animate-pulse bg-chutney' : 'bg-hairline'}`} />
-            {onAir > 0 ? `On air on ${onAir} ${onAir === 1 ? 'TV' : 'TVs'}` : 'No TV on air'}
-          </p>
-          <h2 id="live-title" className={`${heading} mt-2`}>
-            {onAir > 0 ? 'On your TVs now.' : 'How it will look on your TV.'}
-          </h2>
-          <p className="mt-2 text-night-soft">
-            {first ? `This is ${first.name}, playing your menu as guests see it.` : 'This is how your menu will play on the TV.'} It changes the moment you save a change.
-          </p>
-          <div className="mt-auto flex flex-wrap gap-3 pt-5">
-            <Link href="/studio/menu" className={quiet}>
-              Edit the menu
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
-            <Link href="/studio/tvs" className={quiet}>
-              {isOwner ? 'Manage TVs' : 'See TVs'}
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      <SoldOutCard menu={menu} today={today} />
     </div>
   );
 }
@@ -162,7 +172,7 @@ async function Today({ searchParams }: StudioPageProps) {
   return <TodayContent />;
 }
 
-/** The owner app's home: what the TVs play right now, what's sold out, and the first-screen checklist. */
+/** The owner app's home: what needs doing now, what the TVs play and what's sold out, or the path to a first screen (MT-34). */
 export default function StudioPage(props: StudioPageProps) {
   return (
     <OwnerFrame current="today">

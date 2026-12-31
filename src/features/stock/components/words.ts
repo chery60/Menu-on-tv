@@ -75,10 +75,10 @@ export function movementText(movement: StockMovement, unit: StockUnit): { readon
 }
 
 /** Bought, Wasted and Count: the button, the question it asks, and what goes in the boxes. */
-export const RECORDS: Readonly<Record<RecordKind, { readonly button: string; readonly title: string; readonly titleOne: (one: Named) => string; readonly about: string }>> = {
-  bought: { button: 'Bought', title: 'What did you buy?', titleOne: (one) => `${howMuch(one)} did you buy?`, about: 'It’s added to what’s there.' },
-  wasted: { button: 'Wasted', title: 'What was wasted?', titleOne: (one) => `${howMuch(one)} ${one.unit === 'piece' ? 'were' : 'was'} wasted?`, about: 'It’s taken off what’s there.' },
-  counted: { button: 'Count', title: 'What’s there now?', titleOne: (one) => `${howMuch(one)} ${one.unit === 'piece' ? 'are' : 'is'} there now?`, about: 'Your count replaces our number.' },
+export const RECORDS: Readonly<Record<RecordKind, { readonly button: string; readonly title: string; readonly titleOne: (one: Named) => string; readonly about: string; readonly saved: string }>> = {
+  bought: { button: 'Bought', title: 'What did you buy?', titleOne: (one) => `${howMuch(one)} did you buy?`, about: 'It’s added to what’s there.', saved: 'What you bought is added.' },
+  wasted: { button: 'Wasted', title: 'What was wasted?', titleOne: (one) => `${howMuch(one)} ${one.unit === 'piece' ? 'were' : 'was'} wasted?`, about: 'It’s taken off what’s there.', saved: 'What was wasted is taken off.' },
+  counted: { button: 'Count', title: 'What’s there now?', titleOne: (one) => `${howMuch(one)} ${one.unit === 'piece' ? 'are' : 'is'} there now?`, about: 'Your count replaces our number.', saved: 'Your count is saved.' },
 };
 
 export const isRecordKind = (value: string | null): value is RecordKind => value !== null && value in RECORDS;

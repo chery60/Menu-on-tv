@@ -68,8 +68,8 @@ export function StockBoard({ title, up, ingredients, record, children }: { reado
             ingredients={ingredients}
             record={record}
             onCancel={close}
-            onSaved={(count) => {
-              setSaved(only ? 'Saved.' : `Saved ${count}.`);
+            onSaved={() => {
+              setSaved(RECORDS[kind].saved);
               close();
             }}
           />

@@ -3,16 +3,16 @@
 import { z } from 'zod';
 import { formatIdentifier, parseIdentifier } from '@/features/accounts/identifier';
 import { getAccountsRepository, type AddPersonResult } from '@/features/accounts/repository';
-import { restaurantInputSchema, ROLES } from '@/features/accounts/schema';
+import { personNameSchema, restaurantInputSchema, ROLES } from '@/features/accounts/schema';
 import type { ActionState } from '../action-state';
-import { failed, guarded, OWNER_ONLY } from '../guard';
+import { failed, guarded } from '../guard';
 
 /** The restaurant's details and the people who can use MenuOnTV for it. Owners only. */
 
 const id = z.string().min(1).max(64);
 
 export async function updateRestaurantAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'restaurant.update_failed', async ({ restaurant }) => {
+  return guarded('restaurant.change', 'restaurant.update_failed', async ({ restaurant }) => {
     const parsed = restaurantInputSchema.safeParse({ name: form.get('name'), city: form.get('city'), tagline: form.get('tagline') ?? '' });
     if (!parsed.success) return failed(parsed.error.issues[0]?.message ?? 'Check the form and try again.');
     await getAccountsRepository().updateRestaurant(restaurant.id, parsed.data, new Date());
@@ -21,23 +21,37 @@ export async function updateRestaurantAction(_previous: ActionState, form: FormD
 }
 
 export async function addPersonAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'restaurant.add_person_failed', async ({ restaurant }) => {
+  return guarded('restaurant.change', 'restaurant.add_person_failed', async ({ restaurant }) => {
     const identifier = parseIdentifier(String(form.get('identifier') ?? ''));
     const role = z.enum(ROLES).safeParse(form.get('role'));
     if (!identifier) return failed('Enter their 10-digit mobile number or email address.');
     if (!role.success) return failed('Choose what they can do.');
-    const who = formatIdentifier(identifier);
+    const typedName = form.get('name');
+    const name = personNameSchema.optional().safeParse(typedName === null || typedName === '' ? undefined : typedName);
+    if (!name.success) return failed(name.error.issues[0].message);
+    const who = name.data ?? formatIdentifier(identifier);
     const messages: Readonly<Record<AddPersonResult, ActionState>> = {
       added: { status: 'ok', message: `${who} can now use MenuOnTV for ${restaurant.name}.` },
       invited: { status: 'ok', message: `Added. When ${who} signs in to MenuOnTV, they join ${restaurant.name}. Send them the link on WhatsApp.` },
       already: failed(`${who} is already on your team.`),
     };
-    return messages[await getAccountsRepository().addPerson(restaurant.id, identifier, role.data, new Date())];
+    return messages[await getAccountsRepository().addPerson(restaurant.id, identifier, role.data, new Date(), name.data)];
+  });
+}
+
+/** Names someone, or changes their name. `id`: a member's user id, or an invite's id. What is recorded already keeps the name it has (MT-118). */
+export async function renamePersonAction(_previous: ActionState, form: FormData): Promise<ActionState> {
+  return guarded('restaurant.change', 'restaurant.rename_person_failed', async ({ restaurant }) => {
+    const personId = id.safeParse(form.get('id'));
+    const name = personNameSchema.safeParse(form.get('name'));
+    if (!personId.success) return failed('Choose someone to rename.');
+    if (!name.success) return failed(name.error.issues[0].message);
+    return (await getAccountsRepository().renamePerson(restaurant.id, personId.data, name.data)) ? { status: 'ok', message: 'Saved. Old bills keep the name from that day.' } : failed('They’re not on your team any more.');
   });
 }
 
 export async function removePersonAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'restaurant.remove_person_failed', async ({ restaurant }) => {
+  return guarded('restaurant.change', 'restaurant.remove_person_failed', async ({ restaurant }) => {
     const userId = id.safeParse(form.get('userId'));
     if (!userId.success) return failed('Choose someone to remove.');
     const result = await getAccountsRepository().removePerson(restaurant.id, userId.data);
@@ -48,7 +62,7 @@ export async function removePersonAction(_previous: ActionState, form: FormData)
 
 /** Calories and allergens on every TV (MT-29). Owners only; staff can still type calories and allergens in the menu. */
 export async function setFssaiAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'restaurant.fssai_failed', async ({ restaurant }) => {
+  return guarded('restaurant.change', 'restaurant.fssai_failed', async ({ restaurant }) => {
     const on = form.get('fssai') === 'true';
     if (!(await getAccountsRepository().setFssai(restaurant.id, on, new Date()))) return failed('Something went wrong. Try again.');
     return { status: 'ok', message: on ? 'Calories and allergens are on your TVs.' : 'Calories and allergens are off your TVs. They stay in your menu.' };
@@ -56,7 +70,7 @@ export async function setFssaiAction(_previous: ActionState, form: FormData): Pr
 }
 
 export async function cancelInviteAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'restaurant.cancel_invite_failed', async ({ restaurant }) => {
+  return guarded('restaurant.change', 'restaurant.cancel_invite_failed', async ({ restaurant }) => {
     const inviteId = id.safeParse(form.get('inviteId'));
     if (!inviteId.success) return failed('Choose an invite.');
     return (await getAccountsRepository().cancelInvite(restaurant.id, inviteId.data)) ? { status: 'ok', message: 'Invite cancelled.' } : failed('That invite was already cancelled.');

@@ -5,14 +5,19 @@ import { Suspense, type ReactNode } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { card, kicker, primary } from '@/components/owner/ui';
 import { typedAddress } from '@/config/site';
-import { requireRestaurant } from '@/features/accounts/session';
+import { may } from '@/features/accounts/permissions';
+import type { Role } from '@/features/accounts/schema';
+import { requirePermission } from '@/features/accounts/session';
 import { PausedPlaces } from '@/features/orders/components/studio/cancel-waiting';
 import { LiveOrders } from '@/features/orders/components/studio/live-orders';
 import { Checklist, OrderingOff, TurnOnOrdering } from '@/features/orders/components/studio/start';
 import { OrderingStatus } from '@/features/orders/components/studio/status';
 import { loadOrderingSetup, loadOrdersToday } from '@/features/orders/studio';
+import { CallNumber } from '@/features/pickup/components/call-number';
+import { loadPickupDesk } from '@/features/pickup/desk';
 import { requestOrigin } from '@/lib/origin';
-import { billSlipAction, cancelWaitingAction, moveOrderAction, pairDeviceAction, sendTestOrderAction, setOrderingModeAction, takePaymentAction, turnOnOrderingAction, useThisDeviceAction } from './actions';
+import { callNumberAction, collectNumberAction } from '../pickup/actions';
+import { billSlipAction, cancelWaitingAction, moveOrderAction, moveToTableAction, pairDeviceAction, sendTestOrderAction, setOrderingModeAction, takePaymentAction, turnOnOrderingAction, useThisDeviceAction } from './actions';
 
 export const metadata: Metadata = {
   title: 'Orders',
@@ -33,18 +38,18 @@ function Title({ children }: { readonly children?: ReactNode }) {
 }
 
 interface MorePagesProps {
-  readonly isOwner: boolean;
+  readonly role: Role;
   /** Off while ordering is: turning it back on comes first. */
   readonly hasSetup: boolean;
 }
 
 /** What is looked up or changed now and then, in one card so today's orders keep the page. */
-function MorePages({ isOwner, hasSetup }: MorePagesProps) {
+function MorePages({ role, hasSetup }: MorePagesProps) {
   const pages = [
-    { href: '/studio/bills', name: 'Bills and takings', about: 'Today’s cash, UPI and card.', shows: true },
-    { href: '/studio/sales', name: 'Sales', about: 'How it went, and what sells.', shows: isOwner },
-    { href: '/studio/orders/past', name: 'Past orders', about: 'The last 30 days, to look one up.', shows: isOwner },
-    { href: '/studio/orders/setup', name: 'Change the setup', about: 'Tables, displays, kiosk and cooking times.', shows: isOwner && hasSetup },
+    { href: '/studio/bills', name: 'Bills and takings', about: 'Today’s cash, UPI and card.', shows: may(role, 'bills.see') },
+    { href: '/studio/sales', name: 'Sales', about: 'How it went, and what sells.', shows: may(role, 'sales.see') },
+    { href: '/studio/orders/past', name: 'Past orders', about: 'The last 30 days, to look one up.', shows: may(role, 'sales.see') },
+    { href: '/studio/orders/setup', name: 'Change the setup', about: 'Tables, displays, kiosk and cooking times.', shows: may(role, 'orders.set-up') && hasSetup },
   ];
   return (
     <ul className="divide-y divide-hairline border border-hairline bg-page">
@@ -68,23 +73,25 @@ function MorePages({ isOwner, hasSetup }: MorePagesProps) {
 async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   const { pay } = await searchParams;
   const payFor = typeof pay === 'string' ? pay : null;
-  const { restaurant, role } = await requireRestaurant('/studio/orders');
+  const { restaurant, role } = await requirePermission('/studio/orders', 'orders.see');
   const now = new Date();
-  const [setup, origin] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin()]);
-  const isOwner = role === 'owner';
+  const [setup, origin, desk] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin(), loadPickupDesk(restaurant.id, now)]);
+  const showsNumbers = desk.screens.some(({ readyNumbers }) => readyNumbers);
+  const callActions = { callNumberAction, collectNumberAction, moveOrderAction };
+  const isOwner = may(role, 'orders.set-up');
   const hasDisplay = setup.devices.some((device) => device.kind === 'kitchen');
 
   if (setup.mode === 'off') {
     const everSetUp = setup.tables.length > 0 || setup.devices.length > 0;
     return (
       <>
-        <Title />
+        <Title>{showsNumbers ? <CallNumber isMain showing={desk.showing} owed={{}} now={now.getTime()} actions={callActions} /> : null}</Title>
         {!isOwner ? (
           <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p>
         ) : everSetUp ? (
           <div className="space-y-6 sm:space-y-8">
             <OrderingOff turnOn={setOrderingModeAction} />
-            <MorePages isOwner hasSetup={false} />
+            <MorePages role={role} hasSetup={false} />
           </div>
         ) : (
           <TurnOnOrdering hasMenu={setup.hasMenu} turnOn={turnOnOrderingAction} />
@@ -108,17 +115,20 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   return (
     <>
       <Title>
-        <Link href="/studio/orders/new" className={primary}>
-          New order
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/studio/orders/new" className={primary}>
+            New order
+          </Link>
+          {showsNumbers ? <CallNumber showing={desk.showing} owed={Object.fromEntries(orders.open.filter((order) => !order.paid).map(({ orderId, totalPaise }) => [orderId, totalPaise]))} now={now.getTime()} actions={callActions} /> : null}
+        </div>
       </Title>
       <div className="space-y-6 sm:space-y-8">
         <OrderingStatus restaurantId={restaurant.id} isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} waiting={orders.waiting} maxWaiting={setup.maxWaiting} actions={{ setOrderingModeAction, useThisDeviceAction }} />
         <PausedPlaces places={[setup.reception, ...setup.tables].filter((place) => place.paused && place.waiting > 0).map(({ id, name, waiting }) => ({ id, name, waiting }))} action={cancelWaitingAction} />
         {guestsWait ? null : checklist}
-        <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={isOwner || setup.staffDiscounts} payFor={payFor} />
+        <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} moveToTable={moveToTableAction} places={setup.tables.map(({ id, name }) => ({ id, name }))} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={may(role, 'bills.discount') || setup.staffDiscounts} upi={setup.upi} payFor={payFor} />
         {guestsWait ? checklist : null}
-        <MorePages isOwner={isOwner} hasSetup />
+        <MorePages role={role} hasSetup />
       </div>
     </>
   );

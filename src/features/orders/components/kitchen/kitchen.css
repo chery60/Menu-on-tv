@@ -318,6 +318,12 @@ html:has(.kds) {
   font-size: 1.4rem;
 }
 
+/* Moved to another table: for whoever carries the plate. */
+.kds-was {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
 .kds-age {
   display: grid;
   margin-left: auto;

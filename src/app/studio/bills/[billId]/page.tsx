@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { textLink } from '@/components/owner/ui';
-import { requireRestaurant } from '@/features/accounts/session';
+import { requirePermission } from '@/features/accounts/session';
 import { loadBill } from '@/features/orders/billing';
 import { PrintBill } from '@/features/orders/components/billing/print';
 import { Receipt } from '@/features/orders/components/billing/receipt';
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 
 async function BillContent({ params }: PageProps<'/studio/bills/[billId]'>) {
   const { billId } = await params;
-  const { restaurant } = await requireRestaurant(`/studio/bills/${encodeURIComponent(billId)}`);
+  const { restaurant } = await requirePermission(`/studio/bills/${encodeURIComponent(billId)}`, 'bills.see');
   const found = await loadBill(restaurant, billId);
   if (!found) notFound();
   const { bill } = found;

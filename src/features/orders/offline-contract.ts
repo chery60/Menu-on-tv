@@ -14,6 +14,7 @@ import { ORDERING_LIMITS } from './setup-contract';
  *
  *   GET  /api/studio/offline   OfflineSnapshot, with an ETag: send it back in If-None-Match and an unchanged one is a 304.
  *                              Both carry SERVER_TIME_HEADER. 401 signed out.
+ *                              403 signed in, but not allowed to sell: the device keeps everything it has.
  *   POST /api/studio/offline   one OfflineSend → SentSale. Orders go before the payments that name them.
  *
  * What a POST answers, and what the device does with the sale:
@@ -21,7 +22,7 @@ import { ORDERING_LIMITS } from './setup-contract';
  *   409           Staff must sort it out. `error` says why, ready to show; `refusal` (SaleRefusal) has the details when there are any.
  *   422           We can't read it, or its lines don't add up. Staff must sort it out.
  *   401           Signed out. Keep it, and ask someone to sign in.
- *   403           It belongs to another restaurant than the one signed in, or came from another site. Keep it.
+ *   403           Whoever is signed in may not send it: it belongs to another restaurant, their job doesn't sell, or it came from another site. Keep it.
  *   429, 503      Too much at once. Send it again after `Retry-After` seconds.
  *   anything else A fault, or no answer. Send it again later.
  */
@@ -180,6 +181,11 @@ export const offlineSnapshotSchema = z.object({
   unpaid: z.array(unpaidOrderSchema),
   /** What the owner puts on every bill. */
   bill: billDetailsSchema,
+  /**
+   * The owner's UPI ID, for the QR code on the sheet and on slips (MT-93). Not set when there is none, or in a copy from
+   * before 2027. One this version can't read is as good as none: it never costs the device its menu.
+   */
+  upi: z.object({ id: z.string(), name: z.string() }).optional().catch(undefined),
   /** This person may give a discount. */
   canDiscount: z.boolean(),
   isOwner: z.boolean(),

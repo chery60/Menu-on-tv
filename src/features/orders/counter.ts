@@ -4,10 +4,12 @@ import type { Restaurant } from '@/features/accounts/schema';
 import { getMenusRepository } from '@/features/menu/repository';
 import { getPromosRepository } from '@/features/promos/repository';
 import { hashSecret } from '@/features/screens/tokens';
+import { stockFollows } from '@/features/stock/after-order';
 import { localClock } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
 import { amendOrder } from './amend';
 import type { CounterMenu, CounterOrder, OrderChange } from './counter-contract';
+import type { DoneBy } from './done-by';
 import { isKitchenOn, placePriced, timeZoneOf } from './guest';
 import { announceReady } from './kitchen';
 import { OrderingError } from './lifecycle';
@@ -67,7 +69,7 @@ export async function wasPlaced(restaurant: Restaurant, input: unknown, now: Dat
 }
 
 /** The same order again, by its secret, gives back the first one. */
-export async function placeCounterOrder(restaurant: Restaurant, input: PlaceOrderInput, now: Date): Promise<Order> {
+export async function placeCounterOrder(restaurant: Restaurant, input: PlaceOrderInput, now: Date, placedBy?: DoneBy): Promise<Order> {
   // Before any check: a retry after a lost reply must find its order, even if a dish has sold out since.
   const existing = await getOrdersRepository().bySecret(hashSecret(input.secret), now);
   if (existing?.restaurantId === restaurant.id) return sameOrder(existing, input.secret, input.lines);
@@ -75,7 +77,7 @@ export async function placeCounterOrder(restaurant: Restaurant, input: PlaceOrde
   if (ordering.mode === 'off') throw new OrderingError(ORDERING_OFF);
   const table = input.service === 'dine-in' ? ordering.tables.find((entry) => entry.id === input.tableId) : undefined;
   if (input.service === 'dine-in' && !table) throw new OrderingError('Pick the guest’s table.');
-  const outcome = await placePriced(restaurant, ordering, input, { source: 'counter', sourceId: 'counter', service: input.service, table: table ? { id: table.id, name: table.name } : null }, now);
+  const outcome = await placePriced(restaurant, ordering, input, { source: 'counter', sourceId: 'counter', service: input.service, table: table ? { id: table.id, name: table.name } : null, placedBy }, now);
   if (!outcome.ok) throw new OrderingError(outcome.refusal.message);
   // An earlier try may have arrived in the meantime.
   const order = sameOrder(outcome.order, input.secret, input.lines);
@@ -84,7 +86,7 @@ export async function placeCounterOrder(restaurant: Restaurant, input: PlaceOrde
 }
 
 /** Adds and takes off dishes in one step, or changes nothing. */
-export async function changeCounterOrder(restaurant: Restaurant, { orderId, key, add, remove, seenTotalPaise }: OrderChange, now: Date): Promise<Order> {
+export async function changeCounterOrder(restaurant: Restaurant, { orderId, key, add, remove, seenTotalPaise }: OrderChange, now: Date, by?: DoneBy): Promise<Order> {
   const { menu, clock, deals } = await pricing(restaurant, now);
   const priced = add.length > 0 ? priceCart(menu, add, clock, orderId, deals, `${randomUUID().slice(0, 8)}-`) : { ok: true as const, lines: [] };
   const changes = await getOrdersRepository().change(
@@ -95,11 +97,12 @@ export async function changeCounterOrder(restaurant: Restaurant, { orderId, key,
       if (order.changeKeys?.includes(key)) return order;
       if (order.test) throw new OrderingError(ORDER_GONE);
       if (!priced.ok) throw new OrderingError(priced.refusal.message);
-      return amendOrder(order, { key, add: priced.lines, remove, seenTotalPaise }, now);
+      return amendOrder(order, { key, add: priced.lines, remove, seenTotalPaise }, now, by);
     },
     now,
   );
   if (changes.length === 0) throw new OrderingError(ORDER_GONE);
+  stockFollows(restaurant, [orderId]);
   await announceReady(restaurant, changes);
   logger.info('orders.counter_changed', { added: add.length, removed: remove.length });
   return changes[0].after;

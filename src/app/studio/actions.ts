@@ -3,13 +3,13 @@
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { getAccountsRepository } from '@/features/accounts/repository';
-import { DEFAULT_LOOK } from '@/features/accounts/schema';
+import { newScreenLook } from '@/features/accounts/schema';
 import { getScreensRepository, type ClaimResult } from '@/features/screens/repository';
 import { screenInputSchema } from '@/features/screens/schema';
 import { isPairingCode } from '@/features/screens/tokens';
 import { requestOrigin } from '@/lib/origin';
 import type { ActionState, IssuedLink } from './action-state';
-import { failed, guarded, OWNER_ONLY, TRY_AGAIN } from './guard';
+import { failed, guarded, TRY_AGAIN } from './guard';
 
 /** Screens and TVs, and the look and nudge of getting started (MT-34). Owners only; every call is scoped to the signed-in owner's restaurant. */
 
@@ -34,7 +34,7 @@ function readScreenInput(form: FormData) {
 }
 
 export async function createScreenAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'studio.create_failed', async ({ restaurant }) => {
+  return guarded('tvs.change', 'studio.create_failed', async ({ restaurant }) => {
     const parsed = readScreenInput(form);
     if (!parsed.success) return failed(parsed.error.issues[0]?.message ?? 'Check the form and try again.');
     const { token } = await getScreensRepository().createScreen(restaurant.id, parsed.data, new Date());
@@ -43,7 +43,7 @@ export async function createScreenAction(_previous: ActionState, form: FormData)
 }
 
 export async function updateScreenAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'studio.update_failed', async ({ restaurant }) => {
+  return guarded('tvs.change', 'studio.update_failed', async ({ restaurant }) => {
     const screenId = id.safeParse(form.get('screenId'));
     const parsed = readScreenInput(form);
     if (!screenId.success || !parsed.success) return failed(parsed.success ? 'Choose a screen.' : (parsed.error.issues[0]?.message ?? 'Check the form.'));
@@ -65,7 +65,7 @@ const CLAIM_MESSAGES: Readonly<Record<ClaimResult, ActionState>> = {
 const NEW_SCREEN = 'new';
 
 export async function connectTvAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'studio.connect_failed', async ({ restaurant }) => {
+  return guarded('tvs.change', 'studio.connect_failed', async ({ restaurant }) => {
     const code = String(form.get('code') ?? '').toUpperCase().replace(/[\s-]/g, '');
     const screenId = id.safeParse(form.get('screenId'));
     if (!isPairingCode(code)) return failed('Enter the 6-character code shown on the TV.');
@@ -75,8 +75,7 @@ export async function connectTvAction(_previous: ActionState, form: FormData): P
     if (screenId.data !== NEW_SCREEN) return CLAIM_MESSAGES[await screens.claimPairing(code, restaurant.id, screenId.data, now)];
 
     const count = (await screens.listScreens(restaurant.id)).length;
-    // The first TV plays the look picked while getting started (MT-34); later ones start on Split, Paper.
-    const { layout, theme } = (count === 0 && restaurant.look) || DEFAULT_LOOK;
+    const { layout, theme } = newScreenLook(restaurant.look, count);
     const screen = await screens.addScreen(restaurant.id, { name: count === 0 ? 'Counter TV' : `Screen ${count + 1}`, layout, theme, language: 'en' }, now);
     const claimed = await screens.claimPairing(code, restaurant.id, screen.id, now);
     if (claimed !== 'claimed') await screens.removeScreen(restaurant.id, screen.id);
@@ -85,7 +84,7 @@ export async function connectTvAction(_previous: ActionState, form: FormData): P
 }
 
 export async function rotateLinkAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'studio.rotate_failed', async ({ restaurant }) => {
+  return guarded('tvs.change', 'studio.rotate_failed', async ({ restaurant }) => {
     const screenId = id.safeParse(form.get('screenId'));
     const linkId = id.safeParse(form.get('linkId'));
     if (!screenId.success || !linkId.success) return failed('Choose a TV.');
@@ -96,7 +95,7 @@ export async function rotateLinkAction(_previous: ActionState, form: FormData): 
 }
 
 export async function disconnectTvAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'studio.disconnect_failed', async ({ restaurant }) => {
+  return guarded('tvs.change', 'studio.disconnect_failed', async ({ restaurant }) => {
     const screenId = id.safeParse(form.get('screenId'));
     const linkId = id.safeParse(form.get('linkId'));
     if (!screenId.success || !linkId.success) return failed('Choose a TV.');
@@ -106,7 +105,7 @@ export async function disconnectTvAction(_previous: ActionState, form: FormData)
 }
 
 export async function removeScreenAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'studio.remove_failed', async ({ restaurant }) => {
+  return guarded('tvs.change', 'studio.remove_failed', async ({ restaurant }) => {
     const screenId = id.safeParse(form.get('screenId'));
     if (!screenId.success) return failed('Choose a screen.');
     return (await getScreensRepository().removeScreen(restaurant.id, screenId.data)) ? { status: 'ok', message: 'Screen removed.' } : failed('That screen was already removed.');
@@ -117,7 +116,7 @@ const lookInputSchema = screenInputSchema.pick({ layout: true, theme: true });
 
 /** "Keep this look" while getting started (MT-34). The first TV connected plays it; screens already made keep theirs. */
 export async function keepLookAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'studio.look_failed', async ({ restaurant }) => {
+  return guarded('tvs.change', 'studio.look_failed', async ({ restaurant }) => {
     const parsed = lookInputSchema.safeParse({ layout: form.get('layout'), theme: form.get('theme') });
     if (!parsed.success) return failed(parsed.error.issues[0]?.message ?? 'Choose a layout and its colours.');
     if (!(await getAccountsRepository().setLook(restaurant.id, parsed.data, new Date()))) return failed(TRY_AGAIN);
@@ -127,7 +126,7 @@ export async function keepLookAction(_previous: ActionState, form: FormData): Pr
 
 /** Answers "Add today's special?" (MT-34), from "Not now" or after picking a special, so it never shows again. */
 export async function answerSpecialNudgeAction(): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'studio.nudge_failed', async ({ restaurant }) => {
+  return guarded('tvs.change', 'studio.nudge_failed', async ({ restaurant }) => {
     if (!(await getAccountsRepository().answerSpecialNudge(restaurant.id, new Date()))) return failed(TRY_AGAIN);
     return { status: 'ok' };
   });

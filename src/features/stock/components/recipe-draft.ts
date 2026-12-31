@@ -1,3 +1,4 @@
+import { readAmount } from '../amounts';
 import type { RecipeUse, StockDish, StockUnit, UseChange } from '../contract';
 import { draftText, EMPTY, toDraft, type AmountDraft } from './amount-box';
 
@@ -71,4 +72,18 @@ export function changesIn(draft: RecipeDraft, parts: readonly DishPart[], ingred
     const same = saved === null ? amount === null : amount === draftText(toDraft(saved, unit), unit);
     return same ? [] : [{ itemId, size, ingredientId, amount }];
   });
+}
+
+/** More than this in one dish, 5 kg or 5 litres, is more often the wrong half of the switch than a big tray. */
+const MOST_IN_ONE = 5_000;
+
+/** What someone probably meant: 120 ml for 120 litres. Null for an ordinary amount, and for one in `sure`, which they said is right. */
+export function smallerGuess(draft: AmountDraft, unit: StockUnit, sure: readonly string[]): AmountDraft | null {
+  if (unit === 'piece' || draft.small) return null;
+  const text = draftText(draft, unit);
+  const typed = readAmount(text, unit);
+  if (!typed.ok || typed.amount <= MOST_IN_ONE || sure.includes(text)) return null;
+  const guess = { ...draft, small: true };
+  const meant = readAmount(draftText(guess, unit), unit);
+  return meant.ok && meant.amount <= MOST_IN_ONE ? guess : null;
 }
