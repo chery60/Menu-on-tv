@@ -5,7 +5,7 @@ import { logger } from '@/lib/logger';
 import { takingsOf, type Bill } from './bill';
 import type { AmountToPay, BillPage, BillsPage } from './billing-contract';
 import { onceEach } from './board';
-import { businessDay, payableSince } from './day';
+import { businessDay, isDay, payableSince } from './day';
 import { ALREADY_MOVED, asPaidOffline, OrderingError } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
@@ -81,7 +81,7 @@ export async function moveMoney(restaurant: Restaurant, move: MoneyMove, now: Da
 /** The bills of one ordering day and what was taken. `asked` is a day from the address, today when it isn't one. */
 export async function loadBills(restaurant: Restaurant, asked: string | null, now: Date): Promise<BillsPage> {
   const today = businessDay(now, zoneOf(restaurant));
-  const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(asked)) && asked <= today ? asked : today;
+  const day = asked && isDay(asked) && asked <= today ? asked : today;
   const { bills, payments } = await getOrdersRepository().billDay(restaurant.id, day);
   return {
     day,
@@ -105,7 +105,8 @@ export async function loadBills(restaurant: Restaurant, asked: string | null, no
 
 export async function loadBill(restaurant: Restaurant, billId: string): Promise<BillPage | null> {
   const found = await getOrdersRepository().bill(restaurant.id, billId);
-  return found ? { bill: found.bill, payments: found.payments.map(({ kind, method, paise, at }) => ({ kind, method, paise, at })), timeZone: zoneOf(restaurant) } : null;
+  // A bill keeps more about each dish than a guest reads (MT-117).
+  return found ? { bill: { ...found.bill, lines: [...billLines(found.bill.lines)] }, payments: found.payments.map(({ kind, method, paise, at }) => ({ kind, method, paise, at })), timeZone: zoneOf(restaurant) } : null;
 }
 
 /** What these unpaid orders come to, to show or print before the guest pays. Null when none of them is left to pay. */

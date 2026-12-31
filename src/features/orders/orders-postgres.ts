@@ -1,13 +1,16 @@
+import { z } from 'zod';
 import type { DocumentClient, DocumentPool } from '@/lib/document-store';
-import { BusyError, Lanes } from '@/lib/lanes';
+import { Lanes } from '@/lib/lanes';
 import { logger } from '@/lib/logger';
+import { inTransaction } from '@/lib/transaction';
 import { billPaymentSchema, billSchema, type Bill, type BillPayment } from './bill';
 import type { CheckIns } from './board';
+import type { OrderingDay } from './day';
 import { DELETE_AFTER_MS, nextTickAt, refundPaise, tick } from './lifecycle';
-import { admit, withSlip, type BillDay, type BillWithPayments, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SettleRequest, type Slips } from './orders-repository';
+import { admit, movedPaymentSchema, soldBillSchema, withSlip, type BillDay, type BillWithPayments, type Change, type EndedOrder, type MovedPayment, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SalesRange, type SalesRead, type SettleRequest, type Slips, type SoldBill } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
 import type { Refund } from './settle';
-import { ORDER_RATE_WINDOW_MS, orderSchema, type Order, type OrderState } from './schema';
+import { ORDER_RATE_WINDOW_MS, ORDER_STATES, orderSchema, type Order, type OrderState } from './schema';
 
 /** How many orders are closed or cleared in one transaction. */
 const SWEEP_BATCH = 200;
@@ -17,16 +20,6 @@ const SWEEP_BATCH = 200;
  * always find one of the pool's ten connections free.
  */
 const lanes = new Lanes({ width: 6, depth: 100, waitMs: 6_000 });
-
-/** How long a write waits for a row or the restaurant's lock, and for any one query, before it gives up and says busy. */
-const BEGIN = `BEGIN; SET LOCAL lock_timeout = '4s'; SET LOCAL statement_timeout = '8s'`;
-
-/** How long a write waits for a connection to the database. */
-const CONNECT_MS = 4_000;
-
-/** Postgres gave up before anything was saved: a lock or a query took too long, two writes crossed, or it has no room for another connection. */
-const GAVE_UP: ReadonlySet<unknown> = new Set(['55P03', '57014', '40P01', '40001', '53300']);
-const gaveUp = (error: unknown): boolean => error instanceof Error && 'code' in error && GAVE_UP.has(error.code);
 
 /** Reads show what the clock did without it, so the clean-up only has to run now and then. The hourly function does all of it. */
 const SWEEP_EVERY_MS = 60_000;
@@ -43,6 +36,14 @@ const toPayment = (row: Record<string, unknown>): BillPayment =>
 
 const addPayment = (client: DocumentClient, { id, restaurantId, billId, kind, method, paise, businessDay, key, at }: BillPayment): Promise<unknown> =>
   client.query('INSERT INTO bill_payments (id, restaurant_id, bill_id, kind, method, paise, business_day, key, at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [id, restaurantId, billId, kind, method, paise, businessDay, key, at]);
+
+/** The restaurant's details are on every bill, and no report reads them. */
+const SOLD_BILL = `body - 'restaurant'`;
+
+const toMoved = (payment: unknown): MovedPayment => {
+  const moved = movedPaymentSchema.parse(payment);
+  return { ...moved, at: new Date(moved.at).toISOString() };
+};
 
 const toOrder = (row: Record<string, unknown>): Order => orderSchema.parse(row.body);
 
@@ -110,7 +111,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
   async owed(restaurantId: string, now: Date): Promise<readonly Order[]> {
     // Narrowed here to the paid orders that lost something; `refundPaise` says what is still owed.
     const { rows } = await this.pool.query(
-      `SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at IS NOT NULL AND body->>'paidAt' IS NOT NULL AND (body->>'state' <> 'completed' OR body->'lines' @> '[{"state":"unavailable"}]')`,
+      `SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at IS NOT NULL AND body->>'paidAt' IS NOT NULL AND (body->>'state' = 'cancelled' OR body->'lines' @> '[{"state":"unavailable"}]')`,
       [restaurantId],
     );
     return rows.map((row) => tick(toOrder(row), now)).filter((order) => refundPaise(order) > 0);
@@ -171,25 +172,65 @@ export class PostgresOrdersRepository implements OrdersRepository {
     ]);
     if (bills.rows.length === 0) return null;
     const bill = billSchema.parse(bills.rows[0].body);
-    return { bill: withSlip(bill, await this.slips(restaurantId, bill.businessDay)), payments: payments.rows.map(toPayment) };
+    return { bill: withSlip(bill, await this.slips(restaurantId, bill.businessDay, bill.businessDay)), payments: payments.rows.map(toPayment) };
   }
 
   async billDay(restaurantId: string, day: string): Promise<BillDay> {
     const [bills, payments, slips] = await Promise.all([
       this.pool.query('SELECT body FROM bills WHERE restaurant_id = $1 AND business_day = $2 ORDER BY number DESC', [restaurantId, day]),
       this.pool.query(`SELECT ${PAYMENT_COLUMNS} FROM bill_payments WHERE restaurant_id = $1 AND business_day = $2 ORDER BY at, id`, [restaurantId, day]),
-      this.slips(restaurantId, day),
+      this.slips(restaurantId, day, day),
     ]);
     return { bills: bills.rows.map((row) => withSlip(billSchema.parse(row.body), slips)), payments: payments.rows.map(toPayment) };
   }
 
-  /** Those of one day's bills, in one query. The days let it use the index on them, instead of reading the month's orders. */
-  private async slips(restaurantId: string, day: string): Promise<Slips> {
+  /** In one query. The days let it use the index on them, instead of reading every order. */
+  async slips(restaurantId: string, from: string, to: string): Promise<Slips> {
     const { rows } = await this.pool.query(
-      `SELECT body->'payment'->>'billId' AS bill_id, body->'payment'->>'slip' AS slip FROM orders WHERE restaurant_id = $1 AND business_day BETWEEN $2::date - $3::int AND $2::date AND body->'payment'->>'slip' IS NOT NULL`,
-      [restaurantId, day, ORDER_BEFORE_BILL_DAYS],
+      `SELECT body->'payment'->>'billId' AS bill_id, body->'payment'->>'slip' AS slip FROM orders WHERE restaurant_id = $1 AND business_day BETWEEN $2::date - $4::int AND $3::date AND body->'payment'->>'slip' IS NOT NULL`,
+      [restaurantId, from, to, ORDER_BEFORE_BILL_DAYS],
     );
     return new Map(rows.map((row) => [String(row.bill_id), String(row.slip)]));
+  }
+
+  async sales(restaurantId: string, { from, to, paymentsFrom }: SalesRange): Promise<SalesRead> {
+    const [read, first] = await Promise.all([
+      // One statement, so a payment that is taken meanwhile is in both lists or in neither.
+      this.pool.query(
+        `SELECT ${SOLD_BILL} AS bill, NULL::jsonb AS payment FROM bills WHERE restaurant_id = $1 AND business_day BETWEEN $2 AND $3
+        UNION ALL
+        SELECT NULL, jsonb_build_object('billId', bill_id, 'kind', kind, 'method', method, 'paise', paise, 'businessDay', business_day, 'at', at) FROM bill_payments WHERE restaurant_id = $1 AND business_day BETWEEN $4 AND $3`,
+        [restaurantId, from, to, paymentsFrom],
+      ),
+      this.pool.query('SELECT MIN(business_day)::text AS day FROM bills WHERE restaurant_id = $1', [restaurantId]),
+    ]);
+    return {
+      bills: read.rows.flatMap(({ bill }) => (bill ? [soldBillSchema.parse(bill)] : [])),
+      payments: read.rows.flatMap(({ payment }) => (payment ? [toMoved(payment)] : [])),
+      firstDay: (first.rows[0].day as string | null) ?? null,
+    };
+  }
+
+  async billsById(restaurantId: string, billIds: readonly string[]): Promise<readonly SoldBill[]> {
+    const { rows } = await this.pool.query(`SELECT ${SOLD_BILL} AS bill FROM bills WHERE restaurant_id = $1 AND id = ANY($2)`, [restaurantId, billIds]);
+    return rows.map(({ bill }) => soldBillSchema.parse(bill));
+  }
+
+  async endedSince(restaurantId: string, since: string): Promise<readonly EndedOrder[]> {
+    const { rows } = await this.pool.query(
+      `SELECT id, body->>'state' AS state, (body->>'totalPaise')::bigint AS total, business_day::text AS day, ended_at, body->'offline' IS NOT NULL AS is_offline FROM orders WHERE restaurant_id = $1 AND ended_at >= $2 AND NOT (body->>'test')::boolean`,
+      [restaurantId, since],
+    );
+    return rows.map((row) => ({ id: String(row.id), state: z.enum(ORDER_STATES).parse(row.state), totalPaise: Number(row.total), businessDay: String(row.day), endedAt: new Date(row.ended_at as string | Date).toISOString(), isOffline: row.is_offline === true }));
+  }
+
+  async endedOn(restaurantId: string, { day, start, end }: OrderingDay, now: Date): Promise<readonly Order[]> {
+    // `countsOn`, in SQL.
+    const { rows } = await this.pool.query(
+      `SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at >= $2 AND NOT (body->>'test')::boolean AND CASE WHEN body->'offline' IS NULL THEN ended_at < $3 ELSE business_day = $4 END`,
+      [restaurantId, start, end, day],
+    );
+    return rows.map((row) => tick(toOrder(row), now));
   }
 
   async setPush(secretHash: string, push: PushTarget | null): Promise<boolean> {
@@ -241,46 +282,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
 
   /** One at a time per restaurant on this server; the locks above hold across servers. A `BusyError` means nothing was saved. */
   private transaction<R>(lane: string, run: (client: DocumentClient) => Promise<R>): Promise<R> {
-    return lanes.run(lane, async () => {
-      try {
-        return await this.commit(run);
-      } catch (error) {
-        throw gaveUp(error) ? new BusyError({ cause: error }) : error;
-      }
-    });
-  }
-
-  /** A connection, or a `BusyError` when none comes: waiting for one would hold this restaurant's place in line for good. */
-  private async connect(): ReturnType<DocumentPool['connect']> {
-    const asked = this.pool.connect();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new BusyError()), CONNECT_MS);
-    });
-    try {
-      return await Promise.race([asked, late]);
-    } catch (error) {
-      // One that comes after all goes straight back.
-      asked.then((client) => client.release(), () => undefined);
-      throw error;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  private async commit<R>(run: (client: DocumentClient) => Promise<R>): Promise<R> {
-    const client = await this.connect();
-    try {
-      await client.query(BEGIN);
-      const result = await run(client);
-      await client.query('COMMIT');
-      return result;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
-      throw error;
-    } finally {
-      client.release();
-    }
+    return lanes.run(lane, () => inTransaction(this.pool, run));
   }
 }
 

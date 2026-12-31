@@ -12,6 +12,10 @@ export const PAY_METHODS = ['cash', 'upi', 'card'] as const;
 export type PayMethod = (typeof PAY_METHODS)[number];
 export const METHOD_NAMES: Readonly<Record<PayMethod, string>> = { cash: 'Cash', upi: 'UPI', card: 'Card' };
 
+/** Where an order came from. `counter`: staff took it for a guest (MT-111). */
+export const SOURCES = ['table', 'reception', 'kiosk', 'counter'] as const;
+export type OrderSource = (typeof SOURCES)[number];
+
 const id = z.string().min(1).max(64);
 const paise = z.number().int().min(0);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -35,6 +39,10 @@ export const billLineSchema = z.object({
   /** For one, with any deal. */
   paise,
   deal: z.object({ name: z.string(), menuPaise: paise }).optional(),
+  /** The dish and its category as they were when it was ordered, for sales reports. Bills from before 2027 don't have them (MT-117). */
+  itemId: id.optional(),
+  categoryId: id.optional(),
+  categoryName: z.string().optional(),
 });
 export type BillLine = z.infer<typeof billLineSchema>;
 
@@ -49,6 +57,8 @@ export const billSchema = z.object({
   table: z.string().nullable(),
   /** The orders it was made from. They are deleted after 30 days; their numbers stay here. */
   orderNumbers: z.array(z.number().int().positive()).min(1),
+  /** Where each order came from, when it was placed, and its share of the total after any discount: the shares add up to it. Bills from before 2027 don't have it (MT-117). */
+  orders: z.array(z.object({ number: z.number().int().positive(), source: z.enum(SOURCES), placedAt: z.string(), paidPaise: paise })).optional(),
   lines: z.array(billLineSchema).min(1),
   subtotalPaise: paise,
   discount: z.object({ paise, percent: z.number().nullable(), reason: z.string() }).nullable(),

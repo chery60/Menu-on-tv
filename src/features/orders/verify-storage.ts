@@ -1,12 +1,14 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from '@netlify/database';
 import { NetlifyDB } from '@netlify/database-dev';
 import type * as DocumentStoreModule from '@/lib/document-store';
 import type { DocumentPool, DocumentStoreOptions } from '@/lib/document-store';
+import type { Bill, BillPayment } from './bill';
 
-/** QA's switch between the two kinds of storage, so one check runs through the real routes on the JSON file and on Postgres (PGlite). */
+/** QA's switch between the two kinds of storage, so one check runs through the real routes on the JSON file and on Postgres. That is PGlite, which has one connection, unless `QA_POSTGRES_URL` names a real server to make a database on: only there can two saves really meet. */
 
 export const STORES = ['the JSON file', 'Postgres'] as const;
 export type StoreName = (typeof STORES)[number];
@@ -24,7 +26,23 @@ export function switchable(real: typeof DocumentStoreModule): typeof DocumentSto
   return { ...real, databasePool: () => current, openDocumentStore: <T>(options: DocumentStoreOptions<T>) => real.openDocumentStore(options, current) };
 }
 
+export const hasRealPostgres = Boolean(process.env.QA_POSTGRES_URL);
+
+/** A new database on the real server, with the same migrations. */
+async function startRealPostgres(server: string): Promise<void> {
+  const name = `qa_${randomUUID().replaceAll('-', '')}`;
+  const admin = getDatabase({ connectionString: server }).pool as unknown as Pool;
+  await admin.query(`CREATE DATABASE ${name}`);
+  await admin.end();
+  const url = new URL(server);
+  url.pathname = `/${name}`;
+  postgres = getDatabase({ connectionString: url.href }).pool as unknown as Pool;
+  const folder = join(process.cwd(), 'netlify/database/migrations');
+  for (const file of (await readdir(folder)).filter((entry) => entry.endsWith('.sql')).sort()) await postgres.query(await readFile(join(folder, file), 'utf8'));
+}
+
 export async function startPostgres(): Promise<void> {
+  if (process.env.QA_POSTGRES_URL) return startRealPostgres(process.env.QA_POSTGRES_URL);
   database = new NetlifyDB({ logger: () => undefined });
   const connectionString = await database.start();
   await database.applyMigrations(join(process.cwd(), 'netlify/database/migrations'));
@@ -56,6 +74,38 @@ export async function closeStorage(): Promise<void> {
 export async function storedOrders(): Promise<readonly Record<string, unknown>[]> {
   if (current) return (await current.query('SELECT * FROM orders ORDER BY placed_at, number')).rows;
   return (JSON.parse(await readFile(join(directory, 'orders.json'), 'utf8')) as { orders: Record<string, unknown>[] }).orders;
+}
+
+/** Puts a bill and the money for it straight in storage, past the app: how a check has a month of sales with figures it chose, and bills as they were before 2027. No bill: only money, for one that is there. */
+export async function putBill(bill: Bill | null, payments: readonly BillPayment[]): Promise<void> {
+  if (!current) {
+    const path = join(directory, 'orders.json');
+    const file = JSON.parse(await readFile(path, 'utf8').catch(() => '{"version":1,"orders":[],"checkIns":{},"bills":[],"payments":[]}')) as { bills: unknown[]; payments: unknown[] };
+    await writeFile(path, JSON.stringify({ ...file, bills: [...file.bills, ...(bill ? [{ key: `put-${bill.id}`, bill }] : [])], payments: [...file.payments, ...payments] }));
+    return;
+  }
+  if (bill) await current.query('INSERT INTO bills (id, restaurant_id, number, business_day, key, created_at, body) VALUES ($1, $2, $3, $4, $5, $6, $7)', [bill.id, bill.restaurantId, bill.number, bill.businessDay, `put-${bill.id}`, bill.createdAt, JSON.stringify(bill)]);
+  for (const { id, restaurantId, billId, kind, method, paise, businessDay, key, at } of payments) {
+    await current.query('INSERT INTO bill_payments (id, restaurant_id, bill_id, kind, method, paise, business_day, key, at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [id, restaurantId, billId, kind, method, paise, businessDay, key, at]);
+  }
+}
+
+/** A restaurant's bills as they lie in storage, by number. */
+export async function storedBills(restaurantId: string): Promise<readonly Record<string, unknown>[]> {
+  if (current) return (await current.query('SELECT body FROM bills WHERE restaurant_id = $1 ORDER BY number', [restaurantId])).rows.map((row) => row.body as Record<string, unknown>);
+  const { bills } = JSON.parse(await readFile(join(directory, 'orders.json'), 'utf8')) as { bills: { bill: Bill }[] };
+  return bills.map(({ bill }) => bill).filter((bill) => bill.restaurantId === restaurantId).sort((a, b) => a.number - b.number) as unknown as Record<string, unknown>[];
+}
+
+/** Rewrites every stored order, past the app: as one placed before an update was. */
+export async function rewriteOrders(change: (order: Record<string, unknown>) => Record<string, unknown>): Promise<void> {
+  if (current) {
+    for (const { id, body } of (await current.query('SELECT id, body FROM orders')).rows) await current.query('UPDATE orders SET body = $2 WHERE id = $1', [id, JSON.stringify(change(body as Record<string, unknown>))]);
+    return;
+  }
+  const path = join(directory, 'orders.json');
+  const file = JSON.parse(await readFile(path, 'utf8')) as { orders: { order: Record<string, unknown> }[] };
+  await writeFile(path, JSON.stringify({ ...file, orders: file.orders.map((record) => ({ ...record, order: change(record.order) })) }));
 }
 
 /** Everything saved about ordering, as text to search for what must not be there. */

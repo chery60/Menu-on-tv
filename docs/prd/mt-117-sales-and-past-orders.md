@@ -23,7 +23,7 @@ No new tab. **Sales** (`/studio/sales`) opens from a card on Orders, from Bills 
 **2. Compared with before:** money kept, in rupees and percent, in words: "₹1,200 more than last Friday by this time (18%)."
 - A day is compared with the same day last week, a week with the week before, a month with the month before.
 - **Unfinished** ones are compared up to the same point: the same time, weekday or date. If the month before is too short, with all of it.
-- No percentage when the earlier figure is zero or less. No comparison at all if the earlier period began before the restaurant's first bill: "Not enough days yet to compare."
+- No percentage when either figure is zero or less. No comparison at all if the earlier period began before the restaurant's first bill: "Not enough days yet to compare."
 
 **3. What sells.** Each dish with how many and how much, most money first, its sizes under it. The first 10, then "Show all". Then the same by category. Both are before discounts, and add up to dishes sold. Combo and happy-hour prices are what the guest was charged, so they are not discounts.
 
@@ -35,7 +35,7 @@ No new tab. **Sales** (`/studio/sales`) opens from a card on Orders, from Bills 
 
 At the foot: "These are your own numbers, from the payments you and your staff recorded. They are not a tax report."
 
-**Download** gives the period on screen as a CSV: one row per bill and one per refund, with date, time, bill number, "Bill" or "Refund", table, order numbers, dishes, dishes total, discount, billed, cash, UPI, card and slip. Amounts are plain numbers, and refunds are below zero, so the cash, UPI and card columns add up to the page.
+**Download** gives the period on screen as a CSV: one row per bill and one per refund, with Day (the ordering day, so the rows add up to the page), Paid at (the real date and time the money was taken or given back, `2027-01-01 01:10`), bill number, "Bill" or "Refund", table, order numbers, dishes, dishes total, discount, billed, cash, UPI, card and slip. Amounts are plain numbers, and refunds are below zero, so the cash, UPI and card columns add up to the page.
 
 **States.** Nothing sold: "No sales on Tuesday 29 December." with the arrows still there and no empty charts. Loading: grey blocks. An error: "We couldn't add up your sales. Try again." and never a part of a total.
 
