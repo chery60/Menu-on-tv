@@ -84,7 +84,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
   const cardOf =
     (list: string) =>
     ({ id, sale }: (typeof all)[number]): Card => ({ id, ref: isLoose(sale.ref) ? 'The payment' : sale.ref, list });
-  const { status, onClickCapture } = useGoesOn(snapshot ? [...needsLook.map(cardOf(LOOK)), ...unreadable.map(({ id }) => ({ id, ref: 'It', list: LOOK })), ...kitchenQueue(all).map(cardOf(KITCHEN)), ...untold.map(({ id }) => ({ id, ref: '', list: UNTOLD }))] : [], all);
+  const { status, onClickCapture } = useGoesOn(snapshot ? [...needsLook.map(cardOf(LOOK)), ...unreadable.map(({ id }) => ({ id, ref: 'It', list: LOOK })), ...kitchenQueue(all).map(cardOf(KITCHEN)), ...untold.map(({ id }) => ({ id, ref: '', list: UNTOLD }))] : [], sales);
 
   const lookGroup =
     looks > 0 && snapshot ? (

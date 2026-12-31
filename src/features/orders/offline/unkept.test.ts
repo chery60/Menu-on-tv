@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashSecret } from '@/features/screens/tokens';
+import { newOrderSecret } from '../components/guest/order-api';
 import { paidHere } from '../components/offline/words';
 import type { OfflineSend } from '../offline-contract';
 import { fakeLocks, keepSnapshot, newTab, order, payment, secret, snapshot } from './fixtures';
@@ -92,8 +93,8 @@ describe('a payment without room to keep it', () => {
   });
 
   it('isn’t offered again by a page from before, though the device has no byte to spare', async () => {
-    const key = '3f0c1e52-6f0e-4d8b-9f5a-2f1f3f0c1e52';
-    await leave({ ...sale, key });
+    const key = newOrderSecret();
+    await leave({ ...sale, key, payments: [{ method: 'upi', paise: 1 }] });
     // The menu has changed and there is no room for it, so the unpaid orders here stay the old ones.
     menu = { status: 200, body: { success: true, data: snapshot({ version: 'v2', savedAt: NOW, tables: [...snapshot().tables, { id: 't3', name: 'Table 3' }, { id: 't4', name: 'Table 4' }], unpaid: [listed] }) }, headers: { 'x-server-time': NOW, etag: '"v2"' } };
     const other = await newTab();

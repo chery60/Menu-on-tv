@@ -170,7 +170,7 @@ function nextRef(): string {
 const LOOSE_FROM = 1_000_000;
 /** A reference without room to note the last one: by chance, and far above any number `nextRef` gets to. */
 const looseRef = (): string => `${newLetters()}-${LOOSE_FROM + (crypto.getRandomValues(new Uint32Array(1))[0] % (10_000_000 - LOOSE_FROM))}`;
-/** Only for sending: no paper has it, and another tab gives the same payment another one. Never show it. */
+/** Only because sending needs one: no paper has it, and another tab gives the same payment another. This device doesn't show it; once recorded, the bill does. */
 export const isLoose = (ref: string): boolean => Number(ref.split('-')[1]) >= LOOSE_FROM;
 
 /** The payment in a note, ready to be sent without being kept. Null when it is settled, refused, or kept after all. */

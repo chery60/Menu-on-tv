@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KeptSale } from '../../offline';
 import { SNAPSHOT_KEY } from '../../offline/forget';
 import { fakeLocks, keepSnapshot, order, payment, secret } from '../../offline/fixtures';
+import { rememberNoted } from '../../offline/sales';
 import { OfflineCounter } from './offline-counter';
 import { OwnerBar } from './owner-bar';
 
@@ -252,6 +253,17 @@ describe('a device with no room left', () => {
     await screen.findByRole('button', { name: 'Try again' });
     tap('Try again');
     await screen.findByText(NOT_SAVED);
+  });
+
+  it('says that a payment without room goes again', async () => {
+    const { ref, ...noted } = { ...payment('p1', [{ orderId: 'o1' }]), ref: 'QRT-4829104' };
+    localStorage.setItem('menuontv.paying.p1', JSON.stringify({ restaurantId: 'r1', takenBy: 'owner', sale: noted }));
+    rememberNoted({ id: 'p1', restaurantId: 'r1', tried: true, sale: { ...noted, ref }, state: { kind: 'look', message: 'No.', refusal: null } });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response()));
+    open();
+    await screen.findByRole('button', { name: 'Try again' });
+    tap('Try again');
+    await screen.findByText('The payment will be sent again.');
   });
 
   it('says that “They did” didn’t work, here and on the bar of every owner page', async () => {
