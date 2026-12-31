@@ -17,7 +17,7 @@ See what each TV actually played: how many times each promo, menu page and spotl
 - **Every TV counts** each slide it shows from start to end: menu pages, promos, today's special, spotlight dishes and (v2) ads. On Split, L-bar and Portrait two zones move at once, and both are counted. Today the TV reports only the main one. It keeps the counts by hour and sends them with its heartbeat each minute.
 - **Offline:** the TV keeps its counts on the TV, up to 7 days, and sends them when it's back online. Nothing is counted twice.
 - **"What your TVs played"** (TVs tab, owners only): the last 7 days, with a row per promo and a column per day for all TVs together. Tap a promo for each TV and each hour. Menu pages show as one row, "Menu".
-- **Download CSV:** the last 30 days, one row per TV, hour and slide, with columns for date, hour (outlet time), TV, slide kind, slide name, plays and seconds on screen. A name that a spreadsheet would run as a formula is made safe, as in the sales file (MT-117).
+- **Download CSV:** the last 30 days, one row per TV, hour and slide, with columns for day (as in Sales, ending at 4 am), hour with its real date (outlet time), TV, slide kind, slide name, plays and seconds on screen. A name that a spreadsheet would run as a formula is made safe, as in the sales file (MT-117).
 - **Empty state:** "Nothing played yet. Counts start when a TV is on air."
 - A promo that has since been removed shows as "A removed promo" with its counts kept.
 
@@ -39,11 +39,11 @@ See what each TV actually played: how many times each promo, menu page and spotl
 
 ## Rules and edge cases
 - A slide counts only if it was on screen until its end and the page was visible. A TV that reloads mid-slide doesn't count that slide.
-- The server refuses counts that can't be true, such as more plays in an hour than the loop's timing allows, or hours in the future, and logs the refusal without the token.
+- The server refuses counts that can't be true, such as more plays in an hour than the loop's timing allows, or hours in the future, and logs the refusal without the token. The TV stays online: only the counts are refused, and an hour still running is sent again.
 - Counts are per TV link. Replacing a TV's link starts a new row, labelled with the same TV name.
-- **One link open in two places** (two TVs, or a TV and the owner's laptop): each browser counts for itself under a random id it makes, and both show as that TV. The limit on what can be true is for each browser.
-- **A TV with a wrong clock:** counts use the clock it already corrects with the heartbeat. One that starts with no internet notes hours by its own clock, and they are corrected when it reaches us. Hours more than 7 days old are refused.
-- Previews in the owner app, the demo, kiosks and kitchen displays are never counted. The moving line of offers on Ticker and L-bar isn't a slide, so it isn't counted.
+- **One link open in two places** (two TVs, or a TV and the owner's laptop): each counts for itself under a random id made each time the page opens, and both show as that TV. The limit on what can be true is for each opening of the page. A link opened more than 20 times in an hour has the later ones refused.
+- **A TV with a wrong clock:** counts use the clock it already corrects with the heartbeat. One that starts with no internet counts in quarter hours by its own clock, and they are moved to the right hour when it reaches us, so those plays can be up to 15 minutes out. Hours more than 7 days old are refused.
+- Previews in the owner app, the demo, kiosks and kitchen displays are never counted. The moving line of offers on Ticker and L-bar isn't a slide, so it isn't counted. Neither is the welcome card a TV shows before it has promos.
 - Hours are the outlet's time zone, and a day runs to 4 am as in Sales, so a promo's plays and what it sold line up.
 - No guest data of any kind: no cameras, no counting people and no phones near the TV.
 - Only owners see the report and the file, also by address. Staff can open the TVs tab, so the link is hidden from them there. The same for managers and the rest in MT-118.
