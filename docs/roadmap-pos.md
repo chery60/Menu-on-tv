@@ -12,7 +12,7 @@ Written 29 December 2026 by Product, from [D5](decisions.md). It covers what com
 | Receipt printing (MT-114) | Built on `feature/receipt-printing`. No real printer tried |
 | Billing without internet (MT-115) | Built on `feature/offline-counter`, waiting for the founder's review |
 | Bills with GST details (MT-112) | Bills exist without tax details. The GST part isn't started: it waits for the accountant |
-| Sales and past orders (MT-117, MT-94), stock and recipes (MT-116), moving an order (MT-103) | PRDs approved ([D10](decisions.md)), to be built from `feature/back-office` |
+| Sales and past orders (MT-117, MT-94), stock and recipes (MT-116), moving an order (MT-103) | PRDs approved ([D10](decisions.md)), to be built from `feature/back-office`. Moving an order comes last, if there's time |
 
 Each branch is built on the one above it. Only ordering is on `main`. The founder asked for phases 2 and 3 before a real restaurant has used phase 1 (D10). That is still the test that counts.
 
