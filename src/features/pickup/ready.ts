@@ -1,4 +1,4 @@
-import { isAwaitingPayment } from '@/features/orders/lifecycle';
+import { isAwaitingPayment, refOf } from '@/features/orders/lifecycle';
 import type { Order } from '@/features/orders/schema';
 import type { CalledNumber } from '@/features/screens/schema';
 import { READY_SHOWS_MS, type ReadyNumber } from './message';
@@ -10,7 +10,8 @@ export interface ShowingNumber extends ReadyNumber {
   readonly orderId: string | null;
 }
 
-const isForPickup = (order: Order): boolean => order.state === 'ready' && order.service === 'takeaway' && !order.test && !isAwaitingPayment(order);
+/** An order with a paper from without internet is left out: its guest knows KTP-1 and never heard our number. */
+const isForPickup = (order: Order): boolean => order.state === 'ready' && order.service === 'takeaway' && !order.test && !isAwaitingPayment(order) && !refOf(order);
 
 /** Everything up now, newest first. The same number can be here twice: a till's and one of ours. */
 export function showingNumbers(open: readonly Order[], called: readonly CalledNumber[], now: Date): readonly ShowingNumber[] {
