@@ -72,7 +72,7 @@ function OrderItem({ order, time }: { readonly order: PastOrder; readonly time: 
   const { number, ref, table, source, service, placedAt, state, reason, totalPaise, paid, billId, dishes } = order;
   const isMade = state === 'completed';
   const facts = [time.format(new Date(placedAt)), table && source === 'table' ? null : placeName(source), ref ? `slip ${ref}` : null, isMade && paid ? 'paid' : null].filter(Boolean).join(', ');
-  const ending = isMade ? (paid ? null : 'Not paid') : endingText(state, reason);
+  const ending = isMade ? (paid ? null : 'Not paid') : endingText({ state, reason, paid });
   const row = (
     <>
       <span className="tabular w-12 shrink-0 font-display text-[1.5rem] leading-none">
