@@ -68,6 +68,8 @@ export const MAX_ROW_SPACING = 1.6;
 export interface MenuFrame {
   readonly columns: number;
   readonly rows: number;
+  /** How wide a column is, in cqmin, where it's wider than Split's (name-fit.ts). */
+  readonly width?: number;
 }
 
 export const MENU_FRAMES: Readonly<Record<LayoutId, MenuFrame>> = {
@@ -76,7 +78,7 @@ export const MENU_FRAMES: Readonly<Record<LayoutId, MenuFrame>> = {
   spotlight: { columns: 1, rows: 14 },
   lbar: { columns: 2, rows: 12 },
   ticker: { columns: 3, rows: 12 },
-  portrait: { columns: 1, rows: 13.5 },
+  portrait: { columns: 1, rows: 13.5, width: 91 },
 };
 
 /** Each extra size (half and full) adds most of a row: sizes stack in the price slot so the name keeps its width. */
@@ -87,7 +89,7 @@ export function itemRows(item: MenuItem, rowWeight = 1): number {
   const sizes = item.sizes?.length ?? 1;
   // The calorie and allergen line runs under the name and the prices, so it adds to whichever is taller.
   const label = FSSAI_LINE_ROWS * factsLines(item);
-  return Math.max(rowWeight, 1 + SIZE_ROW_WEIGHT * (sizes - 1)) + label;
+  return Math.max(rowWeight + (item.fit?.rows ?? 0), 1 + SIZE_ROW_WEIGHT * (sizes - 1)) + label;
 }
 
 /**
@@ -175,6 +177,11 @@ function splitCategory(category: MenuCategory, frame: MenuFrame, rowWeight: numb
     if (parts < items.length && !split.every((part) => fitsPage(part, frame, rowWeight))) continue;
     return split.map((part, index) => ({ ...category, id: index === 0 ? category.id : `${category.id}-${index + 1}`, items: part }));
   }
+}
+
+/** Whether a page's dishes all stay on it: whole categories in each column, or one long category running over them. */
+export function fitsColumns(page: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): boolean {
+  return busiestColumn(page, frame.columns, rowWeight) <= frame.rows || (page.length === 1 && fitsPage(page[0].items, frame, rowWeight));
 }
 
 const LIMIT_STEP = 0.5;
