@@ -176,6 +176,7 @@ function ShelfRow({ order, shelf, now, onAct }: { readonly order: BoardOrder; re
       </span>
       <span className="kds-where">
         <strong>{where(order)}</strong>
+        {order.firstTable ? <span className="kds-was">Was {order.firstTable}</span> : null}
         {order.pickupName ? <span>{order.pickupName}</span> : null}
         <span>
           {shelf === 'unpaid' ? `${price}, ordered ` : shelf === 'ready' ? 'Ready ' : ''}

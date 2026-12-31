@@ -67,7 +67,7 @@ export function PickDishes({ ingredient, parts, save, onSaved }: { readonly ingr
           <label className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 py-2 has-focus-visible:outline-2 has-focus-visible:outline-chilli">
             <input
               type="checkbox"
-              className="size-5 shrink-0 scroll-my-48 accent-night outline-none"
+              className="size-5 shrink-0 accent-night outline-none"
               checked={ticked}
               onChange={(event) => {
                 setDraft(tick(draft, [key], event.currentTarget.checked));

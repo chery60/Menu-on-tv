@@ -12,6 +12,8 @@ describe('what the status page says', () => {
     ['partly done', order({ state: 'preparing', lines: [orderLine({ state: 'done' }), orderLine(), orderLine({ state: 'unavailable' })] }), 'cooking', 'Being made.', '1 of 2 done.'],
     ['ready to collect', order({ state: 'ready' }), 'ready', 'Ready.', 'Collect it at the counter.'],
     ['ready for a table', order({ state: 'ready', service: 'dine-in', table: 'Table 4' }), 'ready', 'Ready.', 'It’s on its way to Table 4.'],
+    ['served', order({ state: 'completed', service: 'dine-in', lines: [orderLine({ state: 'done' }), orderLine({ state: 'unavailable' })] }), 'over', 'Enjoy your meal.', 'This order has been served.'],
+    ['finished by the clock, with a dish nobody marked made', order({ state: 'completed', service: 'dine-in', lines: [orderLine({ state: 'done' }), orderLine()] }), 'over', 'This order is finished.', 'Ask the staff if something is missing.'],
     ['cancelled with a reason', order({ state: 'cancelled', reason: 'We’re closing early.' }), 'over', 'Order cancelled.', 'We’re closing early.'],
   ])('%s', (_, given, tone, headline, line) => {
     expect(orderWords(given)).toMatchObject({ tone, headline, line });
