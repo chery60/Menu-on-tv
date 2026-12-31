@@ -37,7 +37,7 @@ describe('one bill for a table', () => {
     expect(() => pay(ask(), [{ ...dosa, paidAt: NOW.toISOString() }, chai])).toThrow('Order 1 is already paid');
     expect(() => pay(ask(), [{ ...dosa, state: 'cancelled' }, chai])).toThrow('cancelled');
     expect(() => pay(ask(), [{ ...dosa, test: true }, chai])).toThrow('test order');
-    expect(() => pay(ask(), [dosa, { ...chai, table: { id: 't2', name: 'Table 2' } }])).toThrow('one table');
+    expect(() => pay(ask(), [dosa, { ...chai, table: { id: 't2', name: 'Table 2' } }])).toThrow('at one table');
   });
 });
 

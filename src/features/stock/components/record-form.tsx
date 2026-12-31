@@ -12,7 +12,7 @@ type Drafts = Readonly<Record<string, AmountDraft>>;
 type Sentences = Readonly<Record<string, string>>;
 
 /** The list with a box beside each name: fill the ones you need, save once (MT-116). */
-export function RecordForm({ kind, ingredients, record, onSaved, onCancel }: { readonly kind: RecordKind; readonly ingredients: readonly StockIngredient[]; readonly record: StockActions['recordStockAction']; readonly onSaved: (count: number) => void; readonly onCancel: () => void }) {
+export function RecordForm({ kind, ingredients, record, onSaved, onCancel }: { readonly kind: RecordKind; readonly ingredients: readonly StockIngredient[]; readonly record: StockActions['recordStockAction']; readonly onSaved: () => void; readonly onCancel: () => void }) {
   // Kept until a save works, so one sent twice is recorded once.
   const [key] = useState(() => crypto.randomUUID());
   const { pending, state, run } = useRun();
@@ -56,7 +56,7 @@ export function RecordForm({ kind, ingredients, record, onSaved, onCancel }: { r
         }
         return result;
       },
-      () => onSaved(entries.length),
+      onSaved,
     );
   };
 

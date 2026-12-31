@@ -15,8 +15,11 @@ const COLUMNS = ['Day', 'Paid at', 'Bill number', 'Type', 'Table', 'Order number
 /** Excel reads UTF-8, so ₹ and Hindi, only when a file starts with this. */
 const BYTE_ORDER_MARK = '\uFEFF';
 
-/** A cell as text. A spreadsheet runs one that starts like a formula, and a dish or a table can be called anything. */
-const text = (value: string): string => `"${(/^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
+/** What a spreadsheet may run: some skip spaces first, and some read the full-width signs as the plain ones. */
+const LIKE_A_FORMULA = /^(?:\s*[=+\-@＝＋－＠]|[\t\r\n])/;
+
+/** A cell as text, whatever a dish or a table is called. */
+const text = (value: string): string => `"${(LIKE_A_FORMULA.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
 const rupees = (paise: number): string => String(paise / 100);
 
 interface Row {

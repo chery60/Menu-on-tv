@@ -1,5 +1,6 @@
 import type { BillDetails } from './bill';
 import type { ActionState } from '@/app/studio/action-state';
+import type { TableMove } from './move-table';
 import type { KitchenMove, Order, OrderService, OrderSource, OrderState } from './schema';
 import type { Upi } from './upi';
 
@@ -163,4 +164,9 @@ export interface OrderingActions {
   sendTestOrderAction(): Promise<ActionState>;
   /** The counter's moves on an order, for owners and staff. */
   moveOrderAction(move: KitchenMove): Promise<ActionState>;
+  /**
+   * Moves unpaid orders to another table, all or none, for owners and staff (MT-103). `message` says where they are now,
+   * or why nothing moved. The tables to pick from are in `OrderingSetup`, and `unpaidTabs` has what each has to pay.
+   */
+  moveToTableAction(move: TableMove): Promise<ActionState>;
 }

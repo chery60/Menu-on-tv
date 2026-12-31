@@ -75,6 +75,12 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **Stepping through days, weeks and months** (`period-bar.tsx`): the bar is there before the figures are. An arrow with nowhere to go stays, greyed, so nothing moves under a thumb. Steps replace the page, so Back leaves in one tap.
 - **Past orders** (`/studio/orders/past`): a row a day, then a row an order, and a paid order opens its bill. Dishes get a line each, because a dish's name can have a comma in it.
 
+- **Stock** (`/studio/stock`, `src/features/stock/components`): the shelf list taped inside a store cupboard. A name, and what's left in Archivo; the low ones first, with a chilli square and the word "Low". It opens from a quiet link beside Menu's title once ordering is on, with Menu lit in the tabs. Below zero is ink with a minus and a sentence, never red. "Not counted yet" stands where a number would be, never 0.
+- **Three framed cells: Bought, Wasted, Count.** None is chilli, because none is more likely than another. They turn the list below them into boxes, in the same order, so a finger finds what the eye saw. One chilli "Save 4" sticks above the tabs, and the address changes, so Back leaves.
+- **The amount box** (`amount-box.tsx`) is the only way a weight is typed: a number box joined to a two-cell switch, kg or g, with the chosen cell in ink. Nobody types a unit. It is large when it is the only question on the screen. Pieces have no switch.
+- **One question a screen** (`/studio/stock/add`): the question is the headline, common answers are 56px cells two across, and each answer is saved when it is given. Dishes with the ingredient in their name come first. The bar at the foot asks "How much in one?" for every ticked dish at once and checks it in words ("1.2 kg makes about 12."), which catches 100 kg typed for 100 g.
+- **The low stock card** (`low-stock-card.tsx`) is on Today only while something is at its mark. Its button is outlined, because New order is Today's chilli button, and after a tap the same place says what happened, with Undo.
+
 ## Kitchen display
 
 `/k/<link>` (`src/features/orders/components/kitchen`, `kitchen.css`). A cook with wet hands glances from two metres and knows what to make next.

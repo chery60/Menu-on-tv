@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { card, heading, kicker } from '@/components/owner/ui';
-import { formatIdentifier } from '@/features/accounts/identifier';
+import { formatIdentifier, formatPerson } from '@/features/accounts/identifier';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import { requireRestaurant } from '@/features/accounts/session';
 import { dishesWithoutCalories } from '@/features/menu/calories';
@@ -23,11 +23,6 @@ function inviteLink(channel: 'phone' | 'email', destination: string, restaurant:
   const text = `You’ve been added to ${restaurant} on MenuOnTV. Sign in with this ${channel === 'phone' ? 'number' : 'email'} at ${signInUrl}`;
   if (channel === 'phone') return { href: `https://wa.me/${destination.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`, label: 'Send the link on WhatsApp' };
   return { href: `mailto:${destination}?subject=${encodeURIComponent(`Join ${restaurant} on MenuOnTV`)}&body=${encodeURIComponent(text)}`, label: 'Email them the link' };
-}
-
-function who(phone: string | null, email: string | null): string {
-  if (phone) return formatIdentifier({ channel: 'phone', value: phone });
-  return email ?? 'Someone';
 }
 
 async function RestaurantContent() {
@@ -93,7 +88,7 @@ async function RestaurantContent() {
               <li key={member.userId} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div>
                   <p className="font-semibold">
-                    {who(member.phone, member.email)}
+                    {formatPerson(member)}
                     {member.userId === user.id ? <span className="ml-2 text-sm font-normal text-night-dim">(you)</span> : null}
                   </p>
                   <p className="text-sm text-night-dim">{ROLE_NAMES[member.role]}</p>
@@ -101,7 +96,7 @@ async function RestaurantContent() {
                 {member.role === 'owner' && owners <= 1 ? (
                   <span className="text-sm text-night-dim">The only owner</span>
                 ) : (
-                  <RemovePersonButton userId={member.userId} who={who(member.phone, member.email)} isSelf={member.userId === user.id} />
+                  <RemovePersonButton userId={member.userId} who={formatPerson(member)} isSelf={member.userId === user.id} />
                 )}
               </li>
             ))}

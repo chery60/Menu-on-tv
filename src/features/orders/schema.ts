@@ -61,6 +61,8 @@ export const orderSchema = z.object({
   sourceId: id,
   service: z.enum(SERVICES),
   table: z.object({ id, name: z.string() }).nullable(),
+  /** Where it was placed, while staff have it at another table (MT-103). */
+  firstTable: z.object({ id, name: z.string() }).optional(),
   /** The ordering day (it turns over at 04:00 outlet time), YYYY-MM-DD. */
   businessDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   number: z.number().int().positive(),

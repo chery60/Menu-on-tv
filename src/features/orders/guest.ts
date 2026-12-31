@@ -5,6 +5,7 @@ import type { Restaurant } from '@/features/accounts/schema';
 import { getMenusRepository } from '@/features/menu/repository';
 import { getPromosRepository } from '@/features/promos/repository';
 import { hashSecret } from '@/features/screens/tokens';
+import { stockFollows } from '@/features/stock/after-order';
 import { localClock } from '@/lib/local-date';
 import { sharedRead } from '@/lib/shared-read';
 import { displaysOn } from './board';
@@ -163,6 +164,7 @@ export async function cancelGuestOrder(secret: string, now: Date): Promise<Guest
   const own = await findOwnOrder(secret, now);
   if (!own) return null;
   const [cancelled] = await getOrdersRepository().change(own.restaurant.id, [own.order.id], (order) => cancelByGuest(order, now), now);
+  stockFollows(own.restaurant, [own.order.id]);
   return cancelled ? toGuestOrder({ order: cancelled.after, restaurant: own.restaurant }, freshReads(now), now) : null;
 }
 

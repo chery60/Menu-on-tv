@@ -13,6 +13,7 @@ import { changeCounterOrder, placeCounterOrder, wasPlaced } from '@/features/ord
 import { orderChangeSchema, type CounterState, type OrderChange } from '@/features/orders/counter-contract';
 import { cancelWaiting, moveOrders } from '@/features/orders/kitchen';
 import { OrderingError } from '@/features/orders/lifecycle';
+import { moveToTable, tableMoveSchema, type TableMove } from '@/features/orders/move-table';
 import { getOrderingRepository, mint } from '@/features/orders/ordering-repository';
 import { kitchenMoveSchema, placeOrderSchema, type KitchenMove, type Order, type PlaceOrderInput } from '@/features/orders/schema';
 import { payRequestSchema, type PayRequest } from '@/features/orders/settle';
@@ -209,6 +210,13 @@ export async function moveOrderAction(move: KitchenMove): Promise<ActionState> {
     if (!parsed.success) return failed('That didn’t work. Reload the page and try again.');
     await moveOrders(restaurant, parsed.data, new Date());
     return { status: 'ok' };
+  });
+}
+
+export async function moveToTableAction(move: TableMove): Promise<ActionState> {
+  return guarded(EVERYONE, 'orders.move_table_failed', async ({ restaurant }) => {
+    const parsed = tableMoveSchema.safeParse(move);
+    return parsed.success ? done(await moveToTable(restaurant, parsed.data, new Date())) : problem(parsed.error);
   });
 }
 
