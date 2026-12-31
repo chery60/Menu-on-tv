@@ -107,7 +107,7 @@ export function FssaiSwitch({ on, missingCount, missing }: FssaiSwitchProps) {
               <Busy pending={pending}>Turn on anyway</Busy>
             </button>
             {/* Closed before leaving: Next keeps this page alive, hidden, and an open modal would leave the Menu page inert. */}
-            <Link href="/studio/menu" className={quiet} onClick={(event) => closeSheet(event.currentTarget)}>
+            <Link href="/studio/menu?calories" className={quiet} onClick={(event) => closeSheet(event.currentTarget)}>
               Add calories first
             </Link>
           </div>

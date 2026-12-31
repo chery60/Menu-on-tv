@@ -312,7 +312,7 @@ export function ItemSheet({ mode, categories, onSave, onUploadPhoto, onRemovePho
                 <label htmlFor="item-serving" className={label}>
                   Per serving of
                 </label>
-                <input id="item-serving" value={draft.serving} onChange={(event) => change({ serving: event.currentTarget.value })} maxLength={MENU_LIMITS.serving} placeholder="For example, 250 ml" className={field} />
+                <input id="item-serving" value={draft.serving} onChange={(event) => change({ serving: event.currentTarget.value })} maxLength={MENU_LIMITS.serving} placeholder="Like 250 ml" className={field} />
               </div>
             </div>
             <fieldset>
