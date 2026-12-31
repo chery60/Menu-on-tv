@@ -16,6 +16,10 @@
  *       kept.state.kind === 'sent'           `state.untold` are order numbers to check on; `seenUntold(kept.id)` puts it away.
  *   const { isSending, total, arrived, isSignedOut } = useSending();
  *                                            "Sending {total} sales", "{arrived.length} sales sent", "Sign in to send {waiting.length} sales".
+ *   const behind = paymentsBehind(id, sales);   the payments that wait until this order is sorted out: say so on its card ("The payment
+ *                                            of {amount}, slip {ref}, waits for it"), refused or unreadable. Once an owner has
+ *                                            sorted the order out they go, and each is recorded or gets a card of its own. Empty for
+ *                                            'other-dishes': we have that order, so its payment goes at once.
  *
  * Taking an order and a payment in a cut:
  *
@@ -73,7 +77,7 @@ export { clearDraft, forgetSnapshot } from './forget';
 export { CounterKeeper, useCounterMenu, useInternet, useSales, useSending, useSnapshot } from './hooks';
 export { orKeep, type OrKept } from './or-keep';
 export { hasOfflinePage, OFFLINE_PAGE } from './page-cache';
-export { cancelSale, markTold, saveSale, seenUntold, sortOutSale, trySaleAgain, type KeptSale, type SaleDraft, type Sales, type Saved } from './sales';
+export { cancelSale, markTold, paymentsBehind, saveSale, seenUntold, sortOutSale, trySaleAgain, type KeptSale, type SaleDraft, type Sales, type Saved } from './sales';
 export { amountSlip, menuAt, nameOf, orderSale, paidSlip, paymentSale, tabsHere, ticketsOf, type SlipHere, type TabHere, type TicketHere, type UnpaidHere } from './selling';
 export type { Arrival, Sending } from './sending';
 export { counterNow } from './snapshot';

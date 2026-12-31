@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { saleRefusalSchema, sentOrderSchema, sentPaymentSchema, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
-import { changeSale, forgetSent, markSent, readSales, type KeptSale } from './sales';
+import { changeSale, forgetSent, isStuck, markSent, readSales, type KeptSale } from './sales';
 import { counterNow, forgetOldNotes, keepOnlyMenu, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
 import { StorageError } from './storage';
 
@@ -105,12 +105,11 @@ async function post({ restaurantId, sale, takenBy, isAllowed }: KeptSale): Promi
 /** The orders of a payment that haven't arrived. It waits for each to arrive, or for an owner to sort it out. */
 function missingOrders({ sale }: KeptSale): readonly ('waiting' | 'stuck')[] {
   if (sale.kind === 'order') return [];
-  const { all, unreadable } = readSales();
+  const sales = readSales();
   return sale.orders.flatMap((order): readonly ('waiting' | 'stuck')[] => {
     if (!('secret' in order)) return [];
-    const state = all.find(({ id }) => id === order.secret)?.state.kind;
-    if (state === 'waiting') return ['waiting'];
-    return state === 'look' || unreadable.some(({ id }) => id === order.secret) ? ['stuck'] : [];
+    if (sales.waiting.some(({ id }) => id === order.secret)) return ['waiting'];
+    return isStuck(order.secret, sales) ? ['stuck'] : [];
   });
 }
 

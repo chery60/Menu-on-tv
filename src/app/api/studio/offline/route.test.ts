@@ -590,6 +590,18 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(await stored(order.id)).toEqual(arrived);
     });
 
+    it('sent again because staff told the kitchen while it was on its way isn’t cooked twice', async () => {
+      await changeOrdering(cafe, { payFirst: true });
+      const order = await live('dosa');
+      const made = payment([{ orderId: order.id }], 12_000, { told: false });
+      const first = await send(made);
+      expect((await board()).tickets).toHaveLength(1);
+      expect((await send({ ...made, told: true })).data).toEqual(first.data);
+      expect((await board()).tickets).toEqual([]);
+      expect(await stored(order.id)).toMatchObject({ state: 'completed', payment: { billId: first.data.billId } });
+      expect(await bills()).toHaveLength(1);
+    });
+
     it('for orders that come to more than one bill can be is refused, and nothing is recorded', async () => {
       const [dosa] = sale('dosa').lines;
       const lines = Array.from({ length: 6 }, () => ({ ...dosa, quantity: 20, paise: 10_000_000 }));

@@ -185,6 +185,13 @@ export const changeSale = (id: string, change: (kept: KeptSale) => Omit<KeptSale
 /** Whether a payment here is for this order. */
 export const isPaidHere = (id: string, all: readonly KeptSale[]): boolean => all.some(({ sale }) => sale.kind === 'payment' && sale.orders.some((order) => 'secret' in order && order.secret === id));
 
+/** Refused, or this version can't read it, so a payment for it waits. One we have with other dishes isn't: we find it by its secret. */
+export const isStuck = (id: string, { needsLook, unreadable }: Pick<Sales, 'needsLook' | 'unreadable'>): boolean =>
+  unreadable.some((entry) => entry.id === id) || needsLook.some(({ id: other, state }) => other === id && state.kind === 'look' && state.refusal?.kind !== 'other-dishes');
+
+/** The payments that can't go before this order is sorted out. Then they go, and we record them or they need a look themselves. */
+export const paymentsBehind = (id: string, sales: Pick<Sales, 'waiting' | 'needsLook' | 'unreadable'>): readonly KeptSale[] => (isStuck(id, sales) ? sales.waiting.filter((kept) => isPaidHere(id, [kept])) : []);
+
 /**
  * The kitchen has it: its ticket went to the printer, or staff said so. An order that has just gone is sent again, so
  * we hear it and it isn't cooked twice. False: too late to say it here, the kitchen display has it.
@@ -225,7 +232,7 @@ export const markSent = (sent: KeptSale, serverId: string, number: number, untol
   alone(() => {
     const kept = get(sent.id);
     if (!kept) return true;
-    if (kept.sale.kind === 'order' && kept.sale.told !== sent.sale.told) return false;
+    if (kept.sale.told !== sent.sale.told) return false;
     // A guest's name and notes have no more use here.
     const sale: OfflineSale = kept.sale.kind === 'order' ? { ...kept.sale, pickupName: '', lines: kept.sale.lines.map((line) => ({ ...line, note: '' })) } : kept.sale;
     try {

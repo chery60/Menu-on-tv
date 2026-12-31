@@ -130,6 +130,31 @@ describe('sending', () => {
     expect(posts.map(({ sale }) => sale.kind)).toEqual(['order', 'payment']);
   });
 
+  it('sends a payment behind an order we have with other dishes, so what is wrong with it shows', async () => {
+    await keep(order('a'), payment('k', [{ secret: secret('a') }]));
+    const other = { kind: 'other-dishes', orderId: 'o47', orderNumber: 47 };
+    reply = ({ sale }) => (sale.kind === 'order' ? refused(409, 'Order 47 was already sent with other dishes.', other) : refused(409, 'Order 47 is now ₹80.', { kind: 'amount', orderNumbers: [47], totalPaise: 8_000 }));
+    await tab.catchUp();
+    expect(posts.map(({ sale }) => sale.kind)).toEqual(['order', 'payment']);
+    expect(tab.readSales().needsLook.map(({ id }) => id).toSorted()).toEqual([secret('a'), 'k']);
+    expect(tab.paymentsBehind(secret('a'), tab.readSales())).toEqual([]);
+  });
+
+  it('says which payments wait behind an order, and shows them once an owner has sorted the order out', async () => {
+    await keep(order('a'), order('b'), payment('k', [{ secret: secret('a') }]), payment('l', [{ secret: secret('b') }]));
+    const behind = (letter: string): readonly string[] => tab.paymentsBehind(secret(letter), tab.readSales()).map(({ id }) => id);
+    expect(behind('a')).toEqual([]);
+    reply = ({ sale }) => (sale.kind === 'order' ? refused(422, 'No.') : refused(409, 'Send the order first.', { kind: 'order-first' }));
+    await tab.catchUp();
+    // This version can't read the other one.
+    localStorage.setItem(`menuontv.sale.${secret('b')}`, '{"half');
+    expect([behind('a'), behind('b')]).toEqual([['k'], ['l']]);
+    await tab.sortOutSale(secret('a'));
+    await tab.sortOutSale(secret('b'));
+    await tab.catchUp();
+    expect(tab.readSales()).toMatchObject({ waiting: [], needsLook: [{ id: 'k' }, { id: 'l' }] });
+  });
+
   it('keeps everything while nobody is signed in, says so, and goes on after sign-in', async () => {
     await keep(order('a'), order('b'));
     reply = () => refused(401, 'Sign in.');
@@ -229,6 +254,21 @@ describe('sending', () => {
     await tab.catchUp();
     expect(waiting()).toEqual([secret('a')]);
     reply = () => sentOrder(47);
+    await tab.catchUp();
+    expect(posts.map(({ sale }) => sale.told)).toEqual([false, true]);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('sends a payment again when staff told the kitchen while it was on its way', async () => {
+    await keep(payment('k', [{ orderId: 'o12' }], { told: false }));
+    let told: boolean | undefined;
+    reply = async () => {
+      told = await tab.markTold('k');
+      return sentBill(1);
+    };
+    await tab.catchUp();
+    expect([told, waiting()]).toEqual([true, ['k']]);
+    reply = () => sentBill(1);
     await tab.catchUp();
     expect(posts.map(({ sale }) => sale.told)).toEqual([false, true]);
     expect(waiting()).toEqual([]);
