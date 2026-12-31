@@ -220,7 +220,11 @@ describe('the owner', () => {
     expect(first).toMatchObject({ status: 'ok', sent: { totalPaise: price.paise, again: false } });
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5_000 });
     try {
-      expect(await actions.placeCounterOrderAction({ ...order, lines: [some(2)], seenTotalPaise: 2 * price.paise })).toMatchObject({ status: 'ok', sent: { totalPaise: price.paise, again: true } });
+      expect(await actions.placeCounterOrderAction(order)).toMatchObject({ status: 'ok', sent: { totalPaise: price.paise, again: true } });
+      const other = await actions.placeCounterOrderAction({ ...order, lines: [some(2)], seenTotalPaise: 2 * price.paise });
+      expect(other).toEqual({ status: 'error', message: `Order ${first.sent?.number} was already sent with other dishes. Change it in Orders.`, exists: { orderId: first.sent?.orderId, number: first.sent?.number } });
+      const isNew = { ...order, secret: generateToken() };
+      for (const refused of [{ ...isNew, seenTotalPaise: 1 }, { ...isNew, lines: [some(999)] }]) expect(await actions.placeCounterOrderAction(refused)).toMatchObject({ status: 'error', notPlaced: true });
       const change = { orderId: first.sent?.orderId ?? '', key: generateToken(), add: [some(1)], remove: [], seenTotalPaise: 2 * price.paise };
       expect(await actions.changeOrderAction(change)).toMatchObject({ sent: { totalPaise: 2 * price.paise, again: false } });
       vi.setSystemTime(Date.now() + 5_000);

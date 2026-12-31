@@ -4,7 +4,7 @@ import { promoInputSchema } from '@/features/promos/schema';
 import { changeCounterOrder, loadCounter, loadCounterOrder, placeCounterOrder } from './counter';
 import { getOrdersRepository } from './orders-store';
 import { placeOrderSchema } from './schema';
-import { boardOf, cart, changeOrdering, dishes, kioskMenu, kioskOrder, linesOf, menuAt, openCafe, orderAt, pass, placed, sellOut, setClock, START, statusOf, tap, ticketOf, withTimes, type Cafe } from './verify-harness';
+import { boardOf, cart, changeOrdering, dishes, kioskMenu, kioskOrder, linesOf, menuAt, openCafe, orderAt, pass, placed, PRICES, sellOut, setClock, setPrice, START, statusOf, tap, ticketOf, withTimes, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, STORES } from './verify-storage';
 
 vi.mock('server-only', () => ({}));
@@ -73,6 +73,26 @@ describe.each(STORES)('orders staff take, on %s', (store) => {
     await sellOut(cafe, 'dosa');
     expect((await placeCounterOrder(cafe.restaurant, input, now())).id).toBe(first.id);
     expect(await getOrdersRepository().open(cafe.id, now())).toHaveLength(1);
+  });
+
+  it('are the same order when sent again at another price or after the kitchen and staff changed it, but not with other dishes', async () => {
+    const input = cart(dishes('2 dosa', 'chai: less sugar'), { service: 'takeaway' });
+    const { id, number, lines } = await placeCounterOrder(cafe.restaurant, input, now());
+    const again = (change: object = {}) => placeCounterOrder(cafe.restaurant, { ...input, ...change }, now());
+    await setPrice(cafe, 'dosa', 14_000);
+    await tap(cafe.kitchen, { type: 'unavailable', lineId: lines[0].id });
+    await changeCounterOrder(cafe.restaurant, { orderId: id, key: 'k', add: dishes('idli'), remove: [lines[1].id], seenTotalPaise: PRICES.idli }, now());
+    expect((await again({ lines: [...input.lines].reverse() })).id).toBe(id);
+    for (const other of [dishes('2 dosa', 'chai: less sugar', 'idli'), dishes('2 dosa'), dishes('dosa', 'chai: less sugar'), dishes('2 dosa', 'chai: no nuts')]) {
+      await expect(again({ lines: other })).rejects.toMatchObject({ message: `Order ${number} was already sent with other dishes. Change it in Orders.`, refusal: { kind: 'other-dishes', orderId: id, orderNumber: number } });
+    }
+    expect(await getOrdersRepository().open(cafe.id, now())).toHaveLength(1);
+  });
+
+  it('refuse the later of two tries with other dishes that arrive together', async () => {
+    const input = cart(dishes('dosa'), { service: 'takeaway' });
+    const tries = await Promise.allSettled([placeCounterOrder(cafe.restaurant, input, now()), placeCounterOrder(cafe.restaurant, { ...cart(dishes('2 dosa'), { service: 'takeaway' }), secret: input.secret }, now())]);
+    expect(tries.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
   });
 
   it('take more dishes: a Ready order goes back, not late, and the guest’s page follows', async () => {

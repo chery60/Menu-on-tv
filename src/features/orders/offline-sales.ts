@@ -19,6 +19,7 @@ import { getOrderingRepository } from './ordering-repository';
 import type { PlaceRequest } from './orders-repository';
 import { getOrdersRepository } from './orders-store';
 import { pricesDiffer } from './pricing';
+import { placedAs, sameOrder } from './same-order';
 import type { Order } from './schema';
 import { billLines } from './settle';
 
@@ -87,6 +88,7 @@ async function recordOrder(restaurant: Restaurant, sale: OfflineOrder, soldAt: D
   const order = (await orders.bySecret(hashSecret(sale.secret), now)) ?? (await placeSold(restaurant, sale, soldAt, now));
   if (order.restaurantId !== restaurant.id) throw new OrderingError(NOT_YOURS);
   if (sale.cancelled && order.state !== 'cancelled' && order.state !== 'closed') throw new OrderingError(`Order ${order.number} was sent before it was cancelled here. Cancel it in Orders.`);
+  if (!sale.cancelled) sameOrder(order, sale.secret, sale.lines);
   const already = (current: Order): Order => asSentAgain(restaurant, current, sale, soldAt, now);
   const kept = already(order) === order ? order : (await orders.change(restaurant.id, [order.id], already, now))[0].after;
   return { orderId: kept.id, number: kept.number, servedUntold: kept.servedUntold === true };
@@ -136,7 +138,7 @@ function soldOrder(restaurant: Restaurant, sale: OfflineOrder, differs: boolean,
   const { service, table, totalPaise } = sale;
   const lines = sale.lines.map((line, index) => ({ id: `${id}:${index + 1}`, ...line, note: keepsWords ? line.note : '', state: 'waiting' as const, startedAt: null, doneAt: null }));
   const draft = {
-    ...draftOrder(id, restaurant, { source: 'counter', sourceId: 'counter', service, table, pickupName: keepsWords ? sale.pickupName : '', lines, totalPaise, payFirst: false, test: false }, soldAt),
+    ...draftOrder(id, restaurant, { source: 'counter', sourceId: 'counter', service, table, pickupName: keepsWords ? sale.pickupName : '', lines, totalPaise, payFirst: false, test: false, placedAs: placedAs(sale.secret, sale.lines) }, soldAt),
     offline: { ref: sale.ref, pricesDiffer: differs, receivedAt: now.toISOString(), ...(sale.cancelled ? { told: sale.told } : {}) },
   };
   if (sale.cancelled) return { ...draft, state: 'cancelled', reason: CANCELLED, endedAt: endOf(restaurant, soldAt, now) };

@@ -118,6 +118,20 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect((await today()).done).toHaveLength(2);
     });
 
+    it('is refused when we have it with other dishes, and that one stays as it is', async () => {
+      const input = cart(dishes('2 dosa', 'chai'), { service: 'takeaway' });
+      const sent = await placeCounterOrder(cafe.restaurant, input, new Date());
+      expect(await send(sale('2 dosa, chai, idli', { secret: input.secret }))).toEqual({ status: 409, success: false, error: `Order ${sent.number} was already sent with other dishes. Change it in Orders.`, refusal: { kind: 'other-dishes', orderId: sent.id, orderNumber: sent.number } });
+      expect(await stored(sent.id)).toEqual(sent);
+      // The kitchen ran out of one since: still what was ordered.
+      await tap(cafe.kitchen, { type: 'unavailable', lineId: sent.lines[1].id });
+      expect((await send(sale('chai, 2 dosa', { secret: input.secret }))).data).toMatchObject({ number: sent.number });
+      // Kept here first, then with other dishes.
+      const kept = sale('dosa');
+      const { data } = await send(kept);
+      expect(await send(sale('chai', { secret: kept.secret }))).toMatchObject({ status: 409, refusal: { kind: 'other-dishes', orderNumber: data.number } });
+    });
+
     it('keeps what it was sold for when the dish was repriced, hidden or sold out since, or ordering is off', async () => {
       await sellOut(cafe, 'chai');
       const soldOut = await send(sale('chai'));

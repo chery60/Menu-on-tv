@@ -11,6 +11,7 @@ import { billSlip } from '@/features/orders/print/slip';
 import { changeCounterOrder, placeCounterOrder } from '@/features/orders/counter';
 import { orderChangeSchema, type CounterState, type OrderChange } from '@/features/orders/counter-contract';
 import { cancelWaiting, moveOrders } from '@/features/orders/kitchen';
+import { OrderingError } from '@/features/orders/lifecycle';
 import { getOrderingRepository, mint } from '@/features/orders/ordering-repository';
 import { kitchenMoveSchema, placeOrderSchema, type KitchenMove, type Order, type PlaceOrderInput } from '@/features/orders/schema';
 import { payRequestSchema, type PayRequest } from '@/features/orders/settle';
@@ -213,10 +214,17 @@ const sentOrder = ({ id: orderId, number, totalPaise, table }: Order, madeAt: st
 export async function placeCounterOrderAction(order: PlaceOrderInput): Promise<CounterState> {
   return guarded(EVERYONE, 'orders.counter_failed', async ({ restaurant }): Promise<CounterState> => {
     const parsed = placeOrderSchema.safeParse(order);
-    if (!parsed.success) return problem(parsed.error);
+    if (!parsed.success) return { ...problem(parsed.error), notPlaced: true };
     const now = new Date();
-    const placed = await placeCounterOrder(restaurant, parsed.data, now);
-    return sentOrder(placed, placed.placedAt, now);
+    try {
+      const placed = await placeCounterOrder(restaurant, parsed.data, now);
+      return sentOrder(placed, placed.placedAt, now);
+    } catch (error) {
+      // It looks for the order before anything else, so any other refusal says there is none.
+      if (!(error instanceof OrderingError)) throw error;
+      const { message, refusal } = error;
+      return { ...failed(message), ...(refusal?.kind === 'other-dishes' ? { exists: { orderId: refusal.orderId, number: refusal.orderNumber } } : { notPlaced: true }) };
+    }
   });
 }
 

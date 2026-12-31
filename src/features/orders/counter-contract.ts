@@ -44,6 +44,10 @@ export interface CounterSent {
 
 export interface CounterState extends ActionState {
   readonly sent?: CounterSent;
+  /** Only for a new order that was refused: we have none with its secret, so it can be changed and sent again. Without this and `exists`, an error says nothing about earlier tries. */
+  readonly notPlaced?: true;
+  /** Only for a new order that was refused: the one we have, sent earlier with the same secret and other dishes. Start again with a new secret. */
+  readonly exists?: Pick<CounterSent, 'orderId' | 'number'>;
 }
 
 /** For owners and staff. They live in `src/app/studio/orders/actions.ts`. */

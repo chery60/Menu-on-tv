@@ -18,6 +18,7 @@ import { getOrdersRepository } from './orders-store';
 import { dealsOnAir, priceCart } from './pricing';
 import { pushPublicKey } from './push';
 import type { PushTarget } from './push-target';
+import { placedAs } from './same-order';
 import { isOver, orderSecretSchema, type Order, type PlaceOrderInput } from './schema';
 import type { Ordering } from './settings';
 
@@ -60,7 +61,7 @@ export async function loadGuestMenu(guest: Guest, now: Date): Promise<GuestMenu>
   return guestMenu({ restaurant, menu, ordering, source, kitchenOn, open, deals: dealsOnAir(promos, menu, clock), clock, businessDay: businessDay(now, timeZone) });
 }
 
-export type NewOrder = Pick<Order, 'source' | 'sourceId' | 'service' | 'table' | 'pickupName' | 'lines' | 'totalPaise' | 'payFirst' | 'test'>;
+export type NewOrder = Pick<Order, 'source' | 'sourceId' | 'service' | 'table' | 'pickupName' | 'lines' | 'totalPaise' | 'payFirst' | 'test' | 'placedAs'>;
 
 /** A new order, ready for its number. `id` is made first because each line's id starts with it. */
 export function draftOrder(id: string, restaurant: Restaurant, parts: NewOrder, now: Date): PlaceRequest['order'] {
@@ -107,7 +108,7 @@ export async function placePriced(restaurant: Restaurant, ordering: Ordering, in
   if (priced.totalPaise !== input.seenTotalPaise) {
     return { ok: false, refusal: { kind: 'total', message: 'Prices changed while you were choosing. Check the new total, then order.', totalPaise: priced.totalPaise } };
   }
-  const order = draftOrder(id, restaurant, { ...from, pickupName: input.pickupName, lines: [...priced.lines], totalPaise: priced.totalPaise, payFirst: ordering.payFirst, test: false }, now);
+  const order = draftOrder(id, restaurant, { ...from, pickupName: input.pickupName, lines: [...priced.lines], totalPaise: priced.totalPaise, payFirst: ordering.payFirst, test: false, placedAs: placedAs(input.secret, input.lines) }, now);
   return getOrdersRepository().place({ order, secretHash: hashSecret(input.secret), startNumber: ordering.startNumber, maxWaiting: from.source === 'counter' ? null : ordering.maxWaiting }, now);
 }
 

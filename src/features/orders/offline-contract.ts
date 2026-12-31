@@ -132,6 +132,8 @@ export const saleRefusalSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('discount') }),
   /** It names an order by a secret we haven't had: send that order first. */
   z.object({ kind: z.literal('order-first') }),
+  /** An order we had already, sent with the same secret and other dishes. It stays as it is, and this one can never be recorded. */
+  z.object({ kind: z.literal('other-dishes'), orderId: id, orderNumber: z.number().int() }),
 ]);
 export type SaleRefusal = z.infer<typeof saleRefusalSchema>;
 

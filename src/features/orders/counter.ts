@@ -14,6 +14,7 @@ import { OrderingError } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
 import { dealsOnAir, priceCart } from './pricing';
+import { sameOrder } from './same-order';
 import type { Order, PlaceOrderInput } from './schema';
 import { dealsServed, servedNow } from './served';
 
@@ -59,18 +60,21 @@ export async function loadCounterOrder(restaurant: Restaurant, orderId: string, 
   };
 }
 
+/** The same order again, by its secret, gives back the first one. */
 export async function placeCounterOrder(restaurant: Restaurant, input: PlaceOrderInput, now: Date): Promise<Order> {
   // Before any check: a retry after a lost reply must find its order, even if a dish has sold out since.
   const existing = await getOrdersRepository().bySecret(hashSecret(input.secret), now);
-  if (existing?.restaurantId === restaurant.id) return existing;
+  if (existing?.restaurantId === restaurant.id) return sameOrder(existing, input.secret, input.lines);
   const ordering = await getOrderingRepository().get(restaurant.id);
   if (ordering.mode === 'off') throw new OrderingError(ORDERING_OFF);
   const table = input.service === 'dine-in' ? ordering.tables.find((entry) => entry.id === input.tableId) : undefined;
   if (input.service === 'dine-in' && !table) throw new OrderingError('Pick the guest’s table.');
   const outcome = await placePriced(restaurant, ordering, input, { source: 'counter', sourceId: 'counter', service: input.service, table: table ? { id: table.id, name: table.name } : null }, now);
   if (!outcome.ok) throw new OrderingError(outcome.refusal.message);
-  logger.info('orders.counter_placed', { lines: outcome.order.lines.length });
-  return outcome.order;
+  // An earlier try may have arrived in the meantime.
+  const order = sameOrder(outcome.order, input.secret, input.lines);
+  logger.info('orders.counter_placed', { lines: order.lines.length });
+  return order;
 }
 
 /** Adds and takes off dishes in one step, or changes nothing. */

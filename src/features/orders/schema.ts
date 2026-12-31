@@ -97,6 +97,8 @@ export const orderSchema = z.object({
   updatedAt: time,
   /** The last few changes staff sent to it, so one that is sent again is made once. */
   changeKeys: z.array(z.string()).optional(),
+  /** What was ordered when it was placed, as `placedAs` hashes it: the lines change later. */
+  placedAs: z.string().optional(),
   /** Taken without internet (MT-115). */
   offline: z
     .object({
