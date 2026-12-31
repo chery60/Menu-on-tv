@@ -8,7 +8,7 @@ import { billDetailsSchema, type BillDetails } from '@/features/orders/bill';
 import { loadBill, takePayment } from '@/features/orders/billing';
 import type { BillSlipState, PaymentState } from '@/features/orders/billing-contract';
 import { billSlip } from '@/features/orders/print/slip';
-import { changeCounterOrder, placeCounterOrder } from '@/features/orders/counter';
+import { changeCounterOrder, placeCounterOrder, wasPlaced } from '@/features/orders/counter';
 import { orderChangeSchema, type CounterState, type OrderChange } from '@/features/orders/counter-contract';
 import { cancelWaiting, moveOrders } from '@/features/orders/kitchen';
 import { OrderingError } from '@/features/orders/lifecycle';
@@ -214,8 +214,8 @@ const sentOrder = ({ id: orderId, number, totalPaise, table }: Order, madeAt: st
 export async function placeCounterOrderAction(order: PlaceOrderInput): Promise<CounterState> {
   return guarded(EVERYONE, 'orders.counter_failed', async ({ restaurant }): Promise<CounterState> => {
     const parsed = placeOrderSchema.safeParse(order);
-    if (!parsed.success) return { ...problem(parsed.error), notPlaced: true };
     const now = new Date();
+    if (!parsed.success) return { ...problem(parsed.error), ...((await wasPlaced(restaurant, order, now)) ? {} : { notPlaced: true }) };
     try {
       const placed = await placeCounterOrder(restaurant, parsed.data, now);
       return sentOrder(placed, placed.placedAt, now);

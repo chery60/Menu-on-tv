@@ -206,6 +206,14 @@ describe('the order being taken', () => {
       expect(readDraft()).toEqual({ ...draft, maybeSent: false });
     });
 
+    it('keeps what was typed while it waited for the answer', async () => {
+      await sendDraft(draft, async () => {
+        saveDraft({ ...draft, pickupName: 'Asha' });
+        return { status: 'error', notPlaced: true };
+      });
+      expect(readDraft()).toEqual({ ...draft, pickupName: 'Asha', maybeSent: false });
+    });
+
     it('doesn’t come back when the answer comes after it was cleared', async () => {
       await sendDraft(draft, async () => {
         clearDraft();

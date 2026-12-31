@@ -15,7 +15,7 @@ import { getOrderingRepository } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
 import { dealsOnAir, priceCart } from './pricing';
 import { sameOrder } from './same-order';
-import type { Order, PlaceOrderInput } from './schema';
+import { placeOrderSchema, type Order, type PlaceOrderInput } from './schema';
 import { dealsServed, servedNow } from './served';
 
 /** Orders staff take for a guest, and dishes they add to one (MT-111). No guest limit or pause stops them. */
@@ -58,6 +58,12 @@ export async function loadCounterOrder(restaurant: Restaurant, orderId: string, 
     pickupName,
     lines: lines.map(({ id, itemId, name, size, quantity, paise, note, state, deal }) => ({ id, itemId, name, size, quantity, paise, note, state, deal })),
   };
+}
+
+/** Whether we have an order with the secret in this input, which may be anything. */
+export async function wasPlaced(restaurant: Restaurant, input: unknown, now: Date): Promise<boolean> {
+  const { data } = placeOrderSchema.pick({ secret: true }).safeParse(input);
+  return data !== undefined && (await getOrdersRepository().bySecret(hashSecret(data.secret), now))?.restaurantId === restaurant.id;
 }
 
 /** The same order again, by its secret, gives back the first one. */

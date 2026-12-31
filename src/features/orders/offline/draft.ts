@@ -43,7 +43,8 @@ export async function sendDraft(draft: OrderDraft, action: () => Promise<Counter
   keep(draft, true);
   const answer = await action();
   // Not when it was cleared or kept while we waited: it must not come back.
-  if (answer.notPlaced && readDraft()?.secret === draft.secret) keep(draft, false);
+  const now = readDraft();
+  if (answer.notPlaced && now?.secret === draft.secret) keep(now, false);
   return answer;
 }
 

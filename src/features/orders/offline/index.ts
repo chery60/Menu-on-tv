@@ -40,11 +40,15 @@
  *   if (done.kept) { clearDraft(); window.location.assign(OFFLINE_PAGE); return; }   not router.push: that needs the internet
  *   done.result                              what the action answered. It throws as the action does while there is internet.
  *       done.result.notPlaced                we don't have this order, so it can be changed and sent again.
- *       done.result.exists                   `orderId` and `number` of the one we have, sent earlier with other dishes: `clearDraft()` and a
- *                                            new secret, and link to that order. `message` says it in words. An offline sale needs a look
- *                                            for the same reason with `state.refusal.kind` 'other-dishes'; trying it again never helps.
+ *       done.result.exists                   `orderId` and `number` of the one we have, sent earlier with other dishes. Never send these
+ *                                            dishes with a new secret: the kitchen would make the first ones twice. Show what was typed
+ *                                            and a link to that order, where staff add what is missing, then `clearDraft()` and empty the
+ *                                            cart. An offline sale needs a look for the same reason with `state.refusal.kind`
+ *                                            'other-dishes'; trying it again never helps.
  *   readDraft()?.maybeSent                   it went out and we never said we don't have it, also after a reload and on the page for a cut:
  *                                            lock the dishes, and keep it with `saveSale(sale, { tried: true })`. `saveDraft` leaves it as it is.
+ *                                            Leave Send on even when a locked dish has sold out: we give back the order we have, or say
+ *                                            `notPlaced` and it can be changed. In a cut `orderSale` is null for such a dish, so it waits.
  *   await hasOfflinePage()                   false: this device can't open the page for a cut.
  *
  * Printing: `billRows(amountSlip(snapshot, tab.orders, counterNow()))`, `paidSlip(snapshot, all, payment)`, and
