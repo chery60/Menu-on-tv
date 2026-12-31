@@ -15,12 +15,14 @@ type Ended<T> = { readonly result: T } | { readonly error: unknown };
 /** A device that has never taken the menu along, or can't open the page for a cut, has nowhere to go on from. */
 const canGoOn = async (): Promise<boolean> => readSnapshot() !== null && (await hasOfflinePage());
 
+const isOk = (result: unknown): boolean => typeof result === 'object' && result !== null && 'status' in result && result.status === 'ok';
+
 /**
  * Runs a live action. If it gets no answer and the internet is gone, keeps exactly what was sent, with the same secret
  * or key, so it counts once even if we had it after all. Otherwise it answers or throws as the action does.
  * A payment is noted on this device meanwhile, in case the page goes. An order has its draft for that (`sendDraft`).
  */
-export const orKeep = <T>(action: () => Promise<T>, sale: SaleDraft): Promise<OrKept<T>> => (sale.kind === 'payment' ? whileNoted(sale, () => waitOrKeep(action, sale)) : waitOrKeep(action, sale));
+export const orKeep = <T>(action: () => Promise<T>, sale: SaleDraft): Promise<OrKept<T>> => (sale.kind === 'payment' ? whileNoted(sale, () => waitOrKeep(action, sale), (done) => !done.kept && isOk(done.result)) : waitOrKeep(action, sale));
 
 async function waitOrKeep<T>(action: () => Promise<T>, sale: SaleDraft): Promise<OrKept<T>> {
   let ended: Ended<T> | null = null;

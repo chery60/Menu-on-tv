@@ -2,11 +2,11 @@
 
 import { useState, type ReactNode } from 'react';
 import { card, Feedback, primary, quiet } from '@/components/owner/ui';
-import { counterNow, readDraft, seenUntold, tabsHere, useInternet, useSales, useSending, useSnapshot } from '../../offline';
+import { beingPaidHere, counterNow, readDraft, seenUntold, tabsHere, useInternet, useSales, useSending, useSnapshot } from '../../offline';
 import { plural } from '../guest/cart';
 import { useRun } from '../studio/use-run';
 import { KeptNotice } from './kept-notice';
-import { LookCard, UnreadableCard } from './needs-look';
+import { LookCard, UnkeptCard, UnreadableCard } from './needs-look';
 import { onDevice } from './on-device';
 import { useArrivedSeen } from './owner-bar';
 import { PayHere } from './pay-here';
@@ -17,7 +17,7 @@ import { ToPay, useTabToPay } from './to-pay';
 import { KITCHEN, LOOK, UNTOLD, useGoesOn, type Card } from './use-goes-on';
 import { enter } from './use-place';
 import { WhatWorks } from './what-works';
-import { isOnOther, bannerOf, canCancel, kitchenQueue, savedText, timeOf, untoldOf, untoldText } from './words';
+import { isOnOther, bannerOf, canCancel, kitchenQueue, savedText, timeOf, unkeptOf, untoldOf, untoldText } from './words';
 
 const SIGN_IN = '/sign-in?next=%2Fstudio%2Forders';
 /** Another tab was first. */
@@ -60,8 +60,8 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
   const sending = useSending();
   const arrivedSeen = useArrivedSeen(sending.arrived);
   const [dishes] = useState(() => readDraft()?.cart.reduce((sum, { quantity }) => sum + quantity, 0) ?? 0);
-  const { all, waiting, needsLook, unreadable, elsewhere } = sales;
-  const tabs = snapshot ? tabsHere(snapshot, all) : [];
+  const { all, waiting, needsLook, unreadable, paying: noted, recorded, elsewhere } = sales;
+  const tabs = snapshot ? tabsHere(snapshot, all, [...noted, ...recorded]) : [];
   const paying = useTabToPay(place?.at === 'pay' ? place.id : null, tabs, all);
 
   const isCut = online === false;
@@ -74,7 +74,8 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
   const kept = isKept ? (all.find(({ sale }) => sale.ref === place.ref) ?? null) : null;
   const keptTab = tabs.find(({ orders }) => orders.some(({ secret }) => secret !== undefined && secret === kept?.id));
   const queue = kitchenQueue(all).filter(({ id }) => id !== kept?.id);
-  const looks = needsLook.length + unreadable.length;
+  const unkept = unkeptOf(noted, sending);
+  const looks = needsLook.length + unreadable.length + unkept.length;
   const mustSignIn = banner?.kind === 'sign-in' || !snapshot;
 
   const untold = untoldOf(all);
@@ -84,7 +85,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
   const { status, onClickCapture } = useGoesOn(snapshot ? [...needsLook.map(cardOf(LOOK)), ...unreadable.map(({ id }) => ({ id, ref: 'It', list: LOOK })), ...kitchenQueue(all).map(cardOf(KITCHEN)), ...untold.map(({ id }) => ({ id, ref: '', list: UNTOLD }))] : [], all);
 
   const lookGroup =
-    looks > 0 ? (
+    looks > 0 && snapshot ? (
       <Group key="look" id={LOOK} title="Needs a look" count={looks} note="Not in your orders or takings yet.">
         <ul className="space-y-3">
           {needsLook.map((entry) => (
@@ -92,6 +93,9 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
           ))}
           {unreadable.map((entry) => (
             <UnreadableCard key={entry.id} {...entry} sales={sales} isOwner={isOwner} />
+          ))}
+          {unkept.map((entry) => (
+            <UnkeptCard key={entry.id} payment={entry} snapshot={snapshot} />
           ))}
         </ul>
       </Group>
@@ -116,7 +120,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
         {isKept ? null : <Title>{online ? 'Sales on this device.' : 'Sell without internet.'}</Title>}
         {!online && waiting.length > 0 ? <p className="mt-2 font-semibold">{savedText(waiting.length)} Don’t clear this browser’s data.</p> : null}
         {online && banner && !['cut', 'look', 'untold'].includes(banner.kind) && 'text' in banner ? <p className="mt-2 font-semibold">{banner.text}</p> : null}
-        {online && !banner && snapshot && !isKept ? <p className="mt-2 text-night-soft">Nothing is waiting on this device. If the internet goes, you can keep selling from here.</p> : null}
+        {online && !banner && snapshot && !isKept && noted.length === 0 ? <p className="mt-2 text-night-soft">Nothing is waiting on this device. If the internet goes, you can keep selling from here.</p> : null}
         {!snapshot ? (
           <p className="mt-3 border-l-4 border-masala bg-masala-soft p-4 text-lg font-semibold">
             This device hasn’t got the menu. Open Orders here once with internet. Until then, write sales on paper.
@@ -152,7 +156,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
           {hasWork ? <div className="space-y-7">{isCut ? [kitchenGroup, lookGroup] : [lookGroup, kitchenGroup]}</div> : null}
           <div className="space-y-7">
             <Group title="Still to pay" count={tabs.length} note={`Orders up to ${since}, and what was sold here since.`}>
-              <ToPay tabs={tabs} all={all} isNarrow={hasWork} />
+              <ToPay tabs={tabs} beingPaid={beingPaidHere(snapshot, all, noted)} all={all} isNarrow={hasWork} />
             </Group>
             <div className="divide-y divide-hairline border-y border-hairline">
               {all.length > 0 ? <SavedHere sales={all} time={time} unpaid={unpaid} /> : null}

@@ -1,11 +1,11 @@
 'use client';
 
 import { card, Feedback, quiet } from '@/components/owner/ui';
-import { sortOutSale, trySaleAgain, useInternet, type KeptSale, type Sales } from '../../offline';
+import { sortOutSale, trySaleAgain, useInternet, type KeptSale, type Sales, type useSnapshot } from '../../offline';
 import { AskFirst } from '../studio/controls';
 import { useRun } from '../studio/use-run';
 import { onDevice } from './on-device';
-import { isOrderGone, lookOf, paidFor, readableOf, waitsText } from './words';
+import { isOrderGone, lookOf, paidFor, readableOf, unkeptText, waitsText } from './words';
 
 const box = `${card} border-l-4! border-l-masala! p-4! sm:p-5!`;
 const step = `${quiet} h-12! w-full`;
@@ -57,6 +57,16 @@ export function LookCard({ kept, sales, time, isOwner }: { readonly kept: KeptSa
         <Feedback state={state} />
       </div>
       <SortOut id={kept.id} isOwner={isOwner} question={`${look.sortOut}${waitsText(kept.id, sales)}`} />
+    </li>
+  );
+}
+
+/** It has no button: it goes from here by itself, as soon as there is room. */
+export function UnkeptCard({ payment, snapshot }: { readonly payment: Sales['paying'][number]; readonly snapshot: NonNullable<ReturnType<typeof useSnapshot>> }) {
+  return (
+    <li className={box}>
+      <p className="text-lg leading-snug font-bold">{unkeptText(payment, snapshot)}</p>
+      <p className="mt-1">We got no answer, and this browser’s storage is full or blocked. Write it on paper now, and don’t ask the guest to pay again. It’s saved and sent by itself once there’s room.</p>
     </li>
   );
 }

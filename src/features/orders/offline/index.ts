@@ -14,8 +14,13 @@
  *       kept.state.kind === 'look'           then `state.message` and `state.refusal`. With `refusal.kind` 'discount', `takenBy` 'staff'
  *                                            and `snapshot.isOwner`, staff gave the discount and this owner allows it with "Try again".
  *       kept.state.kind === 'sent'           `state.untold` are order numbers to check on; `seenUntold(kept.id)` puts it away.
- *   const { isSending, total, arrived, isSignedOut } = useSending();
+ *   const { paying, recorded } = useSales();  payments a live page of this browser sent: without an answer yet, and answered but newer than
+ *                                            the orders here. Neither has a slip. Their orders aren't to pay ("Being paid here"), and
+ *                                            `paying` counts among what isn't sent. A refused one is gone at once.
+ *   const { isSending, total, arrived, isSignedOut, unkept } = useSending();
  *                                            "Sending {total} sales", "{arrived.length} sales sent", "Sign in to send {waiting.length} sales".
+ *                                            `unkept`: the ids in `paying` whose page is gone and that there is no room to keep as a sale.
+ *                                            Someone has to write them down; they are kept by themselves once there is room.
  *   const behind = paymentsBehind(id, sales);   the payments that wait until this order is sorted out: say so on its card ("The payment
  *                                            of {amount}, slip {ref}, waits for it"), refused or unreadable. Once an owner has
  *                                            sorted the order out they go, and each is recorded or gets a card of its own. Empty for
@@ -25,7 +30,8 @@
  *
  *   const sale = orderSale(cart, menu, { secret, service, tableId, pickupName, now: counterNow() });   null: it can't be sold as it is
  *   const saved = sale && (await saveSale(sale));   only `saved.ok` means "Saved on this device"; else show `saved.message`
- *   const tabs = snapshot ? tabsHere(snapshot, all) : [];                                              what is still to pay, each order once
+ *   const tabs = snapshot ? tabsHere(snapshot, all, [...paying, ...recorded]) : [];                    what is still to pay, each order once
+ *   const others = snapshot ? beingPaidHere(snapshot, all, paying) : [];                               what a live page is taking a payment for: show it, without a button
  *       order.number, order.ref              47 and null: taken with internet. null and "KTP-1": only here. 47 and "KTP-1": sold in a
  *                                            cut, here or on another device, and we have it. `tab.title` then says only
  *                                            "Order 47"; `orderName(order)` in components says both.
@@ -53,7 +59,7 @@
  *                                            lock the dishes, and keep it with `saveSale(sale, { tried: true })`. `saveDraft` leaves it as it is.
  *                                            Leave Send on even when a locked dish has sold out: we give back the order we have, or say
  *                                            `notPlaced` and it can be changed. In a cut `orderSale` is null for such a dish, so it waits.
- *   A payment                                is noted here before it goes and until it is answered. When the page is reloaded, closed or left
+ *   A payment                                is noted here before it goes and until it is answered, as `useSales().paying`. When the page is reloaded, closed or left
  *                                            in between, or `orKeep` throws without an answer (it does while there is internet), it turns up in
  *                                            `useSales()` within seconds as a waiting payment that was tried, with a slip, and is sent by
  *                                            itself. So after such a throw don't ask for it again: say it is saved here and being sent.
@@ -85,6 +91,6 @@ export { isAnswer } from './noted';
 export { orKeep, type OrKept } from './or-keep';
 export { hasOfflinePage, OFFLINE_PAGE } from './page-cache';
 export { cancelSale, markTold, paymentsBehind, saveSale, seenUntold, sortOutSale, trySaleAgain, type KeptSale, type SaleDraft, type Sales, type Saved } from './sales';
-export { amountSlip, menuAt, nameOf, orderSale, paidSlip, paymentSale, tabsHere, ticketsOf, type SlipHere, type TabHere, type TicketHere, type UnpaidHere } from './selling';
+export { amountSlip, beingPaidHere, menuAt, nameOf, orderSale, paidSlip, paymentSale, tabsHere, ticketsOf, type SlipHere, type TabHere, type TicketHere, type UnpaidHere } from './selling';
 export { catchUp, type Arrival, type Sending } from './sending';
 export { counterNow } from './snapshot';

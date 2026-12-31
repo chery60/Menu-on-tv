@@ -1,8 +1,8 @@
-import { paymentsBehind, type KeptSale, type Sales, type Sending, type SlipHere, type useSnapshot } from '../../offline';
+import { paymentsBehind, type KeptSale, type SaleDraft, type Sales, type Sending, type SlipHere, type useSnapshot } from '../../offline';
 import type { BillSlip } from '../../print/slip';
 import { METHOD_NAMES } from '../../bill';
 import { rupees } from '../guest/cart';
-import { dishText, orderName } from '../order-name';
+import { dishText, orderName, orderNames } from '../order-name';
 
 /** What a device that sells without internet says, and what it asks for (MT-115). Pure. */
 
@@ -13,7 +13,7 @@ const listed = (parts: readonly string[]): string => (parts.length < 2 ? parts.j
 export interface BannerFacts {
   readonly online: boolean | null;
   readonly sending: Sending;
-  readonly sales: Pick<Sales, 'all' | 'waiting' | 'needsLook' | 'elsewhere' | 'unreadable'>;
+  readonly sales: Pick<Sales, 'all' | 'waiting' | 'needsLook' | 'paying' | 'elsewhere' | 'unreadable'>;
   /** Without the menu we don't know whose the sales here are. It comes a moment after signing in. */
   readonly hasMenu: boolean;
   /** What arrived was shown for long enough. */
@@ -30,11 +30,14 @@ export const untoldOf = (all: Sales['all']): readonly { readonly id: string; rea
 
 export const untoldText = (numbers: readonly number[]): string => (numbers.length === 1 ? `Check that order ${numbers[0]} got its food.` : `Check that orders ${listed(numbers.map(String))} got their food.`);
 
+/** Payments this device has no room to keep. */
+export const unkeptOf = (paying: Sales['paying'], { unkept }: Sending): Sales['paying'] => paying.filter(({ id }) => unkept.includes(id));
+
 /** The one thing to say about sales on this device, what stops the counter first. Null when there is nothing. */
-export function bannerOf({ online, sending, sales: { all, waiting, needsLook, elsewhere, unreadable }, hasMenu, arrivedSeen }: BannerFacts): Banner | null {
+export function bannerOf({ online, sending, sales: { all, waiting, needsLook, paying, elsewhere, unreadable }, hasMenu, arrivedSeen }: BannerFacts): Banner | null {
   if (online === false) return { kind: 'cut' };
   if (sending.isSignedOut && waiting.length > 0) return { kind: 'sign-in', text: `Sign in to send ${sales(waiting.length)}.` };
-  const looks = needsLook.length + unreadable.length;
+  const looks = needsLook.length + unreadable.length + unkeptOf(paying, sending).length;
   if (looks > 0) return { kind: 'look', text: `${sales(looks)} ${looks === 1 ? 'needs' : 'need'} a look.` };
   const untold = untoldOf(all).flatMap(({ numbers }) => numbers);
   if (untold.length > 0) return { kind: 'untold', text: untoldText(untold) };
@@ -47,7 +50,7 @@ export function bannerOf({ online, sending, sales: { all, waiting, needsLook, el
 }
 
 /** Everything here that isn't recorded with us yet, whoever's it is. */
-export const unsentCount = ({ waiting, needsLook, elsewhere, unreadable }: Pick<Sales, 'waiting' | 'needsLook' | 'elsewhere' | 'unreadable'>): number => waiting.length + needsLook.length + elsewhere + unreadable.length;
+export const unsentCount = ({ waiting, needsLook, paying, elsewhere, unreadable }: Pick<Sales, 'waiting' | 'needsLook' | 'paying' | 'elsewhere' | 'unreadable'>): number => waiting.length + needsLook.length + paying.length + elsewhere + unreadable.length;
 
 export const unsentText = (count: number): string => `${sales(count)} on this device ${count === 1 ? 'isn’t' : 'aren’t'} sent yet.`;
 export const stayText = (count: number): string => `${count === 1 ? 'It stays' : 'They stay'} on this device until someone from the same restaurant signs in here again. Until then ${count === 1 ? 'it isn’t' : 'they aren’t'} in your orders or takings.`;
@@ -82,7 +85,7 @@ export const whereOf = (sale: KeptSale['sale']): string => (sale.kind === 'payme
 const paidPaise = (sale: KeptSale['sale']): number => (sale.kind === 'order' ? sale.totalPaise : sale.payments.reduce((sum, { paise }) => sum + paise, 0));
 export const amountOf = (sale: KeptSale['sale']): string => rupees(paidPaise(sale));
 
-const waysOf = (sale: Extract<KeptSale['sale'], { kind: 'payment' }>): string => {
+const waysOf = (sale: Pick<Extract<KeptSale['sale'], { kind: 'payment' }>, 'payments'>): string => {
   const [first, ...more] = sale.payments;
   const way = ({ method }: { readonly method: keyof typeof METHOD_NAMES }): string => (method === 'upi' ? 'UPI' : METHOD_NAMES[method].toLowerCase());
   if (!first) return 'no money';
@@ -171,8 +174,21 @@ export function readableOf(text: string): string | null {
   return [ref ? `slip ${ref}` : '', paise ? rupees(Number(paise)) : ''].filter(Boolean).join(', ') || null;
 }
 
+/** A payment that isn't safe here yet: enough to find it by on paper. */
+export function unkeptText({ sale }: Sales['paying'][number], { unpaid }: Pick<NonNullable<ReturnType<typeof useSnapshot>>, 'unpaid'>): string {
+  const orders = unpaid.filter(({ orderId }) => sale.orders.some((order) => 'orderId' in order && order.orderId === orderId));
+  return `A payment isn’t saved: ${waysOf(sale)}${orders.length > 0 ? ` for ${orderNames(orders).replace(/^O/, 'o')}` : ''}.`;
+}
+
 /** Taken on this device and still to be recorded. One that waits for an owner's OK goes in as it was taken; any other refused payment may have to be taken again. */
 const isTaken = ({ sale, state }: KeptSale): boolean => sale.kind === 'payment' && (state.kind === 'waiting' || (state.kind === 'look' && state.refusal?.kind === 'discount'));
+
+/** In place of a slip, while a page still waits for the answer to a payment. */
+export const BEING_PAID = 'being-paid';
+/** "paid here, KTP-2", inside a sentence. */
+export const paidText = (slip: string): string => (slip === BEING_PAID ? 'being paid here' : `paid here, ${slip}`);
+/** The same by itself. */
+export const paidLabel = (slip: string): string => paidText(slip).replace(/^./, (first) => first.toUpperCase());
 
 /** An order's slip, and when its payment left this device by our clock. Null while it hasn't. */
 interface PaidHere {
@@ -186,35 +202,42 @@ export type PaidOrders = ReadonlyMap<string, PaidHere>;
 const leftAtOf = (kept: KeptSale): number | null | undefined => (isTaken(kept) ? null : kept.state.kind === 'sent' ? Date.parse(kept.state.sentAt) : undefined);
 
 /**
- * The orders this device took the money for, for a page that lists orders as we had them at `readAt`. A payment that was
+ * The orders this device took the money for or is taking it for, for a page that lists orders as we had them at `readAt`. A payment that was
  * sent counts until the page has orders read after that: before it they may say "Not paid". `before`: what this gave the
  * page last time. `forgottenAt`: a payment that isn't here any more had left by then, as `forgetSent` has it. Every time
  * here is ours, never the device's.
  */
-export function paidHere(all: Sales['all'], readAt: number, before: PaidOrders = new Map(), forgottenAt = 0): PaidOrders {
+export function paidHere({ all, paying, recorded }: Pick<Sales, 'all' | 'paying' | 'recorded'>, readAt: number, before: PaidOrders = new Map(), forgottenAt = 0): PaidOrders {
   const ourId = (secret: string): string | undefined => {
     const kept = all.find(({ id }) => id === secret);
     if (kept?.state.kind === 'look' && kept.state.refusal?.kind === 'other-dishes') return kept.state.refusal.orderId;
     return kept?.serverId;
   };
   const known = [...before].flatMap(([id, { slip, leftAt }]): [string, PaidHere][] => {
+    // Without an answer yet, and not noted any more: it was refused, or it is among the others below.
+    if (slip === BEING_PAID && leftAt === null) return [];
     const kept = all.find(({ sale }) => sale.kind === 'payment' && sale.ref === slip);
     const left = kept ? leftAtOf(kept) : (leftAt ?? Math.max(forgottenAt, readAt + 1));
     return left === undefined ? [] : [[id, { slip, leftAt: left }]];
   });
-  const here = all.flatMap((kept): [string, PaidHere][] => {
-    const { sale } = kept;
+  const each = (sale: SaleDraft, paid: PaidHere): [string, PaidHere][] =>
+    sale.kind === 'payment' ? sale.orders.flatMap((order) => ('orderId' in order ? order.orderId : (ourId(order.secret) ?? []))).map((id) => [id, paid]) : [];
+  const noted = [...recorded, ...paying].flatMap(({ sale, recordedAt }) => each(sale, { slip: BEING_PAID, leftAt: recordedAt ? Date.parse(recordedAt) : null }));
+  const here = all.flatMap((kept) => {
     const leftAt = leftAtOf(kept);
-    if (sale.kind !== 'payment' || leftAt === undefined) return [];
-    const ids = sale.orders.flatMap((order) => ('orderId' in order ? order.orderId : (ourId(order.secret) ?? [])));
-    return ids.map((id) => [id, { slip: sale.ref, leftAt }]);
+    return leftAt === undefined ? [] : each(kept.sale, { slip: kept.sale.ref, leftAt });
   });
-  return new Map([...known, ...here].filter(([, { leftAt }]) => leftAt === null || readAt < leftAt));
+  return new Map([...known, ...noted, ...here].filter(([, { leftAt }]) => leftAt === null || readAt < leftAt));
 }
 
-/** "Order 31 is paid here, slip KTP-2." for each of these that is. Empty when none is. */
+/** "Order 31 is paid here, slip KTP-2." or "Order 31 is being paid here." for each of these that is. Empty when none is. */
 export const paidHereText = (orders: readonly { readonly orderId: string; readonly number: number; readonly offline?: { readonly ref: string } }[], slips: ReadonlyMap<string, string>): string =>
-  orders.flatMap(({ orderId, number, offline }) => (slips.has(orderId) ? [`${orderName({ number, ref: offline?.ref })} is paid here, slip ${slips.get(orderId)}.`] : [])).join(' ');
+  orders
+    .flatMap(({ orderId, number, offline }) => {
+      const slip = slips.get(orderId);
+      return slip ? [`${orderName({ number, ref: offline?.ref })} is ${slip === BEING_PAID ? 'being paid here' : `paid here, slip ${slip}`}.`] : [];
+    })
+    .join(' ');
 
 /** What was already taken for an order that needs a look, while that payment waits behind it. Null when nothing was. */
 export function paidFor(id: string, sales: Parameters<typeof paymentsBehind>[1]): string | null {

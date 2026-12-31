@@ -17,7 +17,7 @@ import { TakePayment } from '../billing/take-payment';
 import { newOrderSecret } from '../guest/order-api';
 import { CANCEL_REASONS, agoText, where } from '../kitchen/board-view';
 import { usePaidHere } from '../offline/use-paid-here';
-import { paidHereText, toCorrect } from '../offline/words';
+import { BEING_PAID, paidHereText, paidLabel, paidText, toCorrect } from '../offline/words';
 import { orderName, orderNames } from '../order-name';
 import { soldOfflineText } from '../sold-offline';
 import { groupOrders, isFinished, isOwed, isUrgent, stateText, tabIdOf, unpaidTabs, type OrderGroup, type Tab } from './order-groups';
@@ -68,7 +68,7 @@ function OrderSheet({ order, paidSlip, canChange, startWithCancel, move, onPay, 
     <Sheet title={`${orderName(named(order))}, ${where(order)}`} held={pending} onClose={onClose}>
       <p className="font-semibold">
         {stateText(order)}, {rupees(order.totalPaise)}
-        {order.paid ? ', paid' : paidSlip ? `, paid here, ${paidSlip}` : ''}
+        {order.paid ? ', paid' : paidSlip ? `, ${paidText(paidSlip)}` : ''}
       </p>
       <Dishes order={order} />
       <div className="mt-5 grid gap-2 border-t border-hairline pt-5">
@@ -104,7 +104,7 @@ function OrderSheet({ order, paidSlip, canChange, startWithCancel, move, onPay, 
               </button>
             )}
             {isFinished(order) || order.paid || order.test ? null : !canChange ? (
-              <p className="text-sm">Its payment waits on this device, so its dishes can’t change. For more food, take a new order.</p>
+              <p className="text-sm">{paidSlip === BEING_PAID ? 'It’s being paid' : 'Its payment waits'} on this device, so its dishes can’t change. For more food, take a new order.</p>
             ) : (
               <Link href={`/studio/orders/new?order=${order.orderId}`} onClick={onClose} className={`${quiet} h-12`}>
                 Add or take off dishes
@@ -151,7 +151,7 @@ function OrderCard({ order, note, paidSlip, now, move, onOpen, onPay, onMoved }:
         </div>
         <div className="shrink-0 text-right">
           <p className="tabular font-semibold">{rupees(order.totalPaise)}</p>
-          <p className={`text-sm ${order.paid || paidSlip ? 'text-chutney-deep' : payFirst ? 'font-bold text-night' : 'text-night-soft'}`}>{order.paid ? 'Paid' : paidSlip ? `Paid here, ${paidSlip}` : 'Not paid'}</p>
+          <p className={`text-sm ${order.paid || paidSlip ? 'text-chutney-deep' : payFirst ? 'font-bold text-night' : 'text-night-soft'}`}>{order.paid ? 'Paid' : paidSlip ? paidLabel(paidSlip) : 'Not paid'}</p>
         </div>
       </div>
       {order.test ? <p className={`${kicker} mt-2`}>Test order, not counted in today’s total</p> : null}
@@ -206,7 +206,7 @@ interface LiveOrdersProps {
 export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDiscount, payFor }: LiveOrdersProps) {
   const router = useRouter();
   const tabs = unpaidTabs(orders);
-  const [paying, setPaying] = useState<Pick<Tab, 'id' | 'title'> | null>(() => tabs.find((tab) => tab.orders.some((order) => order.orderId === payFor)) ?? null);
+  const [paying, setPaying] = useState<(Pick<Tab, 'id' | 'title'> & { /** Of the payment recorded in its sheet. */ readonly key?: string }) | null>(() => tabs.find((tab) => tab.orders.some((order) => order.orderId === payFor)) ?? null);
   const pay = (order: OrderRow): void => {
     setOpen(null);
     setPaying(tabs.find((tab) => tab.id === tabIdOf(order)) ?? null);
@@ -218,13 +218,14 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
   const back = useRun();
   const isBusy = open !== null || paying !== null || back.pending;
   useFresh(isBusy);
-  // Taken on this device in a cut and still on its way to us: nobody should take it twice.
-  const slips = usePaidHere(now, isBusy);
+  // Taken on this device and still on its way to us: nobody should take it twice.
+  const slips = usePaidHere(now, isBusy, paying?.key);
   const corrects = toCorrect(useSales().all);
   /** A table goes on paying for what it ordered since. */
   const toPay = (tab: Tab) => {
     const owing = tab.orders.filter(({ orderId }) => !slips.has(orderId));
     const orders = owing.length > 0 ? owing : tab.orders;
+    const paid = [...new Set(orders.map(({ orderId }) => slips.get(orderId)))];
     const odd = [...new Set(orders.map((entry) => noteOf(entry, timeZone, true)).filter(Boolean))];
     return {
       id: tab.id,
@@ -232,7 +233,7 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
       detail: orderNames(orders.map(named)),
       note: [...odd, owing.length > 0 ? paidHereText(tab.orders, slips) : ''].filter(Boolean).join(' '),
       totalPaise: orders.reduce((sum, { totalPaise }) => sum + totalPaise, 0),
-      paidSlip: owing.length > 0 ? undefined : [...new Set(orders.map(({ orderId }) => slips.get(orderId)))].join(', '),
+      paidSlip: owing.length > 0 ? undefined : paid.includes(BEING_PAID) ? BEING_PAID : paid.join(', '),
     };
   };
   const tables = tabs.filter((tab) => tab.orders[0].tableId !== null).map(toPay);
@@ -317,7 +318,7 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
                   </p>
                   <p className="text-sm text-night-soft">
                     {stateText(entry)}, {rupees(entry.totalPaise)}
-                    {isOwed(entry) ? slips.has(entry.orderId) ? <span className="text-chutney-deep">, paid here, {slips.get(entry.orderId)}</span> : <strong className="text-night">, not paid</strong> : null}
+                    {isOwed(entry) ? slips.has(entry.orderId) ? <span className="text-chutney-deep">, {paidText(slips.get(entry.orderId) ?? BEING_PAID)}</span> : <strong className="text-night">, not paid</strong> : null}
                     {entry.reason ? `. ${entry.reason}` : ''}
                   </p>
                   {noteOf(entry, timeZone) ? <p className="mt-0.5 text-sm">{noteOf(entry, timeZone, true)}</p> : null}
@@ -352,7 +353,10 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
           orders={tabs.find((tab) => tab.id === paying.id)?.orders ?? []}
           slips={slips}
           canDiscount={canDiscount}
-          take={take}
+          take={(request) => {
+            setPaying({ ...paying, key: request.key });
+            return take(request);
+          }}
           loadSlip={loadSlip}
           // Opened by its address, it closes with it, so a reload doesn't open it again.
           onClose={() => (payFor ? router.replace('/studio/orders', { scroll: false }) : setPaying(null))}

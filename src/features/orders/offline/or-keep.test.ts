@@ -114,8 +114,8 @@ describe('a payment on its way', () => {
   const close = (): void => fakeLocks();
   const settled = (): Promise<unknown> => vi.advanceTimersByTimeAsync(0);
 
-  it('is noted before it goes, without a reference, and the note goes with the answer', async () => {
-    for (const answer of [{ status: 'ok' }, { status: 'error', message: 'Order 12 is already paid.' }]) {
+  it('is noted before it goes, without a reference, and the note goes when it is refused', async () => {
+    for (const answer of [{ status: 'error', message: 'Order 12 is already paid.' }, 'something else']) {
       let before: readonly string[] = [];
       expect(await outcome(tab.orKeep(async () => {
         before = notes();
@@ -125,6 +125,35 @@ describe('a payment on its way', () => {
     }
     expect(await outcome(tab.orKeep(() => Promise.reject(Object.assign(new Error('Broke'), { digest: '1' })), sale))).toBe('threw Broke');
     expect([notes(), kept(), localStorage.getItem('menuontv.counter.ref')]).toEqual([[], 0, null]);
+  });
+
+  it('counts as recorded once we said so, until this device has newer orders, and is never sent again', async () => {
+    let paying: readonly unknown[] = [];
+    await outcome(tab.orKeep(async () => {
+      paying = tab.readSales().paying;
+      return { status: 'ok' };
+    }, sale));
+    expect(paying).toMatchObject([{ id: 'k', restaurantId: 'r1', sale }]);
+    const recorded = tab.readSales().recorded;
+    expect([tab.readSales().paying, recorded]).toMatchObject([[], [{ id: 'k', recordedAt: expect.any(String) }]]);
+    await tab.keepLostPayments();
+    expect([kept(), tab.readSales().recorded]).toEqual([0, recorded]);
+    keepSnapshot({ savedAt: new Date(Date.parse(recorded[0].recordedAt ?? '') - 1).toISOString() });
+    await tab.forgetSent();
+    expect(notes()).toHaveLength(1);
+    keepSnapshot({ savedAt: recorded[0].recordedAt });
+    await tab.forgetSent();
+    expect(notes()).toEqual([]);
+  });
+
+  it('is gone all the same when there is no room to say it is recorded', async () => {
+    const set = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (value.includes('recordedAt')) throw new DOMException('full', 'QuotaExceededError');
+      set.call(this, key, value);
+    });
+    expect(await outcome(tab.orKeep(async () => ({ status: 'ok' }), sale))).toEqual({ kept: false, result: { status: 'ok' } });
+    expect(notes()).toEqual([]);
   });
 
   it('is kept as tried, by whoever took it, when the page goes before an answer', async () => {
@@ -182,8 +211,10 @@ describe('a payment on its way', () => {
     });
     await tab.catchUp();
     expect([notes(), tab.readSales().unreadable]).toEqual([['menuontv.paying.k'], [{ id: 'old', text: '{"restaurantId":"r1"}' }]]);
+    expect(tab.readSending().unkept).toEqual(['k']);
     full.mockRestore();
     await tab.catchUp();
+    expect(tab.readSending().unkept).toEqual([]);
     expect([notes().length, kept()]).toEqual([0, 1]);
   });
 });

@@ -33,9 +33,11 @@ export interface Sending {
   readonly arrived: readonly Arrival[];
   /** We were reached, but nobody is signed in here: ask someone to, and it goes on by itself. */
   readonly isSignedOut: boolean;
+  /** The keys of payments in `useSales().paying` that nobody waits for any more and there is no room to keep: say so. */
+  readonly unkept: readonly string[];
 }
 
-export const NOTHING_SENT: Sending = { isSending: false, total: 0, arrived: [], isSignedOut: false };
+export const NOTHING_SENT: Sending = { isSending: false, total: 0, arrived: [], isSignedOut: false, unkept: [] };
 const CHANGED = 'menuontv-sending';
 let sending = NOTHING_SENT;
 
@@ -226,7 +228,8 @@ async function refresh(): Promise<boolean> {
 async function catchUpNow(): Promise<void> {
   forgetOldNotes();
   // Also in a cut: it must show as taken, or the guest is asked to pay twice.
-  await keepLostPayments();
+  const unkept = await keepLostPayments();
+  if (unkept.join() !== sending.unkept.join()) report({ unkept });
   if (hasInternet() === false) {
     if (!(await checkInternet())) return;
     await pause(Math.random() * SPREAD_MS);

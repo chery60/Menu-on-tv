@@ -12,12 +12,12 @@ const kept = (sale: ReturnType<typeof order> | ReturnType<typeof payment>, chang
 const chai = kept(order('a'));
 const paid = kept(payment('p1', [{ orderId: 'o12' }], { payments: [{ method: 'cash', paise: 20_000 }, { method: 'upi', paise: 14_000 }], seenTotalPaise: 34_000 }));
 const look = (sale: KeptSale, message: string, refusal: SaleRefusal | null): KeptSale => ({ ...sale, state: { kind: 'look', message, refusal } });
-const salesOf = (all: readonly KeptSale[], more: Partial<Sales> = {}): Sales => ({ all, waiting: all.filter(({ state }) => state.kind === 'waiting'), needsLook: all.filter(({ state }) => state.kind === 'look'), elsewhere: 0, unreadable: [], ...more });
+const salesOf = (all: readonly KeptSale[], more: Partial<Sales> = {}): Sales => ({ all, waiting: all.filter(({ state }) => state.kind === 'waiting'), needsLook: all.filter(({ state }) => state.kind === 'look'), paying: [], recorded: [], elsewhere: 0, unreadable: [], ...more });
 const arrived = { id: 'x', kind: 'order', ref: 'KTP-1', number: 47 } as const;
 
 describe('the one line on every owner page', () => {
-  const facts = (more: Partial<BannerFacts>): BannerFacts => ({ online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: false }, sales: salesOf([]), hasMenu: true, arrivedSeen: false, ...more });
-  const sending = { isSending: true, total: 3, arrived: [arrived], isSignedOut: false };
+  const facts = (more: Partial<BannerFacts>): BannerFacts => ({ online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: false, unkept: [] }, sales: salesOf([]), hasMenu: true, arrivedSeen: false, ...more });
+  const sending = { isSending: true, total: 3, arrived: [arrived], isSignedOut: false, unkept: [] };
   const untold = kept(order('b'), { state: { kind: 'sent', number: 47, untold: [47], sentAt: '' } });
 
   it('puts what stops the counter first, and says nothing when there is nothing', () => {
@@ -128,14 +128,14 @@ it('finds the way on the page for a cut again, and ignores an address someone ma
 it('knows what was paid here and not sent yet, so it isn’t taken twice, but not a payment that was refused', () => {
   const own = kept(order('a'), { serverId: 'o47', state: { kind: 'sent', number: 47, untold: [], sentAt: '' } });
   const both = kept(payment('p3', [{ orderId: 'o12' }, { secret: secret('a') }]));
-  expect([...paidHere([own, both], 0).keys()]).toEqual(['o12', 'o47']);
-  expect(paidHere([look(both, 'No.', null)], 0).size).toBe(0);
+  expect([...paidHere(salesOf([own, both]), 0).keys()]).toEqual(['o12', 'o47']);
+  expect(paidHere(salesOf([look(both, 'No.', null)]), 0).size).toBe(0);
 });
 
 it('knows an order as paid here too when we have it with other dishes, or the payment only waits for an owner’s OK', () => {
   const other = look(kept(order('a')), 'No.', { kind: 'other-dishes', orderId: 'o13', orderNumber: 13 });
-  expect([...paidHere([other, kept(payment('p4', [{ secret: secret('a') }]))], 0)]).toEqual([['o13', { slip: 'KTP-2', leftAt: null }]]);
-  expect([...paidHere([look(paid, 'No.', { kind: 'discount' })], 0)]).toEqual([['o12', { slip: 'KTP-2', leftAt: null }]]);
+  expect([...paidHere(salesOf([other, kept(payment('p4', [{ secret: secret('a') }]))]), 0)]).toEqual([['o13', { slip: 'KTP-2', leftAt: null }]]);
+  expect([...paidHere(salesOf([look(paid, 'No.', { kind: 'discount' })]), 0)]).toEqual([['o12', { slip: 'KTP-2', leftAt: null }]]);
 });
 
 it('says on an order that needs a look what was already taken for it, while that waits here', () => {

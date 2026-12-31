@@ -1,4 +1,5 @@
 import { rupees } from '../guest/cart';
+import { paidLabel } from '../offline/words';
 
 /** A table with its rounds, or one order without a table. */
 export interface TabToPay {
@@ -9,7 +10,7 @@ export interface TabToPay {
   /** What was odd about a sale made without internet. */
   readonly note?: string;
   readonly totalPaise: number;
-  /** Paid on this device and not sent yet: its slip. It can't be paid a second time. */
+  /** Paid on this device and not sent yet: its slip, or `BEING_PAID`. It can't be paid a second time. */
   readonly paidSlip?: string;
 }
 
@@ -41,7 +42,7 @@ export function TabsToPay({ tabs, isNarrow = false, onPay }: { readonly tabs: re
             </span>{' '}
             <span className="shrink-0 text-right">
               <span className="tabular block font-bold">{rupees(totalPaise)}</span>{' '}
-              {paidSlip ? <span className="block text-sm font-semibold text-chutney-deep">Paid here, {paidSlip}</span> : <span className="block text-sm font-semibold underline underline-offset-4">Take payment</span>}
+              {paidSlip ? <span className="block text-sm font-semibold text-chutney-deep">{paidLabel(paidSlip)}</span> : <span className="block text-sm font-semibold underline underline-offset-4">Take payment</span>}
             </span>
           </>
         );

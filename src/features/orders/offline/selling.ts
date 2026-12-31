@@ -11,7 +11,7 @@ import { orderSecretSchema } from '../schema';
 import { dealsServed, servedNow } from '../served';
 import { billLines, type PayRequest } from '../settle';
 import type { OrderRow } from '../setup-contract';
-import type { KeptSale } from './sales';
+import type { KeptSale, SaleDraft } from './sales';
 
 /** Selling without internet, worked out on the device (MT-115). Pure: no storage, no clock of its own and no React. */
 
@@ -121,7 +121,7 @@ function ordersHere(snapshot: OfflineSnapshot, sales: readonly KeptSale[]): read
 type Payment = Extract<KeptSale['sale'], { kind: 'payment' }>;
 
 /** The orders a payment is for, whether it names them by our id or by their secret. */
-function ordersOf(payment: Payment, snapshot: OfflineSnapshot, sales: readonly KeptSale[]): readonly (UnpaidHere | undefined)[] {
+function ordersOf(payment: Pick<Payment, 'orders'>, snapshot: OfflineSnapshot, sales: readonly KeptSale[]): readonly (UnpaidHere | undefined)[] {
   const here = ordersHere(snapshot, sales);
   return payment.orders.map((order) => {
     const own = sales.find(({ id, serverId }) => ('secret' in order ? id === order.secret : serverId === order.orderId));
@@ -130,17 +130,32 @@ function ordersOf(payment: Payment, snapshot: OfflineSnapshot, sales: readonly K
   });
 }
 
-/** Everything still to pay, a table's rounds together, the longest waiting first. A payment taken here covers its orders, whatever became of it. */
-export function tabsHere(snapshot: OfflineSnapshot, sales: readonly KeptSale[]): readonly TabHere[] {
-  const covered = new Set(sales.flatMap(({ sale }) => (sale.kind === 'payment' ? ordersOf(sale, snapshot, sales).map((order) => order?.orderId) : [])));
-  const unpaid = ordersHere(snapshot, sales)
-    .filter(({ orderId }) => !covered.has(orderId))
-    .toSorted((a, b) => a.placedAt.localeCompare(b.placedAt));
+type Payments = readonly { readonly sale: SaleDraft }[];
+
+/** Our ids for the orders these payments are for. */
+const coveredBy = (payments: Payments, snapshot: OfflineSnapshot, sales: readonly KeptSale[]): ReadonlySet<string | undefined> =>
+  new Set(payments.flatMap(({ sale }) => (sale.kind === 'payment' ? ordersOf(sale, snapshot, sales).map((order) => order?.orderId) : [])));
+
+/** A table's rounds together, the longest waiting first. */
+function tabsOf(orders: readonly UnpaidHere[]): readonly TabHere[] {
+  const unpaid = orders.toSorted((a, b) => a.placedAt.localeCompare(b.placedAt));
   const tabIdOf = ({ tableId, orderId }: UnpaidHere): string => tableId ?? orderId;
   return [...new Set(unpaid.map(tabIdOf))].map((id) => {
     const orders = unpaid.filter((order) => tabIdOf(order) === id);
     return { id: orders[0].tableId ?? orders[0].ref ?? id, title: orders[0].table ?? nameOf(orders[0]), orders, totalPaise: orders.reduce((sum, order) => sum + order.totalPaise, 0) };
   });
+}
+
+/** Everything still to pay. A payment taken here covers its orders, whatever became of it, and so does one a live page noted: `paying` and `recorded`. */
+export function tabsHere(snapshot: OfflineSnapshot, sales: readonly KeptSale[], noted: Payments = []): readonly TabHere[] {
+  const covered = coveredBy([...sales, ...noted], snapshot, sales);
+  return tabsOf(ordersHere(snapshot, sales).filter(({ orderId }) => !covered.has(orderId)));
+}
+
+/** What a live page of this browser is taking a payment for right now: to show, not to pay. */
+export function beingPaidHere(snapshot: OfflineSnapshot, sales: readonly KeptSale[], paying: Payments): readonly TabHere[] {
+  const covered = coveredBy(paying, snapshot, sales);
+  return tabsOf(ordersHere(snapshot, sales).filter(({ orderId }) => covered.has(orderId)));
 }
 
 /** The payment as it was taken, from what the payment sheet sends. `orders` are the ones on it: `UnpaidHere` in a cut, `OrderRow` on the live page. */

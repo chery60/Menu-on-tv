@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import { slipRefSchema } from '../bill';
-import { offlineSaleSchema, saleRefusalSchema, type OfflineOrder, type OfflinePayment, type OfflineSale } from '../offline-contract';
+import { offlinePaymentSchema, offlineSaleSchema, saleRefusalSchema, type OfflineOrder, type OfflinePayment, type OfflineSale } from '../offline-contract';
 import { counterNow, readSnapshot } from './snapshot';
 import { alone, keysFrom, read, remembering, remove, StorageError, write } from './storage';
 
 /** The sales this device made without internet, each under its own key until it is sent or an owner sorts it out (MT-115). */
 
 export const SALE_PREFIX = 'menuontv.sale.';
+/** A payment on its way to us on a live page: `noted.ts` writes these. */
+export const NOTE_PREFIX = 'menuontv.paying.';
 export const REF_KEY = 'menuontv.counter.ref';
 /** Heard by the keeper: something here can go out now. */
 export const SEND_SOON = 'menuontv-counter-send';
@@ -43,6 +45,17 @@ const keptSchema = z.object({
 });
 export type KeptSale = z.infer<typeof keptSchema> & { readonly id: string };
 
+/** Without a reference: most are answered, and use none up. */
+export const noteSchema = z.object({
+  restaurantId: z.string(),
+  takenBy: z.enum(['owner', 'staff']),
+  sale: offlinePaymentSchema.omit({ ref: true }),
+  /** We said it is recorded, at this time by our clock. It stays until the unpaid orders here are newer, as a sent sale does. */
+  recordedAt: z.string().optional(),
+});
+export type Note = z.infer<typeof noteSchema>;
+export type Noted = Note & { readonly id: string };
+
 /** A sale before it is kept. Its reference comes with keeping it, so none is used up for nothing. */
 export type SaleDraft = Omit<OfflineOrder, 'ref'> | Omit<OfflinePayment, 'ref'>;
 
@@ -56,6 +69,10 @@ export interface Sales {
   readonly all: readonly KeptSale[];
   readonly waiting: readonly KeptSale[];
   readonly needsLook: readonly KeptSale[];
+  /** Payments a live page of this browser waits for an answer to. They have no slip, but nobody should take them again. */
+  readonly paying: readonly Noted[];
+  /** Those we answered, until this device has newer orders. */
+  readonly recorded: readonly Noted[];
   /** How many unsent sales belong to a restaurant that isn't the one signed in here. */
   readonly elsewhere: number;
   /** Kept as they are: this version can't read them. */
@@ -76,30 +93,37 @@ const json = (text: string): unknown => {
 const restaurantOf = (value: unknown): unknown => (typeof value === 'object' && value !== null && 'restaurantId' in value ? value.restaurantId : null);
 
 /** All of them as one text, so a page can tell whether anything changed. */
-export const salesText = (): string => JSON.stringify(keysFrom(SALE_PREFIX).toSorted().map((key) => [key.slice(SALE_PREFIX.length), read(key)]));
+export const salesText = (): string => JSON.stringify([...keysFrom(SALE_PREFIX), ...keysFrom(NOTE_PREFIX)].toSorted().map((key) => [key, read(key)]));
 
 const entriesFrom = remembering((text: string) =>
-  (JSON.parse(text) as readonly (readonly [string, string | null])[]).flatMap(([id, saved]) => {
+  (JSON.parse(text) as readonly (readonly [string, string | null])[]).flatMap(([key, saved]) => {
     if (saved === null) return [];
     const value = json(saved);
-    return [{ id, text: saved, value, kept: keptSchema.safeParse(value).data }];
+    const isNote = key.startsWith(NOTE_PREFIX);
+    return [{ id: key.slice((isNote ? NOTE_PREFIX : SALE_PREFIX).length), isNote, text: saved, value, kept: isNote ? undefined : keptSchema.safeParse(value).data, note: isNote ? noteSchema.safeParse(value).data : undefined }];
   }),
 );
 
 export function salesFrom(text: string, restaurantId: string | null): Sales {
-  const found = entriesFrom(text);
+  const entries = entriesFrom(text);
+  // A payment that is kept as a sale and still noted is one payment.
+  const found = entries.filter(({ id, isNote }) => !isNote || !entries.some((other) => !other.isNote && other.id === id));
   const mine = (id: unknown): boolean => id === restaurantId;
   const all = found
     .flatMap(({ id, kept }): KeptSale[] => (kept && mine(kept.restaurantId) ? [{ ...kept, id }] : []))
     .sort((a, b) => a.sale.at.localeCompare(b.sale.at) || a.id.localeCompare(b.id));
   // One that doesn't say whose it is shows to whoever is signed in.
-  const lost = found.filter(({ kept }) => !kept);
+  const lost = found.filter(({ kept, note }) => !kept && !note);
+  const noted = found.flatMap(({ id, note }): Noted[] => (note ? [{ ...note, id }] : []));
+  const notedHere = noted.filter(({ restaurantId: id }) => mine(id));
   const isElsewhere = (value: unknown): boolean => typeof restaurantOf(value) === 'string' && !mine(restaurantOf(value));
   return {
     all,
     waiting: all.filter(({ state }) => state.kind === 'waiting'),
     needsLook: all.filter(({ state }) => state.kind === 'look'),
-    elsewhere: found.filter(({ kept, value }) => (kept ? !mine(kept.restaurantId) && kept.state.kind !== 'sent' : isElsewhere(value))).length,
+    paying: notedHere.filter(({ recordedAt }) => !recordedAt),
+    recorded: notedHere.filter(({ recordedAt }) => recordedAt),
+    elsewhere: found.filter(({ kept, note, value }) => !(kept?.state.kind === 'sent' || note?.recordedAt) && isElsewhere(kept ?? value)).length,
     unreadable: lost.filter(({ value }) => !isElsewhere(value)).map(({ id, text: saved }) => ({ id, text: saved })),
   };
 }
@@ -237,6 +261,8 @@ export const sortOutSale = (id: string): Promise<boolean> =>
     const { needsLook, unreadable } = readSales();
     if (!readSnapshot()?.isOwner || ![...needsLook, ...unreadable].some((entry) => entry.id === id)) return false;
     remove(keyOf(id));
+    // One that only ever was a note, and that there was no room to copy.
+    if (unreadable.some((entry) => entry.id === id)) remove(NOTE_PREFIX + id);
     return true;
   });
 
@@ -263,8 +289,9 @@ export const markSent = (sent: KeptSale, serverId: string, number: number, untol
 /** Forgets what we have, once the unpaid orders here are newer. An order a payment here still names stays, to tell the two apart. */
 export const forgetSent = (): Promise<void> =>
   alone(() => {
-    const { all } = readSales();
+    const { all, recorded } = readSales();
     const savedAt = readSnapshot()?.savedAt ?? '';
     const unsent = all.filter(({ state }) => state.kind !== 'sent');
     for (const { id, state } of all) if (state.kind === 'sent' && state.untold.length === 0 && state.sentAt <= savedAt && !isPaidHere(id, unsent)) remove(keyOf(id));
+    for (const { id, recordedAt = '' } of recorded) if (recordedAt <= savedAt) remove(NOTE_PREFIX + id);
   });
