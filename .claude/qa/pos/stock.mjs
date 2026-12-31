@@ -29,11 +29,11 @@ await owner.open('/studio/menu');
 await touch('Stock');
 await says(owner, 'The first question', 'What do you run out of?', 'Pick five or fewer. You can stop any time.');
 const FIVE = [
-  ['Paneer', ['1.2'], ['300', 1], ['Paneer tikka roll'], ['100', 1], 'Paneer is set: 1.2 kg left, in 1 dish.'],
-  ['Milk', ['20'], ['5'], ['मसाला चाय', 'Adrak elaichi chai', 'Kesar badam milk'], ['120', 1], 'Milk is set: 20 litres left, in 3 dishes.'],
+  ['Paneer', ['1.2'], ['300', 1], ['Paneer tikka roll'], ['100'], 'Paneer is set: 1.2 kg left, in 1 dish.'],
+  ['Milk', ['20'], ['5'], ['मसाला चाय', 'Adrak elaichi chai', 'Kesar badam milk'], ['120'], 'Milk is set: 20 litres left, in 3 dishes.'],
   ['Bread', ['60'], ['12'], ['Vada pav', 'Bun maska'], ['1'], 'Bread is set: 60 pieces left, in 2 dishes.'],
-  ['Potato', ['8'], ['2'], ['Samosa', 'Vada pav', 'Aloo tikki chaat'], ['90', 1], 'Potato is set: 8 kg left, in 3 dishes.'],
-  ['Coffee', ['1'], ['200', 1], ['Filter coffee', 'Cold coffee'], ['12', 1], 'Coffee is set: 1 kg left, in 2 dishes.'],
+  ['Potato', ['8'], ['2'], ['Samosa', 'Vada pav', 'Aloo tikki chaat'], ['90'], 'Potato is set: 8 kg left, in 3 dishes.'],
+  ['Coffee', ['1'], ['200', 1], ['Filter coffee', 'Cold coffee'], ['12'], 'Coffee is set: 1 kg left, in 2 dishes.'],
 ];
 for (const [index, [name, count, warn, dishes, each, set]] of FIVE.entries()) {
   await touch(name);
@@ -53,6 +53,16 @@ for (const [index, [name, count, warn, dishes, each, set]] of FIVE.entries()) {
   for (const dish of dishes) await touch(dish);
   await fill('#each', ...each);
   if (index === 0) { await says(owner, 'It says how many that makes', '1.2 kg makes about 12.'); await fits(owner, 'The dishes'); await owner.shot('stock-dishes'); }
+  if (name === 'Milk') {
+    // The usual slip: 120 on litres.
+    await unit(owner, 'each', 0);
+    await owner.tap('Save');
+    await says(owner, '120 litres in one glass is asked about, and not saved', 'Did you mean 120 ml in one?', 'Yes, 120 ml', 'No, 120 litres', 'Which dishes use milk?');
+    await fits(owner, 'Did you mean');
+    await owner.shot('stock-did-you-mean');
+    await owner.tap('Yes, 120 ml');
+    await says(owner, 'and Yes makes it 120 ml', '20 litres makes about 166.');
+  }
   await touch('Save');
   await says(owner, `${name} is set, and the question is back`, set, 'What do you run out of?');
   if (index === 1) {
