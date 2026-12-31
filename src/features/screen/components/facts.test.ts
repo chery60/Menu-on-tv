@@ -51,8 +51,8 @@ describe('calories and allergens on the TV (MT-29 slice 3)', () => {
 
 it('a long name goes narrow sooner beside a long price', () => {
   const label = (name: string, price: number) => stage('split', { ...cafe, categories: [{ id: 'c', name: 'Chai', items: [dish('a', { name, price })] }] }).includes('scr-row-label is-long');
-  expect(label('Gulab jamun, two pieces', 90)).toBe(false);
-  expect(label('Party snack platter, big', 1250)).toBe(true);
+  expect(label('Party snack platter', 90)).toBe(false);
+  expect(label('Party snack platter', 1250)).toBe(true);
 });
 
 it('Spotlight sets a long name narrow, so it stays on two lines above the price', () => {

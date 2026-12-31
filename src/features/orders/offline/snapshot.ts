@@ -52,10 +52,10 @@ function trim(change: (kept: Kept) => Kept): void {
 export const forgetOldNotes = (): void => trim((kept) => ({ ...kept, snapshot: { ...kept.snapshot, unpaid: withoutOldNotes(kept.snapshot.unpaid, counterNow().getTime()) } }));
 
 /** We said nobody is signed in: the menu stays, to sell from in a cut, but not what only someone signed in may see or do. Without its tag, so the next sign-in gets all of it again. */
-export const keepOnlyMenu = (): void => trim(({ snapshot }) => ({ etag: null, snapshot: { ...snapshot, unpaid: [], canDiscount: false, isOwner: false } }));
+export const keepOnlyMenu = (): void => trim(({ snapshot }) => ({ etag: null, snapshot: { ...snapshot, unpaid: [], canDiscount: false, isOwner: false, personId: undefined } }));
 
 /** Someone is signed in who may not sell. Nothing the device has goes, but they don't get the rights of whoever was here before. Without its tag, as above. */
-const keepWithoutRights = (): void => trim(({ snapshot }) => ({ etag: null, snapshot: { ...snapshot, canDiscount: false, isOwner: false } }));
+const keepWithoutRights = (): void => trim(({ snapshot }) => ({ etag: null, snapshot: { ...snapshot, canDiscount: false, isOwner: false, personId: undefined } }));
 
 /** `current`: this device has what we have now. `kept`: we were reached, but there was no room for it, so the old copy stays. */
 export type Refreshed = 'current' | 'kept' | 'signed-out' | 'not-allowed' | 'fault' | 'no-answer';

@@ -1405,6 +1405,20 @@ html:has(.od-panel[open]) {
   text-wrap: pretty;
 }
 
+/* What they came to see: bigger than the line above it. */
+.od-wait {
+  margin-top: 0.4rem;
+  font-size: 1.1875rem;
+  line-height: 1.35;
+}
+
+.od-wait-time {
+  margin-top: 0.75rem;
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 [data-tone='ready'] .od-h1 {
   font-size: clamp(3.5rem, 21cqi, 6rem);
 }

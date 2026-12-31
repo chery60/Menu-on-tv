@@ -150,7 +150,9 @@ it('goes when the amount was refused as out of date', async () => {
   tap('Record ₹340');
   await screen.findByRole('button', { name: 'Show what changed', hidden: true });
   expect(code()).toBeNull();
-  expect(screen.getByText(WAITS)).toBeTruthy();
+  // Why it went is where it was.
+  expect(screen.getAllByText('The total is now ₹300. Check it, then tap again.')).toHaveLength(1);
+  expect(screen.queryByText(WAITS)).toBeNull();
 });
 
 it('is not there without a UPI ID, and nothing takes its place', () => {

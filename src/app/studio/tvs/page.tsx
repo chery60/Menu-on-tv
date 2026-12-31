@@ -18,9 +18,11 @@ import { ConnectTvForm, CreateScreenForm, RemoveScreenButton, ScreenSettingsForm
 import { getScreensRepository } from '@/features/screens/repository';
 import type { Screen } from '@/features/screens/schema';
 import { describeSlide, tvStatus } from '@/features/screens/status';
+import { ReadyNumbersSwitch } from '@/features/pickup/components/ready-switches';
 import { typedAddress } from '@/config/site';
 import { localClock } from '@/lib/local-date';
 import { requestOrigin } from '@/lib/origin';
+import { setReadyNumbersAction } from '../pickup/actions';
 
 export const metadata: Metadata = {
   title: 'TVs',
@@ -51,7 +53,7 @@ function ScreenCard({ screen, isOwner, now, playing }: { readonly screen: Screen
       <details className="mt-4">
         <summary className="flex h-11 cursor-pointer items-center text-sm font-semibold underline underline-offset-4">Preview what it plays</summary>
         <div className="mt-3 max-w-[40rem] rounded-card bg-night p-3">
-          <MenuPreview menu={playing.menu} clock={playing.clock} profile={playing.profile} screen={{ name: screen.name, layout: screen.layout, theme: screen.theme, language: screen.language, timing }} />
+          <MenuPreview menu={playing.menu} clock={playing.clock} profile={playing.profile} screen={{ name: screen.name, layout: screen.layout, theme: screen.theme, language: screen.language, timing, readyNumbers: screen.readyNumbers }} />
         </div>
         <p className="mt-2 text-sm text-night-soft">The same loop, at the same moment, as every TV on this screen. Categories with set times show only during them.</p>
       </details>
@@ -80,7 +82,10 @@ function ScreenCard({ screen, isOwner, now, playing }: { readonly screen: Screen
       )}
       {isOwner ? (
         <>
-          <OpenLater className="mt-5" summary={<summary className="flex h-11 cursor-pointer items-center text-sm font-semibold underline underline-offset-4">Change how it looks, its timing or its name</summary>}>
+          <ul className="mt-3 border-b border-hairline">
+            <ReadyNumbersSwitch screenId={screen.id} on={screen.readyNumbers ?? false} action={setReadyNumbersAction} />
+          </ul>
+          <OpenLater className="mt-3" summary={<summary className="flex h-11 cursor-pointer items-center text-sm font-semibold underline underline-offset-4">Change how it looks, its timing or its name</summary>}>
             <div className="mt-4">
               <ScreenSettingsForm playing={playing} screenId={screen.id} name={screen.name} layout={screen.layout} theme={screen.theme} language={screen.language} missingHindi={missingHindi} timing={screen.timing} />
             </div>

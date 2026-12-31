@@ -19,6 +19,7 @@ import {
   menuRowSpacing,
   type MenuFrame,
   paginateMenu,
+  planColumns,
   PROMO_SLIDE_MS,
   sideLoop,
   sideLoopStart,
@@ -96,6 +97,24 @@ describe('paginateMenu', () => {
     expect(pages.map((page) => page.map(({ name, items }) => [name, items.length]))).toEqual([8, 7, 8, 7].map((count) => [[category('big', 1).name, count]]));
     // One that fits by running on into the next column stays on one page.
     expect(paginateMenu([category('wide', 15)], frame(2, 10))).toHaveLength(1);
+  });
+});
+
+describe('planColumns', () => {
+  it('starts a column at a category, as evenly as whole categories allow', () => {
+    expect(planColumns([category('a', 3), category('b', 4), category('c', 3)], frame(3, 12))).toMatchObject({ isRunning: false, starts: [1, 2] });
+    expect(planColumns([category('a', 3), category('b', 3), category('c', 3)], frame(2, 12)).starts).toHaveLength(1);
+    expect(planColumns([category('a', 3)], frame(3, 12)).starts).toEqual([]);
+  });
+
+  it('starts a column at a dish when one category is taller than a column, in no more columns than there are', () => {
+    for (let count = 11; count <= 22; count += 1) {
+      const plan = planColumns([category('a', count)], frame(2, 12));
+      expect(plan.isRunning, String(count)).toBe(true);
+      expect(plan.starts, String(count)).toHaveLength(1);
+      expect(plan.rows).toBeLessThanOrEqual(12);
+      expect(Math.abs(count - 2 * plan.starts[0])).toBeLessThanOrEqual(3);
+    }
   });
 });
 
@@ -381,11 +400,11 @@ describe('items with sizes', () => {
     const plain = { id: 'a', name: 'Chai', price: 20, diet: 'veg' as const, emoji: '☕' };
     const sized = { ...plain, id: 'b', sizes: [{ label: 'Half', price: 70 }, { label: 'Full', price: 120 }] };
     expect(itemRows(plain)).toBe(1);
-    expect(itemRows(sized)).toBeCloseTo(1.8);
+    expect(itemRows(sized)).toBeCloseTo(1.88);
     expect(itemRows(sized, BILINGUAL_ROW_WEIGHT)).toBeCloseTo(BILINGUAL_ROW_WEIGHT);
     expect(itemRows(plain, BILINGUAL_ROW_WEIGHT)).toBe(BILINGUAL_ROW_WEIGHT);
     const page = [{ id: 'c', name: 'Rolls', items: [sized, sized] }];
-    expect(busiestColumn(page, 1)).toBeCloseTo(2 * 1.8 + HEADING_ROWS);
+    expect(busiestColumn(page, 1)).toBeCloseTo(2 * 1.88 + HEADING_ROWS);
   });
 });
 
@@ -418,5 +437,21 @@ describe('calories and allergens on the TV (MT-29)', () => {
     const pages = paginateMenu(labelled.categories, menuFrame('board', true), 1);
     expect(pages.flatMap((page) => page.flatMap((category) => category.items)).length).toBe(DEMO_RESTAURANT.categories.flatMap((category) => category.items).length);
     expect(pages.every((page) => busiestColumn(page, menuFrame('board', true).columns) <= menuFrame('board', true).rows || page.length === 1)).toBe(true);
+  });
+});
+
+describe('ready numbers take rows from the menu, never a dish (MT-40)', () => {
+  const dishes = Array.from({ length: 60 }, (_, index) => ({ id: `dish-${index}`, name: `Dish ${index}`, price: 40 + index, diet: 'veg' as const, emoji: '' }));
+  const categories = Array.from({ length: 6 }, (_, index) => ({ id: `cat-${index}`, name: `Category ${index}`, items: dishes.slice(index * 10, index * 10 + 10) }));
+
+  it.each(LAYOUT_IDS)('%s: every one of 60 dishes keeps a page, in one language or two, with calories on', (layout) => {
+    for (const fssai of [false, true]) {
+      const frame = menuFrame(layout, fssai, true);
+      expect(frame.rows).toBeLessThan(menuFrame(layout, fssai).rows);
+      for (const rowWeight of [1, BILINGUAL_ROW_WEIGHT]) {
+        const pages = paginateMenu(categories, frame, rowWeight);
+        expect(pages.flat().flatMap((category) => category.items.map(({ id }) => id))).toEqual(dishes.map(({ id }) => id));
+      }
+    }
   });
 });

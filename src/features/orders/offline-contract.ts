@@ -103,6 +103,13 @@ export const offlineSendSchema = z.object({
   sentAt: deviceTime,
   /** Staff gave this payment's discount, and no owner has tapped "Try again" for it here. It is refused as theirs, also while an owner is signed in. */
   discountByStaff: z.boolean().optional(),
+  /**
+   * The user id of whoever made this sale, and of whoever cancelled it here: never whoever sends it. The name comes from
+   * our own list of the restaurant's people. Not set, or not one of them: the record says nobody recorded it, and the
+   * sale is taken all the same.
+   */
+  madeById: id.optional().catch(undefined),
+  cancelledById: id.optional().catch(undefined),
   sale: offlineSaleSchema,
 });
 export type OfflineSend = z.infer<typeof offlineSendSchema>;
@@ -189,5 +196,7 @@ export const offlineSnapshotSchema = z.object({
   /** This person may give a discount. */
   canDiscount: z.boolean(),
   isOwner: z.boolean(),
+  /** The user id of whoever is signed in, for the sales they make (MT-118). Not set in a copy from before that, or once nobody who sells is. */
+  personId: z.string().optional().catch(undefined),
 });
 export type OfflineSnapshot = z.infer<typeof offlineSnapshotSchema>;

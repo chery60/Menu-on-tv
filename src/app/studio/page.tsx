@@ -109,7 +109,7 @@ async function TodayContent() {
           {first && hasMenu && hasTv ? (
             <section aria-labelledby="live-title" className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
               <div className="rounded-card bg-night p-3 sm:p-4">
-                <MenuPreview menu={menu} clock={clock} profile={profile} screen={{ name: first.name, layout: first.layout, theme: first.theme, language: first.language, timing: first.timing }} />
+                <MenuPreview menu={menu} clock={clock} profile={profile} screen={{ name: first.name, layout: first.layout, theme: first.theme, language: first.language, timing: first.timing, readyNumbers: first.readyNumbers }} />
               </div>
               <div className={`${card} flex flex-col`}>
                 <p className="flex items-center gap-2 font-brand-mono text-[0.8rem]">

@@ -32,7 +32,7 @@ async function MenuContent({ searchParams }: PageProps<'/studio/menu'>) {
       clock={localClock(now, restaurant.outlets[0].timeZone)}
       profile={screenProfile(restaurant)}
       addingCalories={calories !== undefined}
-      previewScreen={first ? { name: first.name, layout: first.layout, theme: first.theme, language: first.language, timing: first.timing } : DEFAULT_PREVIEW}
+      previewScreen={first ? { name: first.name, layout: first.layout, theme: first.theme, language: first.language, timing: first.timing, readyNumbers: first.readyNumbers } : DEFAULT_PREVIEW}
       canReadPhotos={canReadMenuPhotos()}
       beside={
         // Stock moves with orders, so it waits for them (MT-116).

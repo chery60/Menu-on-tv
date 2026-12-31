@@ -360,6 +360,55 @@ describe('sending', () => {
   });
 });
 
+describe('who made it (MT-118)', () => {
+  const beside = (): unknown => posts.map(({ madeById, cancelledById }) => [madeById, cancelledById]);
+
+  it('goes beside each sale, also when someone else is signed in by the time it is sent', async () => {
+    keepSnapshot({ personId: 'asha', isOwner: false });
+    await keep(order('a'), order('b'), payment('k', [{ secret: secret('a') }]));
+    keepSnapshot({ personId: 'ravi' });
+    expect(await tab.cancelSale(secret('b'))).toBe(true);
+    await keep(order('c'));
+    reply = ({ sale }) => (sale.kind === 'order' ? sentOrder(47) : sentBill(1));
+    await tab.catchUp();
+    expect(beside()).toEqual([['asha', undefined], ['asha', 'ravi'], ['ravi', undefined], ['asha', undefined]]);
+  });
+
+  it('stays with a payment that was on its way when its page closed, and goes with it when it is kept', async () => {
+    keepSnapshot({ personId: 'asha' });
+    void tab.whileNoted(payment('k', [{ orderId: 'o1' }]), () => new Promise(() => undefined), () => true);
+    await vi.waitFor(() => expect(localStorage.getItem('menuontv.paying.k')).toContain('asha'));
+    keepSnapshot({ personId: 'ravi' });
+    expect(tab.saleFromNote('k')).toMatchObject({ madeById: 'asha' });
+    // The page is gone, and its lock with it.
+    fakeLocks();
+    await tab.keepLostPayments();
+    expect(tab.readSales().waiting).toMatchObject([{ id: 'k', madeById: 'asha' }]);
+  });
+
+  it.each([
+    ['nobody is signed in', 401],
+    ['whoever is signed in may not sell', 403],
+  ])('is nobody once %s, so the next sale isn’t put under the last person', async (_who, status) => {
+    keepSnapshot({ personId: 'asha' });
+    menu = () => refused(status, 'No.');
+    await tab.catchUp();
+    expect(tab.readSnapshot()?.personId).toBeUndefined();
+    await keep(order('a'));
+    expect(tab.readSales().waiting.map(({ madeById }) => madeById)).toEqual([undefined]);
+  });
+
+  it('is left out of a sale kept before we noted it, and one that can’t be read costs nobody the sale', async () => {
+    await keep(order('a'));
+    const [kept] = tab.readSales().waiting;
+    localStorage.setItem(`menuontv.sale.${secret('a')}`, JSON.stringify({ ...kept, madeById: { name: 'Asha' } }));
+    reply = () => sentOrder(47);
+    await tab.catchUp();
+    expect(beside()).toEqual([[undefined, undefined]]);
+    expect(waiting()).toEqual([]);
+  });
+});
+
 describe('a discount', () => {
   const discounted = payment('k', [{ orderId: 'o1' }], { discount: { kind: 'percent', value: 10, reason: 'Friend' }, payments: [{ method: 'cash', paise: 10_800 }] });
   const asStaff = (): unknown => posts.map(({ discountByStaff }) => discountByStaff === true);

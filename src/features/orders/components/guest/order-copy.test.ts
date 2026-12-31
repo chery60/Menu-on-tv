@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { order, orderLine } from './fixtures';
-import { orderWords, payLine, ranOutLine, shouldRing, wasBroughtBack } from './order-copy';
+import { orderWords, payLine, ranOutLine, shouldRing, waitLine, wasBroughtBack } from './order-copy';
 
 describe('what the status page says', () => {
   test.each([
@@ -32,6 +32,25 @@ describe('what the status page says', () => {
     expect(ranOutLine(order({ lines }))).toBe('The kitchen ran out of Idli and Vada. Your total is now ₹80.');
     expect(ranOutLine(order({ lines, state: 'cancelled' }))).toBeNull();
     expect(ranOutLine(order())).toBeNull();
+  });
+});
+
+describe('about how long', () => {
+  const now = Date.parse('2026-12-29T07:00:00.000Z');
+  const around = (readyAround: string | null) => order({ readyAround });
+  test.each([
+    ['at the start', around('2026-12-29T07:08:00.000Z'), 'About 8 minutes.'],
+    ['by a clock a second off', around('2026-12-29T07:08:00.900Z'), 'About 8 minutes.'],
+    ['to the nearest minute', around('2026-12-29T07:06:40.000Z'), 'About 7 minutes.'],
+    ['at the end', around('2026-12-29T07:00:20.000Z'), 'About 1 minute.'],
+    ['when it is past', around('2026-12-29T07:00:00.000Z'), 'Taking a little longer than usual.'],
+    ['when we can’t say', around(null), 'We can’t say how long yet.'],
+  ])('%s', (_, given, text) => {
+    expect(waitLine(given, now)?.text).toBe(text);
+  });
+  test('says nothing when there is nothing to say, or when "Nearly there." says it', () => {
+    expect(waitLine(order(), now)).toBeNull();
+    expect(waitLine(around('2026-12-29T07:08:00.000Z'), now, true)).toBeNull();
   });
 });
 

@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
+import type { Pickup } from '@/features/pickup/on-tv';
 import { inHindi, itemInHindi, languageAt, promoInHindi, rowWeightFor } from '../language';
 import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, SIDE_ZONE_LAYOUTS, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt } from '../loop';
 import type { Shown } from '../play-count';
 import { themeStyle } from '../themes';
 import type { LayoutId, MenuCategory, MenuItem, Restaurant, ScreenLanguage, ThemeId } from '../types';
 import { AdCard, BadgePill, Facts, FactsFooter, LONG_NAME_CHARS, MenuColumns, Plate, Price, PromoCard, Sizes, TickerBand } from './parts';
+import { PickupStrip } from './pickup-strip';
 import { ClockOffsetContext } from './promo-countdown';
 import { useLoopPositions } from './use-loop-positions';
 
@@ -24,6 +26,8 @@ export interface ScreenStageProps {
   readonly showBadge?: boolean;
   /** Shift static content a few pixels each minute, for TVs that run all day. */
   readonly burnInShift?: boolean;
+  /** Ready numbers in a strip of their own (MT-40). Left out: no strip, and the menu has the whole TV. */
+  readonly pickup?: Pickup;
   /** Holds the first page with nothing moving: a small TV in a picker, where only the chosen one plays (MT-34). */
   readonly still?: boolean;
   readonly className?: string;
@@ -119,6 +123,7 @@ export function ScreenStage({
   qrCodes = {},
   showBadge = true,
   burnInShift = false,
+  pickup,
   still = false,
   className = '',
   label,
@@ -126,12 +131,13 @@ export function ScreenStage({
   onBoundary,
 }: ScreenStageProps) {
   const bilingual = language === 'en-hi';
+  const hasStrip = pickup !== undefined;
   const rowWeight = rowWeightFor(language);
-  const frame = useMemo(() => menuFrame(layout, restaurant.fssai), [layout, restaurant.fssai]);
+  const frame = useMemo(() => menuFrame(layout, restaurant.fssai, hasStrip), [layout, restaurant.fssai, hasStrip]);
   const pages = useMemo(() => paginateMenu(restaurant.categories, frame, rowWeight), [restaurant, frame, rowWeight]);
   // The Hindi pass shows the same pages with Hindi names in place, so no dish moves between passes.
   const hindiPages = useMemo(() => (language === 'en-then-hi' ? paginateMenu(inHindi(restaurant).categories, frame, rowWeight) : pages), [language, restaurant, frame, rowWeight, pages]);
-  const loops = useMemo(() => [mainSlides(layout, restaurant, rowWeight, timing), sideLoop(restaurant, timing)], [layout, restaurant, rowWeight, timing]);
+  const loops = useMemo(() => [mainSlides(layout, restaurant, rowWeight, timing, hasStrip), sideLoop(restaurant, timing)], [layout, restaurant, rowWeight, timing, hasStrip]);
   const starts = useMemo(() => [0, sideLoopStart(restaurant, timing)], [restaurant, timing]);
   const { positions, syncing } = useLoopPositions(still ? NO_LOOPS : loops, clockOffsetMs, starts);
   const [mainPosition, sidePosition] = positions;
@@ -203,7 +209,7 @@ export function ScreenStage({
         <div className="scr-lbar">
           {menuWithHeader}
           {zone(side, 'side', 'scr-zone-side')}
-          <TickerBand lines={restaurant.ticker} />
+          {hasStrip ? null : <TickerBand lines={restaurant.ticker} />}
         </div>
       );
       break;
@@ -211,7 +217,7 @@ export function ScreenStage({
       body = (
         <div className="scr-tickerlayout">
           {menuWithHeader}
-          <TickerBand lines={restaurant.ticker} />
+          {hasStrip ? null : <TickerBand lines={restaurant.ticker} />}
         </div>
       );
       break;
@@ -237,7 +243,20 @@ export function ScreenStage({
     >
       {/* The countdown reads the loop's corrected clock, so it reaches zero as the promo leaves. */}
       <ClockOffsetContext.Provider value={clockOffsetMs}>
-        <div className="scr-canvas">{body}</div>
+        {pickup ? (
+          <div className="scr-canvas has-ready">
+            <div className="scr-over-ready">{body}</div>
+            <PickupStrip
+              pickup={pickup}
+              languages={bilingual ? ['en', 'hi'] : onHindi ? ['hi'] : ['en']}
+              isTall={layout === 'portrait'}
+              ticker={(layout === 'lbar' || layout === 'ticker') && restaurant.ticker.length > 0 ? restaurant.ticker : undefined}
+              clockOffsetMs={clockOffsetMs}
+            />
+          </div>
+        ) : (
+          <div className="scr-canvas">{body}</div>
+        )}
       </ClockOffsetContext.Provider>
       {showBadge ? <p className="scr-powered">
           Powered by <b>Menu<span>On</span>TV</b>
