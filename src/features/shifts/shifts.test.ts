@@ -32,7 +32,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (name: string) => (session.token && name === 'mt_session' ? { name, value: session.token } : undefined) }),
 }));
 const { startShiftAction, moveCashAction, countShiftAction, endShiftAction } = await import('@/app/studio/bills/shifts/actions');
-const { loadDrawer, loadOpenShift, loadShift, loadShifts } = await import('./studio');
+const { loadDrawer, loadOpenShift, loadPassedOver, loadShift, loadShifts } = await import('./studio');
 
 const NONE_WAITING = { waiting: 0, needsLook: { sales: 0, cashPaise: 0 } };
 const RUPEE = 100;
@@ -432,6 +432,7 @@ describe.each(STORES)('shifts, on %s', (store) => {
     const should = 50_000 + PRICES.kebab - 10_000;
     // No hint of it for them: not in the answer, not on the page, and a late count only hears who started.
     expect(await loadShifts(await access(), null)).toBeNull();
+    expect(await loadPassedOver(await access(), lastNight.shiftId)).toBeNull();
     const late = await count(500, { shiftId: lastNight.shiftId });
     expect(late).toEqual({ status: 'error', isStale: true, message: 'Ravi started the next shift at 7:00 am, before this one was counted. This page shows it now.' });
     expect(await moveCashAction({ key: randomUUID(), shiftId: lastNight.shiftId, kind: 'in', paise: 100, reason: 'Change' })).toMatchObject({ isStale: true, message: late.message });
@@ -444,6 +445,15 @@ describe.each(STORES)('shifts, on %s', (store) => {
       const [today, passed] = (await everyShift(null)).shifts;
       expect(today).toMatchObject({ counted: null, isOver: false, passedOver: null });
       expect(passed).toMatchObject({ counted: null, isOver: true, passedOver: { at: today.startedAt, by: { name: 'Ravi' }, expectedPaise: should, nextStartPaise: 10_000, latePaise: PRICES.naan } });
+      // Its page says how that is made up, without the cash that came later.
+      expect(await loadPassedOver(await access(), lastNight.shiftId)).toMatchObject({
+        startPaise: 50_000,
+        putIn: [],
+        takenOut: [{ paise: 10_000, reason: 'Paid for milk', by: { name: 'Ravi' } }],
+        passedOver: passed.passedOver,
+        record: { takenPaise: PRICES.kebab, givenBackPaise: 0, startedBy: { name: 'Ravi' }, cashBy: [{ by: { name: 'Ravi' }, takenPaise: PRICES.kebab, givenBackPaise: 0 }] },
+      });
+      expect(await loadPassedOver(await access(), today.shiftId)).toBeNull();
     });
     // A counted one has its result instead, and what a passed-over one should have held never changes again.
     await worked(count(0));
@@ -460,6 +470,7 @@ describe.each(STORES)('shifts, on %s', (store) => {
     during.mockRestore();
     expect((await open()).shiftId).not.toBe(shiftId);
     expect((await everyShift(null)).shifts[1]).toMatchObject({ shiftId, counted: null, passedOver: { expectedPaise: null, latePaise: 0 } });
+    expect(await loadPassedOver(await access(), shiftId)).toMatchObject({ startPaise: 50_000, passedOver: { expectedPaise: null }, record: null });
   });
 
   it('list every shift, newest first, a page at a time', async () => {

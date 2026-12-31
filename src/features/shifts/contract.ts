@@ -180,6 +180,18 @@ export interface PassedOver {
   readonly latePaise: number;
 }
 
+/** `loadPassedOver`: how that figure is made up. Only for someone who sees every shift. */
+export interface PassedOverPage {
+  readonly timeZone: string;
+  readonly startedAt: string;
+  readonly startPaise: number;
+  readonly putIn: readonly CashMove[];
+  readonly takenOut: readonly CashMove[];
+  readonly passedOver: PassedOver;
+  /** Frozen with it, and null when `expectedPaise` is. */
+  readonly record: (Pick<ShiftResult, 'takenPaise' | 'givenBackPaise'> & Omit<ShiftRecord, 'counts' | 'endedBy'>) | null;
+}
+
 /* ---- Actions ---- */
 
 /** Every `key` is made by the page for one save, and kept when that save is tried again, so nothing is recorded twice. */
