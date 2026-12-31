@@ -467,6 +467,57 @@ describe.each(STORES)('what an owner can see of a sale made without internet, on
     });
   });
 
+  describe('an order we already have with other dishes (Needs a look, "We have the order with other dishes")', () => {
+    /** The live page's order, and the secret it went with. */
+    const liveWith = async (...wanted: string[]) => {
+      const asked = cart(dishes(...wanted), { service: 'takeaway' });
+      const { sent } = await actions.placeCounterOrderAction(asked);
+      if (!sent) throw new Error('The live page could not take the order.');
+      return { ...sent, secret: asked.secret };
+    };
+
+    it.each([
+      ['a dish more', () => sold('dosa', 'chai')],
+      ['another dish', () => sold('lassi')],
+      ['two instead of one', () => but('dosa', { quantity: 2 })],
+      ['another note', () => but('dosa', { note: 'No onion' })],
+    ])('is refused with its number, and nothing about it changes: %s', async (_, lines) => {
+      const { orderId, number, secret } = await liveWith('dosa');
+      const before = await stored(secret);
+      const reply = await send(taking(lines(), START, { secret, told: true }));
+      expect(reply).toMatchObject({ status: 409, error: `Order ${number} was already sent with other dishes. Change it in Orders.`, refusal: { kind: 'other-dishes', orderId, orderNumber: number } });
+      expect(await stored(secret)).toEqual(before);
+      expect(await rows()).toHaveLength(1);
+    });
+
+    it('is refused the same way on the live page, and leads to that order', async () => {
+      const { orderId, number, secret } = await liveWith('dosa');
+      const again = await actions.placeCounterOrderAction({ ...cart(dishes('dosa', 'chai'), { service: 'takeaway' }), secret });
+      expect(again).toMatchObject({ status: 'error', exists: { orderId, number } });
+      expect(await rows()).toHaveLength(1);
+      expect((await stored(secret)).lines).toHaveLength(1);
+    });
+
+    it('is the same order when only the sequence, the price or what staff changed since differs', async () => {
+      const { orderId, secret } = await liveWith('dosa', 'chai');
+      expect(await record(taking([...sold('dosa', 'chai')].reverse(), START, { secret, told: false }))).toMatchObject({ orderId });
+      expect(await record(taking(sold('dosa', 'chai').map((line) => ({ ...line, paise: line.paise + 500 })), START, { secret, told: false }))).toMatchObject({ orderId });
+      expect(await actions.changeOrderAction({ orderId, key: 'more', add: dishes('chai'), remove: [], seenTotalPaise: 18_000 })).toMatchObject({ status: 'ok' });
+      expect(await record(taking(sold('dosa', 'chai'), START, { secret, told: false }))).toMatchObject({ orderId });
+      expect((await stored(secret)).totalPaise).toBe(18_000);
+      expect(await rows()).toHaveLength(1);
+    });
+
+    it('its payment goes by itself: recorded at the right amount, and says what the order is now at another', async () => {
+      const { orderId, number, secret } = await liveWith('dosa');
+      expect(await send(paying([{ secret }], 15_000, START))).toMatchObject({ status: 409, refusal: { kind: 'amount' }, error: `Order ${number} is now ₹120.` });
+      expect(await billsOf()).toEqual([]);
+      await record(paying([{ secret }], 12_000, START));
+      expect(await billsOf()).toMatchObject([{ totalPaise: 12_000 }]);
+      expect((await row(orderId))?.paid).toBe(true);
+    });
+  });
+
   describe('what was stored before this change', () => {
     /** Takes these fields out of everything stored, as it was before they existed. A bill can't be changed, so its guard is lifted for this. */
     const asBefore = async (): Promise<void> => {
