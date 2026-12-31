@@ -2,14 +2,13 @@
 // as staff on another phone and as another restaurant's owner (MT-116). Needs a fresh café (seed.mjs) on BASE that never had stock,
 // with the low stock card on Today. The figures are worked out by hand.
 import { createHash } from 'node:crypto';
-import { check, done, launch, person, plain, BASE } from './look.mjs';
+import { BASE, check, done, launch, person, reads } from './look.mjs';
 const browser = await launch();
 const W = 360, H = 740;
 const owner = await person(browser, 'o', W, H);
 const staff = await person(browser, 's', W, H);
 const other = await person(browser, 'b', W, H);
-const has = (text, ...wanted) => wanted.filter((one) => (one instanceof RegExp ? !one.test(text) : !text.includes(one)));
-const says = async (who, name, ...wanted) => { const text = await who.text(); const missing = has(text, ...wanted); check(name, missing.length === 0, `missing ${JSON.stringify(missing.map(String))} in: ${text.slice(0, 600)}`); return text; };
+const says = (who, name, ...wanted) => reads(() => who.text(), name, wanted);
 const fits = async (who, name) => { const { sideways, outside, cut, small } = await who.fit(); const tiny = small.filter((one) => !/^input “” 20×20$/.test(one)); check(`${name} fits a 360px phone`, sideways <= 0 && !outside.length && !cut.length && !tiny.length, { sideways, outside, cut, small: tiny }); };
 const type = async (who, selector, text) => { await who.page.click(selector, { count: 3 }); await who.page.keyboard.type(text); };
 /** The unit switch beside a box: 0 for kg or litre, 1 for g or ml. */

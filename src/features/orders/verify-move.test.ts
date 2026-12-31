@@ -6,6 +6,7 @@ import type { BillingActions } from './billing-contract';
 import type { CounterActions } from './counter-contract';
 import { unpaidTabs } from './components/studio/order-groups';
 import { getOrdersRepository } from './orders-store';
+import { ticketRows } from './print/slip';
 import { loadSales } from './sales-report';
 import type { Order } from './schema';
 import type { OrderingActions } from './setup-contract';
@@ -210,6 +211,15 @@ describe.each(STORES)('moving an order to another table, on %s', (store) => {
     const next = await place(4);
     expect(await at(next)).toBe('Table 4');
     expect(await ticket(next)).not.toHaveProperty('firstTable', 'Table 4');
+  });
+
+  it('10: the ticket printed again says Table 5, and not Table 4', async () => {
+    const order = await place(4);
+    await move([order], 4, 5);
+    const moved = await ticket(order);
+    const slip = JSON.stringify(ticketRows(moved, moved.lines, { again: true }));
+    expect(slip).toContain('Table 5');
+    expect(slip).not.toContain('Table 4');
   });
 
   it('11: a payment taken in a cut for two orders, one moved meanwhile, is one bill', async () => {

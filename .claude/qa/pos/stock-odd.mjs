@@ -2,13 +2,13 @@
 // own storage broken under a running server, while an order goes through (check 12). Needs DATA_DIR, which it changes.
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync, renameSync, mkdirSync, rmdirSync, writeFileSync } from 'node:fs';
-import { BASE, check, done, launch, person } from './look.mjs';
+import { BASE, check, done, launch, person, reads } from './look.mjs';
 const D = process.env.DATA_DIR;
 const edit = (name, change) => { const file = JSON.parse(readFileSync(`${D}${name}.json`, 'utf8')); change(file); writeFileSync(`${D}${name}.json`, JSON.stringify(file)); };
 const browser = await launch();
 const owner = await person(browser, 'o', 360, 740);
 const staff = await person(browser, 's', 360, 740);
-const says = async (who, name, ...wanted) => { const text = await who.text(); const missing = wanted.filter((one) => (one instanceof RegExp ? !one.test(text) : !text.includes(one))); check(name, missing.length === 0, `missing ${missing.map(String)} in: ${text.slice(0, 500)}`); };
+const says = (who, name, ...wanted) => reads(() => who.text(), name, wanted);
 
 /* A renamed size */
 await owner.open('/studio/stock');

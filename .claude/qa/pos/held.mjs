@@ -36,9 +36,8 @@ async function one(i) {
   await call(host, moves, { type: 'paid', orderId: rows[0].id, amountPaise: 2 * PRICE, method: 'cash', key: randomUUID() });
   await call(host, moves, { type: 'complete', orderId: rows[0].id });
 }
-// Orders nobody has started would count toward a table's limit.
-const { rows: waiting } = await db.query(`SELECT jsonb_array_elements(body->'lines')->>'id' AS line FROM orders WHERE restaurant_id = 'r1' AND body->>'state' = 'placed'`);
-for (const { line } of waiting) await call(HOSTS[0], `/api/kitchen/${KITCHEN}/moves`, { type: 'start', lineIds: [line] });
+// A table can only place so many orders in ten minutes: those of the rounds before become an hour older.
+const older = () => db.query(`UPDATE orders SET placed_at = placed_at - interval '1 hour', body = jsonb_set(body, '{placedAt}', to_jsonb(to_char((body->>'placedAt')::timestamptz AT TIME ZONE 'UTC' - interval '1 hour', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))) WHERE placed_at > (SELECT max(placed_at) FROM orders) - interval '1 hour'`);
 const at = (sorted, part) => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * part))]);
 const all = { usual: [[], 0], held: [[], 0] };
 for (let round = 0; round < Number(process.env.ROUNDS ?? 6); round += 1) {
@@ -46,6 +45,8 @@ for (let round = 0; round < Number(process.env.ROUNDS ?? 6); round += 1) {
     const holder = new Client({ connectionString: process.env.PG });
     await holder.connect();
     if (kind === 'held') { await holder.query('BEGIN'); await holder.query('LOCK TABLE stock_movements, stock_levels IN ACCESS EXCLUSIVE MODE'); }
+    await older();
+    await fetch(`${HOSTS[0]}/api/kitchen/${KITCHEN}/board`);
     times = []; refused = 0;
     for (let i = 0; i < 25; i += 5) await Promise.all([0, 1, 2, 3, 4].map((n) => one(i + n)));
     if (kind === 'held') await holder.query('ROLLBACK');
