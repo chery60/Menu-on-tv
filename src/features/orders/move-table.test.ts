@@ -4,12 +4,13 @@ import { generateToken } from '@/features/screens/tokens';
 import { loadBill, takePayment } from './billing';
 import { unpaidTabs } from './components/studio/order-groups';
 import { offlineSaleSchema } from './offline-contract';
+import { cancelWaiting } from './kitchen';
 import { recordSale } from './offline-sales';
 import { getOrderingRepository } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
 import type { Order } from './schema';
 import { pausePlace, removeTable } from './settings';
-import { loadOrdersToday, sendTestOrder } from './studio';
+import { loadOrderingSetup, loadOrdersToday, sendTestOrder } from './studio';
 import { boardOf, cart, dishes, linesOf, openCafe, orderAt, pass, setClock, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, STORES } from './verify-storage';
 
@@ -190,6 +191,18 @@ describe.each(STORES)('moving an order to another table, on %s (MT-103)', (store
     await recordSale(cafe.restaurant, { sale, sentAt: now().toISOString() }, true, now());
     expect(await bills()).toMatchObject([{ totalPaise: 18_000, orderNumbers: orders.map(({ number }) => number) }]);
     expect(await tabs()).toEqual([]);
+  });
+
+  it('leaves it out when staff cancel the orders waiting from its old table, and out of their count', async () => {
+    const [moved, waiting] = [await place(4), await place(4)];
+    await move([moved], 4, 5);
+    const { tables } = await loadOrderingSetup(cafe.restaurant, now());
+    expect(tables[3].waiting).toBe(1);
+    expect(await cancelWaiting(cafe.restaurant, cafe.tables[3].id, now())).toBe(1);
+    expect(await Promise.all([moved, waiting].map(async (order) => (await stored(order)).state))).toEqual(['placed', 'cancelled']);
+
+    await move([moved], 5, 4);
+    expect(await cancelWaiting(cafe.restaurant, cafe.tables[3].id, now())).toBe(1);
   });
 
   it('allows a paused table, and one that was removed only to leave', async () => {
