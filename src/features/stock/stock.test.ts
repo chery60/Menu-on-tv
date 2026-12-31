@@ -464,7 +464,7 @@ describe.each(STORES)('stock, on %s', (store) => {
   it('refuses a save it can’t keep, in words, when its storage is down', async () => {
     const id = await paneer();
     vi.spyOn(Object.getPrototypeOf(getStockLedger()), 'record').mockRejectedValue(new Error('down'));
-    expect(await record('bought', id, '1')).toEqual({ status: 'error', message: 'Something went wrong. Try again.' });
+    expect(await record('bought', id, '1')).toEqual({ status: 'error', message: 'That didn’t save. Try again.' });
   });
 
   if (store === 'Postgres')

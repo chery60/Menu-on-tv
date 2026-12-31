@@ -17,14 +17,15 @@ import type { RecordRequest } from '@/features/stock/movements';
 import { copySchema, ingredientChangeSchema, itemIdsSchema, newIngredientSchema, recordSchema, stockIdSchema, usesSchema, type StockBook } from '@/features/stock/schema';
 import { getStockBooks, getStockLedger } from '@/features/stock/store';
 import { localDate } from '@/lib/local-date';
-import { guarded } from '../guard';
+import { guarded, TRY_AGAIN } from '../guard';
 
 const SAVED: StockActionState = { status: 'ok', message: 'Saved.' };
 const CHECK = 'Check the form and try again.';
+const NOT_SAVED = 'That didn’t save. Try again.';
 
 /** `guarded`, for input that is checked first and refusals that tell the page more than a sentence. */
-function stockAction<S extends z.ZodType>(permission: Permission, event: string, schema: S, input: unknown, run: (access: RestaurantAccess, input: z.output<S>) => Promise<StockActionState>): Promise<StockActionState> {
-  return guarded<StockActionState>(permission, event, async (access) => {
+async function stockAction<S extends z.ZodType>(permission: Permission, event: string, schema: S, input: unknown, run: (access: RestaurantAccess, input: z.output<S>) => Promise<StockActionState>): Promise<StockActionState> {
+  const answer = await guarded<StockActionState>(permission, event, async (access) => {
     const parsed = schema.safeParse(input);
     if (!parsed.success) return { status: 'error', message: parsed.error.issues[0]?.message ?? CHECK };
     try {
@@ -34,6 +35,7 @@ function stockAction<S extends z.ZodType>(permission: Permission, event: string,
       throw error;
     }
   });
+  return answer.message === TRY_AGAIN ? { ...answer, message: NOT_SAVED } : answer;
 }
 
 /* ---- Owners and staff ---- */
