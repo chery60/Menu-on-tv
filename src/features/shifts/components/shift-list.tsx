@@ -1,35 +1,42 @@
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { rupees } from '@/features/orders/components/guest/cart';
+import type { ShiftRow } from '../contract';
 import { differenceText } from './shift-sum';
+import { dayText, rowText } from './words';
 
-export interface ShiftRow {
-  readonly shiftId: string;
-  /** "Thursday 31 December" */
-  readonly day: string;
-  /** "9:10 am to 10:42 pm, counted by Ravi" */
-  readonly says: string;
-  /** Null while it is open. */
-  readonly count: { readonly expectedPaise: number; readonly countedPaise: number } | null;
-}
+const row = 'flex min-h-16 items-center gap-4 py-2.5';
 
-/** Every shift, newest first, for owners and managers (MT-118). The difference is ink: a number to weigh, not an alarm. */
-export function ShiftList({ shifts, hrefOf }: { readonly shifts: readonly ShiftRow[]; readonly hrefOf: (shiftId: string) => string }) {
+/** Every shift, newest first, for owners and managers (MT-118). The difference is ink: a number to weigh, not an alarm. One nobody counted has nothing to open. */
+export function ShiftList({ shifts, timeZone }: { readonly shifts: readonly ShiftRow[]; readonly timeZone: string }) {
   if (shifts.length === 0) return <p className="mt-2 text-night-soft">A shift shows here once someone starts one.</p>;
   return (
     <ul className="mt-3 divide-y divide-hairline">
-      {shifts.map(({ shiftId, day, says, count }) => (
-        <li key={shiftId}>
-          <Link href={hrefOf(shiftId)} className="flex min-h-16 items-center gap-4 py-2.5 hover:bg-mist">
+      {shifts.map((shift) => {
+        const { shiftId, startedAt, counted } = shift;
+        const cells = (says: string, end: ReactNode) => (
+          <>
             <span className="min-w-0 flex-1">
-              <span className="block font-semibold">{day}</span>
-              <span className="block text-sm break-words text-night-soft">{says}</span>
+              <span className="block font-semibold">{dayText(startedAt, timeZone)}</span>
+              <span className="block text-sm break-words text-night-soft">{rowText(shift, timeZone)}</span>
             </span>
-            <span className="tabular shrink-0 text-right font-semibold">{count ? differenceText(count, rupees).replace(/\.$/, '') : 'Open'}</span>
-            <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-          </Link>
-        </li>
-      ))}
+            <span className="tabular shrink-0 text-right font-semibold">{says}</span>
+            {end}
+          </>
+        );
+        return (
+          <li key={shiftId}>
+            {counted ? (
+              <Link href={`/studio/bills/shifts/${shiftId}`} className={`${row} hover:bg-mist`}>
+                {cells(differenceText(counted, rupees).replace(/\.$/, ''), <ArrowRight className="size-4 shrink-0" aria-hidden="true" />)}
+              </Link>
+            ) : (
+              <div className={row}>{cells('Open', <span className="w-4 shrink-0" />)}</div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

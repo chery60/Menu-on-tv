@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { Busy, card, field, hint, label, primary, quiet } from '@/components/owner/ui';
+import { Busy, card, Feedback, field, hint, label, primary, quiet, type Notice } from '@/components/owner/ui';
 import { paiseFrom } from '@/features/orders/components/billing/payment-sheet';
 import { rupees } from '@/features/orders/components/guest/cart';
+import { SHIFT_LIMITS, type ShiftResult } from '../contract';
 import { RupeeBox } from './count-cash';
-import { differenceText, isSmall, WHY_MAX, type ShiftResult } from './shift-sum';
+import { differenceText, isSmall } from './shift-sum';
 import { SumList } from './sum-list';
 
 interface ShiftResultProps {
@@ -19,10 +20,11 @@ interface ShiftResultProps {
   readonly onCountAgain: ((why: string) => void) | null;
   readonly onEnd: (stays: { readonly paise: number; readonly why: string }) => void;
   readonly pending?: boolean;
+  readonly state?: Notice;
 }
 
 /** What the count came to, how that is made up, and what stays in the drawer (MT-118). Ink whichever way it went. */
-export function ShiftResultView({ result, startPaise, countedPaise, says, onCountAgain, onEnd, pending = false }: ShiftResultProps) {
+export function ShiftResultView({ result, startPaise, countedPaise, says, onCountAgain, onEnd, pending = false, state = { status: 'idle' } }: ShiftResultProps) {
   const [typed, setTyped] = useState('');
   const [why, setWhy] = useState('');
   const stays = paiseFrom(typed);
@@ -32,7 +34,7 @@ export function ShiftResultView({ result, startPaise, countedPaise, says, onCoun
     <div className="grid items-start gap-6 lg:grid-cols-2">
       <section aria-labelledby="shift-title" className={card}>
         <p className={label}>{says}</p>
-        <h2 id="shift-title" tabIndex={-1} className="tabular mt-2 font-display text-[clamp(2.6rem,11vw,3.8rem)] leading-none outline-none!">
+        <h2 id="shift-title" data-drawer-title tabIndex={-1} className="tabular mt-2 font-display text-[clamp(2.6rem,11vw,3.8rem)] leading-none outline-none!">
           {result ? differenceText(result, rupees) : `${rupees(countedPaise)} counted.`}
         </h2>
         {result ? (
@@ -65,7 +67,7 @@ export function ShiftResultView({ result, startPaise, countedPaise, says, onCoun
             <label htmlFor="shift-why" className={label}>
               Do you know why? <span className="text-night-dim">(optional)</span>
             </label>
-            <input id="shift-why" value={why} onChange={(event) => setWhy(event.target.value)} maxLength={WHY_MAX} autoComplete="off" className={field} />
+            <input id="shift-why" value={why} onChange={(event) => setWhy(event.target.value)} maxLength={SHIFT_LIMITS.why} autoComplete="off" className={field} />
             <p className={hint}>Like “₹50 for the vegetables, not written down”. It’s kept beside the count.</p>
           </div>
         )}
@@ -84,6 +86,7 @@ export function ShiftResultView({ result, startPaise, countedPaise, says, onCoun
         <button type="submit" className={`${primary} mt-4 h-14 w-full text-lg disabled:cursor-default`} disabled={pending || stays === null || isTooMuch}>
           <Busy pending={pending}>{stays === null ? 'Type what stays' : 'End the shift'}</Busy>
         </button>
+        <Feedback state={state} />
       </form>
     </div>
   );

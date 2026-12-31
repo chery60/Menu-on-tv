@@ -4,20 +4,25 @@ import { useState } from 'react';
 import { Busy, card, Feedback, heading, primary, quiet, type Notice } from '@/components/owner/ui';
 import { paiseFrom } from '@/features/orders/components/billing/payment-sheet';
 import { rupees } from '@/features/orders/components/guest/cart';
+import type { BeforeStart } from '../contract';
 import { RupeeBox } from './count-cash';
 
-interface StartShiftProps {
-  /** What the last shift left in the drawer, or null before the first one. */
-  readonly leftPaise: number | null;
-  /** Cash was taken since then, with no shift open. How much is for owners and managers, on the shift's page. */
-  readonly cashSince: boolean;
+interface StartShiftProps extends BeforeStart {
+  /** In place of what is said about the last shift. */
+  readonly says?: string;
   readonly onStart: (startPaise: number) => void;
   readonly pending?: boolean;
   readonly state?: Notice;
 }
 
+/** That cash was taken is said, never how much. */
+export function beforeText({ leftPaise, cashSince }: BeforeStart): string {
+  if (leftPaise === null) return cashSince ? 'Cash was taken with no shift open, so count all of it.' : 'Count what’s there for change. Type 0 if it’s empty.';
+  return cashSince ? `The last shift left ${rupees(leftPaise)}. Cash was taken since then, so there may be more. Count it all.` : `The last shift left ${rupees(leftPaise)}.`;
+}
+
 /** One question: what is in the drawer now (MT-118). */
-export function StartShift({ leftPaise, cashSince, onStart, pending = false, state = { status: 'idle' } }: StartShiftProps) {
+export function StartShift({ leftPaise, cashSince, says, onStart, pending = false, state = { status: 'idle' } }: StartShiftProps) {
   const [typed, setTyped] = useState('');
   const paise = paiseFrom(typed);
   return (
@@ -28,11 +33,11 @@ export function StartShift({ leftPaise, cashSince, onStart, pending = false, sta
         if (paise !== null) onStart(paise);
       }}
     >
-      <h2 className={heading}>
+      <h2 data-drawer-title tabIndex={-1} className={`${heading} outline-none!`}>
         <label htmlFor="start-cash">How much cash is in the drawer?</label>
       </h2>
       <p id="start-says" className="mt-2 text-night-soft">
-        {leftPaise === null ? 'Count what’s there for change. Type 0 if it’s empty.' : cashSince ? `The last shift left ${rupees(leftPaise)}. Cash was taken since then, so there may be more. Count it all.` : `The last shift left ${rupees(leftPaise)}.`}
+        {says ?? beforeText({ leftPaise, cashSince })}
       </p>
       <RupeeBox id="start-cash" value={typed} onChange={setTyped} describedBy="start-says" />
       {leftPaise !== null && !cashSince ? (

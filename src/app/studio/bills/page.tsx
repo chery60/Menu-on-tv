@@ -60,6 +60,12 @@ async function BillsContent({ searchParams }: PageProps<'/studio/bills'>) {
             <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         ) : null}
+        {may(role, 'shifts.run') ? (
+          <Link href="/studio/bills/shifts" className={`${textLink} flex min-h-11 w-fit items-center gap-2`}>
+            Start or end a shift
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        ) : null}
       </section>
       <section aria-labelledby="bills-title" className={card}>
         <h2 id="bills-title" className={heading}>

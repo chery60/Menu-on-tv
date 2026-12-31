@@ -1,5 +1,6 @@
 import { rupees } from '@/features/orders/components/guest/cart';
-import { needsLookText, sumRows, type ShiftResult } from './shift-sum';
+import type { ShiftResult } from '../contract';
+import { needsLookText, sumRows } from './shift-sum';
 
 /** How the expected cash is made up, laid out like a bill. */
 export function SumList({ result }: { readonly result: ShiftResult }) {

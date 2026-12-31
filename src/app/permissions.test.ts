@@ -61,7 +61,7 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'bills.take-payment': ['action takePaymentAction', 'action moveOrderAction paid', 'action billSlipAction', 'page /studio/bills/amount'],
   'bills.give-back': ['action moveOrderAction refunded'],
   'bills.see': ['page /studio/bills', 'page /studio/bills/[billId]'],
-  'shifts.run': ['action startShiftAction', 'action moveCashAction', 'action countShiftAction', 'action endShiftAction'],
+  'shifts.run': ['action startShiftAction', 'action moveCashAction', 'action countShiftAction', 'action endShiftAction', 'page /studio/bills/shifts', 'page /studio/bills/shifts/[shiftId]'],
   'sales.see': ['page /studio/sales', 'route GET /studio/sales/file', 'page /studio/orders/past'],
   'menu.sold-out': ['action setSoldOutAction', 'action editMenuAction set-sold-out', 'action sellOutDishesAction', 'action undoSellOutAction'],
   'menu.edit': [

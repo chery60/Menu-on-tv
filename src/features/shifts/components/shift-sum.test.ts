@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { rupees } from '@/features/orders/components/guest/cart';
-import { differenceText, isSmall, needsLookText, sumRows, type ShiftResult } from './shift-sum';
+import type { ShiftResult } from '../contract';
+import { differenceText, isSmall, needsLookText, sumRows } from './shift-sum';
 
-const shift: ShiftResult = { startPaise: 50_000, takenPaise: 30_000, putIn: [], givenBackPaise: 5_000, takenOut: [{ reason: 'paid for milk', paise: 10_000 }], expectedPaise: 65_000, countedPaise: 64_000, needsLook: null };
+const shift: ShiftResult = {
+  shiftId: 's',
+  startedAt: '2027-01-01T03:40:00.000Z',
+  endedAt: '2027-01-01T17:12:00.000Z',
+  startPaise: 50_000,
+  takenPaise: 30_000,
+  putIn: [],
+  givenBackPaise: 5_000,
+  takenOut: [{ id: 'm', kind: 'out', at: '2027-01-01T05:00:00.000Z', reason: 'paid for milk', paise: 10_000 }],
+  expectedPaise: 65_000,
+  countedPaise: 64_000,
+  staysPaise: null,
+  latePaise: 0,
+  needsLook: null,
+};
 
 describe('what a shift came to', () => {
   it('says short, extra and right in the same words', () => {

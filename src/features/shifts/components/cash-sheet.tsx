@@ -5,10 +5,10 @@ import { Busy, Feedback, field, label, primary, type Notice } from '@/components
 import { Sheet, sheetFooter } from '@/features/menu/components/sheet';
 import { paiseFrom } from '@/features/orders/components/billing/payment-sheet';
 import { rupees } from '@/features/orders/components/guest/cart';
+import { SHIFT_LIMITS, type CashMove } from '../contract';
 import { RupeeBox } from './count-cash';
 
-export type CashWay = 'in' | 'out';
-const REASON_MAX = 60;
+export type CashWay = CashMove['kind'];
 
 /** The usual reasons, one tap each. Anything else is typed. */
 const WORDS: Readonly<Record<CashWay, { readonly title: string; readonly verb: string; readonly usual: readonly string[] }>> = {
@@ -38,7 +38,7 @@ export function CashSheet({ way, onSave, onClose, pending = false, state = { sta
         <label htmlFor="cash-reason" className={`${label} mt-5 block`}>
           What for?
         </label>
-        <input id="cash-reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={REASON_MAX} autoComplete="off" className={field} />
+        <input id="cash-reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={SHIFT_LIMITS.reason} autoComplete="off" className={field} />
         <div className="mt-2 flex flex-wrap gap-2">
           {usual.map((text) => (
             <button key={text} type="button" aria-pressed={reason === text} onClick={() => setReason(text)} className="h-11 border border-night/30 px-3 text-[0.95rem] font-semibold hover:border-night aria-pressed:border-night aria-pressed:bg-night aria-pressed:text-mist">
