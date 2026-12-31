@@ -30,6 +30,7 @@ PRDs so far, in build order. List each new one here with one line on what it doe
 - [MT-103 Move an order to another table](mt-103-move-an-order.md) (approved): staff move one order or all of a table's, and the bill, the kitchen display and the guest's page follow.
 - [MT-93 Pay by the owner's UPI](mt-93-owners-upi.md) (approved): a UPI link on the guest's page and a QR for the exact amount at the counter and on the slip, paid straight to the owner.
 - [MT-40 Ready numbers and wait times](mt-40-ready-numbers-and-wait.md) (draft, with MT-41): takeaway numbers on the TV when they're ready, never over prices, and an honest "About 8 minutes" on the guest's page.
+- [MT-118 Staff roles and shifts](mt-118-staff-roles-and-shifts.md) (draft): manager, cashier and kitchen beside owner and staff, a PIN on a shared counter, a name on every discount, refund and cancellation, and a counted drawer. Not live before MT-14.
 - [MT-98 "Try it" on phones](mt-98-try-it-on-phones.md) (approved): the home page's live TV stays in view while an owner types on a phone.
 
 ## Format
