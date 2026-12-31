@@ -1,6 +1,6 @@
 # Browser checks for billing without internet (MT-115)
 
-47 checks written from the PRD's "How we'll know it works": a real Chrome, a production build and a line to it that can be cut. Not Chrome's own offline switch, which doesn't reach the service worker.
+49 checks written from the PRD's "How we'll know it works": a real Chrome, a production build and a line to it that can be cut. Not Chrome's own offline switch, which doesn't reach the service worker.
 
 ## Run it
 

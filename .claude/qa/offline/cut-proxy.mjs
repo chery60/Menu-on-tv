@@ -7,7 +7,7 @@
 import http from 'node:http';
 const [listen, target] = process.argv.slice(2).map(Number);
 // /tear?path=/x&at=0.5  the next refresh of that page (a GET with an rsc header, with load=1 the page itself, with method=POST an action) gets that part of its answer,
-//   and then the line goes
+//   and then the line goes; with stays=1 only that answer breaks off, and every later one too, until /untear
 let tear = null;
 // /hold?path=/x&forward=1  matching POSTs get no answer and no end, with forward=1 after the server had them   /unhold ends them
 let hold = null;
@@ -53,8 +53,8 @@ const server = http.createServer((req, res) => {
       (req.method === 'POST' || (tear.load ? !req.headers.rsc && /text\/html/.test(req.headers.accept) : req.headers.rsc && !req.headers['next-router-prefetch'])) &&
       req.url.split('?')[0] === tear.path
     ) {
-      const { at } = tear;
-      tear = null;
+      const { at, stays } = tear;
+      if (!stays) tear = null;
       const parts = [];
       r.on('data', (part) => parts.push(part));
       r.on('end', () => {
@@ -63,6 +63,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(r.statusCode, Object.fromEntries(Object.entries(r.headers).filter(([name]) => name !== 'content-length')));
         res.write(body.subarray(0, Math.round(body.length * at)));
         setTimeout(() => {
+          if (stays) return req.socket.destroy();
           mode = 'cut';
           for (const s of sockets) s.destroy();
         }, 100);
@@ -91,8 +92,18 @@ http
       return res.end('hold\n');
     }
     if (u.pathname === '/tear') {
-      tear = { path: u.searchParams.get('path'), at: Number(u.searchParams.get('at') ?? 0.5), method: u.searchParams.get('method') ?? 'GET', load: u.searchParams.has('load') };
+      tear = {
+        path: u.searchParams.get('path'),
+        at: Number(u.searchParams.get('at') ?? 0.5),
+        method: u.searchParams.get('method') ?? 'GET',
+        load: u.searchParams.has('load'),
+        stays: u.searchParams.has('stays'),
+      };
       return res.end('tear\n');
+    }
+    if (u.pathname === '/untear') {
+      tear = null;
+      return res.end('untear\n');
     }
     if (u.pathname === '/unhold') {
       hold = null;

@@ -2563,6 +2563,202 @@ const CHECKS = {
       await b.close();
     }
   },
+  'broke: with internet, a page that breaks loads itself again once, then stays at its message': async () => {
+    await stage();
+    const a = await Device.open('a');
+    const FAILED = "This page didn't load.";
+    for (const path of ['/studio/orders', '/studio/orders/new']) {
+      await line('untear');
+      await a.go('/studio/orders', 1_000);
+      await a.page.evaluate(() => sessionStorage.clear());
+      await a.ready(path);
+      let loads = 0;
+      const count = (request) => {
+        if (request.isNavigationRequest() && request.frame() === a.page.mainFrame()) loads += 1;
+      };
+      a.page.on('request', count);
+      /** The next refresh breaks off, and so does every one after it. */
+      const breaks = async () => {
+        const before = await passed('torn');
+        await line(`tear?path=${path}&at=0.6&stays=1`);
+        const torn = await until(
+          () => passed('torn'),
+          (n) => n > before,
+          60_000,
+        );
+        if (torn === before) throw new Stopped(`${path} asked for no refresh in a minute, so none broke off.`);
+      };
+      await breaks();
+      await until(
+        async () => loads,
+        (n) => n > 0,
+        8_000,
+      );
+      same(`${path}: it loads itself again`, loads, 1);
+      await says(a, FAILED, `${path}: the second time it says so`, 30_000);
+      await a.shot(`stays${path.replace(/\W+/g, '-')}`);
+      await sleep(25_000);
+      same(`${path}: and it doesn't go round`, loads, 1);
+      yes(`${path}: it still says so, with “Try again”`, (await a.text()).includes(FAILED) && Boolean(await a.find(PRD.tryAgain)));
+      await line('untear');
+      await a.tap(PRD.tryAgain);
+      await sleep(3_000);
+      same(`${path}: “Try again” loads it once`, loads, 2);
+      yes(`${path}: and then it is there`, !(await a.text()).includes(FAILED) && /Orders/.test(await a.text()));
+      // More than five minutes later it helps itself again.
+      await later(6 * MINUTE);
+      await breaks();
+      await line('untear');
+      await sleep(8_000);
+      same(`${path}: six minutes later it loads itself again`, loads, 3);
+      yes(`${path}: and is there`, !(await a.text()).includes(FAILED));
+      a.page.off('request', count);
+    }
+    a.errors = a.errors.filter((error) => !/network error/i.test(error));
+  },
+  'focus: with the keyboard alone, from a refusal to the new total, and no key in the first half second sends': async () => {
+    const at = (d) => d.page.evaluate(() => (document.activeElement === document.body ? 'nowhere' : document.activeElement.innerText.trim().replace(/\s+/g, ' ')));
+    const lands = (d, words) =>
+      until(
+        () => at(d),
+        (text) => words.test(text),
+        8_000,
+      );
+    /** Moves on with Tab until this button has the focus. */
+    const tabTo = async (d, words) => {
+      for (let n = 0; n < 40 && !words.test(await at(d)); n += 1) await d.page.keyboard.press('Tab');
+      if (!words.test(await at(d))) throw new Stopped(`Tab never reached ${words}. It is on “${await at(d)}”.`);
+    };
+    /** From "Show what changed": Enter, then what a hurried hand does once the news is there. */
+    const hurry = async (d, words, key) => {
+      await d.page.evaluate(() => {
+        window.__news = null;
+        window.__keys = [];
+        new MutationObserver(() => {
+          if (window.__news === null && /This is the new total|The total is still/.test(document.body.innerText)) window.__news = performance.now();
+        }).observe(document.body, { childList: true, subtree: true, characterData: true });
+        window.addEventListener(
+          'keydown',
+          (event) => window.__news !== null && window.__keys.push([Math.round(performance.now() - window.__news), event.key, event.target.innerText?.trim().slice(0, 24) ?? '']),
+          true,
+        );
+      });
+      await d.page.keyboard.press('Enter');
+      await d.page.waitForFunction(() => window.__news !== null, { polling: 5, timeout: 15_000 });
+      const first = await at(d);
+      await d.page.keyboard.press(key);
+      for (let n = 0; n < 6 && !words.test(await at(d)); n += 1) await d.page.keyboard.press('Tab');
+      // Again and again until just before the half second is over.
+      while ((await d.page.evaluate(() => performance.now() - window.__news)) < 430) {
+        await d.page.keyboard.press(key);
+        await sleep(30);
+      }
+      const keys = await d.page.evaluate(() => window.__keys);
+      const early = keys.filter(([ms, name, target]) => ms < 480 && name !== 'Tab' && words.test(target));
+      return { first, early: early.length, last: early.at(-1)?.[0] };
+    };
+    for (const key of ['Enter', 'Space']) {
+      await stage();
+      let a = await Device.open('payment');
+      await a.ready();
+      await a.tap(LIVE.takePayment, { near: BEFORE.table });
+      await a.tap(['UPI'], { exact: true });
+      await kitchenTap({ type: 'unavailable', lineId: 'o11:2' }, 'drinks').catch(() => kitchenTap({ type: 'unavailable', lineId: 'o11:2' }));
+      await tabTo(a, /^Record/);
+      await a.page.keyboard.press('Enter');
+      yes(`payment, ${key}: after the refusal the focus is on “Show what changed”`, /^Show what changed/.test(await lands(a, /^Show what changed/)));
+      let did = await hurry(a, /^Record/, key);
+      yes(`payment, ${key}: then it is on the new total, not on “${did.first.slice(0, 60)}”`, /This is the new total, ₹140/.test(did.first));
+      yes(`payment, ${key}: a key did reach Record in the first half second, so this proves something`, did.early > 0);
+      await sleep(1_500);
+      same(`payment, ${key}: nothing is recorded`, recorded().payments.length, 0);
+      await a.shot('payment');
+      await tabTo(a, /^Record/);
+      await a.page.keyboard.press(key);
+      await recordedBy(0, 1, 8_000);
+      same(
+        `payment, ${key}: later the same key records it, once`,
+        [recorded().bills.map((bill) => bill.totalPaise), recorded().payments.map(({ method, paise }) => [method, paise])],
+        [[14_000], [['upi', 14_000]]],
+      );
+      console.log(`      (payment, ${key}: ${did.early} on Record in the first half second, the last at ${did.last} ms)`);
+      await a.close();
+
+      for (const [label, sends] of [
+        ['Send to kitchen', /^Send to kitchen/],
+        ['Send and take payment', /^Send and take payment/],
+      ]) {
+        await stage();
+        a = await Device.open('order');
+        await a.ready('/studio/orders/new');
+        await fillOrder(a, [['Vada pav', 2]]);
+        await line('block?path=/api/studio/offline&method=GET');
+        await change('menus', (file) => ({
+          ...file,
+          menus: {
+            ...file.menus,
+            r1: {
+              ...file.menus.r1,
+              categories: file.menus.r1.categories.map((group) => ({
+                ...group,
+                items: group.items.map((item) => (item.name === 'Vada pav' ? { ...item, prices: [{ label: '', paise: 5_500 }] } : item)),
+              })),
+            },
+          },
+        }));
+        await sleep(7_000);
+        await tabTo(a, sends);
+        await a.page.keyboard.press('Enter');
+        yes(`${label}, ${key}: after the refusal the focus is on “Show what changed”`, /^Show what changed/.test(await lands(a, /^Show what changed/)));
+        did = await hurry(a, sends, key);
+        yes(`${label}, ${key}: then it is on the new total, not on “${did.first.slice(0, 60)}”`, /This is the new total, ₹110/.test(did.first));
+        yes(`${label}, ${key}: a key did reach it in the first half second, so this proves something`, did.early > 0);
+        await sleep(1_500);
+        same(`${label}, ${key}: nothing is sent`, recorded().orders.length, 0);
+        await a.shot('order');
+        await tabTo(a, sends);
+        await a.page.keyboard.press(key);
+        await recordedBy(1, 0, 8_000);
+        await sleep(1_000);
+        same(
+          `${label}, ${key}: later the same key sends it, once`,
+          recorded().orders.map((order) => order.totalPaise),
+          [11_000],
+        );
+        console.log(`      (${label}, ${key}: ${did.early} on it in the first half second, the last at ${did.last} ms)`);
+        await a.close();
+      }
+
+      // The same for a change to an order, with a dish to take off that the kitchen starts meanwhile.
+      const saves = /^Save the order/;
+      await stage();
+      a = await Device.open('change');
+      await a.ready('/studio/orders/new?order=o11');
+      await a.dish('Vada pav');
+      await a.tap(['Take off Cold coffee']);
+      await line('block?path=/api/studio/offline&method=GET');
+      await kitchenTap({ type: 'start', lineIds: ['o11:2'] }, 'drinks').catch(() => kitchenTap({ type: 'start', lineIds: ['o11:2'] }));
+      await tabTo(a, saves);
+      await a.page.keyboard.press('Enter');
+      yes(`change, ${key}: after the refusal the focus is on “Show what changed”`, /^Show what changed/.test(await lands(a, /^Show what changed/)));
+      did = await hurry(a, saves, key);
+      yes(`change, ${key}: then it is on the new total, not on “${did.first.slice(0, 60)}”`, /₹305/.test(did.first));
+      yes(`change, ${key}: a key did reach it in the first half second, so this proves something`, did.early > 0);
+      await sleep(1_500);
+      same(`change, ${key}: nothing is saved`, orderNumber(11).totalPaise, 26_000);
+      await tabTo(a, saves);
+      await a.page.keyboard.press(key);
+      await until(
+        async () => orderNumber(11).totalPaise,
+        (paise) => paise === 30_500,
+        8_000,
+      );
+      await sleep(1_000);
+      same(`change, ${key}: later the same key saves it, once`, [orderNumber(11).totalPaise, orderNumber(11).lines.length], [30_500, 3]);
+      console.log(`      (Save the order, ${key}: ${did.early} on it in the first half second, the last at ${did.last} ms)`);
+      await a.close();
+    }
+  },
   'early: a page that stops loading halfway opens the page for a cut when it is reloaded': async () => {
     await stage();
     const a = await Device.open('a');
