@@ -1,0 +1,145 @@
+import type { KeptSale, Sales, Sending } from '../../offline';
+import { METHOD_NAMES } from '../../bill';
+import { rupees } from '../guest/cart';
+
+/** What a device that sells without internet says, and what it asks for (MT-115). Pure. */
+
+const sales = (count: number): string => (count === 1 ? '1 sale' : `${count} sales`);
+/** "₹200 by cash and ₹140 by UPI". */
+const listed = (parts: readonly string[]): string => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
+
+export interface BannerFacts {
+  readonly online: boolean | null;
+  readonly sending: Sending;
+  readonly sales: Pick<Sales, 'all' | 'waiting' | 'needsLook' | 'elsewhere' | 'unreadable'>;
+  /** Without the menu we don't know whose the sales here are. It comes a moment after signing in. */
+  readonly hasMenu: boolean;
+  /** What arrived was shown for long enough. */
+  readonly arrivedSeen: boolean;
+}
+
+export type Banner =
+  | { readonly kind: 'cut' }
+  | { readonly kind: 'sign-in' | 'look' | 'untold' | 'sending' | 'waiting' | 'sent' | 'elsewhere'; readonly text: string };
+
+/** Orders that reached us too late to ring in the kitchen, and nobody said they were told: did the guest get the food? */
+export const untoldOf = (all: Sales['all']): readonly { readonly id: string; readonly numbers: readonly number[] }[] =>
+  all.flatMap(({ id, state }) => (state.kind === 'sent' && state.untold.length > 0 ? [{ id, numbers: state.untold }] : []));
+
+export const untoldText = (numbers: readonly number[]): string => (numbers.length === 1 ? `Check that order ${numbers[0]} got its food.` : `Check that orders ${listed(numbers.map(String))} got their food.`);
+
+/** The one thing to say about sales on this device, what stops the counter first. Null when there is nothing. */
+export function bannerOf({ online, sending, sales: { all, waiting, needsLook, elsewhere, unreadable }, hasMenu, arrivedSeen }: BannerFacts): Banner | null {
+  if (online === false) return { kind: 'cut' };
+  if (sending.isSignedOut && waiting.length > 0) return { kind: 'sign-in', text: `Sign in to send ${sales(waiting.length)}.` };
+  const looks = needsLook.length + unreadable.length;
+  if (looks > 0) return { kind: 'look', text: `${sales(looks)} ${looks === 1 ? 'needs' : 'need'} a look.` };
+  const untold = untoldOf(all).flatMap(({ numbers }) => numbers);
+  if (untold.length > 0) return { kind: 'untold', text: untoldText(untold) };
+  if (sending.isSending && sending.total > 0) return { kind: 'sending', text: `Sending ${sales(sending.total)}.` };
+  // Not for the first moments: we don't know yet whether they can go.
+  if (online && waiting.length > 0) return { kind: 'waiting', text: `${sales(waiting.length)} still to send. We’ll keep trying.` };
+  if (sending.arrived.length > 0 && !arrivedSeen) return { kind: 'sent', text: `${sales(sending.arrived.length)} sent.` };
+  if (hasMenu && elsewhere > 0) return { kind: 'elsewhere', text: `${sales(elsewhere)} on this device ${elsewhere === 1 ? 'is' : 'are'} another restaurant’s. Sign in to it here to send ${elsewhere === 1 ? 'it' : 'them'}.` };
+  return null;
+}
+
+/** Everything here that isn't recorded with us yet, whoever's it is. */
+export const unsentCount = ({ waiting, needsLook, elsewhere, unreadable }: Pick<Sales, 'waiting' | 'needsLook' | 'elsewhere' | 'unreadable'>): number => waiting.length + needsLook.length + elsewhere + unreadable.length;
+
+export const unsentText = (count: number): string => `${sales(count)} on this device ${count === 1 ? 'isn’t' : 'aren’t'} sent yet.`;
+export const savedText = (count: number): string => `${sales(count)} saved on this device, waiting for the internet.`;
+
+/** The kitchen hasn't heard of this food: nobody said so, and it isn't with us, so no display rings for it. */
+export const asksKitchen = ({ sale, state }: KeptSale): boolean => state.kind !== 'sent' && !sale.told && !(sale.kind === 'order' && sale.cancelled);
+
+/** Without a ticket or a word it isn't cooked, so what waits longest comes first. */
+export const kitchenQueue = (all: Sales['all']): readonly KeptSale[] => all.filter(asksKitchen);
+
+/** A mistake can be taken back while nobody paid for it and it never left this device. `unpaid`: the ids of what is still to pay. */
+export const canCancel = ({ id, sale, tried, state }: KeptSale, unpaid: readonly string[]): boolean => sale.kind === 'order' && !sale.cancelled && !tried && state.kind === 'waiting' && unpaid.includes(id);
+
+/** A failed save has to be believed, and the order or money is still in someone's hands. */
+export const unsavedText = (message: string): string => `${message} Write it on paper, or use another device.`;
+
+/** "1:20 pm", with the day when it wasn't today. */
+export function timeOf(at: string, timeZone: string, now: Date): string {
+  const text = (when: Date, options: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat('en-IN', { timeZone, ...options }).format(when);
+  const day = (when: Date): string => text(when, { day: 'numeric', month: 'short' });
+  const time = text(new Date(at), { hour: 'numeric', minute: '2-digit', hour12: true });
+  return day(new Date(at)) === day(now) ? time : `${time} on ${day(new Date(at))}`;
+}
+
+/** What to call where it goes: "Table 2", or "Takeaway, Asha". */
+export const whereOf = (sale: KeptSale['sale']): string => (sale.kind === 'payment' ? '' : (sale.table?.name ?? ['Takeaway', sale.pickupName].filter(Boolean).join(', ')));
+
+const paidPaise = (sale: KeptSale['sale']): number => (sale.kind === 'order' ? sale.totalPaise : sale.payments.reduce((sum, { paise }) => sum + paise, 0));
+export const amountOf = (sale: KeptSale['sale']): string => rupees(paidPaise(sale));
+
+const waysOf = (sale: Extract<KeptSale['sale'], { kind: 'payment' }>): string => {
+  const [first, ...more] = sale.payments;
+  const way = ({ method }: { readonly method: keyof typeof METHOD_NAMES }): string => (method === 'upi' ? 'UPI' : METHOD_NAMES[method].toLowerCase());
+  if (!first) return 'no money';
+  return more.length === 0 ? `${rupees(first.paise)} by ${way(first)}` : listed(sale.payments.map((entry) => `${rupees(entry.paise)} by ${way(entry)}`));
+};
+
+export interface Look {
+  /** What happened. */
+  readonly title: string;
+  /** What this device has. `time` is when, in words. */
+  readonly took: string;
+  readonly next: string;
+  /** The one step to offer. A link needs the internet. */
+  readonly step: { readonly label: string; readonly href: string } | { readonly label: string; readonly href: null };
+  /** Asked before it is put away. */
+  readonly sortOut: string;
+}
+
+const TRY_AGAIN = { label: 'Try again', href: null } as const;
+const ORDERS = '/studio/orders';
+
+/** What to say about a sale we couldn't record, and the one step that helps (the PRD's table). */
+export function lookOf({ sale, state }: KeptSale, time: string): Look | null {
+  if (state.kind !== 'look') return null;
+  const isPayment = sale.kind === 'payment';
+  const amount = amountOf(sale);
+  const took = isPayment ? `This device took ${waysOf(sale)} at ${time}, slip ${sale.ref}.` : `Order ${sale.ref}, ${whereOf(sale)}, ${amount}, taken at ${time}.`;
+  const sortOut = isPayment ? `This ${amount} won’t be in the takings, and it goes from this device.` : `Order ${sale.ref} won’t be in your orders, and it goes from this device.`;
+  const base = { title: state.message, took, sortOut };
+  switch (state.refusal?.kind) {
+    case 'paid':
+      return {
+        ...base,
+        next: 'If the guest paid twice, give the money back. If part of the table is still unpaid, take it in Orders.',
+        step: state.refusal.billId ? { label: `Open bill ${state.refusal.billNumber ?? ''}`.trim(), href: `/studio/bills/${state.refusal.billId}` } : { label: 'Open Orders', href: ORDERS },
+      };
+    case 'amount':
+      return { ...base, title: `${state.message} You took ${amount}.`, next: 'Take the payment in Orders at the new amount, and settle the difference with the guest.', step: { label: 'Open Orders', href: ORDERS } };
+    case 'cancelled':
+      return { ...base, title: `Order ${state.refusal.orderNumber} was cancelled. You took ${amount}.`, next: 'Give the money back, or enter a new order if they ate.', step: { label: 'New order', href: `${ORDERS}/new` } };
+    case 'discount':
+      return { ...base, title: 'You can’t give a discount.', next: 'An owner signs in here, or allows staff discounts in Orders setup. Then try again.', step: TRY_AGAIN };
+    default:
+      return { ...base, title: 'We couldn’t record this.', next: state.message, step: TRY_AGAIN };
+  }
+}
+
+/** The reference and amount out of a sale this version can't read, for whoever has to find it on paper. */
+export function readableOf(text: string): string | null {
+  const [, ref] = /"ref":"([A-Z]{3}-\d+)"/.exec(text) ?? [];
+  const [, paise] = /"(?:totalPaise|seenTotalPaise)":(\d{1,10})/.exec(text) ?? [];
+  return [ref ? `slip ${ref}` : '', paise ? rupees(Number(paise)) : ''].filter(Boolean).join(', ') || null;
+}
+
+/** The orders this device took the money for while it couldn't tell us, by our id, with the slip. A refused payment isn't one: that order may have to be paid again. */
+export const paidHere = (all: Sales['all']): ReadonlyMap<string, string> =>
+  new Map(
+    all.flatMap(({ sale, state }) =>
+      sale.kind === 'payment' && state.kind === 'waiting'
+        ? sale.orders.flatMap((order): readonly (readonly [string, string])[] => {
+            const id = 'orderId' in order ? order.orderId : all.find((kept) => kept.id === order.secret)?.serverId;
+            return id ? [[id, sale.ref]] : [];
+          })
+        : [],
+    ),
+  );

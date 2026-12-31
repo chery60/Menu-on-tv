@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Busy, Feedback, hint, primary, quiet } from '@/components/owner/ui';
 import type { DeviceKind, OrderingActions } from '../../setup-contract';
+import { UnsentWarning, useForget, useUnsent } from '../offline/sign-out';
 import { deviceUrl, openHere } from './this-device';
 import { useRun } from './use-run';
 
@@ -28,6 +29,9 @@ interface UseThisDeviceProps {
 export function UseThisDevice({ restaurantId, kind = 'kitchen', name = 'Kitchen display', stationIds = null, another = false, sendTest, action }: UseThisDeviceProps) {
   const { pending, state, run } = useRun();
   const [leaving, setLeaving] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const unsent = useUnsent();
+  const forget = useForget();
   const kiosk = kind === 'kiosk';
   const open = (signOut: boolean): void => {
     setLeaving(signOut);
@@ -35,6 +39,7 @@ export function UseThisDevice({ restaurantId, kind = 'kitchen', name = 'Kitchen 
       async () => {
         // An open display is what was asked for, so a test order that can't be sent doesn't stop it.
         await sendTest?.().catch(() => undefined);
+        if (signOut) forget();
         return deviceUrl(restaurantId, action, { kind, name, stationIds, signOut }, another);
       },
       ({ url }) => openHere(url, !signOut),
@@ -50,11 +55,25 @@ export function UseThisDevice({ restaurantId, kind = 'kitchen', name = 'Kitchen 
         <button type="button" className={kiosk ? equal : primary} onClick={() => open(false)} disabled={disabled}>
           <Busy pending={pending && !leaving}>Open it and stay signed in</Busy>
         </button>
-        <button type="button" className={equal} onClick={() => open(true)} disabled={disabled}>
+        <button type="button" className={equal} onClick={() => (unsent > 0 ? setAsking(true) : open(true))} disabled={disabled}>
           <Busy pending={pending && leaving}>Open it and sign me out</Busy>
         </button>
       </div>
       <Feedback state={state} />
+      {asking ? (
+        <UnsentWarning count={unsent} onStay={() => setAsking(false)}>
+          <button
+            type="button"
+            className={equal}
+            onClick={() => {
+              setAsking(false);
+              open(true);
+            }}
+          >
+            Open it and sign me out
+          </button>
+        </UnsentWarning>
+      ) : null}
     </div>
   );
 }

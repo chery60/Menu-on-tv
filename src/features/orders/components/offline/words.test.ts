@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import type { SaleRefusal } from '../../offline-contract';
+import type { KeptSale, Sales } from '../../offline';
+import { order, payment, secret } from '../../offline/fixtures';
+import { hashOf, placeFrom, type Place } from './place';
+import { asksKitchen, bannerOf, canCancel, kitchenQueue, lookOf, paidHere, readableOf, timeOf, unsentCount, type BannerFacts } from './words';
+
+const kept = (sale: ReturnType<typeof order> | ReturnType<typeof payment>, changes: Partial<KeptSale> = {}): KeptSale =>
+  ({ id: sale.kind === 'order' ? sale.secret : sale.key, restaurantId: 'r1', sale: { ...sale, ref: 'KTP-2' }, tried: false, state: { kind: 'waiting' }, ...changes }) as KeptSale;
+const chai = kept(order('a'));
+const paid = kept(payment('p1', [{ orderId: 'o12' }], { payments: [{ method: 'cash', paise: 20_000 }, { method: 'upi', paise: 14_000 }], seenTotalPaise: 34_000 }));
+const look = (sale: KeptSale, message: string, refusal: SaleRefusal | null): KeptSale => ({ ...sale, state: { kind: 'look', message, refusal } });
+const salesOf = (all: readonly KeptSale[], more: Partial<Sales> = {}): Sales => ({ all, waiting: all.filter(({ state }) => state.kind === 'waiting'), needsLook: all.filter(({ state }) => state.kind === 'look'), elsewhere: 0, unreadable: [], ...more });
+const arrived = { id: 'x', kind: 'order', ref: 'KTP-1', number: 47 } as const;
+
+describe('the one line on every owner page', () => {
+  const facts = (more: Partial<BannerFacts>): BannerFacts => ({ online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: false }, sales: salesOf([]), hasMenu: true, arrivedSeen: false, ...more });
+  const sending = { isSending: true, total: 3, arrived: [arrived], isSignedOut: false };
+  const untold = kept(order('b'), { state: { kind: 'sent', number: 47, untold: [47], sentAt: '' } });
+
+  it('puts what stops the counter first, and says nothing when there is nothing', () => {
+    const all = salesOf([chai, look(paid, 'No.', null), untold], { elsewhere: 2 });
+    expect(bannerOf(facts({ online: false, sending: { ...sending, isSignedOut: true }, sales: all }))).toEqual({ kind: 'cut' });
+    expect(bannerOf(facts({ sending: { ...sending, isSignedOut: true }, sales: all }))).toEqual({ kind: 'sign-in', text: 'Sign in to send 1 sale.' });
+    expect(bannerOf(facts({ sending, sales: all }))).toEqual({ kind: 'look', text: '1 sale needs a look.' });
+    expect(bannerOf(facts({ sending, sales: salesOf([chai, untold]) }))).toEqual({ kind: 'untold', text: 'Check that order 47 got its food.' });
+    expect(bannerOf(facts({ sending, sales: salesOf([chai]) }))).toEqual({ kind: 'sending', text: 'Sending 3 sales.' });
+    expect(bannerOf(facts({ sales: salesOf([chai]) }))).toMatchObject({ kind: 'waiting' });
+    expect(bannerOf(facts({ sending: { ...sending, isSending: false }, sales: salesOf([], { elsewhere: 2 }) }))).toEqual({ kind: 'sent', text: '1 sale sent.' });
+    expect(bannerOf(facts({ sending: { ...sending, isSending: false }, arrivedSeen: true }))).toBeNull();
+    expect(bannerOf(facts({}))).toBeNull();
+  });
+
+  it('counts sales it can’t read among those that need a look, and names no other restaurant', () => {
+    expect(bannerOf(facts({ sales: salesOf([], { unreadable: [{ id: 'z', text: '{' }] }) }))).toEqual({ kind: 'look', text: '1 sale needs a look.' });
+    expect(bannerOf(facts({ sales: salesOf([], { elsewhere: 2 }) }))).toMatchObject({ kind: 'elsewhere', text: expect.stringContaining('2 sales on this device are another restaurant’s') });
+    // Just signed in: they may well be this one's.
+    expect(bannerOf(facts({ hasMenu: false, sales: salesOf([], { elsewhere: 2 }) }))).toBeNull();
+  });
+
+  it('doesn’t say sales are stuck before it knows whether there is internet', () => {
+    expect(bannerOf(facts({ online: null, sales: salesOf([chai]) }))).toBeNull();
+  });
+});
+
+describe('the kitchen', () => {
+  it('is asked about until someone says so or the order is with us, never for a cancelled one', () => {
+    const told = kept(order('c', { told: true }));
+    const gone = kept(order('d'), { sale: { ...chai.sale, cancelled: true } as KeptSale['sale'] });
+    const sent = kept(order('e'), { state: { kind: 'sent', number: 47, untold: [], sentAt: '' } });
+    const payFirst = kept(payment('p2', [{ orderId: 'o9' }], { told: false }));
+    expect([chai, look(chai, 'No.', null), payFirst].map(asksKitchen)).toEqual([true, true, true]);
+    expect([told, gone, sent, paid].map(asksKitchen)).toEqual([false, false, false, false]);
+    expect(kitchenQueue([told, chai, payFirst])).toEqual([chai, payFirst]);
+  });
+
+  it('offers to cancel only an order nobody paid for and we never tried to send', () => {
+    expect(canCancel(chai, [secret('a')])).toBe(true);
+    expect(canCancel(chai, [])).toBe(false);
+    expect(canCancel({ ...chai, tried: true }, [secret('a')])).toBe(false);
+    expect(canCancel(paid, ['p1'])).toBe(false);
+  });
+});
+
+describe('what a refused sale says', () => {
+  const words = (message: string, refusal: SaleRefusal | null) => lookOf(look(paid, message, refusal), '1:20 pm');
+
+  it('says what happened, what was taken and the one step that helps', () => {
+    expect(words('Order 12 is already paid, bill 31.', { kind: 'paid', orderNumber: 12, billId: 'b31', billNumber: 31 })).toMatchObject({
+      title: 'Order 12 is already paid, bill 31.',
+      took: 'This device took ₹200 by cash and ₹140 by UPI at 1:20 pm, slip KTP-2.',
+      step: { label: 'Open bill 31', href: '/studio/bills/b31' },
+      sortOut: 'This ₹340 won’t be in the takings, and it goes from this device.',
+    });
+    expect(words('Order 12 is already paid.', { kind: 'paid', orderNumber: 12, billId: null, billNumber: null })?.step).toEqual({ label: 'Open Orders', href: '/studio/orders' });
+    expect(words('Order 12 is now ₹280.', { kind: 'amount', orderNumbers: [12], totalPaise: 28_000 })).toMatchObject({ title: 'Order 12 is now ₹280. You took ₹340.', step: { href: '/studio/orders' } });
+    expect(words('…', { kind: 'cancelled', orderNumber: 12 })).toMatchObject({ title: 'Order 12 was cancelled. You took ₹340.', step: { href: '/studio/orders/new' } });
+    expect(words('…', { kind: 'discount' })).toMatchObject({ title: 'You can’t give a discount.', step: { label: 'Try again', href: null } });
+    expect(words('Something else.', null)).toMatchObject({ title: 'We couldn’t record this.', next: 'Something else.', step: { label: 'Try again', href: null } });
+  });
+
+  it('is only for one that was refused', () => {
+    expect(lookOf(paid, '1:20 pm')).toBeNull();
+  });
+
+  it('finds the slip and the amount in a sale this version can’t read', () => {
+    expect(readableOf(JSON.stringify({ sale: { ref: 'KTP-9', totalPaise: 4_500 } }))).toBe('slip KTP-9, ₹45');
+    expect(readableOf('{')).toBeNull();
+  });
+});
+
+it('counts everything that isn’t with us yet before someone signs out', () => {
+  expect(unsentCount(salesOf([chai, look(paid, 'No.', null)], { elsewhere: 1, unreadable: [{ id: 'z', text: '' }] }))).toBe(4);
+});
+
+it('finds the way on the page for a cut again, and ignores an address someone made up', () => {
+  const places: readonly Place[] = [{ at: 'order', sent: false }, { at: 'order', sent: true }, { at: 'pay', id: 't7' }, { at: 'kept', ref: 'KTP-12', changePaise: 0 }, { at: 'kept', ref: 'KTP-2', changePaise: 6_050 }];
+  expect(places.map((place) => placeFrom(hashOf(place)))).toEqual(places);
+  expect(['', '#', '#pay=', '#pay=%', '#kept=x', '#kept=KTP-2,'].map(placeFrom)).toEqual([null, null, null, null, null, null]);
+});
+
+it('knows what was paid here and not sent yet, so it isn’t taken twice, but not a payment that was refused', () => {
+  const own = kept(order('a'), { serverId: 'o47', state: { kind: 'sent', number: 47, untold: [], sentAt: '' } });
+  const both = kept(payment('p3', [{ orderId: 'o12' }, { secret: secret('a') }]));
+  expect([...paidHere([own, both])]).toEqual([['o12', 'KTP-2'], ['o47', 'KTP-2']]);
+  expect(paidHere([look(both, 'No.', null)]).size).toBe(0);
+});
+
+it('says the time of a sale in the restaurant’s own zone, with the day when it wasn’t today', () => {
+  const now = new Date('2026-12-31T08:00:00Z');
+  expect([timeOf('2026-12-31T07:50:00Z', 'Asia/Kolkata', now), timeOf('2026-12-30T07:50:00Z', 'Asia/Kolkata', now)]).toEqual(['1:20 pm', '1:20 pm on 30 Dec']);
+});

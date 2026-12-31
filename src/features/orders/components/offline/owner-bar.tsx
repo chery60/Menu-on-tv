@@ -1,0 +1,100 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { quiet, textLink } from '@/components/owner/ui';
+import { OFFLINE_PAGE, seenUntold, useInternet, useSales, useSending, useSnapshot, type Sending } from '../../offline';
+import { CarryOn, useCut, useWork } from './carry-on';
+import { bannerOf, untoldOf, type Banner } from './words';
+
+const SHOWN_MS = 20_000;
+type Arrived = Sending['arrived'];
+let timed: Arrived | null = null;
+let seen: Arrived | null = null;
+const listeners = new Set<() => void>();
+const follow = (changed: () => void): (() => void) => {
+  listeners.add(changed);
+  return () => listeners.delete(changed);
+};
+
+/** "3 sales sent" is news for a while, wherever staff go in the meantime. */
+export function useArrivedSeen(arrived: Arrived): boolean {
+  const last = useSyncExternalStore(follow, () => seen, () => null);
+  useEffect(() => {
+    if (arrived.length === 0 || timed === arrived) return;
+    timed = arrived;
+    setTimeout(() => {
+      seen = arrived;
+      listeners.forEach((changed) => changed());
+    }, SHOWN_MS);
+  }, [arrived]);
+  return last === arrived;
+}
+
+/** Says what the words beside it say, for someone who looks from further away. Never alone. */
+export const Mark = ({ tone }: { readonly tone: 'chilli' | 'masala' | 'chutney' | 'night' }) => <span aria-hidden="true" className={`size-2.5 shrink-0 ${{ chilli: 'bg-chilli', masala: 'bg-masala', chutney: 'bg-chutney', night: 'bg-night-dim' }[tone]}`} />;
+
+const TONES = { 'sign-in': 'chilli', look: 'masala', untold: 'masala', sending: 'night', waiting: 'night', sent: 'chutney', elsewhere: 'night' } as const;
+const action = `${textLink} inline-flex min-h-11 items-center`;
+
+function Row({ banner, untold }: { readonly banner: Exclude<Banner, { readonly kind: 'cut' }>; readonly untold: ReturnType<typeof untoldOf> }) {
+  const { kind, text } = banner;
+  return (
+    <div className="border-t border-hairline bg-page">
+      <div className="mx-auto flex min-h-12 max-w-[1100px] flex-wrap items-center gap-x-4 border-x border-hairline px-4 text-[0.95rem] sm:px-6">
+        <p className="flex items-center gap-2.5 py-1.5 font-semibold">
+          <Mark tone={TONES[kind]} />
+          {text}
+        </p>
+        {kind === 'sign-in' ? (
+          <Link href="/sign-in?next=%2Fstudio%2Forders" className={action}>
+            Sign in
+          </Link>
+        ) : kind === 'look' || kind === 'waiting' ? (
+          <a href={OFFLINE_PAGE} className={action}>
+            {kind === 'look' ? 'See what to do' : 'See them'}
+          </a>
+        ) : kind === 'untold' ? (
+          <button type="button" className={action} onClick={() => untold.forEach(({ id }) => void seenUntold(id))}>
+            They did
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The owner app's top bar and what it says about sales without internet (MT-115). In a cut its own row says so, with the
+ * way on, in place of links that lead nowhere: the page below never moves. Anything else gets a row under it, but not
+ * while someone is taking an order.
+ */
+export function OwnerBar({ children }: { readonly children: ReactNode }) {
+  const online = useInternet();
+  const sales = useSales();
+  const sending = useSending();
+  const arrivedSeen = useArrivedSeen(sending.arrived);
+  const { canCarryOn } = useCut();
+  const work = useWork();
+  const banner = bannerOf({ online, sending, sales, hasMenu: useSnapshot() !== null, arrivedSeen });
+  const isCut = banner?.kind === 'cut';
+  return (
+    <>
+      <div className="mx-auto h-14 max-w-[1100px] border-x border-hairline sm:h-16">
+        <div className={isCut ? 'hidden' : 'flex h-full items-stretch'}>{children}</div>
+        <div role="status">
+          {isCut ? (
+            <div className="flex h-14 items-center justify-between gap-2 px-4 sm:h-16 sm:px-6">
+              <strong className="flex items-center gap-2 text-[0.95rem] font-bold whitespace-nowrap sm:text-base">
+                <Mark tone="chilli" />
+                No internet.
+              </strong>
+              {canCarryOn ? <CarryOn place={work?.place ?? null} className={`${quiet} px-3! text-center leading-tight sm:px-4!`} /> : canCarryOn === false ? <span className="text-right text-sm leading-tight text-night-soft">This device can’t sell without it yet. Keep this page open.</span> : null}
+            </div>
+          ) : null}
+        </div>
+      </div>
+      <div role="status">{banner && banner.kind !== 'cut' && !work ? <Row banner={banner} untold={untoldOf(sales.all)} /> : null}</div>
+    </>
+  );
+}

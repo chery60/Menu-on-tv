@@ -2,8 +2,10 @@ import { BookOpenText, LogOut, Megaphone, ReceiptText, Store, Sun, Tv, type Luci
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { BrandLogo } from '@/components/brand/brand-mark';
-import { signOutAction } from '@/app/sign-in/actions';
 import { siteConfig } from '@/config/site';
+import { OwnerBar } from '@/features/orders/components/offline/owner-bar';
+import { SignOut } from '@/features/orders/components/offline/sign-out';
+import { CounterKeeper } from '@/features/orders/offline';
 
 export type OwnerSection = 'today' | 'orders' | 'menu' | 'promos' | 'tvs' | 'restaurant';
 
@@ -27,6 +29,12 @@ const SECTIONS: readonly Section[] = [
 /** Six sections and Sign out share the bar from 768px, so cells stay narrow until there's room. */
 const cell = 'flex h-full items-center gap-2 whitespace-nowrap border-l border-hairline px-3 text-[0.95rem] font-medium transition-colors hover:bg-telly-soft lg:px-5';
 
+const Logo = ({ href, label }: { readonly href: string; readonly label: string }) => (
+  <Link href={href} aria-label={label} className="flex items-center px-4 sm:px-6">
+    <BrandLogo />
+  </Link>
+);
+
 /**
  * The owner app's frame, in the site's brand. On a computer the sections sit in the top bar as framed
  * cells, the way the site's bar does; on a phone they move to a tab bar under the thumb. Sign-in and
@@ -36,29 +44,29 @@ export function OwnerFrame({ current, children }: { readonly current?: OwnerSect
   return (
     <div className="site min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-hairline bg-mist/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[1100px] items-stretch border-x border-hairline sm:h-16">
-          <Link href={current ? '/studio' : '/'} aria-label={current ? 'Today' : `${siteConfig.name} home`} className="flex items-center px-4 sm:px-6">
-            <BrandLogo />
-          </Link>
-          {current ? (
-            <>
-              <nav aria-label="Owner app" className="ml-auto hidden md:flex">
-                {SECTIONS.map((section) => (
-                  <Link key={section.id} href={section.href} aria-current={section.id === current ? 'page' : undefined} className={`${cell} ${section.id === current ? 'text-night' : 'text-night-soft'}`}>
-                    {section.id === current ? <span aria-hidden="true" className="size-[7px] bg-chilli" /> : null}
-                    {section.label}
-                  </Link>
-                ))}
-              </nav>
-              <form action={signOutAction} className="ml-auto flex md:ml-0">
-                <button type="submit" className={`${cell} text-night-soft`}>
-                  <LogOut className="size-4" aria-hidden="true" />
-                  <span className="sr-only sm:not-sr-only">Sign out</span>
-                </button>
-              </form>
-            </>
-          ) : null}
-        </div>
+        {current ? (
+          <OwnerBar>
+            <Logo href="/studio" label="Today" />
+            <nav aria-label="Owner app" className="ml-auto hidden md:flex">
+              {SECTIONS.map((section) => (
+                <Link key={section.id} href={section.href} aria-current={section.id === current ? 'page' : undefined} className={`${cell} ${section.id === current ? 'text-night' : 'text-night-soft'}`}>
+                  {section.id === current ? <span aria-hidden="true" className="size-[7px] bg-chilli" /> : null}
+                  {section.label}
+                </Link>
+              ))}
+            </nav>
+            <SignOut formClass="ml-auto flex md:ml-0" className={`${cell} text-night-soft`}>
+              <LogOut className="size-4" aria-hidden="true" />
+              <span className="sr-only sm:not-sr-only">Sign out</span>
+            </SignOut>
+            {/* Keeps this device ready to sell without internet, and sends what it sold (MT-115). */}
+            <CounterKeeper />
+          </OwnerBar>
+        ) : (
+          <div className="mx-auto flex h-14 max-w-[1100px] items-stretch border-x border-hairline sm:h-16">
+            <Logo href="/" label={`${siteConfig.name} home`} />
+          </div>
+        )}
       </header>
 
       <main className={`mx-auto max-w-[1100px] px-4 pt-6 sm:px-6 sm:pt-10 ${current ? 'pb-28 md:pb-16' : 'pb-16'}`}>{children}</main>

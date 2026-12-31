@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { formatIdentifier } from '@/features/accounts/identifier';
 import { currentAccess } from '@/features/accounts/session';
-import { signOutAction } from '../../sign-in/actions';
+import { SignOut } from '@/features/orders/components/offline/sign-out';
 import { canReadMenuPhotos } from '@/features/menu/photo-reader';
 import { SetupForm } from './setup-form';
 
@@ -23,11 +23,9 @@ async function SetupContent() {
       <h1 className="font-display text-[clamp(1.9rem,6vw,2.6rem)] leading-tight">Set up your restaurant.</h1>
       <div className="mt-3 text-night-soft">
         Signed in as <strong className="text-night">{signedInAs}</strong>.{' '}
-        <form action={signOutAction} className="inline">
-          <button type="submit" className="font-semibold text-night underline underline-offset-4">
-            Not you? Sign out
-          </button>
-        </form>
+        <SignOut formClass="inline" className="font-semibold text-night underline underline-offset-4">
+          Not you? Sign out
+        </SignOut>
       </div>
       <p className="mt-2 text-night-soft">You’ll be the owner. Add staff later from the Restaurant page.</p>
       <p className="mt-2 text-sm text-night-dim">Joining a restaurant someone else set up? Ask its owner to add your mobile number or email, then sign in again.</p>
