@@ -100,7 +100,46 @@ Each person's name, role, PIN (only as a slow, salted hash), wrong tries. The pe
 Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of each note. Several outlets (MT-77). Asking for a PIN on a kitchen display. Managers in Sales. Reports by person.
 
 ## Design
-Design writes this part.
+**Job:** everybody at the counter is themselves in two taps and four digits, and nobody is made to feel watched. **Direction:** name tags on the wall by the till. When nobody is in, the screen is night with paper tags on it, so a glance from across the counter says "locked". Once someone is in, it is the app as it was, with their name in the corner. It reuses `Sheet`, the hairline cells of "Right now", the stock amount fields and the owner strings. New pieces: the number pad, the name tags and the role cards.
+
+**Who's here?** (`accounts/components/who-here.tsx`)
+- **Three steps, no OK button:** "Switch", your name, four digits. The fourth digit sends it.
+- **Names** are tags at least 76px high, two across on a phone and in a column beside the pad from 768px, in Archivo with the job under it. They stay in the order people were added, so a hand learns the place. A long or Hindi name wraps and is never cut. Someone without a PIN is there in dim text: "No PIN yet. Ask the owner."
+- **The pad** is our own, 1 at the top, with keys of 56px or more that grow with the screen; a real keyboard works too. It fits a 360 by 640 phone and a short tablet on its side without scrolling. On a phone it takes the place of the names, with "Not Ravi?" above it. Four squares fill as digits go in; no digit is shown.
+- **What it says,** always on the same line so no key moves: "That PIN didn't work. Try again.", "One more wrong try locks this PIN for a while.", "Ravi's PIN is locked until 4:15 pm. Ask the owner for a new one." The last one takes the pad away. "Forgot it?" says who can help: "Ask the owner. They make a new one under Restaurant, People."
+- **First time:** "Pick your own PIN.", then "Type it once more." A refused one says why: "1234 is too easy to guess."
+- **It covers everything,** open sheets too, so it is a modal that Esc doesn't close. The page stays as it was under it. If the same person comes back they are where they were. For someone else the page is read again before it shows, so nobody sees another person's totals. It never locks while a payment is being recorded.
+- **A half-taken order** is kept in the browser already. The screen says so: "An order is half taken. It's kept." Someone who can't take orders gets "You can't open this", and the order waits for the next person who can.
+
+**Switch** (`switch-cell.tsx`) takes Sign out's place in the top bar on a counter: the person's name over "Switch", one cell, the bar's full height. It is there on every page and stays when the page scrolls. In a cut the bar's "No internet." row keeps it, next to "Keep selling". Then a name is enough: "No internet, so no PIN. The record says you were picked."
+
+**Setting up the counter** asks for the owner's own PIN first, so the device never locks with nobody able to open it, and lists who still needs one.
+
+**Tabs** someone can't use aren't there. Cashier and kitchen have Today, Orders, Stock and Restaurant: Stock takes Menu's place, since they record stock and can't edit the menu, and is there under the same rule as the link beside Menu's title. Its link back goes too. Four tabs share the phone's bar equally.
+
+**People** (`people-list.tsx`, `add-person.tsx`, in `restaurant/`)
+- **A row a person:** name, then "Cashier, at the counter only" or "Manager, 98765 43210". It opens their sheet: name, job, a new PIN, remove. Wrong PINs are a sentence in the row: "5 wrong PINs at 4:10 pm. Locked until 4:15 pm." Someone without a name shows their number and "Add a name".
+- **Add someone** is one sheet with three questions: their name, "What will they do?", "How do they get in?". Then one screen with what to pass on. Adding a cashier for the counter is a name, two taps and Add.
+- **A job is a card with what the person can do,** never a list of permissions:
+  - Manager: "Runs the day: orders, money back and the menu. Can't see Sales or change TVs, promos or people."
+  - Cashier: "Takes orders and payments. Can't give money back or change prices."
+  - Kitchen: "Cooks orders and marks dishes sold out. Can't take payments."
+  - Staff, only for someone who has it: "As before: orders, payments, money back and the menu."
+  - Owner, last and plain: "Does everything, like you." Only with their own number or email.
+- **"With a PIN at the counter"** comes before "On their own phone", because most new cashiers share the tablet.
+- **The first PIN** is shown once, large, with "Tell Ravi now. You won't see it again. Ravi picks a new one the first time." It is never in a WhatsApp or email link.
+
+**A page someone can't open** (`cant-open.tsx`) keeps the tabs and says one sentence, "Only an owner can open Sales.", with "Go to Orders". Pages a manager can open say "Ask a manager or an owner.", and on a counter also have "Switch". An owner who came in by PIN reads: "Sales opens on your own phone, where you sign in with your number."
+
+**Ending a shift** (`shifts/components/`), from Bills
+1. **Count first.** One question, one large field: "Count the cash in the drawer." Under it: "All of it, with the ₹500 it started with. After you count, we show what was recorded." The button repeats the number: "I counted ₹4,270". Nothing on this page, or during the shift, shows a cashier how much cash was taken, and the component has no way to be told.
+2. **Then the result,** in ink, the same for short, extra and right: "₹50 short.", "₹30 extra.", "It matches." The sentence says both numbers, then the sum is written out like a bill, so the cashier can check it. No red, no warning mark, no "error". "Small differences happen on a busy day." "Count again" is there once and says both counts are kept.
+3. **What stays:** "How much stays in the drawer?", with "₹500, as at the start" as one tap. The line under it says what to take out. "End the shift" is the chilli button.
+- **"Do you know why?"** is an optional line, only when it doesn't match, so the cashier's side is on the record beside the number. This isn't in the spec above and needs HQ's yes.
+
+**Who did it** (`billing/who-did-it.tsx`) is under the bill on a phone and beside it on a computer: "Took ₹305 in cash. Ravi, 4:12 pm". Small, no colour, no pictures. It is in the part that never prints, and separate from the rows the printer gets. Only owners and managers have it; for the rest it isn't sent.
+
+**Keyboard and screen readers:** the pad says how many digits are in, never which. Focus goes to the pad after a name, and back to the page's title after switching. Messages are announced. Every target is 44px or more, and those on "Who's here?" 56px.
 
 ## Slices
 Each is safe alone. Platform's come first; Design never edits a file Platform owns in the same slice.
