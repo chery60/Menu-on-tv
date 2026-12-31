@@ -20,7 +20,7 @@ No new tab. **Sales** (`/studio/sales`) opens from a card on Orders, from Bills 
 - Dishes sold, less discounts = **billed**. Billed, less money given back = **kept**.
 - Number of bills, and the average bill (billed ÷ bills).
 
-**2. Compared with before,** in rupees and percent, in words: "₹1,200 more than last Friday by this time (18%)."
+**2. Compared with before:** money kept, in rupees and percent, in words: "₹1,200 more than last Friday by this time (18%)."
 - A day is compared with the same day last week, a week with the week before, a month with the month before.
 - **Unfinished** ones are compared up to the same point: the same time, weekday or date. If the month before is too short, with all of it.
 - No percentage when the earlier figure is zero or less. No comparison at all if the earlier period began before the restaurant's first bill: "Not enough days yet to compare."
@@ -65,7 +65,7 @@ The accountant's monthly file and anything about GST (MT-112: waiting for the fo
 
 ## Slices
 1. **Platform:** new bills carry dish, category and place. `bill.ts`, `settle.ts`, `billing.ts` and what the counter without internet needs. First, because a bill can't be filled in later.
-2. **Platform:** the sums, the comparison and the reads. `src/features/orders/sales.ts`, `sales-contract.ts` (types, landed first so Design can start) and the repository's reads.
+2. **Platform:** the sums, the comparison and the reads. `src/features/orders/sales-report.ts`, `sales-report-contract.ts` (types, landed first so Design can start) and the repository's reads.
 3. **Platform:** the CSV, `src/app/studio/sales/file/route.ts`, and past orders, `past-orders.ts`.
 4. **Design:** both pages, `src/app/studio/sales/page.tsx`, `src/app/studio/orders/past/page.tsx` and `src/features/orders/components/sales/`, and the links in `orders/page.tsx`, `bills/page.tsx` and `right-now-card.tsx`.
 
