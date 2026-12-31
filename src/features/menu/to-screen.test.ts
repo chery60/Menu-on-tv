@@ -247,6 +247,7 @@ describe('promos from the studio on the TV', () => {
     ]);
     expect(shown).not.toHaveProperty('price');
     expect(shown).not.toHaveProperty('wasPrice');
+    expect(play([diwali]).ticker).toEqual([`Diwali: Diwali treats, ${shown.dishPrices?.map(({ label, price }) => `${label} ₹${price}`).join(', ')}`]);
     const sized = edit(menu, { type: 'set-prices', itemId: dish('Masala chai'), prices: [{ label: 'Small', paise: 2500 }, { label: 'Large', paise: 4500 }] });
     const large = made({ ...diwali, dishes: [{ itemId: dish('Masala chai'), size: 'Large' }, { itemId: dish('Samosa'), size: '' }] });
     expect(play([large], sized).promos[0].dishPrices?.[0]).toEqual({ label: 'Masala chai (Large)', price: 45 });

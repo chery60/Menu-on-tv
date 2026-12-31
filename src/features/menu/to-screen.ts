@@ -115,7 +115,11 @@ export function screenRestaurant(profile: ScreenProfile, menu: Menu, clock: Loca
   return { name: profile.name, tagline: profile.tagline, categories, promos, ads: [], ticker, ...(special ? { specialId: special.itemId } : {}), ...(special?.setAt !== undefined ? { specialSetAt: special.setAt } : {}), ...(profile.fssai ? { fssai: true } : {}) };
 }
 
-const tickerLine = (promo: Promo): string => `${promo.label}: ${promo.headline}${promo.price !== undefined ? `, ₹${formatRupees(promo.price)}` : ''}`;
+/** "Combo: Chai and samosa, ₹45", or each dish's price on a festival with two: the ticker is the only place Ticker shows a promo. */
+function tickerLine({ label, headline, price, dishPrices = [] }: Promo): string {
+  const prices = price !== undefined ? [`₹${formatRupees(price)}`] : dishPrices.map((dish) => `${dish.label} ₹${formatRupees(dish.price)}`);
+  return [`${label}: ${headline}`, ...prices].join(', ');
+}
 
 /** The owner's promos from the promo studio (MT-26), with the outlet's time zone their times are in. */
 export interface StudioPromos {
