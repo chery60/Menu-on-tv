@@ -31,8 +31,10 @@ test.each<[string, Partial<GuestOrder>]>([
   show(changes);
   expect(pay()?.getAttribute('href')).toBe(upi.link);
   expect(pay()?.closest('.od-slip')).toBeTruthy();
-  expect(screen.getByText(upi.id)).toBeTruthy();
-  expect(screen.getByText('340.00')).toBeTruthy();
+  expect([...document.querySelectorAll('.od-upi-text')].map((element) => element.textContent)).toEqual([upi.id, '340.00']);
+  // The slip can be a long way down.
+  const way = screen.getByRole('link', { name: 'See how to pay ₹340' }).getAttribute('href');
+  expect(document.querySelector(way ?? '')?.contains(pay())).toBe(true);
   expect(screen.getByText('Paid? Show the staff. They’ll mark it here.')).toBeTruthy();
 });
 
@@ -41,6 +43,7 @@ it('comes under the headline when it is paid for first', () => {
   expect(screen.getByRole('heading', { name: 'Pay ₹340 now.' })).toBeTruthy();
   expect(screen.getAllByRole('link', { name: 'Pay ₹340 by UPI' })).toHaveLength(1);
   expect(pay()?.closest('.od-status-top')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /See how to pay/ })).toBeNull();
 });
 
 it('is the page’s one main button', () => {
@@ -54,6 +57,7 @@ it('is the page’s one main button', () => {
 it('leaves the page as it is without a UPI ID', () => {
   show({ state: 'preparing' });
   expect(pay()).toBeNull();
+  expect(screen.queryByRole('link', { name: /See how to pay/ })).toBeNull();
   expect(screen.queryByText(/UPI/)).toBeNull();
   expect(screen.getByText('Pay at the counter.')).toBeTruthy();
 });
