@@ -331,6 +331,13 @@ describe.each(STORES)('stock, on %s', (store) => {
       expect(await left(id)).toBe(2_000);
     });
 
+    it('all counts when two people save at once, and one save sent twice at once counts once', async () => {
+      const id = await paneer();
+      const key = generateToken();
+      await Promise.all([record('bought', id, '1 kg'), record('bought', id, '2 kg'), record('wasted', id, '100 g', { key }), record('wasted', id, '100 g', { key })].map(worked));
+      expect(await left(id)).toBe(3_900);
+    });
+
     it('asks before it replaces a count nobody here has seen, saving nothing, and keeps both', async () => {
       const id = await paneer();
       const milk = await track('Milk', 'litre');
