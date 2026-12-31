@@ -95,8 +95,7 @@ function OrderSheet({ order, paidSlip, canChange, startWithCancel, moves, move, 
   if (movingTable && moves) {
     return (
       <Sheet title={title} held={pending} onClose={onClose}>
-        {/* Somewhere else since: they pick again, from where it is now. */}
-        <MoveToTable key={order.tableId} order={order} {...moves} pending={pending} state={state} onMove={actTable} onKeep={() => setMovingTable(false)} />
+        <MoveToTable order={order} {...moves} pending={pending} state={state} onMove={actTable} onKeep={() => setMovingTable(false)} />
       </Sheet>
     );
   }

@@ -41,12 +41,14 @@ interface MoveToTableProps {
 /** Where the guests sit now (MT-103). The button says what will happen, so nothing asks twice: moving back is the same few taps. */
 export function MoveToTable({ order, together, tables, pending, state, onMove, onKeep }: MoveToTableProps) {
   const [onlyThis, setOnlyThis] = useState(false);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [pick, setPick] = useState<{ readonly id: string; readonly from: string | null } | null>(null);
+  // Someone moved the order since: they pick again, from where it is now. What moves stays as they said.
+  const picked = pick?.from === order.tableId ? pick.id : null;
   const form = useRef<HTMLFormElement>(null);
   // The button that opened this is gone.
   useEffect(() => form.current?.focus(), []);
   const moving = onlyThis ? [order] : together;
-  // The page can be newer than the tap: a table they are at now, or one that was removed, isn't picked any more.
+  // The page can be newer than the tap: a table that was removed isn't picked any more.
   const others = tables.filter(({ id }) => id !== order.tableId);
   const to = others.find(({ id }) => id === picked);
   const what = moving.length === 1 ? `order ${moving[0].number}` : `${moving.length} orders`;
@@ -81,7 +83,7 @@ export function MoveToTable({ order, together, tables, pending, state, onMove, o
         <legend className="mb-2 font-semibold">Where are they now?</legend>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
           {others.map(({ id, name, owesPaise }) => (
-            <Cell key={id} name="table" isChosen={picked === id} onChoose={() => setPicked(id)} className="min-h-14 min-w-0">
+            <Cell key={id} name="table" isChosen={picked === id} onChoose={() => setPick({ id, from: order.tableId })} className="min-h-14 min-w-0">
               <span className="font-semibold break-words hyphens-auto">{name}</span>{' '}
               {owesPaise > 0 ? <span className={`tabular text-sm ${picked === id ? '' : 'text-night-soft'}`}>{rupees(owesPaise)} to pay</span> : null}
             </Cell>

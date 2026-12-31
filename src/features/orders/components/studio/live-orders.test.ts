@@ -354,12 +354,19 @@ describe('moving to another table', () => {
 
   it('keeps the reason in the sheet and gets the page as it is now when someone was quicker', async () => {
     moveToTable.mockResolvedValueOnce({ status: 'error', message: 'Order 14 is at Table 6 now, so nothing was moved.' });
-    render(view(today([round(14)])));
+    const { rerender } = render(view(today([round(14), round(15)])));
     openPicker(14);
+    fireEvent.click(screen.getByRole('radio', { name: 'Only order 14 ₹45' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Table 5' }));
     fireEvent.click(button('Move order 14 to Table 5'));
     await screen.findByText('Order 14 is at Table 6 now, so nothing was moved.');
     expect(router.refresh).toHaveBeenCalled();
+    // Other guests sit there: they don't come along, and the table is picked again.
+    const six = { table: 'Table 6', tableId: 't6' };
+    rerender(view(today([round(14, six), round(20, six), round(15)])));
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Only order 14 ₹45' }).checked).toBe(true);
+    expect(button('Pick a table')).toBeTruthy();
+    expect(screen.getByText('Order 14 is at Table 6 now, so nothing was moved.')).toBeTruthy();
   });
 
   it('isn’t offered for takeaway or a paid order, which says why', () => {
