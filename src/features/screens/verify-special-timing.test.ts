@@ -1,7 +1,7 @@
 /**
  * QA checks for MT-25 check 3 (docs/prd/mt-25-quick-actions.md): "within 10 seconds the TV plays a 'Today's special'
- * slide for it, first", in the side zone, whichever moment it is picked. The loop decides when the slide is due, the
- * stream decides when the TV hears; a TV that hears after the slide is due waits a whole pass.
+ * slide for it, first", and its rule for the side zone: a new special comes up as soon as the TV hears of it, stays for at
+ * least one promo's length, and then the loop goes on by the clock.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,7 @@ import { getAccountsRepository } from '@/features/accounts/repository';
 import { applyEdit } from '@/features/menu/edit';
 import { getMenusRepository } from '@/features/menu/repository';
 import { sampleMenu } from '@/features/menu/sample';
-import { sideLoop, sideLoopStart, slideAt, TIMING_CHOICES } from '@/features/screen/loop';
+import { sideLoop, sideLoopStart, slideAt, specialShowing, TIMING_CHOICES } from '@/features/screen/loop';
 import type { Restaurant } from '@/features/screen/types';
 import { localDate } from '@/lib/local-date';
 import { getScreensRepository } from './repository';
@@ -20,40 +20,32 @@ import { getScreensRepository } from './repository';
 vi.mock('server-only', () => ({}));
 
 const TEN_SECONDS = 10_000;
-/** What is left after the server has the pick, for the tap to reach it and the TV to fetch and draw. */
-const TRAVEL_MS = 250;
+/** For the tap to reach the server and the TV to fetch and draw, on slow internet. */
+const TRAVEL_MS = 3_000;
 const PICKED = Date.parse('2027-01-01T06:30:00.000Z');
 
 const promo = (id: string) => ({ id, kind: 'special' as const, label: id, headline: id });
 const withSpecial = (specialSetAt: number) => ({ name: 'Chai Point', tagline: '', categories: [], ads: [], specialId: 'special', specialSetAt, promos: ['special', 'one', 'two', 'three', 'four', 'five'].map(promo) }) as unknown as Restaurant;
 
-/** How long after it was picked the special comes up, for a TV that heard about it `heardMs` after. */
-function waitFor(pickedAt: number, heardMs: number, promoSeconds: number): number {
-  const timing = { menuSeconds: 18, promoSeconds };
-  const restaurant = withSpecial(pickedAt);
-  const slides = sideLoop(restaurant, timing);
-  const start = sideLoopStart(restaurant, timing);
-  for (let ms = heardMs; ms <= 120_000; ms += 50) {
-    const now = slideAt(slides, pickedAt + ms, start);
-    if (now.slide.kind === 'promo' && now.slide.promo.id === 'special') return ms;
-  }
-  return Infinity;
-}
+const timingOf = (promoSeconds: number) => ({ menuSeconds: 18, promoSeconds });
+const at = (restaurant: Restaurant, ms: number, promoSeconds: number) => slideAt(sideLoop(restaurant, timingOf(promoSeconds)), ms, sideLoopStart(restaurant, timingOf(promoSeconds)));
 
-/** The longest wait over every moment of a promo beat it could be picked at. */
-const longest = (promoSeconds: number): number => Math.max(...Array.from({ length: promoSeconds * 20 }, (_, step) => waitFor(PICKED + step * 50, 2_100, promoSeconds)));
-
-describe('MT-25 check 3: a new special is up within 10 seconds, whenever it is picked', () => {
-  it('on a screen with the usual timing, never waits a whole pass', () => {
-    expect(longest(7)).toBeLessThanOrEqual(TEN_SECONDS);
-  });
-
-  it.fails('on a screen with the usual timing, with time left for the tap to reach us and the TV to draw it', () => {
-    expect(longest(7)).toBeLessThanOrEqual(TEN_SECONDS - TRAVEL_MS);
-  });
-
-  it.fails.each(TIMING_CHOICES.promoSeconds.filter((seconds) => seconds > 7))('on a screen whose owner keeps each promo up for %i seconds', (seconds) => {
-    expect(longest(seconds)).toBeLessThanOrEqual(TEN_SECONDS);
+describe('MT-25: a new special comes up as soon as the TV hears of it, whenever it is picked', () => {
+  it.each(TIMING_CHOICES.promoSeconds)('with each promo up for %i seconds', (promoSeconds) => {
+    const promoMs = promoSeconds * 1_000;
+    for (let picked = PICKED; picked < PICKED + promoMs; picked += 250) {
+      const restaurant = withSpecial(picked);
+      for (const heardMs of [300, 2_100, 3_300, 9_000, 39_600]) {
+        const heard = picked + heardMs;
+        const { from, until } = specialShowing(restaurant, heard, timingOf(promoSeconds));
+        expect(from).toBe(heard);
+        // Up for at least one promo's length, then the loop goes on by the clock, from the start of one of its slides.
+        expect(until - from).toBeGreaterThanOrEqual(promoMs);
+        const next = at(restaurant, until, promoSeconds);
+        expect(next.elapsedMs).toBe(0);
+        expect(next.slide.kind === 'promo' && next.slide.promo.id).not.toBe('special');
+      }
+    }
   });
 });
 
@@ -95,9 +87,8 @@ describe('MT-25 check 3: a TV between two streams', () => {
     return { versions: () => (text.match(/event: version/g) ?? []).length, retryMs: () => Number(text.match(/retry: (\d+)/)?.[1]), ended: () => ended };
   }
 
-  // The worst moment: right after a stream's last check, as the next one falls when the stream ends. Then 2 s and the 1 s to
-  // reopen use up the whole lead, so a TV on slow internet can miss the slide and wait a pass. Rare: a few picks in ten thousand.
-  it.fails('hears of a special picked right after the last check before its slide can be due', async () => {
+  // The worst moment: right after a stream's last check, as the next one falls when the stream ends.
+  it('hears in time of a special picked right after the last check of a stream', async () => {
     const { id, token, itemId } = await screen();
     const stream = listen(token);
     await vi.waitFor(() => expect(stream.versions()).toBe(1));
@@ -119,7 +110,6 @@ describe('MT-25 check 3: a TV between two streams', () => {
     await getMenusRepository().update(id, (menu) => applyEdit(menu, { type: 'set-special', itemId }, { today: localDate(new Date(), 'Asia/Kolkata'), now: new Date(), newId: () => 'x' }), new Date());
     while (second.versions() < 2 && !second.ended() && clock < 60_000) await step();
     const heard = second.versions() >= 2 ? clock - pickedAt : clock - pickedAt + second.retryMs();
-    // Its slide is due 3 seconds after the pick at the earliest; the TV still has to fetch the menu.
-    expect(heard + TRAVEL_MS).toBeLessThanOrEqual(3_000);
+    expect(heard + TRAVEL_MS).toBeLessThanOrEqual(TEN_SECONDS);
   });
 });
