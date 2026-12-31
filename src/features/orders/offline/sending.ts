@@ -12,6 +12,8 @@ const FIRST_WAIT_MS = 5_000;
 const LONGEST_WAIT_MS = 5 * 60_000;
 /** Every device in the room hears the internet come back at the same moment. */
 const SPREAD_MS = 4_000;
+/** The snapshot may take a while on a slow line. After this long we look whether there is one at all. */
+const SLOW_MS = 3_000;
 const NO_REASON = 'We couldn’t record this.';
 
 export interface Arrival {
@@ -210,7 +212,8 @@ const mayStore = (restaurantId: string): boolean => {
 
 /** False when we weren't reached. */
 async function refresh(): Promise<boolean> {
-  const answer = await refreshSnapshot(mayStore);
+  const slow = setTimeout(checkInternet, SLOW_MS);
+  const answer = await refreshSnapshot(mayStore).finally(() => clearTimeout(slow));
   if (answer === 'no-answer') {
     wait(FIRST_WAIT_MS);
     await checkInternet();

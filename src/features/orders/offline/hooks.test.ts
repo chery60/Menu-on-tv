@@ -116,6 +116,21 @@ describe('the keeper', () => {
     expect(calls).toEqual(['GET /api/studio/offline']);
   });
 
+  it('says there is no internet within 15 seconds on a line that hangs', async () => {
+    vi.stubGlobal('AbortSignal', {
+      timeout: (ms: number) => {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), ms);
+        return controller.signal;
+      },
+    });
+    vi.stubGlobal('fetch', (_: string, { signal }: RequestInit) => new Promise((__, reject) => signal?.addEventListener('abort', () => reject(new Error('timeout')))));
+    const { CounterKeeper, hasInternet } = await newTab();
+    render(createElement(CounterKeeper));
+    await pass(15_000);
+    expect(hasInternet()).toBe(false);
+  });
+
   it('sends by itself when the line is back, and stops when the page is left', async () => {
     hasLine = false;
     const { CounterKeeper, saveSale: save, readSales } = await newTab();
