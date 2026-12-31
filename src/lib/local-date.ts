@@ -35,6 +35,18 @@ export function instantAt(localTime: string, timeZone: string): number {
   return asUtc - offset(asUtc - offset(asUtc));
 }
 
+/** Reads the outlet's date and time as YYYY-MM-DD HH:mm, from midnight. Making a format is slow and using it isn't, so read a list with one. */
+export function timeReader(timeZone: string): (at: Date) => string {
+  const format = (zone: string) => new Intl.DateTimeFormat('sv-SE', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  let made: Intl.DateTimeFormat;
+  try {
+    made = format(timeZone);
+  } catch {
+    made = format(FALLBACK_TIME_ZONE);
+  }
+  return (at) => made.format(at);
+}
+
 export function localClock(now: Date, timeZone: string): LocalClock {
   const parts = (zone: string) => new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(now);
   let found: Intl.DateTimeFormatPart[];

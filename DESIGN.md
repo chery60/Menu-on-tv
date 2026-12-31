@@ -66,6 +66,15 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **Good news comes to the owner.** "Your menu is on your TV." appears above the step where the TV was connected, so the page moves to it, unless a field is in use. It asks once about today's special; "Not now" ends it for good.
 - **Hindi names have room.** A restaurant's name sits at 1.15 line height on Today, and has space above and below its line on the TV, or the vowel signs are cut off.
 
+## Sales and stock
+
+- **Where they are.** No seventh tab. Orders ends in one card of plain rows (Bills, Sales, Past orders, Setup), so today's orders keep the page. Owner-only pages say so in one sentence to staff who open the address.
+- **Sales** (`/studio/sales`, `src/features/orders/components/sales`): the answer comes first, as one Archivo figure, one sentence that compares it, and the sum behind it laid out like a paper bill. Nothing on the page is a chilli button, because nothing has to be done. Each section opens with its answer in words ("Busiest from 1 to 2 pm: ₹4,200 from 12 bills."). Money below zero is ink, with a minus.
+- **A chart is a list with bars** (`bar-rows.tsx`). Every figure is written out, and a 6px square bar in ink shows its size beside the others. Only the row the section's sentence names is chilli. No axis, legend, tooltip or chart library: a screen reader and an eye get the same words. `NamedBars` is for names that can be long, `LineBars` for hours and days.
+- **A month is a calendar** (`month-days.tsx`): seven cells across, edge to edge in its card so each is 44px wide on a 360px phone, each filled in paper 2 as high as the day was good. Weekends read straight down.
+- **Stepping through days, weeks and months** (`period-bar.tsx`): the bar is there before the figures are. An arrow with nowhere to go stays, greyed, so nothing moves under a thumb. Steps replace the page, so Back leaves in one tap.
+- **Past orders** (`/studio/orders/past`): a row a day, then a row an order, and a paid order opens its bill. Dishes get a line each, because a dish's name can have a comma in it.
+
 ## Kitchen display
 
 `/k/<link>` (`src/features/orders/components/kitchen`, `kitchen.css`). A cook with wet hands glances from two metres and knows what to make next.

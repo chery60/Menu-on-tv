@@ -35,7 +35,7 @@ No new tab. **Sales** (`/studio/sales`) opens from a card on Orders, from Bills 
 
 At the foot: "These are your own numbers, from the payments you and your staff recorded. They are not a tax report."
 
-**Download** gives the period on screen as a CSV: one row per bill and one per refund, with date, time, bill number, "Bill" or "Refund", table, order numbers, dishes, dishes total, discount, billed, cash, UPI, card and slip. Amounts are plain numbers, and refunds are below zero, so the cash, UPI and card columns add up to the page.
+**Download** gives the period on screen as a CSV: one row per bill and one per refund, with Day (the ordering day, so the rows add up to the page), Paid at (the real date and time the money was taken or given back, `2027-01-01 01:10`), bill number, "Bill" or "Refund", table, order numbers, dishes, dishes total, discount, billed, cash, UPI, card and slip. Amounts are plain numbers, and refunds are below zero, so the cash, UPI and card columns add up to the page.
 
 **States.** Nothing sold: "No sales on Tuesday 29 December." with the arrows still there and no empty charts. Loading: grey blocks. An error: "We couldn't add up your sales. Try again." and never a part of a total.
 
