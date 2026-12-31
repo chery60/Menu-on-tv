@@ -1,0 +1,95 @@
+# Billing without internet
+
+Status: approved (D9)
+Tracker: MT-115
+Surface: owner app, printed slips, kitchen display
+
+## What it is
+When the internet drops, the counter keeps taking orders and money on the device in your hand. When it is back, each sale is sent by itself, once. How it is built: [ADR-014](../architecture.md).
+
+## Who uses it
+Owners and staff at the counter, on a device that has opened an owner page with internet before. One that hasn't got the menu says so.
+
+## What it does
+**The moment the internet goes.**
+
+| Where staff are | What they see |
+| --- | --- |
+| Taking an order | "No internet" and **Carry on without internet**. The dishes, notes and table come along, even after a reload. |
+| An order was sent and got no answer | It is kept as it was sent. "The kitchen may already have it. Check before you tell them." |
+| Taking a payment | **Carry on without internet**, with the same orders ready to pay. |
+| A payment was sent and got no answer | It is kept as it was sent. "Don't take it again. It will be recorded once." |
+| Adding dishes to an order already sent | They stay on the page to save later. For food now, take a new order for the same table. |
+| Any other owner page | A "No internet" banner that opens the page for a cut. A page that gets no answer in 10 seconds goes there by itself. |
+
+**The page for a cut** says this at the top, with the time its menu and orders are from:
+- **Works:** new orders, takeaway or for a table, at the right price for the hour; payment for them and for unpaid orders from before the cut; one bill for a whole table; cash, UPI, card or a mix; discounts for those allowed; printing the amount to pay, the bill and the kitchen ticket.
+- **Doesn't work:** orders from guests' phones and the kiosk, refunds, changing or cancelling an order already saved or sent, sold out and price changes, and anything that came in after the time shown.
+
+"Saved on this device" shows only once it is. The page warns not to clear the browser's data before everything is sent.
+
+**Telling the kitchen.** Each saved order asks for one of two taps: **Print the kitchen ticket**, on this device's printer, or **I've told the kitchen**. A ticket sent to a receipt printer counts as told. After the browser's own print window, staff tap "I've told the kitchen". Until then the order stays marked. A Pay first order from before the cut asks once it is paid, as the kitchen hasn't had it.
+
+**The slip.** Every order and payment gets a reference: three letters for the device and a number, like KTP-2. No two devices share letters, and numbers never start again. The ticket shows the order's reference where its number goes. The bill shows the payment's, as "Paid, slip KTP-2", with its orders, dishes, discount, total and ways of paying, and ends: "Made without internet. The bill number comes later. Keep this slip to find it."
+
+## What happens when the internet is back
+- Sales are sent by themselves from any owner page, orders before payments. Staff see "Sending 3 sales", then "3 sales sent". The page never moves under someone taking an order: they finish, and it goes at once.
+- **As it was sold.** Prices and dishes stay as sold, even if a dish has sold out since. If the menu's price differs, the order says so. A payment is checked as of the moment it was taken, on that day's takings, so an earlier day's total can go up.
+- **The number comes now.** Orders, Bills and the kitchen display show the reference beside the real number: "Order 47, KTP-1".
+- **The kitchen.** An order it already has on its display stays as it is there. Told orders arrive as served. The rest ring as new, unless they are over 2 hours old: those arrive as served, and staff are told which, to check the guest got the food. An unpaid order stays under what is to pay.
+- **Signed out meanwhile?** "Sign in to send 3 sales." Anyone from the restaurant can.
+- **Signing out with unsent sales** warns first, wherever this browser can be signed out. The sales stay on the device.
+- **Another restaurant's sales** on the same device are never sent or shown. It says only how many wait, and to sign in to that restaurant.
+
+## Needs a look
+What we can't record waits here, with what was taken, when and how. Every owner page on that device points to it. A fault on our side doesn't land here: it is tried again by itself.
+
+| Case | What it says | What staff can do |
+| --- | --- | --- |
+| Already paid | "Order 12 is already paid, bill 31. This device also took ₹340 by UPI." | Open the bill. Give the money back if the guest paid twice. Take any rounds still unpaid in Orders. |
+| Amount changed | "Order 12 is now ₹280. You took ₹340." | Take the payment in Orders at the new amount, and settle the difference with the guest. |
+| Cancelled | "Order 12 was cancelled. You took ₹340." | Give the money back, or enter a new order if they ate. |
+| Discount not allowed | "You can't give a discount." | An owner signs in here, or allows staff discounts, then **Try again**. |
+| Anything else | "We couldn't record this", and why | **Try again** |
+
+Each one also has **It's sorted out**, which asks a second time and says the payment won't be in the takings. Nothing else removes it.
+
+## Not in this version
+A kitchen display that hears the counter without internet; seeing another device's unsent sales, so takings are short until it sends; fixing a saved order before it is sent; splitting a table's bill. No GST rule: how bills made in a cut must be numbered is question 3 for the accountant ([roadmap](../roadmap-pos.md)).
+
+## Design
+Design writes this. At a glance the owner must be able to tell: whether there is internet, what still works, how many sales wait to be sent, which orders the kitchen hasn't been told about, and what needs a look.
+
+## Data it touches
+- **On the device:** the menu, promos, tables, bill details and unpaid orders without guests' names, removed on signing out; and each unsent sale until it is sent or sorted out. A takeaway name goes with its sale.
+- **On the server:** the reference on orders and bills. Bills and payments still can't be changed or deleted.
+
+## Slices
+1. **Platform, server:** the types first, so the others can start. Then both `/api/studio/offline` routes, order and bill schemas, `settle.ts`, both stores, and the reference in what Orders, Bills and the kitchen display read.
+2. **Platform, device:** `public/counter-sw.js` and its headers, what the device keeps, sending, and the hooks the pages use, in `src/features/orders/offline/`.
+3. **Design:** `src/app/studio/offline/`, `components/offline/`, `owner-frame.tsx`, the Bills page, the sign-out warnings, the words in `print/slip.ts`, and the small hooks in `counter-order.tsx`, `take-payment.tsx`, `live-orders.tsx` and the kitchen's `ticket.tsx`.
+4. **QA:** checks from this PRD, in files of their own.
+
+## How we'll know it works
+"Off" means the device's internet is off.
+1. **A 30-minute cut:** take a takeaway and two rounds for a table, print a ticket, take one payment for the table in cash and UPI, and print the bill. Back on: each order, bill and payment is there once with its reference, and the day adds up.
+2. Go off with four dishes and a note in the order: they are all there to send. Go off with a payment open: the same orders are ready to pay.
+3. The page says what works, what doesn't and how old its menu is. A device without the menu says so.
+4. A happy hour that starts during the cut is charged from its start.
+5. The same sale sent twice, and from two tabs at once, makes one order and one bill.
+6. Lose the reply after the server saved an order, then a payment: each is kept, sent again, and there once.
+7. Two devices sell while off: no two bills share a number, and no two slips share a reference.
+8. Reload, and open a new tab, while off: the page opens with every unsent sale.
+9. An order from before the cut, paid in it, makes one bill for that order. With Pay first on, the page asks about the kitchen, and the order isn't lost for being unpaid.
+10. A table paid on two devices makes one bill. The second payment is under "Needs a look" with the first bill's number.
+11. If the kitchen ran out of a dish, or the order was cancelled, after it was paid in the cut, "Needs a look" shows what was taken and what the order is now.
+12. Staff without permission see no discount. If it is taken away during the cut, the payment waits until an owner signs in and taps Try again.
+13. A sale at 3:55 am, sent at 4:10, counts in the day before. An evening payment sent the next morning is recorded on the evening's day.
+14. An order the kitchen wasn't told about rings as new when sent within minutes. Sent over 2 hours later it doesn't ring, and staff are told which it was. An order told in the cut never rings.
+15. With the printer off, the order stays marked as not told.
+16. A dish sold out, hidden or repriced after the sale: it is recorded at the price the guest paid.
+17. Signing out with unsent sales warns, from the menu bar and when opening a kiosk. Signed in to another restaurant, none are sent or shown. Back in the first, they go.
+18. If the session ends during the cut, the page asks to sign in, then sends.
+19. With the device's clock 3 hours wrong, prices are right for the hour, and the sale has the right time and day.
+20. "It's sorted out" asks twice. A reload or a new day never removes a sale.
+21. An owner does check 1 on a phone with nobody explaining it.

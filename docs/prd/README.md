@@ -24,6 +24,7 @@ PRDs so far, in build order. List each new one here with one line on what it doe
 - [MT-107 Rush hour](mt-107-rush-hour.md) (approved): many orders at once, each taken once with its own number, and a limit on how many can wait that the owner sets.
 - [MT-111 Counter orders, bills and payments](mt-111-counter-and-bills.md) (approved): staff take orders, charge what the TV says, and take cash, UPI or card for an order or a table; no tax details until the accountant answers.
 - [MT-114 Print bills and kitchen tickets](mt-114-receipt-printing.md) (approved, not tried on a real printer): one-tap bills and automatic kitchen tickets on a Bluetooth or USB receipt printer, from the browser.
+- [MT-115 Billing without internet](mt-115-billing-without-internet.md) (approved): the counter keeps taking orders and payments in an internet cut, sends each one once when it is back, and shows what needs a look.
 - [MT-98 "Try it" on phones](mt-98-try-it-on-phones.md) (approved): the home page's live TV stays in view while an owner types on a phone.
 
 ## Format
