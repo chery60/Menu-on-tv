@@ -172,7 +172,7 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
             </div>
           </div>
         ) : (
-          <button type="button" className={`${textLink} min-h-11 text-sm`} onClick={clear}>
+          <button type="button" className={`${textLink} -mt-2 -mb-1 block min-h-11 text-sm`} onClick={clear}>
             Clear this order
           </button>
         )

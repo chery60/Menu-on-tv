@@ -168,7 +168,7 @@ interface PanelProps {
   readonly destination: Destination;
   readonly onDestination: (value: Destination) => void;
   readonly totalPaise: number;
-  /** The way to start again, under the dishes. */
+  /** The way to start again, above the dishes: whoever opens an order someone left sees it first. */
   readonly clear: ReactNode;
   /** The send buttons and what they answered: with the total, always in reach at the foot. */
   readonly children: ReactNode;
@@ -193,6 +193,7 @@ export function OrderPanel({ menu, cart, priced, onCart, busy, order, removed, o
         ) : (
           <DestinationFields tables={menu.tables} value={destination} onChange={onDestination} />
         )}
+        {clear}
         {priced.lines.length > 0 ? (
           <ul ref={lines} className="divide-y divide-hairline border-y border-hairline">
             {priced.lines.map((line) => (
@@ -202,7 +203,6 @@ export function OrderPanel({ menu, cart, priced, onCart, busy, order, removed, o
         ) : (
           <p className="border-y border-hairline py-5 text-night-soft">{order ? 'Tap dishes to add them to this order.' : 'Tap dishes to start the order.'}</p>
         )}
-        {clear}
       </div>
       <div data-order-foot className={sheetFooter}>
         <p className="mb-3 flex items-baseline justify-between gap-3">
