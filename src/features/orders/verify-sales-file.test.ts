@@ -112,12 +112,14 @@ describe.each(STORES)('the Sales download, on %s', (store) => {
 
   it.each([
     ['=1+1'], ['+91 98'], ['-chai'], ['@Home'], ['\t=1+1'], ['\n=1+1'], ['\r=1+1'], ['=HYPERLINK("http://x","y")'],
+    // Spaces before it, and the full-width signs of a Chinese or Japanese keyboard, which some spreadsheets run too.
+    [' =1+1'], ['  @Home'], ['\u00a0=1+1'], ['＝1+1'], ['＋91 98'], ['－chai'], ['＠Home'],
   ])('a dish and a table called %j open as text (14)', async (name) => {
     await books.sell({ when: '2026-12-29 08:00', sold: [{ dish: name, id: 'x', category: name, each: 10 }, chai], paid: { cash: 40 }, table: name });
     const { rows, total } = await file('?by=day&on=2026-12-29');
     expect(rows).toHaveLength(1);
     // A spreadsheet runs a cell that starts with one of these, unless it is a plain number.
-    for (const cell of rows[0]) if (!/^-?\d+(\.\d+)?$/.test(cell)) expect(cell).not.toMatch(/^[=+\-@\t\r\n]/);
+    for (const cell of rows[0]) if (!/^-?\d+(\.\d+)?$/.test(cell)) expect(cell).not.toMatch(/^\s*[=+\-@＝＋－＠\t\r\n]/);
     expect(rows[0].join('|')).toContain(name.trim().replaceAll(/\s+/g, ' ').slice(1, 4));
     expect(total('Cash')).toBe(4_000);
   });
