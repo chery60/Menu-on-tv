@@ -36,6 +36,7 @@ Design writes this part.
 A switch on each TV and one with the ordering settings. Typed numbers: the number and when it was called, deleted within an hour. The wait is worked out from times orders already have; nothing new is kept.
 
 ## Rules and edge cases
+- **An order sold without internet isn't shown.** Its guest has a paper that says KTP-1 and never heard the number it was given later, so staff call it. Staff can still type a number for it.
 - **Numbers only.** The TV is never sent a name, a dish, a table or an order's id. The keypad takes digits only, at most four, so nobody can put a phone number on the TV.
 - **Its own live message to the TV,** outside the menu's version: a ready number doesn't reload the menu or wait for the next slide. A TV still running last night's player ignores it.
 - **The kitchen takes an order back** (Undo): its number goes. Ready again, it's new again, with its own 15 minutes.
@@ -51,7 +52,7 @@ Numbers for eat-in orders that guests collect themselves (staff can call them on
 
 ## Slices
 1. **Platform:** the live message, typed numbers and their storage, the switches and actions, the average and its place on the guest's order. New `src/features/pickup/`; `src/app/api/s/[token]/events/route.ts`, `src/features/screens/` (schema, repository), `src/features/screen/live-stream.ts` and `live-player.tsx`, `src/features/orders/guest-view.ts` and `settings.ts`. The types land first.
-2. **Design:** the strip and the space it takes: `screen-stage.tsx`, `parts.tsx`, `screen.css`, `loop.ts`. After MT-29's slice 3 and the promo work, which own the same files.
+2. **Design:** the strip and the space it takes: `screen-stage.tsx`, `parts.tsx`, `screen.css`, `loop.ts`. After MT-29's slice 4 and the promo work, which own the same files.
 3. **Design:** the keypad and switches in the owner app, and the wait in `components/guest/order-copy.ts` and `status-page.tsx`. After MT-93's slice 2, which also changes the guest's page.
 
 ## How we'll know it works

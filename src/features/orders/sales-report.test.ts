@@ -112,6 +112,11 @@ describe('sales added up', () => {
     expect(comparison({ firstDay: '2026-12-21' })).toMatchObject({ kind: 'more', byPaise: 50_000, percent: null });
     const givenBack = paid(today, { kind: 'refund', paise: 1_000, businessDay: '2026-12-22', at: ist('2026-12-22T13:00').toISOString() });
     expect(comparison({ payments: [givenBack, paid(today)] })).toMatchObject({ byPaise: 51_000, percent: null, keptThenPaise: -1_000 });
+    const lastWeek = paid(today, { businessDay: '2026-12-22', at: ist('2026-12-22T13:00').toISOString() });
+    const allBack = paid(today, { kind: 'refund' });
+    const givenBackToday = paid(today, { kind: 'refund', paise: 1_000 });
+    expect(comparison({ payments: [lastWeek, paid(today), allBack] })).toMatchObject({ kind: 'less', byPaise: 50_000, percent: null, keptThenPaise: 50_000 });
+    expect(comparison({ payments: [lastWeek, paid(today), allBack, givenBackToday] })).toMatchObject({ kind: 'less', byPaise: 51_000, percent: null });
   });
 
   it('gives a renamed dish one row, under its latest name, with its sizes', () => {
@@ -172,6 +177,7 @@ describe.each(STORES)('sales, on %s', (store) => {
     const payments = Object.entries(ways ?? { cash: seenTotalPaise }).map(([method, paise]) => ({ method: method as PayMethod, paise }));
     return takePayment(cafe.restaurant, { key: generateToken(), orderIds: orders.map((entry) => entry.id), leftOutIds: [], seenTotalPaise, discount: null, payments, ...change }, true, now());
   };
+  const cancel = ({ id }: { readonly id: string }) => tap(cafe.kitchen, { type: 'cancel', orderId: id, reason: 'Never made' });
   const file = async (search: string): Promise<Response> => GET(new Request(`http://localhost:3000/studio/sales/file${search}`));
   /** Its rows, without a quoted cell's commas or line ends: the tests' dishes have neither. */
   const rows = async (search: string): Promise<readonly (readonly string[])[]> => (await (await file(search)).text()).trim().split('\r\n').map((row) => row.split(',').map((cell) => cell.replace(/^"|"$/g, '').replaceAll('""', '"')));
@@ -195,6 +201,7 @@ describe.each(STORES)('sales, on %s', (store) => {
     setClock('2026-12-28T08:00:00Z');
     const monday = await order('biryani, 2 chai');
     await pay([monday], { cash: 11_000, upi: 20_000 });
+    await cancel(monday);
     setClock('2026-12-29T08:00:00Z');
     expect((await tap(cafe.kitchen, { type: 'refunded', orderId: monday.id, amountPaise: monday.totalPaise, method: 'upi' })).status).toBe(200);
     setClock('2026-12-30T08:00:00Z');
@@ -253,7 +260,6 @@ describe.each(STORES)('sales, on %s', (store) => {
     await pay([taken], { upi: 2_700 }, { discount: { kind: 'percent', value: 10, reason: 'Friend of the owner' } });
     const paid = await order('dosa');
     await pay([paid], { cash: 2_050, card: 9_950 });
-    await tap(cafe.kitchen, { type: 'refunded', orderId: paid.id, amountPaise: paid.totalPaise, method: 'cash' });
 
     const response = await file('?by=month');
     expect(response.headers.get('content-type')).toBe('text/csv; charset=utf-8');
@@ -275,6 +281,7 @@ describe.each(STORES)('sales, on %s', (store) => {
     const paid = await order('dosa');
     await pay([paid]);
     await getOrdersRepository().change(cafe.id, [paid.id], (current) => ({ ...current, payment: current.payment && { ...current.payment, slip: 'KTP-9' } }), now());
+    await cancel(paid);
     setClock('2027-01-20T08:00:00Z');
     await tap(cafe.kitchen, { type: 'refunded', orderId: paid.id, amountPaise: paid.totalPaise, method: 'cash' });
     // The bill is older than the range and the 8 days before it.

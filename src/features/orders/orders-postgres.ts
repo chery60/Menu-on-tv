@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { DocumentClient, DocumentPool } from '@/lib/document-store';
-import { BusyError, Lanes } from '@/lib/lanes';
+import { Lanes } from '@/lib/lanes';
 import { logger } from '@/lib/logger';
+import { inTransaction } from '@/lib/transaction';
 import { billPaymentSchema, billSchema, type Bill, type BillPayment } from './bill';
 import type { CheckIns } from './board';
 import type { OrderingDay } from './day';
@@ -19,16 +20,6 @@ const SWEEP_BATCH = 200;
  * always find one of the pool's ten connections free.
  */
 const lanes = new Lanes({ width: 6, depth: 100, waitMs: 6_000 });
-
-/** How long a write waits for a row or the restaurant's lock, and for any one query, before it gives up and says busy. */
-const BEGIN = `BEGIN; SET LOCAL lock_timeout = '4s'; SET LOCAL statement_timeout = '8s'`;
-
-/** How long a write waits for a connection to the database. */
-const CONNECT_MS = 4_000;
-
-/** Postgres gave up before anything was saved: a lock or a query took too long, two writes crossed, or it has no room for another connection. */
-const GAVE_UP: ReadonlySet<unknown> = new Set(['55P03', '57014', '40P01', '40001', '53300']);
-const gaveUp = (error: unknown): boolean => error instanceof Error && 'code' in error && GAVE_UP.has(error.code);
 
 /** Reads show what the clock did without it, so the clean-up only has to run now and then. The hourly function does all of it. */
 const SWEEP_EVERY_MS = 60_000;
@@ -120,7 +111,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
   async owed(restaurantId: string, now: Date): Promise<readonly Order[]> {
     // Narrowed here to the paid orders that lost something; `refundPaise` says what is still owed.
     const { rows } = await this.pool.query(
-      `SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at IS NOT NULL AND body->>'paidAt' IS NOT NULL AND (body->>'state' <> 'completed' OR body->'lines' @> '[{"state":"unavailable"}]')`,
+      `SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at IS NOT NULL AND body->>'paidAt' IS NOT NULL AND (body->>'state' = 'cancelled' OR body->'lines' @> '[{"state":"unavailable"}]')`,
       [restaurantId],
     );
     return rows.map((row) => tick(toOrder(row), now)).filter((order) => refundPaise(order) > 0);
@@ -291,46 +282,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
 
   /** One at a time per restaurant on this server; the locks above hold across servers. A `BusyError` means nothing was saved. */
   private transaction<R>(lane: string, run: (client: DocumentClient) => Promise<R>): Promise<R> {
-    return lanes.run(lane, async () => {
-      try {
-        return await this.commit(run);
-      } catch (error) {
-        throw gaveUp(error) ? new BusyError({ cause: error }) : error;
-      }
-    });
-  }
-
-  /** A connection, or a `BusyError` when none comes: waiting for one would hold this restaurant's place in line for good. */
-  private async connect(): ReturnType<DocumentPool['connect']> {
-    const asked = this.pool.connect();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new BusyError()), CONNECT_MS);
-    });
-    try {
-      return await Promise.race([asked, late]);
-    } catch (error) {
-      // One that comes after all goes straight back.
-      asked.then((client) => client.release(), () => undefined);
-      throw error;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  private async commit<R>(run: (client: DocumentClient) => Promise<R>): Promise<R> {
-    const client = await this.connect();
-    try {
-      await client.query(BEGIN);
-      const result = await run(client);
-      await client.query('COMMIT');
-      return result;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
-      throw error;
-    } finally {
-      client.release();
-    }
+    return lanes.run(lane, () => inTransaction(this.pool, run));
   }
 }
 

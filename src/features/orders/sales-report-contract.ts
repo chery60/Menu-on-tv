@@ -66,7 +66,7 @@ export type SalesComparison =
       readonly kind: 'more' | 'less' | 'same';
       /** How much more or less, never below zero. */
       readonly byPaise: number;
-      /** `byPaise` as whole percent of what was kept then, never below zero. Null when that was zero or less. */
+      /** `byPaise` as whole percent of what was kept then, never below zero. Null when what was kept in either period is zero or less. */
       readonly percent: number | null;
       readonly keptThenPaise: number;
       /** The whole period before this one. */
