@@ -84,6 +84,8 @@ export interface OrderingSetup {
   readonly upi: Upi | null;
   /** False: `saveUpiAction` only removes one, so the form says `UPI_LOCKED` instead of showing its fields. */
   readonly canSetUpi: boolean;
+  /** "Tell guests how long it takes", on their page and on the TVs. */
+  readonly tellWait: boolean;
 }
 
 export interface OrderRow {
@@ -134,7 +136,7 @@ export interface OrderingActions {
   turnOnOrderingAction(tableCount: number): Promise<ActionState>;
   /** Staff may only switch between on and paused; everything else here is for owners. */
   setOrderingModeAction(mode: OrderingMode): Promise<ActionState>;
-  updateOrderingAction(changes: { dineIn?: boolean; takeaway?: boolean; payFirst?: boolean; startNumber?: number; maxWaiting?: number }): Promise<ActionState>;
+  updateOrderingAction(changes: { dineIn?: boolean; takeaway?: boolean; payFirst?: boolean; startNumber?: number; maxWaiting?: number; tellWait?: boolean }): Promise<ActionState>;
   /** One name ("Terrace 2") or a range ("Tables 13 to 20"). */
   addTablesAction(typed: string): Promise<ActionState>;
   renameTableAction(tableId: string, name: string): Promise<ActionState>;

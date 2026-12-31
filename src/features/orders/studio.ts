@@ -54,7 +54,7 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
     requestOrigin(),
   ]);
   const on = displaysOn(ordering, checkIns, now.getTime());
-  const { mode, dineIn, takeaway, payFirst, startNumber, maxWaiting, testOrderDone, bill, staffDiscounts, upi } = ordering;
+  const { mode, dineIn, takeaway, payFirst, startNumber, maxWaiting, testOrderDone, bill, staffDiscounts, upi, tellWait } = ordering;
   return {
     mode,
     dineIn,
@@ -66,6 +66,7 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
     staffDiscounts,
     upi,
     canSetUpi: !anyoneCanSignIn(),
+    tellWait,
     defaultPrepMinutes: DEFAULT_PREP_MINUTES,
     hasMenu: menu.categories.some((category) => category.items.some((item) => !item.hidden)),
     kitchenOn: on.length > 0,

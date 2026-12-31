@@ -133,6 +133,11 @@ export interface GuestOrder {
   readonly pushKey: string | null;
   /** Paying by UPI (MT-93). Only on an order that can be paid now; we never know whether the guest did. */
   readonly upi?: GuestUpi;
+  /**
+   * About when it will be ready, while the kitchen has it, from how long orders really take (MT-41). Past that time: "Taking
+   * a little longer than usual." Null when we can't say yet; not set when there is nothing to say.
+   */
+  readonly readyAround?: string | null;
 }
 
 export interface BoardLine {

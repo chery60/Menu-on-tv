@@ -120,6 +120,8 @@ Prices are integers in paise. Every query is scoped to a restaurant through one 
 - **Decision:** SSE for "version changed", plus a 60-second heartbeat that returns the current version.
 - **Consequences:** updates in seconds when the socket is healthy, within a minute when it isn't, and the heartbeat doubles as screen health.
 - **Limits:** bundle, events and heartbeat are rate-limited per TV link, with a high per-address ceiling only to slow anyone guessing links. Per-address limits alone starved TVs behind one router in testing.
+- **Ready numbers (1 January 2027, MT-40):** the same stream has a second event, `pickup`, for screens that show ready numbers: numbers, times and one wait, on every connect and whenever they change. It is outside the bundle's version, so a ready number never reloads the menu, and an older player ignores it. The TV takes numbers down by its own clock. Numbers staff type live in the `screens` document, which each check reads anyway.
+- **Measured:** five TVs of one restaurant, a restaurant with 6,000 orders and Postgres on the same machine. A check costs 20 document reads with ready numbers off. On, it adds one read of the open orders, shared by all five (0.9 ms, 34 KB with 30 orders open), and when five or more orders are cooking, one of the settings and, every 10 seconds, one of the last 60 orders handed over (0.9 ms, 67 KB). The five TVs' check took 2.2 ms with it off and 3.1 ms with it on and busy.
 
 ### ADR-005: The production player is a separate small bundle
 - **Context:** ScreenCloud's web player ships about 1 MB of JavaScript (observed); weak TV browsers struggle.

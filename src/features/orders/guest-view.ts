@@ -12,6 +12,7 @@ import { dealsServed, servedNow } from './served';
 import { isUnpaid } from './settle';
 import type { Device, Ordering, Place } from './settings';
 import { upiAmount, upiLink, type Upi } from './upi';
+import { isInKitchen } from './wait';
 
 /** What a guest's phone and a kiosk see: the menu they can order from, and their own order. Pure. */
 
@@ -58,9 +59,6 @@ export function readService(ordering: Ordering, source: GuestSource, input: Pick
 }
 
 export const sourceIdOf = (source: GuestSource): string => (source.kind === 'kiosk' ? source.device.id : source.place.id);
-
-/** The kitchen has it and hasn't finished it. */
-const isInKitchen = (order: Order): boolean => order.queuedAt !== null && (order.state === 'placed' || order.state === 'preparing');
 
 const ROUND_TO = 5;
 /** Rounded down to fives, so a short queue says nothing and the menu's version doesn't change with every order. */
@@ -115,18 +113,23 @@ function ordersAhead(order: Order, open: readonly Order[]): number | null {
 /** Asked for money once the kitchen has started it, or at once when it is paid for first. Before that the guest can still cancel. */
 export const canPayByUpi = (order: Order): boolean => isUnpaid(order) && order.totalPaise > 0 && (isAwaitingPayment(order) || order.state !== 'placed');
 
-function guestUpi(order: Order, { upi, timeZone }: PayTo): GuestUpi | null {
+function guestUpi(order: Order, { upi, timeZone }: GuestExtras): GuestUpi | null {
   const link = upi && canPayByUpi(order) ? upiLink({ upi, orders: [order], table: null, timeZone, paise: order.totalPaise, mode: 'link' }) : null;
   return upi && link ? { id: upi.id, amount: upiAmount(order.totalPaise), link } : null;
 }
 
-export interface PayTo {
+const readyAround = (queuedAt: string, minutes: number): string => new Date(Date.parse(queuedAt) + minutes * 60_000).toISOString();
+
+export interface GuestExtras {
   readonly upi: Upi | null;
   readonly timeZone: string;
+  /** How long orders take now: null when we can't say, not set when the restaurant doesn't tell guests. */
+  readonly averageMinutes?: number | null;
 }
 
-export function guestOrder(restaurant: string, order: Order, open: readonly Order[], pushKey: string | null, payTo: PayTo | null = null): GuestOrder {
-  const upi = payTo && guestUpi(order, payTo);
+export function guestOrder(restaurant: string, order: Order, open: readonly Order[], pushKey: string | null, extras: GuestExtras | null = null): GuestOrder {
+  const upi = extras && guestUpi(order, extras);
+  const average = extras?.averageMinutes;
   const content = {
     restaurant,
     number: order.number,
@@ -146,6 +149,7 @@ export function guestOrder(restaurant: string, order: Order, open: readonly Orde
     readyAt: order.readyAt,
     pushKey: isOver(order.state) ? null : pushKey,
     ...(upi ? { upi } : {}),
+    ...(average !== undefined && order.queuedAt && isInKitchen(order) ? { readyAround: average === null ? null : readyAround(order.queuedAt, average) } : {}),
   };
   return { version: versionOf(content), ...content };
 }

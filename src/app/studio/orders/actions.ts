@@ -36,6 +36,7 @@ const optionsSchema = z.object({
   dineIn: z.boolean().optional(),
   takeaway: z.boolean().optional(),
   payFirst: z.boolean().optional(),
+  tellWait: z.boolean().optional(),
   startNumber: z.number({ error: 'Use a whole number.' }).int({ error: 'Use a whole number.' }).min(1, { error: 'Start from 1 or more.' }).max(ORDERING_LIMITS.startNumber, { error: `Start from ${ORDERING_LIMITS.startNumber} or less.` }).optional(),
   maxWaiting: z.number({ error: 'Use a whole number.' }).int({ error: 'Use a whole number.' }).min(MIN_WAITING, { error: waitingMessage }).max(ORDERING_LIMITS.maxWaiting, { error: waitingMessage }).optional(),
 });
@@ -87,7 +88,7 @@ export async function setOrderingModeAction(mode: OrderingMode): Promise<ActionS
   });
 }
 
-export async function updateOrderingAction(changes: { dineIn?: boolean; takeaway?: boolean; payFirst?: boolean; startNumber?: number; maxWaiting?: number }): Promise<ActionState> {
+export async function updateOrderingAction(changes: { dineIn?: boolean; takeaway?: boolean; payFirst?: boolean; startNumber?: number; maxWaiting?: number; tellWait?: boolean }): Promise<ActionState> {
   return changeSetup('orders.options_failed', optionsSchema, changes, (ordering, options) => ({ ...ordering, ...options }), 'Saved.');
 }
 
