@@ -601,6 +601,111 @@ describe.each(STORES)('a shift and the cash in the drawer, on %s', (store) => {
     expect(await result()).toMatchObject({ takenOut: [], expectedPaise: 0 });
   });
 
+  describe('starting over a shift from an earlier day that nobody counted', () => {
+    /** 4 am on the 30th, when the ordering day turns over. The shifts here start at 8 pm on the 29th. */
+    const FOUR = Date.parse('2026-12-29T22:30:00.000Z');
+    const over = (id: string, cashPaise = 5_000, key = generateToken()) => shifts.startShiftAction({ key, cashPaise, over: id });
+    const rows = async () => (await as(owner, async () => loadShifts(await access(), null)))?.shifts.map(({ shiftId: id, isOver, counted }) => [id, isOver, counted?.countedPaise ?? null]);
+    const lastNight = async (): Promise<string> => {
+      setClock(START + 7 * HOUR);
+      await must(as(asha, () => start(10_000)));
+      await sell(['dosa'], { cash: 12_000 });
+      return shiftId();
+    };
+
+    it('works from 4 am and not a moment before, and only when it is named', async () => {
+      const id = await lastNight();
+      setClock(FOUR - 1);
+      expect(await drawer()).toMatchObject({ status: 'open', isFromBefore: false });
+      expect(await over(id)).toMatchObject({ status: 'error', isStale: true });
+      setClock(FOUR);
+      expect(await drawer()).toMatchObject({ status: 'open', isFromBefore: true });
+      expect(await start(5_000)).toMatchObject({ status: 'error', isStale: true });
+      for (const wrong of ['nobody', '', 'x'.repeat(65)]) expect((await over(wrong)).status).toBe('error');
+      expect(await rows()).toEqual([[id, false, null]]);
+      await must(over(id));
+      expect(await drawer()).toMatchObject({ status: 'open', startPaise: 5_000, isFromBefore: false });
+    });
+
+    it('never passes over one from today, however long it has been open or who asks', async () => {
+      setClock(FOUR);
+      await must(start(100));
+      const id = await shiftId();
+      for (const hours of [0, 12, 17, 23.99]) {
+        setClock(FOUR + hours * HOUR);
+        for (const token of [owner, asha]) expect(await as(token, () => over(id))).toMatchObject({ status: 'error', isStale: true });
+      }
+      expect(await rows()).toEqual([[id, false, null]]);
+    });
+
+    it('stays in the owner’s list as never counted, for good, with no figure and nothing added to it', async () => {
+      const id = await lastNight();
+      setClock(FOUR + HOUR);
+      await must(as(ravi, () => over(id)));
+      const next = await shiftId();
+      const refused = [
+        await shifts.countShiftAction({ key: generateToken(), shiftId: id, countedPaise: 22_000, onDevice: CLEAR }),
+        await shifts.moveCashAction({ key: generateToken(), shiftId: id, kind: 'out', paise: 100, reason: 'Milk' }),
+        await shifts.endShiftAction({ key: generateToken(), shiftId: id, count: 1, staysPaise: 0, why: '' }),
+        await over(id),
+      ];
+      expect(refused.map(({ status, isStale }) => [status, isStale])).toEqual(Array.from({ length: 4 }, () => ['error', true]));
+      expect(await rows()).toEqual([[next, false, null], [id, true, null]]);
+      expect(await loadShift(await access(), id)).toBeNull();
+      // Its cash isn't in the new shift, and the list doesn't say what it was.
+      pass(1);
+      await must(count(5_000));
+      expect(await result()).toMatchObject({ startPaise: 5_000, takenPaise: 0, expectedPaise: 5_000, latePaise: 0 });
+      await must(finish(5_000));
+      setClock(FOUR + 20 * 24 * HOUR);
+      expect(await rows()).toEqual([[next, false, 5_000], [id, true, null]]);
+      const list = await as(owner, async () => loadShifts(await access(), null));
+      expect(whose(list?.shifts[1].startedBy)).toBe('Asha');
+      expect(whose(list?.shifts[0].startedBy)).toBe('Ravi');
+    });
+
+    it('is refused for one that was counted, even once: a count is never passed over as if there were none', async () => {
+      const id = await lastNight();
+      setClock(FOUR + HOUR);
+      await must(count(21_000));
+      expect(await over(id)).toMatchObject({ status: 'error', isStale: true });
+      expect(await drawer()).toMatchObject({ status: 'counted', result: { expectedPaise: 22_000, countedPaise: 21_000 } });
+      await must(start(0));
+      expect((await rows())?.[1]).toEqual([id, true, 21_000]);
+    });
+
+    it('at the same moment as its count: the count is kept and the start refused, or the other way round and the one counting is told', async () => {
+      for (let day = 0; day < 6; day += 1) {
+        setClock(START + 7 * HOUR + day * 24 * HOUR);
+        await must(start(0));
+        const id = await shiftId();
+        setClock(FOUR + HOUR + day * 24 * HOUR);
+        const counting = () => shifts.countShiftAction({ key: generateToken(), shiftId: id, countedPaise: 700, onDevice: CLEAR });
+        const both = day % 2 ? await Promise.all([counting(), over(id)]) : (await Promise.all([over(id), counting()])).toReversed();
+        const [counted, started] = both.map(({ status }) => status === 'ok');
+        expect(counted).toBe(!started);
+        expect(both.find(({ status }) => status === 'error')).toMatchObject({ isStale: true, message: expect.any(String) });
+        expect((await rows())?.find(([one]) => one === id)).toEqual([id, started, counted ? 700 : null]);
+        if (started) await must(count(5_000));
+      }
+    });
+
+    it('sent twice or by two people at once starts one, and another restaurant’s can’t be named', async () => {
+      const id = await lastNight();
+      setClock(FOUR + HOUR);
+      const other = await openCafe();
+      await as(other.token, async () => {
+        expect((await over(id)).status).toBe('error');
+        expect((await drawer()).status).toBe('none');
+      });
+      const key = generateToken();
+      const replies = await Promise.all([over(id, 5_000, key), over(id, 5_000, key), as(ravi, () => over(id, 7_000))]);
+      expect(replies.filter(({ status }) => status === 'error').length).toBeGreaterThan(0);
+      expect(await rows()).toHaveLength(2);
+      expect((await rows())?.[1]).toEqual([id, true, null]);
+    });
+  });
+
   if (store === 'Postgres') {
     it('nothing recorded can be changed or taken away', async () => {
       await must(start(100));
