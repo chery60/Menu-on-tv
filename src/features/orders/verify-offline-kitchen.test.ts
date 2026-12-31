@@ -215,8 +215,7 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(ticketOf(await board(), number).cooking).toBe(true);
     });
 
-    // Finding (31 Dec 2026): its ticket, its bill and the page called it KTP-1, but only our number is anywhere once it is sent.
-    it.fails.each([
+    it.each([
       ['waiting, not told', false, false],
       ['started, not told', true, false],
       ['started, told', true, true],
