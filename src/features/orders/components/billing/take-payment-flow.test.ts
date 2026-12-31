@@ -55,13 +55,13 @@ const isMain = (name: string): boolean => screen.getByRole('button', { name, hid
 
 describe('after a refusal', () => {
   const REFUSAL = 'Table 4 has another order, 2. Check the new total, then take the payment.';
-  const refused = async (orders = [row(1)]) => {
-    const props = { title: 'Payment', slips: new Map(), canDiscount: true, take: vi.fn().mockResolvedValue({ status: 'error', message: REFUSAL }) as never, loadSlip: vi.fn(), onClose: vi.fn(), onLeave: vi.fn() };
+  const refused = async (orders = [row(1)], message = REFUSAL) => {
+    const props = { title: 'Payment', slips: new Map(), canDiscount: true, take: vi.fn().mockResolvedValue({ status: 'error', message }) as never, loadSlip: vi.fn(), onClose: vi.fn(), onLeave: vi.fn() };
     const { rerender } = render(createElement(TakePayment, { ...props, orders }));
     tap('Cash');
     fireEvent.change(screen.getByLabelText(/Cash they gave, to work out/), { target: { value: '500' } });
     tap(/^Record/);
-    await screen.findByText(REFUSAL);
+    await screen.findByText(message);
     await screen.findByRole('button', { name: 'Show what changed', hidden: true });
     return (now: OrderRow[]): void => rerender(createElement(TakePayment, { ...props, orders: now }));
   };
@@ -84,7 +84,7 @@ describe('after a refusal', () => {
     tap('Show what changed');
     await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
     refresh([row(1), row(2)]);
-    const news = await screen.findByText('This is the new total, ₹200. It was ₹100.');
+    const news = await screen.findByText('Table 4 has another order, 2. This is the new total, ₹200. It was ₹100.');
     expect(news.closest('[role=status]')).toBeTruthy();
     expect(document.activeElement).toBe(news);
     expect(screen.queryByText(REFUSAL)).toBeNull();
@@ -98,8 +98,19 @@ describe('after a refusal', () => {
   it('says that the total is still the same, and why it was refused', async () => {
     await refused();
     tap('Show what changed');
-    await screen.findByText(`${REFUSAL} The total is still ₹100.`);
+    await screen.findByText('Table 4 has another order, 2. The total is still ₹100.');
     expect(isMain('Record ₹100')).toBe(true);
+  });
+
+  it.each([
+    ['Order 1 is already paid. Open Bills to see how.', 'Order 1 is already paid. Open Bills to see how. This is the new total, ₹100. It was ₹200.'],
+    ['The total is now ₹100. Check it, then tap again.', 'This is the new total, ₹100. It was ₹200.'],
+  ])('keeps why it was refused, not what to check: %s', async (message, news) => {
+    const refresh = await refused([row(1), row(2)], message);
+    tap('Show what changed');
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    refresh([row(2)]);
+    await screen.findByText(news);
   });
 
   it('says that it is getting it, and keeps the button when it can’t', async () => {

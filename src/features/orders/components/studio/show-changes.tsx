@@ -38,8 +38,12 @@ export function useChanges(): Changes {
   };
 }
 
-/** What is true once the page is up to date. When the total is the same, why it was refused is all there is to say. */
-export const totalNews = (message: string, beforePaise: number, nowPaise: number): string => (nowPaise === beforePaise ? `${message} The total is still ${rupees(nowPaise)}.` : `This is the new total, ${rupees(nowPaise)}. It was ${rupees(beforePaise)}.`);
+/** What a refusal says to look at, which is on the page by then. Why it was refused stays true. */
+const TO_CHECK = /(?:^(?:This order|The total) is now \S+ )?Check (?:the new total|it), then [^.]+\.$/;
+
+/** What is true once the page is up to date. */
+export const totalNews = (message: string, beforePaise: number, nowPaise: number): string =>
+  `${message.replace(TO_CHECK, '')} ${nowPaise === beforePaise ? `The total is still ${rupees(nowPaise)}.` : `This is the new total, ${rupees(nowPaise)}. It was ${rupees(beforePaise)}.`}`.replace(/\s+/g, ' ').trim();
 
 /** Why it was refused and the way to see what changed, above the button for the old amount. `news`: what to say instead once that is on the page. */
 export function ShowChanges({ changes: { stage, isLoading, show }, message, news }: { readonly changes: Changes; readonly message: string; readonly news: string | null }) {

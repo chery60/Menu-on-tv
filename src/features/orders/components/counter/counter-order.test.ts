@@ -338,13 +338,27 @@ describe('while something is typed, whatever the line does', () => {
     tap('Show what changed');
     await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
     rerender(page(action, order, priced(4_000)));
-    const news = await screen.findByText(`This is the new total, ${totals}`);
+    const news = await screen.findByText(`This order or its prices just changed. This is the new total, ${totals}`);
     expect(document.activeElement).toBe(news);
     expect(screen.queryByText(/Check the new total/)).toBeNull();
     expect(buttons('Show what changed')).toHaveLength(0);
     expect(isMain(send)).toBe(true);
     tap('One more Chai');
     expect(screen.queryByText(/This is the new total/)).toBeNull();
+  });
+
+  it('still says why a dish it took off is back', async () => {
+    const STARTED = 'The kitchen has already started Idli, so it stays on the order.';
+    const action = vi.fn().mockResolvedValue({ status: 'error', message: STARTED });
+    const { rerender } = show(action, open);
+    tap(/Veg ?Chai/);
+    tap('Take off Idli');
+    tap('Save the order');
+    await screen.findByRole('button', { name: 'Show what changed' });
+    tap('Show what changed');
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    rerender(page(action, { ...open, lines: [{ ...open.lines[0], state: 'cooking' }] }));
+    await screen.findByText(`${STARTED} This is the new total, ₹90. It was ₹30.`);
   });
 
   it('says so by itself for a new order once this device has the newer menu', async () => {
