@@ -340,6 +340,22 @@ describe('the permission table and the app', () => {
     table.allows = [permission];
     expect(await isTurnedAway(entryOf(entry))).toBe(false);
   });
+
+  const actionNames = [...new Set(asking.filter(([entry]) => entry.startsWith('action')).map(([entry]) => entry.split(' ')[1]))];
+  it.each(actionNames)('%s tells someone signed out just that, whatever they sent', async (name) => {
+    session.token = null;
+    const { [name]: run } = await load(found.find((entry) => entry.name === name)?.file ?? '');
+    expect(await (run as (...args: readonly unknown[]) => Promise<unknown>)(null, null)).toMatchObject({ message: 'You’ve been signed out. Sign in again, then try again.' });
+  });
+
+  it.each(asking.map(([entry]) => entry).filter((entry) => entry.startsWith('route')))('%s says apart who is signed out and who may not', async (wanted) => {
+    const { file, name } = entryOf(wanted);
+    const { [name]: run } = await load(file);
+    const status = async (): Promise<number> => (await (run as (request: Request) => Promise<Response>)(new Request('http://localhost:3000/', { method: name, headers: { origin: 'http://localhost:3000' } }))).status;
+    expect(await status()).toBe(403);
+    session.token = null;
+    expect(await status()).toBe(401);
+  });
 });
 
 /** What is asked further in, about the order or the money itself. */

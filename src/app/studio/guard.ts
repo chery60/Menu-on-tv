@@ -23,12 +23,12 @@ export const TRY_AGAIN = 'Something went wrong. Try again.';
 
 export const failed = (message: string): ActionState => ({ status: 'error', message });
 
-export type Gate = { readonly ok: true; readonly access: RestaurantAccess } | { readonly ok: false; readonly message: string };
+export type Gate = { readonly ok: true; readonly access: RestaurantAccess } | { readonly ok: false; readonly message: string; /** For a route: signed out, or signed in and not allowed. A device keeps different things for each. */ readonly status: 401 | 403 };
 
 export async function gate(permission: Permission): Promise<Gate> {
   const access = await currentAccess();
-  if (!hasRestaurant(access)) return { ok: false, message: SIGN_IN_AGAIN };
-  if (!may(access.role, permission)) return { ok: false, message: OWNERS_ONLY };
+  if (!hasRestaurant(access)) return { ok: false, message: SIGN_IN_AGAIN, status: 401 };
+  if (!may(access.role, permission)) return { ok: false, message: OWNERS_ONLY, status: 403 };
   return { ok: true, access };
 }
 

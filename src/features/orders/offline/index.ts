@@ -17,7 +17,7 @@
  *   const { paying, recorded } = useSales();  payments a live page of this browser sent: without an answer yet, and answered but newer than
  *                                            the orders here. Neither has a slip. Their orders aren't to pay ("Being paid here"), and
  *                                            `paying` counts among what isn't sent. A refused one is gone at once.
- *   const { isSending, total, arrived, isSignedOut, unkept } = useSending();
+ *   const { isSending, total, arrived, isSignedOut, isNotAllowed, unkept } = useSending();
  *                                            "Sending {total} sales", "{arrived.length} sales sent", "Sign in to send {waiting.length} sales".
  *                                            `unkept`: the ids in `paying` whose page is gone and that there is no room to keep as a sale.
  *                                            Someone has to write them down. They are sent from their note, and one we

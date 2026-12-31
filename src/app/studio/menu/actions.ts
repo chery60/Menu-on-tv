@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { EDIT_NEEDS, type Permission } from '@/features/accounts/permissions';
 import type { RestaurantAccess } from '@/features/accounts/session';
-import { applyEdit, applyImport, menuPhotos, setPhoto, type EditContext } from '@/features/menu/edit';
+import { applyEdit, applyImport, MenuEditError, menuPhotos, setPhoto, type EditContext } from '@/features/menu/edit';
 import type { ImportedItem } from '@/features/menu/import';
 import { MENU_PHOTO_LIMITS, toImportedItems } from '@/features/menu/photo-import';
 import { canReadMenuPhotos, MenuPhotoError, readMenuPhoto } from '@/features/menu/photo-reader';
@@ -21,7 +21,8 @@ import type { MenuResult } from './menu-result';
 
 /** Menu changes from the editor and the Today page. What each needs is in `permissions.ts`. */
 
-const itemId = z.string().min(1).max(64);
+const NO_ITEM = { error: 'Choose an item.' };
+const itemId = z.string(NO_ITEM).min(1, NO_ITEM).max(64, NO_ITEM);
 
 function editContext(access: RestaurantAccess, now: Date, onNewId?: (id: string) => void): EditContext {
   return {
@@ -69,20 +70,24 @@ async function changeMenu(permission: Permission, event: string, change: (menu: 
   }
 }
 
+/** What was sent, read once we know who sent it. */
+function readSent<T>(sent: z.ZodSafeParseResult<T>, otherwise: string): T {
+  if (!sent.success) throw new MenuEditError(sent.error.issues[0]?.message ?? otherwise);
+  return sent.data;
+}
+
 export async function editMenuAction(input: unknown): Promise<MenuResult> {
+  // What it needs depends on what it is. Anything we can't read is answered to whoever may do the least of them.
   const parsed = menuEditSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, menu: null, message: parsed.error.issues[0]?.message ?? 'Check what you typed and try again.' };
   let created: string | undefined;
-  return changeMenu(EDIT_NEEDS[parsed.data.type], 'menu.edit_failed', (menu, access, now) => applyEdit(menu, parsed.data, editContext(access, now, (id) => (created = id))), {
-    createdId: () => (parsed.data.type === 'add-item' ? created : undefined),
+  return changeMenu(parsed.success ? EDIT_NEEDS[parsed.data.type] : 'menu.sold-out', 'menu.edit_failed', (menu, access, now) => applyEdit(menu, readSent(parsed, 'Check what you typed and try again.'), editContext(access, now, (id) => (created = id))), {
+    createdId: () => (parsed.data?.type === 'add-item' ? created : undefined),
   });
 }
 
 /** Dishes the owner pasted or uploaded and checked, saved as one change so TVs never show half an import. */
 export async function importMenuAction(input: unknown): Promise<MenuResult> {
-  const parsed = menuImportSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, menu: null, message: parsed.error.issues[0]?.message ?? 'Check the dishes and try again.' };
-  return changeMenu('menu.edit', 'menu.import_failed', (menu, access, now) => applyImport(menu, parsed.data, editContext(access, now)));
+  return changeMenu('menu.edit', 'menu.import_failed', (menu, access, now) => applyImport(menu, readSent(menuImportSchema.safeParse(input), 'Check the dishes and try again.'), editContext(access, now)));
 }
 
 export async function startFromSampleAction(): Promise<MenuResult> {
@@ -113,9 +118,7 @@ export async function uploadPhotoAction(form: FormData): Promise<MenuResult> {
 }
 
 export async function removePhotoAction(id: unknown): Promise<MenuResult> {
-  const target = itemId.safeParse(id);
-  if (!target.success) return { ok: false, menu: null, message: 'Choose an item.' };
-  return changeMenu('menu.edit', 'menu.photo_remove_failed', (menu, _access, now) => setPhoto(menu, target.data, null, now).menu);
+  return changeMenu('menu.edit', 'menu.photo_remove_failed', (menu, _access, now) => setPhoto(menu, readSent(itemId.safeParse(id), NO_ITEM.error), null, now).menu);
 }
 
 /** Each photo costs a model call, so one restaurant reads at most this many a day (a menu is a few photos). */

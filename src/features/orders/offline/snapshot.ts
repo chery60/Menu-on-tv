@@ -54,8 +54,11 @@ export const forgetOldNotes = (): void => trim((kept) => ({ ...kept, snapshot: {
 /** We said nobody is signed in: the menu stays, to sell from in a cut, but not what only someone signed in may see or do. Without its tag, so the next sign-in gets all of it again. */
 export const keepOnlyMenu = (): void => trim(({ snapshot }) => ({ etag: null, snapshot: { ...snapshot, unpaid: [], canDiscount: false, isOwner: false } }));
 
+/** Someone is signed in who may not sell. Nothing the device has goes, but they don't get the rights of whoever was here before. Without its tag, as above. */
+const keepWithoutRights = (): void => trim(({ snapshot }) => ({ etag: null, snapshot: { ...snapshot, canDiscount: false, isOwner: false } }));
+
 /** `current`: this device has what we have now. `kept`: we were reached, but there was no room for it, so the old copy stays. */
-export type Refreshed = 'current' | 'kept' | 'signed-out' | 'fault' | 'no-answer';
+export type Refreshed = 'current' | 'kept' | 'signed-out' | 'not-allowed' | 'fault' | 'no-answer';
 
 /** Asks for the snapshot again and learns the time. */
 export async function refreshSnapshot(): Promise<Refreshed> {
@@ -75,6 +78,10 @@ export async function refreshSnapshot(): Promise<Refreshed> {
   if (response.status === 401) {
     keepOnlyMenu();
     return 'signed-out';
+  }
+  if (response.status === 403) {
+    keepWithoutRights();
+    return 'not-allowed';
   }
   const time = Date.parse(response.headers.get(SERVER_TIME_HEADER) ?? '');
   const fresh = offlineSnapshotSchema.safeParse(body?.data).data;
