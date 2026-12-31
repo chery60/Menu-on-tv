@@ -170,6 +170,23 @@ describe.each(STORES)('ready numbers, on %s', (store) => {
     for (const stream of [on, quiet, elsewhere]) await stream.close();
   });
 
+  it.each([
+    ['sold without internet', { offline: { ref: 'KTP-1', pricesDiffer: false } }],
+    ['whose paper was printed without internet', { paperRef: 'KTP-1' }],
+  ])('leaves out an order %s, until staff type its number', async (_, onPaper) => {
+    await turnOn();
+    const stream = await watch(tv.token);
+    const [paper, usual] = [await order(), await order()];
+    await getOrdersRepository().change(cafe.id, [paper.orderId], (current) => ({ ...current, ...onPaper }), new Date());
+    await paper.ready();
+    await usual.ready();
+    await hears(stream, [usual.number]);
+    expect((await loadPickupDesk(cafe.id, new Date())).showing.map(({ number }) => number)).toEqual([usual.number]);
+    await actions.callNumberAction(paper.number);
+    await hears(stream, [paper.number, usual.number]);
+    await stream.close();
+  });
+
   it('lets staff call and collect numbers, also with ordering off, and never touch a switch', async () => {
     await changeOrdering(cafe, { mode: 'off' });
     await staff();
