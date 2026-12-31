@@ -29,6 +29,7 @@ These are not suggestions. Layouts compute sizes from the screen's height, so an
 | Long names on Spotlight | Over 24 characters, the name is set narrow at 8.8% (Hindi at 6.6%), so it takes two lines. If the slide is still full, "Goes well with" shows fewer dishes | The dish and its price are the slide; the pairs are extra |
 | Two languages | A bilingual item counts as 1.9 rows when the menu is split into pages | Two-line rows must never push a category off the screen |
 | Calories and allergens | One line under a dish at 2.1% of screen height, the reference line at 1.9%. The line counts as half a row and the footer as a row and a half (two on Portrait) when the menu is split into pages | It is for the guest at the counter, not the queue; it may add a page but never shrinks a name or price or pushes a dish off |
+| Ready numbers | At least 9% of the screen's short side, in one strip 12% tall along the bottom. The strip counts as 2.8 rows (2.9 on Portrait; 1.2 where it stands in for the ticker) when the menu is split into pages, whether or not a number is up | Someone waiting 4 metres away finds their number in a second. The menu never moves when one comes or goes, and no dish or price gets smaller |
 | Contrast | Text at least 7:1 against its background | Mid-contrast collapses under shop lights and glare |
 | Prices | Tabular figures, right-aligned, no "Rs." clutter: a single ₹ in the heading | Easy to compare down a column |
 | Safe area | 5% inset on every edge | Many TVs crop the edges (overscan) |

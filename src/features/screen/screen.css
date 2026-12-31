@@ -480,6 +480,16 @@
   font-size: 7.2cqmin;
 }
 
+/* Two long names need the width: the picture gives way, so the price stays on the card. */
+.scr .scr-promo-hero.has-hi {
+  grid-template-columns: 28cqmin minmax(0, 1fr);
+}
+
+.scr-promo-hero.has-hi .scr-plate-lg {
+  width: 28cqmin;
+  font-size: 16cqmin;
+}
+
 .scr-leader {
   flex: 1;
   min-width: 2cqmin;
@@ -1167,6 +1177,154 @@
   width: 0.9cqmin;
   height: 0.9cqmin;
   background: currentColor;
+}
+
+/* Ready numbers (MT-40): a strip of one height, so nothing on the menu moves when a number comes or goes. The rows it
+   takes are READY_STRIP_ROWS in loop.ts; the widths that decide what fits are in features/pickup/strip.ts. */
+.scr-canvas.has-ready {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 12cqmin;
+  gap: 2.8cqmin;
+}
+
+.scr-over-ready {
+  min-height: 0;
+}
+
+.scr-ready {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.scr-ready p > span {
+  display: block;
+}
+
+/* Numbers are up: the TV turned inside out, so it's found from the far end of the room. */
+.scr-ready-on {
+  gap: 2.4cqmin;
+  padding: 0 2cqmin;
+  background: var(--scr-ink);
+  color: var(--scr-ground);
+}
+
+.scr-ready-label {
+  flex: none;
+  width: 17cqmin;
+  font-family: var(--scr-display);
+  font-stretch: var(--scr-narrow);
+  font-size: 4cqmin;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.scr-ready-label [lang='hi'] {
+  font-family: var(--font-mukta), sans-serif;
+  font-weight: 700;
+}
+
+/* Two lines of English and one of Hindi, in the same height. */
+.scr-ready-label.is-two {
+  font-size: 3.4cqmin;
+}
+
+.scr-ready-numbers {
+  display: flex;
+  flex: 1;
+  gap: 1cqmin;
+  min-width: 0;
+}
+
+.scr-ready-numbers li {
+  padding: 0 1.5cqmin;
+  font-family: var(--scr-display);
+  font-stretch: 80%;
+  font-size: 9.6cqmin;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 10cqmin;
+  animation: scr-ready-in 500ms var(--ease-out-expo) both;
+}
+
+.scr-ready-numbers .is-new {
+  background: var(--scr-accent);
+  color: var(--scr-on-accent);
+}
+
+.scr-ready-group {
+  flex: none;
+  font-family: var(--scr-mono);
+  font-size: 2.8cqmin;
+}
+
+.scr-ready-wait {
+  flex: none;
+  font-size: 3.4cqmin;
+  text-wrap: balance;
+}
+
+.scr-ready-on .scr-ready-wait:not(.is-two) {
+  max-width: 32cqmin;
+}
+
+.scr-ready-none {
+  align-items: stretch;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.4cqmin;
+  border-top: var(--scr-hair) solid var(--scr-line);
+}
+
+.scr-ready-none.has-ticker {
+  justify-content: space-between;
+  border-top: 0;
+}
+
+.scr-ready-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.6cqmin 4cqmin;
+  font-size: 3.6cqmin;
+}
+
+.scr-ready-none .scr-ready-wait {
+  font-size: 1em;
+}
+
+.has-ticker .scr-ready-words {
+  font-size: 3.4cqmin;
+}
+
+.has-ticker .scr-ready-words p {
+  display: flex;
+  gap: 4cqmin;
+}
+
+/* Beside the strip a promo's card is shorter. Its picture gives way, never its words or price. */
+.has-ready .scr-promo-side .scr-plate-lg {
+  width: 20cqmin;
+  font-size: 11.5cqmin;
+}
+
+.has-ready .scr-spotlight-art .scr-plate-lg {
+  width: 66cqmin;
+  font-size: 36cqmin;
+}
+
+/* On Portrait the promo keeps the height it has without the strip (14.8cqmin with its gap): the menu gives all of it. */
+.has-ready .scr-portrait {
+  grid-template-rows: calc((100% + 11.8cqmin) * 3 / 7) minmax(0, 1fr);
+}
+
+@keyframes scr-ready-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Layout grids */

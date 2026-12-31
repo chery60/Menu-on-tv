@@ -56,6 +56,8 @@ export const BILINGUAL_ROW_WEIGHT = 1.9;
 export const FSSAI_LINE_ROWS = 0.5;
 /** The FSSAI footer band, with its gap under the time bar: the allergen key over the reference line, which takes two lines on Portrait. */
 export const FSSAI_FOOTER_ROWS = { landscape: 1.5, portrait: 2 } as const;
+/** What the ready numbers' strip takes from the menu zone (MT-40): 12cqmin and its gap, less the ticker it stands in for. */
+export const READY_STRIP_ROWS: Readonly<Record<LayoutId, number>> = { board: 2.8, split: 2.8, spotlight: 2.8, lbar: 1.2, ticker: 1.2, portrait: 2.9 };
 /** A category heading is taller than an item row: the title plus its gap. */
 export const HEADING_ROWS = 1.7;
 /** The most a row may grow when a page has room to spare. */
@@ -96,8 +98,9 @@ export function itemRows(item: MenuItem, rowWeight = 1): number {
  * The menu zone with calories and allergens on (MT-29): the footer band with the allergen key and FSSAI's
  * reference line takes its rows from the bottom, so pages are counted for what is left and no dish falls off.
  */
-export function menuFrame(layout: LayoutId, fssai = false): MenuFrame {
-  const frame = MENU_FRAMES[layout];
+export function menuFrame(layout: LayoutId, fssai = false, readyNumbers = false): MenuFrame {
+  const full = MENU_FRAMES[layout];
+  const frame = readyNumbers ? { ...full, rows: full.rows - READY_STRIP_ROWS[layout] } : full;
   if (!fssai) return frame;
   return { ...frame, rows: frame.rows - (layout === 'portrait' ? FSSAI_FOOTER_ROWS.portrait : FSSAI_FOOTER_ROWS.landscape) };
 }
@@ -261,12 +264,12 @@ export function spotlightSlides(categories: readonly MenuCategory[], timing: Loo
  * The main zone's slides. Board and Ticker alternate menu pages with takeovers;
  * Spotlight cycles heroes; Split, L-bar and Portrait keep the menu still and rotate the side zone instead.
  */
-export function mainSlides(layout: LayoutId, restaurant: Restaurant, rowWeight = 1, timing: LoopTiming = DEFAULT_TIMING): readonly Slide[] {
+export function mainSlides(layout: LayoutId, restaurant: Restaurant, rowWeight = 1, timing: LoopTiming = DEFAULT_TIMING, readyNumbers = false): readonly Slide[] {
   if (layout === 'spotlight') {
     const heroes = spotlightSlides(restaurant.categories, timing, restaurant.specialId);
     if (heroes.length > 0) return heroes;
   }
-  const pages = paginateMenu(restaurant.categories, menuFrame(layout, restaurant.fssai), rowWeight).length;
+  const pages = paginateMenu(restaurant.categories, menuFrame(layout, restaurant.fssai, readyNumbers), rowWeight).length;
   const menu = menuSlides(pages, timing);
   if (layout === 'board') {
     const takeovers = sideSlides(restaurant.promos, restaurant.ads, timing);

@@ -420,3 +420,19 @@ describe('calories and allergens on the TV (MT-29)', () => {
     expect(pages.every((page) => busiestColumn(page, menuFrame('board', true).columns) <= menuFrame('board', true).rows || page.length === 1)).toBe(true);
   });
 });
+
+describe('ready numbers take rows from the menu, never a dish (MT-40)', () => {
+  const dishes = Array.from({ length: 60 }, (_, index) => ({ id: `dish-${index}`, name: `Dish ${index}`, price: 40 + index, diet: 'veg' as const, emoji: '' }));
+  const categories = Array.from({ length: 6 }, (_, index) => ({ id: `cat-${index}`, name: `Category ${index}`, items: dishes.slice(index * 10, index * 10 + 10) }));
+
+  it.each(LAYOUT_IDS)('%s: every one of 60 dishes keeps a page, in one language or two, with calories on', (layout) => {
+    for (const fssai of [false, true]) {
+      const frame = menuFrame(layout, fssai, true);
+      expect(frame.rows).toBeLessThan(menuFrame(layout, fssai).rows);
+      for (const rowWeight of [1, BILINGUAL_ROW_WEIGHT]) {
+        const pages = paginateMenu(categories, frame, rowWeight);
+        expect(pages.flat().flatMap((category) => category.items.map(({ id }) => id))).toEqual(dishes.map(({ id }) => id));
+      }
+    }
+  });
+});
