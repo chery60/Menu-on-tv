@@ -76,15 +76,15 @@ export async function storedOrders(): Promise<readonly Record<string, unknown>[]
   return (JSON.parse(await readFile(join(directory, 'orders.json'), 'utf8')) as { orders: Record<string, unknown>[] }).orders;
 }
 
-/** Puts a bill and the money for it straight in storage, past the app: how a check has a month of sales with figures it chose, and bills as they were before 2027. */
-export async function putBill(bill: Bill, payments: readonly BillPayment[]): Promise<void> {
+/** Puts a bill and the money for it straight in storage, past the app: how a check has a month of sales with figures it chose, and bills as they were before 2027. No bill: only money, for one that is there. */
+export async function putBill(bill: Bill | null, payments: readonly BillPayment[]): Promise<void> {
   if (!current) {
     const path = join(directory, 'orders.json');
     const file = JSON.parse(await readFile(path, 'utf8').catch(() => '{"version":1,"orders":[],"checkIns":{},"bills":[],"payments":[]}')) as { bills: unknown[]; payments: unknown[] };
-    await writeFile(path, JSON.stringify({ ...file, bills: [...file.bills, { key: `put-${bill.id}`, bill }], payments: [...file.payments, ...payments] }));
+    await writeFile(path, JSON.stringify({ ...file, bills: [...file.bills, ...(bill ? [{ key: `put-${bill.id}`, bill }] : [])], payments: [...file.payments, ...payments] }));
     return;
   }
-  await current.query('INSERT INTO bills (id, restaurant_id, number, business_day, key, created_at, body) VALUES ($1, $2, $3, $4, $5, $6, $7)', [bill.id, bill.restaurantId, bill.number, bill.businessDay, `put-${bill.id}`, bill.createdAt, JSON.stringify(bill)]);
+  if (bill) await current.query('INSERT INTO bills (id, restaurant_id, number, business_day, key, created_at, body) VALUES ($1, $2, $3, $4, $5, $6, $7)', [bill.id, bill.restaurantId, bill.number, bill.businessDay, `put-${bill.id}`, bill.createdAt, JSON.stringify(bill)]);
   for (const { id, restaurantId, billId, kind, method, paise, businessDay, key, at } of payments) {
     await current.query('INSERT INTO bill_payments (id, restaurant_id, bill_id, kind, method, paise, business_day, key, at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [id, restaurantId, billId, kind, method, paise, businessDay, key, at]);
   }
