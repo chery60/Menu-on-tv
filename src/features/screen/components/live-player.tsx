@@ -5,6 +5,7 @@ import type { ScreenBundle } from '@/features/screens/bundle';
 import { nextClockOffset } from '../clock';
 import { openLiveStream } from '../live-stream';
 import { bundleLanguage } from '../language';
+import { SIDE_ZONE_LAYOUTS, specialShowing, type SpecialShowing } from '../loop';
 import { isNewerBundle } from '../newer-bundle';
 import { ScreenPlayer } from './screen-player';
 
@@ -13,6 +14,8 @@ const BEAT_MS = 60_000;
 const FIRST_BEAT_MS = 2_000;
 /** If no slide boundary comes within this long, apply a new bundle anyway. */
 const SWAP_DEADLINE_MS = 20_000;
+/** A special picked longer ago than this is no news. A TV without its live stream hears with its heartbeat, so a beat and the time to fetch. */
+const NEWS_MS = 90_000;
 
 interface LivePlayerProps {
   readonly token: string;
@@ -27,17 +30,24 @@ interface Envelope<T> {
 
 /**
  * A restaurant TV's player. It plays the bundle it has, listens for "version changed" (server-sent
- * events, with the heartbeat as a safety net), and swaps new content in between slides, never mid-slide.
+ * events, with the heartbeat as a safety net), and swaps new content in between slides. Only a new special cuts a slide
+ * short, in the side zone (MT-25).
  */
 export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const [bundle, setBundle] = useState(initialBundle);
   const [offline, setOffline] = useState(false);
   const [gone, setGone] = useState(false);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
+  const [showing, setShowing] = useState<SpecialShowing>();
   const versionRef = useRef(initialBundle.version);
   const servedAtRef = useRef(initialBundle.servedAt);
   const pendingRef = useRef<ScreenBundle | null>(null);
   const slideRef = useRef<string | null>(null);
+  const clockOffsetRef = useRef(0);
+  /** The newest special this page has heard of: one that is back in stock isn't a new pick. */
+  const specialSetAtRef = useRef(initialBundle.restaurant.specialSetAt ?? 0);
+  /** True until a TV that starts, or was cut off, has caught up: what it hears first is old news. */
+  const catchingUpRef = useRef(true);
   const deadlineRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const base = `/api/s/${encodeURIComponent(token)}`;
 
@@ -50,20 +60,37 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     setBundle(next);
   }, []);
 
+  const lostNetwork = useCallback((): void => {
+    catchingUpRef.current = true;
+    setOffline(true);
+  }, []);
+
+  /** Takes note of today's special, and says whether it was picked just now. */
+  const noteSpecial = useCallback((setAt: number | undefined): boolean => {
+    if (setAt === undefined || setAt <= specialSetAtRef.current) return false;
+    specialSetAtRef.current = setAt;
+    return !catchingUpRef.current && Math.abs(Date.now() + clockOffsetRef.current - setAt) < NEWS_MS;
+  }, []);
+
   const fetchBundle = useCallback(async (): Promise<void> => {
     try {
       const response = await fetch(`${base}/bundle`, { headers: { 'If-None-Match': `"${versionRef.current}"` }, cache: 'no-store' });
       if (response.status === 404) return setGone(true);
       setOffline(false);
-      if (response.status === 304 || !response.ok) return;
-      const body = (await response.json()) as Envelope<ScreenBundle>;
-      if (!body.data || !isNewerBundle(body.data, { version: versionRef.current, servedAt: servedAtRef.current })) return;
-      pendingRef.current = body.data;
+      const next = response.ok ? ((await response.json()) as Envelope<ScreenBundle>).data : undefined;
+      const isNews = noteSpecial(next?.restaurant.specialSetAt);
+      if (next || response.status === 304) catchingUpRef.current = false;
+      if (!next || !isNewerBundle(next, { version: versionRef.current, servedAt: servedAtRef.current })) return;
+      if (isNews && SIDE_ZONE_LAYOUTS.includes(next.layout)) {
+        setShowing(specialShowing(next.restaurant, Date.now() + clockOffsetRef.current, next.timing));
+        return apply(next);
+      }
+      pendingRef.current = next;
       deadlineRef.current ??= setTimeout(() => pendingRef.current && apply(pendingRef.current), SWAP_DEADLINE_MS);
     } catch {
-      setOffline(true);
+      lostNetwork();
     }
-  }, [apply, base]);
+  }, [apply, base, lostNetwork, noteSpecial]);
 
   // At start, offline too: after a reload the service worker may hold a newer bundle than the one in this page.
   useEffect(() => {
@@ -99,25 +126,26 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
         if (!body.data) return;
         const { version, serverNow } = body.data;
         setOffline(false);
-        setClockOffsetMs((current) => nextClockOffset(current, { sentAt, serverNow, receivedAt: Date.now() }));
+        clockOffsetRef.current = nextClockOffset(clockOffsetRef.current, { sentAt, serverNow, receivedAt: Date.now() });
+        setClockOffsetMs(clockOffsetRef.current);
         if (version !== versionRef.current) void fetchBundle();
+        else catchingUpRef.current = false;
       } catch {
-        setOffline(true);
+        lostNetwork();
       }
     };
     const first = setTimeout(() => void beat(), FIRST_BEAT_MS);
     const every = setInterval(() => void beat(), BEAT_MS);
-    const markOffline = (): void => setOffline(true);
     const markOnline = (): void => void beat();
-    window.addEventListener('offline', markOffline);
+    window.addEventListener('offline', lostNetwork);
     window.addEventListener('online', markOnline);
     return () => {
       clearTimeout(first);
       clearInterval(every);
-      window.removeEventListener('offline', markOffline);
+      window.removeEventListener('offline', lostNetwork);
       window.removeEventListener('online', markOnline);
     };
-  }, [base, fetchBundle]);
+  }, [base, fetchBundle, lostNetwork]);
 
   // Offline playback: the service worker keeps this page, its assets and the last bundle.
   useEffect(() => {
@@ -166,6 +194,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
         timing={bundle.timing}
         qrCodes={bundle.qrCodes}
         clockOffsetMs={clockOffsetMs}
+        showing={showing}
         onBoundary={onBoundary}
         label={`${bundle.name}: ${bundle.restaurant.name} menu screen`}
       >
