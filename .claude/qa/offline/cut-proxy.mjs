@@ -6,6 +6,9 @@
 //   same moment, as Chrome sends a request again by itself when a used connection ends without an answer   /log  what passed
 import http from 'node:http';
 const [listen, target] = process.argv.slice(2).map(Number);
+// /tear?path=/x&at=0.5  the next refresh of that page (a GET with an rsc header, or with method=POST an action) gets that part of its answer,
+//   and then the line goes
+let tear = null;
 // /hold?path=/x&forward=1  matching POSTs get no answer and no end, with forward=1 after the server had them   /unhold ends them
 let hold = null;
 const held = new Set();
@@ -44,6 +47,23 @@ const server = http.createServer((req, res) => {
       });
       return;
     }
+    if (tear && req.method === tear.method && (req.method === 'POST' || (req.headers.rsc && !req.headers['next-router-prefetch'])) && req.url.split('?')[0] === tear.path) {
+      const { at } = tear;
+      tear = null;
+      const parts = [];
+      r.on('data', (part) => parts.push(part));
+      r.on('end', () => {
+        const body = Buffer.concat(parts);
+        log.push(`torn ${req.url.split('?')[0]} ${Math.round(body.length * at)} of ${body.length}`);
+        res.writeHead(r.statusCode, Object.fromEntries(Object.entries(r.headers).filter(([name]) => name !== 'content-length')));
+        res.write(body.subarray(0, Math.round(body.length * at)));
+        setTimeout(() => {
+          mode = 'cut';
+          for (const s of sockets) s.destroy();
+        }, 100);
+      });
+      return;
+    }
     res.writeHead(r.statusCode, r.headers);
     r.pipe(res);
   });
@@ -65,6 +85,10 @@ http
       hold = { path: u.searchParams.get('path'), forward: u.searchParams.get('forward') === '1' };
       return res.end('hold\n');
     }
+    if (u.pathname === '/tear') {
+      tear = { path: u.searchParams.get('path'), at: Number(u.searchParams.get('at') ?? 0.5), method: u.searchParams.get('method') ?? 'GET' };
+      return res.end('tear\n');
+    }
     if (u.pathname === '/unhold') {
       hold = null;
       for (const s of held) s.destroy();
@@ -80,6 +104,7 @@ http
       losePath = '';
       then = null;
       block = null;
+      tear = null;
       log.length = 0;
       return res.end('reset\n');
     }

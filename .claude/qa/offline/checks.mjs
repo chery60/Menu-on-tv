@@ -134,6 +134,37 @@ async function carryOn(d) {
   await d.tap(PRD.carryOn, { ms: 10_000 });
   await sleep(1_500);
 }
+/** What is in the order being taken: the panel beside the dishes, or the open sheet on a phone. */
+const orderText = (d) =>
+  d.page.evaluate(() => [...document.querySelectorAll('[data-order-panel]')].find((e) => e.getClientRects().length > 0)?.innerText ?? '').then(plain, () => '');
+/** What is typed in a box. */
+const valueOf = (d, label) =>
+  d.page.evaluate((wanted) => {
+    const words = (text) => (text ?? '').replace(/[’‘]/g, "'");
+    const root = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document;
+    return (
+      [...root.querySelectorAll('input')].find((e) => e.getClientRects().length > 0 && [...(e.labels ?? [])].some((entry) => words(entry.innerText).startsWith(wanted)))?.value ??
+      null
+    );
+  }, label);
+/** Runs in a page before its own code: taps the table's payment the moment it can be tapped, and notes for how long it could. */
+function watchOffers(name) {
+  window.__offers = { shown: 0, tappable: 0, opened: false };
+  const button = () => [...document.querySelectorAll('button')].find((e) => /Take (the )?payment/.test(e.innerText) && (e.closest('li, article') ?? e).innerText.includes(name));
+  let last = performance.now();
+  setInterval(() => {
+    const at = performance.now(),
+      found = button();
+    if (found) window.__offers.shown += at - last;
+    // Before the page has woken up, a tap does nothing.
+    if (found && Object.keys(found).some((key) => key.startsWith('__reactProps'))) {
+      window.__offers.tappable += at - last;
+      if (!window.__offers.opened) found.click();
+    }
+    last = at;
+    if (document.querySelector('dialog[open]')) window.__offers.opened = true;
+  }, 5);
+}
 const takeLive = async (d, dishes, options) => {
   await d.ready('/studio/orders/new');
   await fillOrder(d, dishes, options);
@@ -1852,6 +1883,111 @@ const CHECKS = {
     same('nothing typed is lost', lost, []);
   },
 
+  'late: the first dish is typed while a refresh is on its way, and the line goes': async () => {
+    await stage();
+    const a = await Device.open('a');
+    let moved = 0;
+    for (const path of ['/studio/orders/new', '/studio/orders/new?order=o12'])
+      for (const wait of [0, 10, 20, 30, 40, 60]) {
+        const when = `${path}, ${wait} ms`;
+        await line('up');
+        await a.go('/studio/orders', 1_000);
+        await a.page.evaluate(() => sessionStorage.clear());
+        await a.ready(path);
+        const mine = a.page;
+        const other = await a.tab();
+        await other.bringToFront();
+        await sleep(1_500);
+        const dish = await mine.evaluateHandle(() => [...document.querySelectorAll('button')].find((e) => e.innerText.trim().startsWith('Bun maska')));
+        await mine.bringToFront();
+        await sleep(wait);
+        await dish.evaluate((e) => e.click());
+        await line('cut');
+        await sleep(6_000);
+        // A page that "couldn't load" is `torn`'s to report: here only the dish counts.
+        const went = await mine.evaluate((at) => !location.href.endsWith(at) || /couldn.t load/i.test(document.body.innerText), path);
+        if (went) moved += 1;
+        await other.close();
+        await line('up');
+        if (went) await a.go(path, 2_500);
+        yes(`${when}: the dish is still there${went ? ' after the page went' : ''}`, (await orderText(a)).includes('Bun maska'));
+        await a.shot(`${path.includes('?') ? 'change' : 'new'}-${wait}`);
+      }
+    console.log(`      (the page went to the one for a cut ${moved} of 12 times)`);
+  },
+  // Fails since it was written (31 December 2026): the live page turns into Next's black "This page couldn't load" until someone taps Reload.
+  'torn: the line goes in the middle of a refresh': async () => {
+    await stage();
+    const a = await Device.open('a');
+    for (const [path, dish] of [
+      ['/studio/orders', false],
+      ['/studio/orders/new', true],
+      ['/studio/orders/new?order=o12', true],
+    ])
+      for (const at of [0.1, 0.5, 0.9]) {
+        const when = `${path}, ${at * 100}% of it came`;
+        await line('up');
+        await a.go('/studio/orders', 1_000);
+        await a.page.evaluate(() => sessionStorage.clear());
+        await a.ready(path);
+        const before = await passed('torn');
+        const tear = () => line(`tear?path=${path.split('?')[0]}&at=${at}`);
+        if (!dish) await tear();
+        else {
+          // It asks when someone comes back to it, and the first dish is typed before the answer is there.
+          const mine = a.page;
+          const other = await a.tab();
+          await other.bringToFront();
+          await sleep(1_000);
+          const button = await mine.evaluateHandle(() => [...document.querySelectorAll('button')].find((e) => e.innerText.trim().startsWith('Bun maska')));
+          await tear();
+          await mine.bringToFront();
+          await sleep(15);
+          await button.evaluate((e) => e.click());
+          await other.close();
+        }
+        const torn = await until(
+          () => passed('torn'),
+          (count) => count > before,
+          15_000,
+        );
+        if (torn === before) await line('cut');
+        await sleep(12_000);
+        const text = await a.text();
+        await a.shot(`${path.replace(/\W+/g, '-')}-${at * 100}`);
+        console.log(`      (${when}, ${torn > before ? 'torn' : 'no refresh'}: ${a.page.url().replace(LINE, '')} says “${text.slice(0, 90)}”)`);
+        yes(`${when}: the page still stands, with the way to bill in the cut`, !/couldn.t load/i.test(text) && /No internet/.test(text));
+        if (/couldn.t load/i.test(text)) {
+          await a.tap(['Reload'], { exact: true });
+          await sleep(12_000);
+          console.log(`      (${when}: after Reload in the cut ${a.page.url().replace(LINE, '')} says “${(await a.text()).slice(0, 90)}”)`);
+        }
+        await line('up');
+        await a.go(path, 2_500);
+        if (dish) yes(`${when}: the dish comes back`, (await orderText(a)).includes('Bun maska'));
+      }
+    // The same for the answer to a payment, which we had.
+    for (const at of [0.1, 0.5, 0.9]) {
+      const when = `a payment, ${at * 100}% of the answer came`;
+      await stage();
+      const b = await Device.open('b');
+      await b.ready();
+      await line(`tear?path=/studio/orders&method=POST&at=${at}`);
+      await pay(b, BEFORE.table, { Cash: BEFORE.rupees });
+      await sleep(15_000);
+      const text = await b.text();
+      await b.shot(`payment-${at * 100}`);
+      console.log(`      (${when}: ${b.page.url().replace(LINE, '')} says “${text.slice(0, 160)}”)`);
+      yes(`${when}: the page still stands`, !/couldn.t load/i.test(text));
+      await line('up');
+      await b.go('/studio/orders', 3_000);
+      yes(`${when}: it isn't offered again`, !(await offers(b, BEFORE.table)));
+      await sleep(20_000);
+      same(`${when}: one bill, paid once`, [recorded().bills.length, recorded().payments.map((payment) => payment.paise)], [1, [26_000]]);
+      yes(`${when}: nothing needs a look`, !PRD.needsLook.test(await b.text()));
+      await b.close();
+    }
+  },
   'stays: the page never moves under someone taking an order, whenever the line goes': async () => {
     await stage();
     const a = await Device.open('a');
@@ -1959,6 +2095,412 @@ const CHECKS = {
         [[[13, ref]], [[[11, 13], 35_000]], [35_000]],
       );
       yes(`${when}, nothing needs a look`, !PRD.needsLook.test(await a.text()));
+    }
+  },
+  'twice: a payment taken again while the first one is still being answered, or its page has just gone': async () => {
+    /** Table 7's cash is on its way from `d`, and no answer comes. */
+    const send = async (d, had) => {
+      await line('block?path=/api/studio/offline&method=POST');
+      await line(`hold?path=/studio/orders&forward=${had ? 1 : 0}`);
+      await pay(d, BEFORE.table, { Cash: BEFORE.rupees });
+      await until(
+        () => passed(had ? 'held, and the server had it' : 'held /studio/orders'),
+        (count) => count > 0,
+        10_000,
+      );
+      await line('hold?path=/nowhere');
+    };
+    const onceOnly = (when) =>
+      same(
+        `${when}: one bill, paid once`,
+        [recorded().bills.map((bill) => [bill.orderNumbers, bill.totalPaise]), recorded().payments.map((payment) => payment.paise)],
+        [[[[11], 26_000]], [26_000]],
+      );
+
+    // On the same device nobody can take it again: from a tab that has the payment open already, or a page opened as the first one goes.
+    for (const had of [true, false])
+      for (const how of ['another tab', 'closed', 'closed after the new page opened']) {
+        const when = `${how}, ${had ? 'the server had it' : 'it never arrived'}`;
+        await stage();
+        const a = await Device.open('a');
+        await a.ready();
+        const front = a.page;
+        const next = await a.tab();
+        if (how === 'another tab') {
+          a.page = next;
+          await a.go('/studio/orders', 2_500);
+          await a.tap(LIVE.takePayment, { near: BEFORE.table });
+          a.page = front;
+        } else await next.evaluateOnNewDocument(watchOffers, BEFORE.table);
+        await front.bringToFront();
+        await send(a, had);
+        a.page = next;
+        await next.bringToFront();
+        if (how === 'closed') await front.close({ runBeforeUnload: false });
+        if (how !== 'another tab') await a.go('/studio/orders', 1_000);
+        if (how === 'closed after the new page opened') await front.close({ runBeforeUnload: false });
+        await sleep(3_000);
+        // "Record" waits for how they paid, so that is what must be gone.
+        yes(`${when}: it can't be recorded again`, !(await a.find(['UPI'], { exact: true, ms: 500 })));
+        yes(`${when}: nor is it offered`, how === 'another tab' || !(await offers(a, BEFORE.table)));
+        if (!had || how === 'another tab') await says(a, /being paid here|paid here, slip/i, `${when}: it says why`);
+        await a.shot('not-again', true);
+        if (how !== 'another tab') {
+          const { shown, tappable, opened } = await next.evaluate(() => window.__offers);
+          console.log(
+            `      (${when}: the button was there for ${Math.round(shown)} ms and could be tapped for ${Math.round(tappable)} ms${opened ? '; tapped at once, it opened' : ''})`,
+          );
+          yes(`${when}: a tap could open it for less than a second`, tappable < 1_000);
+        }
+        await line('unhold');
+        await line('unblock');
+        await a.go('/studio/orders', 1_000);
+        await recordedBy(0, 1, 45_000);
+        await sleep(12_000);
+        onceOnly(when);
+        await a.go('/studio/orders', 3_000);
+        yes(`${when}: nothing needs a look`, !PRD.needsLook.test(await a.text()));
+        await a.close();
+      }
+
+    // Another device can't know, so there the guest may pay twice. It never goes unnoticed.
+    for (const had of [true, false])
+      for (const cut of [false, true]) {
+        const when = `another device, ${had ? 'the server had the first' : 'the first never arrived'}${cut ? ', and the line goes during the second' : ''}`;
+        await stage();
+        const a = await Device.open('a');
+        const b = await Device.open('b');
+        await a.ready();
+        await b.ready();
+        await b.tap(LIVE.takePayment, { near: BEFORE.table });
+        await a.page.bringToFront();
+        await send(a, had);
+        await b.page.bringToFront();
+        if (cut) await line('lose?n=1&path=/studio/orders&then=cut');
+        await pay(b, null, { UPI: BEFORE.rupees }, { open: false });
+        await sleep(3_000);
+        await b.shot('second', true);
+        const told = !cut && had;
+        if (told) await says(b, /Order 11 is already paid/, `${when}: staff are told at once`);
+        same(`${when}: never two bills`, recorded().bills.length, 1);
+        // The first gets no answer: its device keeps it and sends it again.
+        await line('up');
+        if (!had) await line('lose?n=9&path=/studio/orders');
+        await line('unhold');
+        await sleep(12_000);
+        await line('lose?n=0');
+        await line('unblock');
+        for (const d of [a, b]) {
+          await d.page.bringToFront();
+          await d.go('/studio/orders', 1_000);
+        }
+        await sleep(25_000);
+        onceOnly(when);
+        same(`${when}: the first that arrived counts`, recorded().payments[0]?.method, had ? 'cash' : 'upi');
+        if (told) continue;
+        // The device whose money isn't recorded says so.
+        const late = had ? b : a;
+        await late.page.bringToFront();
+        await late.go('/studio/orders', 3_000);
+        await says(late, PRD.needsLook, `${when}: the other one needs a look`);
+        await openLook(late);
+        await says(late, /Order 11 is already paid/, `${when}: it says the order is paid`);
+        await says(late, 'If the guest paid twice, give the money back.', `${when}: and what to do`);
+        await says(late, /This device took ₹260 by (cash|UPI) at 1:\d\d pm, slip [A-Z]{3}-\d+/, `${when}: and what was taken`);
+        await late.shot('look', true);
+        await a.close();
+        await b.close();
+      }
+  },
+  'changed: a refused order, change or payment shows what changed, with what was typed still there': async () => {
+    const repriced = (rupees) => (file) => ({
+      ...file,
+      menus: {
+        ...file.menus,
+        r1: {
+          ...file.menus.r1,
+          categories: file.menus.r1.categories.map((group) => ({
+            ...group,
+            items: group.items.map((item) => (item.name === 'Vada pav' ? { ...item, prices: [{ label: '', paise: rupees * 100 }] } : item)),
+          })),
+        },
+      },
+    });
+    for (const size of [{}, { width: 375, height: 760 }]) {
+      const on = size.width ? 'phone' : 'computer';
+      // A new order.
+      await stage();
+      let a = await Device.open(`order-${on}`, size);
+      await a.ready('/studio/orders/new');
+      await fillOrder(
+        a,
+        [
+          ['Vada pav', 2],
+          ['Bun maska', 1],
+        ],
+        { name: 'Asha', note: 'No chutney' },
+      );
+      await line('block?path=/api/studio/offline&method=GET');
+      await change('menus', repriced(55));
+      await sleep(7_000);
+      const before = await orderText(a);
+      yes(`${on}, order: before it goes it has the old total`, before.includes('₹130'));
+      await a.tap(LIVE.send);
+      await says(a, /Prices changed while you were choosing/, `${on}, order: it is refused and says why`);
+      await a.shot('order-refused');
+      same(`${on}, order: nothing is recorded`, recorded().orders.length, 0);
+      yes(`${on}, order: there is a way to see it`, await a.find(['Show what changed']));
+      await a.tap(['Show what changed']);
+      await says(a, '₹150', `${on}, order: the new total shows`);
+      await a.shot('order-shown');
+      const after = await orderText(a);
+      for (const words of ['Vada pav', 'Bun maska', 'No chutney']) yes(`${on}, order: “${words}” is still there`, after.includes(words));
+      same(`${on}, order: the guest's name is still there`, await valueOf(a, "Guest's name"), 'Asha');
+      await a.tap(LIVE.send);
+      await recordedBy(1, 0, 8_000);
+      same(
+        `${on}, order: then it goes, once, at the new total`,
+        recorded().orders.map((order) => [order.totalPaise, order.pickupName, order.lines.map((entry) => [entry.name, entry.quantity, entry.note])]),
+        [
+          [
+            15_000,
+            'Asha',
+            [
+              ['Vada pav', 2, 'No chutney'],
+              ['Bun maska', 1, ''],
+            ],
+          ],
+        ],
+      );
+      await a.close();
+      // A change to an order, with a dish to take off that the kitchen starts meanwhile.
+      await stage();
+      a = await Device.open(`change-${on}`, size);
+      await a.ready('/studio/orders/new?order=o11');
+      await a.dish('Vada pav');
+      if (size.width) await a.tap(['Order 11: check and save']);
+      await a.tap(['Take off Cold coffee']);
+      await line('block?path=/api/studio/offline&method=GET');
+      await kitchenTap({ type: 'start', lineIds: ['o11:2'] }, 'drinks').catch(() => kitchenTap({ type: 'start', lineIds: ['o11:2'] }));
+      await a.tap(['Save the order']);
+      await says(a, /The kitchen has already started Cold coffee/, `${on}, change: it is refused and says why`);
+      await a.shot('change-refused');
+      same(`${on}, change: nothing changed`, orderNumber(11).totalPaise, 26_000);
+      await a.tap(['Show what changed']);
+      await says(a, 'Being made', `${on}, change: the dish that was started says so`);
+      await says(a, '₹305', `${on}, change: the new total shows`);
+      yes(`${on}, change: what was added is still there`, (await orderText(a)).includes('Vada pav'));
+      await a.shot('change-shown');
+      await a.tap(['Save the order']);
+      await until(
+        async () => orderNumber(11).totalPaise,
+        (paise) => paise === 30_500,
+        8_000,
+      );
+      same(
+        `${on}, change: then it is saved, once`,
+        [
+          orderNumber(11).totalPaise,
+          orderNumber(11)
+            .lines.map((entry) => entry.name)
+            .sort(),
+        ],
+        [30_500, ['Cold coffee', 'Vada pav', orderNumber(11).lines[0].name].sort()],
+      );
+      await a.close();
+      // A payment, with a discount and a mix typed.
+      await stage();
+      a = await Device.open(`payment-${on}`, size);
+      await a.ready();
+      await a.tap(LIVE.takePayment, { near: BEFORE.table });
+      await a.tap(LIVE.discount);
+      await a.type('Percent off', '10');
+      await a.type("What it's for", 'Regular guest');
+      await a.tap(LIVE.mix, { exact: true });
+      await a.type('Cash', '134');
+      await a.type('UPI', '100');
+      await kitchenTap({ type: 'unavailable', lineId: 'o11:2' }, 'drinks').catch(() => kitchenTap({ type: 'unavailable', lineId: 'o11:2' }));
+      same(`${on}, payment: the order is less now`, orderNumber(11).totalPaise, 14_000);
+      await a.tap(GUESS.savePayment);
+      await says(a, /now ₹140|just changed|is now/i, `${on}, payment: it is refused and says why`);
+      await a.shot('payment-refused');
+      same(`${on}, payment: nothing is recorded`, recorded().bills.length, 0);
+      await a.tap(['Show what changed']);
+      await says(a, 'To pay ₹126', `${on}, payment: the new amount shows, less the discount`);
+      same(
+        `${on}, payment: what was typed is still there`,
+        [await valueOf(a, 'Percent off'), await valueOf(a, "What it's for"), await valueOf(a, 'Cash'), await valueOf(a, 'UPI')],
+        ['10', 'Regular guest', '134', '100'],
+      );
+      await says(a, /₹108 too much/, `${on}, payment: and what doesn't add up is said`);
+      await a.shot('payment-shown');
+      await a.type('Cash', '26');
+      await a.tap(GUESS.savePayment);
+      await recordedBy(0, 1, 8_000);
+      same(
+        `${on}, payment: then one bill at the new amount`,
+        [recorded().bills.map((bill) => bill.totalPaise), recorded().payments.map((payment) => [payment.method, payment.paise])],
+        [
+          [12_600],
+          [
+            ['cash', 2_600],
+            ['upi', 10_000],
+          ],
+        ],
+      );
+      await a.close();
+    }
+  },
+  'apart: a change to an order shows on that order only, and never to whoever signs in next': async () => {
+    await stage();
+    const a = await Device.open('a');
+    const has = async () => /Bhel puri/.test(await orderText(a));
+    const off = async () => /Keep it/.test(await orderText(a));
+    await a.ready('/studio/orders/new?order=o11');
+    await a.dish('Bhel puri');
+    await a.tap(['Take off Cold coffee']);
+    await a.go('/studio/orders/new?order=o11', 2_500);
+    same('after a reload it is there, with what to take off', [await has(), await off()], [true, true]);
+    await a.shot('back');
+    await a.go('/studio/orders/new?order=o12', 2_500);
+    same('not on another order', [await has(), await off()], [false, false]);
+    await a.dish('Filter coffee');
+    await a.go('/studio/orders/new', 2_500);
+    same('not on a new order', [await has(), await off(), /Filter coffee/.test(await orderText(a))], [false, false, false]);
+    // By links, without loading a page.
+    await a.go('/studio/orders', 2_000);
+    await a.tap(['Take an order', 'New order']);
+    await sleep(1_500);
+    same('not on a new order opened from Orders', [await has(), /Filter coffee/.test(await orderText(a))], [false, false]);
+    await a.dish('Bun maska');
+    await a.go('/studio/orders/new?order=o11', 2_500);
+    same('a new order stays off it too', [await has(), /Bun maska/.test(await orderText(a))], [true, false]);
+    await line('cut');
+    await a.go(GUESS.offlinePage, 2_500);
+    await a.tap(['Go on with the order, 1 dish']);
+    await sleep(1_000);
+    same('in a cut only the new order comes along', [await has(), /Bun maska/.test(await orderText(a)), /Filter coffee/.test(await orderText(a))], [false, true, false]);
+    await a.shot('in-the-cut');
+    await line('up');
+    await a.ready();
+    // Signed out in another tab, then someone else signs in and opens the same order in the first.
+    const mine = a.page;
+    await a.go('/studio/orders/new?order=o11', 2_500);
+    same('it is still there before signing out', await has(), true);
+    a.page = await a.tab();
+    await a.go('/studio', 2_000);
+    await a.tap(LIVE.signOut);
+    await sleep(2_500);
+    await a.signIn('s');
+    a.page = mine;
+    await mine.bringToFront();
+    await a.go('/studio/orders/new?order=o11', 2_500);
+    yes('staff are signed in', (await a.text()).includes('Order 11'));
+    same('whoever signs in next does not get it', [await has(), await off()], [false, false]);
+    await a.shot('next-person');
+    await a.go('/studio/orders/new?order=o12', 2_500);
+    same('nor the other order', /Filter coffee/.test((await orderText(a)).replace(/^.*?Masala chai/, '')), false);
+    await a.go('/studio/orders/new', 2_500);
+    same('nor the new one', /Bun maska/.test(await orderText(a)), false);
+    // It goes after 30 minutes, and once it is saved.
+    await a.go('/studio/orders/new?order=o11', 2_500);
+    await a.dish('Bhel puri');
+    await later(31 * MINUTE);
+    await a.go('/studio/orders/new?order=o11', 2_500);
+    same('after 31 minutes it is gone', await has(), false);
+    await a.dish('Bhel puri');
+    await a.tap(['Save the order']);
+    await until(
+      async () => orderNumber(11).totalPaise,
+      (paise) => paise === 32_000,
+      8_000,
+    );
+    await a.go('/studio/orders/new?order=o11', 2_500);
+    same('once saved it is on the order once, and not typed any more', [orderNumber(11).totalPaise, ((await orderText(a)).match(/Bhel puri/g) ?? []).length], [32_000, 1]);
+  },
+  'resaved: a change to an order whose reply was lost, then a reload': async () => {
+    for (const had of [true, false]) {
+      const when = had ? 'we had it' : 'it never arrived';
+      await stage();
+      const a = await Device.open('a');
+      await a.ready('/studio/orders/new?order=o11');
+      await a.dish('Bhel puri');
+      if (had) await line('lose?n=9&path=/studio/orders');
+      else await line('block?path=/studio/orders&method=POST');
+      await a.tap(['Save the order']);
+      await says(a, "We didn't get an answer.", `${when}: it says so`, 30_000);
+      await line('lose?n=0');
+      await line('unblock');
+      same(`${when}: what the server has`, orderNumber(11).totalPaise, had ? 32_000 : 26_000);
+      await a.go('/studio/orders/new?order=o11', 2_500);
+      await says(a, 'This change may already be saved. Save it again first, then change more.', `${when}: after a reload it is still locked`);
+      yes(`${when}: with its dish`, (await orderText(a)).includes('Bhel puri'));
+      await a.shot(`locked-${had}`);
+      await a.go('/studio/orders/new?order=o12', 2_500);
+      yes(`${when}: another order isn't locked`, !(await a.text()).includes('This change may already be saved'));
+      await a.go('/studio/orders/new?order=o11', 2_500);
+      await a.tap(['Save again']);
+      await until(
+        () => a.page.url(),
+        (url) => !url.includes('order='),
+        8_000,
+      );
+      same(`${when}: the dish is on the order once`, [orderNumber(11).totalPaise, orderNumber(11).lines.filter((entry) => entry.name === 'Bhel puri').length], [32_000, 1]);
+      await a.go('/studio/orders/new?order=o11', 2_500);
+      yes(`${when}: then it is done with`, !(await a.text()).includes('This change may already be saved') && !(await a.find(['Save the order'], { ms: 500 })));
+      await a.close();
+    }
+  },
+  'soldout: a dish that sells out while an order is open': async () => {
+    for (const what of ['new order', 'change']) {
+      await stage();
+      const a = await Device.open('a');
+      await a.ready(what === 'change' ? '/studio/orders/new?order=o11' : '/studio/orders/new');
+      await a.dish('Vada pav');
+      await a.dish('Bun maska');
+      const owner = await Device.open('owner', { ownLine: true });
+      await owner.go('/studio/menu', 2_500);
+      const at = Date.now();
+      await owner.tap(['Vada pav sold out today']);
+      await a.page.bringToFront();
+      // Sent before this device has heard of it.
+      if (what === 'new order') {
+        await a.tap(LIVE.send);
+        await sleep(1_500);
+        same('new order: sent at once, it is refused', recorded().orders.length, 0);
+        await says(a, /sold out/i, 'new order: it says so');
+        await a.shot('refused-at-once');
+      }
+      const heard = await until(
+        () => orderText(a),
+        (text) => /sold out/i.test(text),
+        45_000,
+      );
+      const seconds = Math.round((Date.now() - at) / 1_000);
+      console.log(`      (${what}: sold out shows after ${seconds} s)`);
+      yes(`${what}: the open order says it is sold out within 30 seconds`, /sold out/i.test(heard) && seconds <= 30);
+      yes(`${what}: the other dish is still there`, heard.includes('Bun maska'));
+      await a.shot(`${what.replace(' ', '-')}-heard`);
+      yes(`${what}: it can't be sent like this`, !(await a.find(what === 'change' ? ['Save the order'] : LIVE.send, { ms: 500 })));
+      if (what === 'new order') {
+        // The page behind the button, asked by hand: the server says no too.
+        same('new order: still nothing recorded', recorded().orders.length, 0);
+      } else {
+        await line('block?path=/api/studio/offline&method=GET');
+        await owner.tap(['Bun maska sold out today']);
+        await sleep(500);
+        await a.tap(['Remove', 'Take off Vada pav'], { near: 'Vada pav' }).catch(() => undefined);
+        const text = await orderText(a);
+        if (!/sold out/i.test(text)) {
+          await a.tap(['Save the order']);
+          await sleep(1_500);
+          same('change: sent before this device heard, it is refused', orderNumber(11).totalPaise, 26_000);
+          await says(a, /sold out/i, 'change: it says so');
+          await a.shot('change-refused');
+        } else yes('change: the sold out dish could be removed', false);
+      }
+      await owner.close();
+      await a.close();
     }
   },
 };
