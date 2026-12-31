@@ -183,7 +183,13 @@ Calls HQ made, which the founder can overrule:
 
 > "If there is any other pending development, then let's complete that as well so that in the morning I will test them. Make sure the quality is top-notch. And the UI is the best and having best user-friendliness."
 
+Later that night, with the first pieces under way:
+
+> "keep going until everything is completely done"
+
 What this means:
+- **"Everything" is what is left in the POS roadmap and in v0 that doesn't need the founder.** After the first list below: paying by the owner's UPI (MT-93), ready numbers and wait times on the TV and the guest's page (MT-40, MT-41), staff roles and shifts (MT-118), then what v0 still lacks (the rest of MT-29, MT-31, MT-35, MT-36). It isn't the ads and chains work in later phases.
+- **The morning's build holds what is finished by then.** The rest carries on after it.
 - **Tonight, on local branches only:** sales reports and past orders (MT-117, MT-94), stock and recipes (MT-116), moving an order to another table (the rest of MT-103), the menu-board work that was built and never finished (MT-25, MT-26, MT-28, MT-29, MT-98) and the guided first setup (MT-34).
 - **The roadmap said each phase waits until the one before it has been used in a real restaurant.** The founder asked for the next ones now, so they are built now. A real restaurant is still the test that counts.
 - **Fewer things, finished.** A piece joins the morning's build only when QA has checked it from its PRD and Design has walked it on a phone. Anything else stays on its own branch and is listed.
@@ -193,5 +199,5 @@ Calls HQ made, which the founder can overrule:
 - **No seventh tab.** Sales and stock are reached from the pages owners already open.
 - **Reports are the restaurant's own numbers, not a tax report.** The accountant's file (part of MT-117) waits for the accountant (MT-112).
 - **Stock never stops a sale.** If the numbers are wrong or the stock can't be saved, the order still goes through.
-- **Staff roles and shifts (MT-118) wait.** They change who may do what on every page, which is not work to rush in a night.
+- **Staff roles and shifts (MT-118) come last of the POS work,** with a security review of their own. They change who may do what on every page, so they join a build only when all of it is checked, morning or not.
 - **Not started, because each needs the founder:** GST details (MT-112), email codes for the live site (MT-14), reading a menu from a photo and the AI writer (MT-19, MT-27), online payment (MT-97), SMS or WhatsApp (MT-95), charging for Plus (MT-33) and the pilot (MT-37).
