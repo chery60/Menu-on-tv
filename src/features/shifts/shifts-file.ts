@@ -2,10 +2,12 @@ import { z } from 'zod';
 import { inTurn } from '@/lib/in-turn';
 import { JsonFileStore } from '@/lib/json-file-store';
 import type { Addition, Saved, ShiftsRepository } from './repository';
-import { shiftSchema, shiftsFileSchema, type Shift, type ShiftsFile } from './schema';
+import { savedShiftSchema, shiftsFileSchema, type Shift, type ShiftsFile } from './schema';
 
-function withAdded(shifts: readonly Shift[], added: Addition): Shift[] {
-  if (added.kind === 'start') return [...shifts, { id: added.id, number: shifts.length + 1, startPaise: added.paise, startedAt: added.at, key: added.key, by: added.by, entries: [] }];
+type SavedShifts = ShiftsFile['restaurants'][string];
+
+function withAdded(shifts: SavedShifts, added: Addition): SavedShifts {
+  if (added.kind === 'start') return [...shifts, { id: added.id, number: shifts.length + 1, startPaise: added.paise, startedAt: added.at, key: added.key, by: added.by, passedOver: added.passedOver, entries: [] }];
   const { shiftId, ...entry } = added;
   return shifts.map((shift) => (shift.id === shiftId ? { ...shift, entries: [...shift.entries, { ...entry, id: `${shift.number}.${shift.entries.length + 1}` }] } : shift));
 }
@@ -50,6 +52,7 @@ export class FileShiftsRepository implements ShiftsRepository {
   }
 
   private async read(restaurantId: string): Promise<readonly Shift[]> {
-    return z.array(shiftSchema).parse((await this.store.read()).restaurants[restaurantId] ?? []);
+    const saved = z.array(savedShiftSchema).parse((await this.store.read()).restaurants[restaurantId] ?? []);
+    return saved.map((shift, index) => ({ ...shift, next: saved[index + 1] ?? null }));
   }
 }

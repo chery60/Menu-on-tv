@@ -36,21 +36,25 @@ const ended = saved.extend({ kind: z.literal('end'), note: z.string().nullable()
 export type NewEntry = z.infer<typeof move> | z.infer<typeof counted> | z.infer<typeof ended>;
 
 const kept = { id: z.string() };
-export const shiftSchema = z.object({
+export const savedShiftSchema = z.object({
   id,
   number: z.number().int().positive(),
   startPaise: paise,
   startedAt: z.string(),
   key: id,
   by,
+  /** What the shift before it should have held, when this one started over it. Null when that couldn't be worked out. */
+  passedOver: shiftRecordSchema.nullable().default(null),
   /** Oldest first. */
   entries: z.array(z.discriminatedUnion('kind', [move.extend(kept), counted.extend(kept), ended.extend(kept)])),
 });
-export type Shift = z.infer<typeof shiftSchema>;
+type SavedShift = z.infer<typeof savedShiftSchema>;
+/** `next`: the one that started after it, or null while it is the latest. */
+export type Shift = SavedShift & { readonly next: Omit<SavedShift, 'entries'> | null };
 export type Entry = Shift['entries'][number];
 
 /** The shifts of every restaurant, where there is no database. */
-export const shiftsFileSchema = z.object({ version: z.literal(1), restaurants: z.record(z.string(), z.array(shiftSchema)) });
+export const shiftsFileSchema = z.object({ version: z.literal(1), restaurants: z.record(z.string(), z.array(savedShiftSchema)) });
 export type ShiftsFile = z.infer<typeof shiftsFileSchema>;
 
 /* ---- What the pages send ---- */

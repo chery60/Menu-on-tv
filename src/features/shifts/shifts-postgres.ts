@@ -2,31 +2,34 @@ import type { DocumentClient, DocumentPool } from '@/lib/document-store';
 import { sideLanes } from '@/lib/side-lanes';
 import { inTransaction } from '@/lib/transaction';
 import type { Addition, Saved, ShiftsRepository } from './repository';
-import { shiftSchema, type Shift } from './schema';
+import { savedShiftSchema, type Shift } from './schema';
 
 type Row = Record<string, unknown>;
 
 const time = (value: unknown): string => new Date(value as string | Date).toISOString();
 
-const SHIFT = `id, number, start_paise, started_at, key, done_by, (SELECT COALESCE(jsonb_agg(to_jsonb(e) ORDER BY e.id), '[]') FROM shift_entries e WHERE e.shift_id = shifts.id) AS entries`;
+const SHIFT = `id, number, start_paise, started_at, key, done_by, passed_over, (SELECT to_jsonb(n) FROM shifts n WHERE n.restaurant_id = shifts.restaurant_id AND n.number = shifts.number + 1) AS next, (SELECT COALESCE(jsonb_agg(to_jsonb(e) ORDER BY e.id), '[]') FROM shift_entries e WHERE e.shift_id = shifts.id) AS entries`;
 
-const toShift = ({ entries, ...row }: Row): Shift =>
-  shiftSchema.parse({
+const toSaved = ({ entries = [], ...row }: Row) =>
+  savedShiftSchema.parse({
     id: row.id,
     number: row.number,
     startPaise: Number(row.start_paise),
     startedAt: time(row.started_at),
     key: row.key,
     by: row.done_by,
+    passedOver: row.passed_over,
     entries: (entries as Row[]).map((entry) => ({ ...entry, id: String(entry.id), at: time(entry.at), by: entry.done_by })),
   });
+
+const toShift = ({ next, ...row }: Row): Shift => ({ ...toSaved(row), next: next ? toSaved(next as Row) : null });
 
 const newest = async (client: DocumentClient, restaurantId: string, before: number | null, limit: number): Promise<readonly Shift[]> =>
   (await client.query(`SELECT ${SHIFT} FROM shifts WHERE restaurant_id = $1 AND ($2::int IS NULL OR number < $2) ORDER BY number DESC LIMIT $3`, [restaurantId, before, limit])).rows.map(toShift);
 
 async function insert(client: DocumentClient, restaurantId: string, number: number, added: Addition): Promise<void> {
   if (added.kind === 'start') {
-    await client.query('INSERT INTO shifts (id, restaurant_id, number, start_paise, started_at, key, done_by) VALUES ($1, $2, $3, $4, $5, $6, $7)', [added.id, restaurantId, number, added.paise, added.at, added.key, JSON.stringify(added.by)]);
+    await client.query('INSERT INTO shifts (id, restaurant_id, number, start_paise, started_at, key, done_by, passed_over) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [added.id, restaurantId, number, added.paise, added.at, added.key, JSON.stringify(added.by), added.passedOver && JSON.stringify(added.passedOver)]);
     return;
   }
   const [turn, record] = added.kind === 'count' ? [added.turn, JSON.stringify(added.record)] : [null, null];

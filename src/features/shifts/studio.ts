@@ -7,9 +7,9 @@ import { getOrdersRepository } from '@/features/orders/orders-store';
 import type { CashMoved } from '@/features/orders/orders-repository';
 import { readWho, type ShowWho } from '@/features/orders/who';
 import { logger } from '@/lib/logger';
-import { LONG_SHIFT_MS, type BeforeStart, type CashMove, type Drawer, type DrawerPage, type MoneyEvent, type ShiftPage, type ShiftRecord, type ShiftResult, type ShiftRow, type ShiftsPage } from './contract';
-import type { Shift } from './schema';
-import { countsOf, endOf, isFromBefore, isOwn, movesOf, spanOf, whyOf, zoneOf, type Count, type Move } from './shift';
+import { LONG_SHIFT_MS, type BeforeStart, type CashMove, type Drawer, type DrawerPage, type MoneyEvent, type PassedOver, type PassedOverPage, type ShiftPage, type ShiftRecord, type ShiftResult, type ShiftRow, type ShiftsPage } from './contract';
+import type { FrozenRecord, Shift } from './schema';
+import { countsOf, endOf, isFromBefore, isOwn, movesOf, passedOverBy, spanOf, whyOf, zoneOf, type Count, type Move } from './shift';
 import { getShiftsRepository } from './store';
 
 /** What the shift pages show. The expected cash leaves here only for a shift that was counted, whoever asks. */
@@ -19,7 +19,7 @@ const isLong = ({ startedAt }: Shift, now: Date): boolean => now.getTime() - Dat
 const net = (cash: readonly Pick<CashMoved, 'kind' | 'paise'>[]): number => cash.reduce((sum, { kind, paise }) => (kind === 'payment' ? sum + paise : sum - paise), 0);
 
 /** Cash from the shift that reached us after its last count: it was sold without internet, or was being saved just then. */
-const lateIn = (shift: Shift, { at, record }: Count, cash: readonly CashMoved[]): number => net(cash.filter((moved) => moved.at > shift.startedAt && moved.at <= at)) - (record.takenPaise - record.givenBackPaise);
+const lateIn = (shift: Shift, { at, record }: Pick<Count, 'at' | 'record'>, cash: readonly CashMoved[]): number => net(cash.filter((moved) => moved.at > shift.startedAt && moved.at <= at)) - (record.takenPaise - record.givenBackPaise);
 
 /** `show` null: without names. */
 const toMove = ({ id, kind, paise, note, at, by }: Move, show: ShowWho | null): CashMove => ({ id, kind, paise, reason: note, at, ...(show ? { by: show(by) } : {}) });
@@ -77,12 +77,38 @@ export async function loadShift({ restaurant, role, user }: RestaurantAccess, sh
   return { timeZone: zoneOf(restaurant), result: await readResult(restaurant, shift, count, show), ...(show ? { record: toRecord(shift, count, show) } : {}) };
 }
 
+/** How it is made up what a shift nobody counted should have held. Null for every other shift, and for someone who doesn't see every one. */
+export async function loadPassedOver({ restaurant, role }: RestaurantAccess, shiftId: string): Promise<PassedOverPage | null> {
+  if (!may(role, 'shifts.see-all')) return null;
+  const shift = await getShiftsRepository().find(restaurant.id, shiftId);
+  const next = passedOverBy(shift);
+  if (!shift || !next) return null;
+  const [show, cash] = await Promise.all([readWho(restaurant.id), getOrdersRepository().cashDuring(restaurant.id, spanOf(shift, next.startedAt))]);
+  const moves = movesOf(shift).map((move) => toMove(move, show));
+  const record = next.passedOver;
+  return {
+    timeZone: zoneOf(restaurant),
+    startedAt: shift.startedAt,
+    startPaise: shift.startPaise,
+    putIn: moves.filter(({ kind }) => kind === 'in'),
+    takenOut: moves.filter(({ kind }) => kind === 'out'),
+    passedOver: toPassedOver(shift, next, cash, show),
+    record: record && { takenPaise: record.takenPaise, givenBackPaise: record.givenBackPaise, startedBy: show(shift.by), ...toMoney(record, show) },
+  };
+}
+
 function toRecord(shift: Shift, { record }: Count, show: ShowWho): ShiftRecord {
-  const named = <E extends { by?: Shift['by'] }>(entries: readonly E[]) => entries.map((entry) => ({ ...entry, by: show(entry.by) })) satisfies readonly Pick<MoneyEvent, 'by'>[];
   return {
     startedBy: show(shift.by),
     endedBy: show(endOf(shift)?.by),
     counts: countsOf(shift).map((count) => ({ at: count.at, by: show(count.by), expectedPaise: count.record.expectedPaise, countedPaise: count.paise, why: whyOf(shift, count) })),
+    ...toMoney(record, show),
+  };
+}
+
+function toMoney(record: FrozenRecord, show: ShowWho): Omit<ShiftRecord, 'startedBy' | 'endedBy' | 'counts'> {
+  const named = <E extends { by?: Shift['by'] }>(entries: readonly E[]) => entries.map((entry) => ({ ...entry, by: show(entry.by) })) satisfies readonly Pick<MoneyEvent, 'by'>[];
+  return {
     upiPaise: record.upiPaise,
     cardPaise: record.cardPaise,
     cashBy: named(record.cashBy),
@@ -97,21 +123,27 @@ export async function loadShifts({ restaurant, role }: RestaurantAccess, before:
   if (!may(role, 'shifts.see-all')) return null;
   const found = await getShiftsRepository().list(restaurant.id, before, PAGE + 1);
   const shifts = found.slice(0, PAGE);
-  const ends = shifts.flatMap((shift) => countsOf(shift).at(-1)?.at ?? []);
+  const ends = shifts.flatMap((shift) => countsOf(shift).at(-1)?.at ?? passedOverBy(shift)?.startedAt ?? []);
   const oldest = shifts.at(-1);
   const [show, cash] = await Promise.all([readWho(restaurant.id), oldest && ends.length > 0 ? getOrdersRepository().cashDuring(restaurant.id, spanOf(oldest, ends[0])) : []]);
-  return { timeZone: zoneOf(restaurant), shifts: shifts.map((shift, index) => toRow(shift, before !== null || index > 0, cash, show)), before: found.length > PAGE ? (oldest?.number ?? null) : null };
+  return { timeZone: zoneOf(restaurant), shifts: shifts.map((shift) => toRow(shift, cash, show)), before: found.length > PAGE ? (oldest?.number ?? null) : null };
 }
 
-function toRow(shift: Shift, isOver: boolean, cash: readonly CashMoved[], show: ShowWho): ShiftRow {
+function toRow(shift: Shift, cash: readonly CashMoved[], show: ShowWho): ShiftRow {
   const count = countsOf(shift).at(-1);
+  const next = passedOverBy(shift);
   return {
     shiftId: shift.id,
     startedAt: shift.startedAt,
     startedBy: show(shift.by),
-    isOver,
+    isOver: shift.next !== null,
+    passedOver: next && toPassedOver(shift, next, cash, show),
     counted: count ? { endedAt: count.at, by: show(count.by), expectedPaise: count.record.expectedPaise, countedPaise: count.paise, latePaise: lateIn(shift, count, cash) } : null,
   };
+}
+
+function toPassedOver(shift: Shift, { startedAt: at, startPaise: nextStartPaise, passedOver: record, by }: NonNullable<Shift['next']>, cash: readonly CashMoved[], show: ShowWho): PassedOver {
+  return { at, by: show(by), nextStartPaise, expectedPaise: record?.expectedPaise ?? null, latePaise: record ? lateIn(shift, { at, record }, cash) : 0 };
 }
 
 /** For Today, which opens whatever happens here. Null when no shift is open. */

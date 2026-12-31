@@ -34,6 +34,9 @@ export const zoneOf = (restaurant: Restaurant): string => restaurant.outlets[0].
 /** It began on an earlier ordering day than now. */
 export const isFromBefore = ({ startedAt }: Pick<Shift, 'startedAt'>, now: Date, timeZone: string): boolean => businessDay(new Date(startedAt), timeZone) < businessDay(now, timeZone);
 
+/** The shift that started over this one, which nobody counted. */
+export const passedOverBy = (shift: Shift | null): Shift['next'] => (shift && countsOf(shift).length === 0 ? shift.next : null);
+
 /** From the start to a count. Cash taken after it belongs to the next shift. */
 export const spanOf = ({ startedAt }: Pick<Shift, 'startedAt'>, until: string): Span => ({ after: startedAt, until });
 
