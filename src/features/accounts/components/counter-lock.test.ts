@@ -4,7 +4,7 @@ import { createElement, Fragment, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sheet } from '@/features/menu/components/sheet';
 import { CounterLock, LOCK_AFTER_MS } from './counter-lock';
-import { setLocked } from './locked';
+import { enterCounter, forgetCounter } from './locked';
 import type { NameTag, PinAnswer } from './who-here';
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -20,12 +20,12 @@ const people: readonly NameTag[] = [
 const actions = { leave: vi.fn(async () => undefined), enter: vi.fn(async (): Promise<PinAnswer> => ({ status: 'in' })), pickOwn: vi.fn(async () => null), pickByName: vi.fn() };
 
 /** A page with something half typed, and a sheet that can be open over it. */
-function Page({ sheet = false, held = false, isIn = true }: { readonly sheet?: boolean; readonly held?: boolean; readonly isIn?: boolean }) {
+function Page({ sheet = false, held = false, here = people[0] }: { readonly sheet?: boolean; readonly held?: boolean; /** Who the server made it for. */ readonly here?: NameTag | null }) {
   const [isOpen, setIsOpen] = useState(sheet);
   return createElement(
     Fragment,
     null,
-    createElement(CounterLock, { restaurant: 'Masala Mornings', people, here: isIn ? people[0] : null, actions }),
+    createElement(CounterLock, { restaurant: 'Masala Mornings', people, here, actions }),
     createElement('main', null, createElement('h1', null, 'New order.'), createElement('input', { 'aria-label': 'Note' })),
     isOpen ? createElement(Sheet, { title: 'Take payment', held, onClose: () => setIsOpen(false) } as Parameters<typeof Sheet>[0], 'Total') : null,
   );
@@ -55,7 +55,7 @@ afterEach(() => {
   cleanup();
   net.isOn = true;
   net.canSell = true;
-  setLocked(false);
+  forgetCounter();
   vi.clearAllMocks();
   vi.useRealTimers();
 });
@@ -74,14 +74,37 @@ describe('the lock on a shared counter', () => {
     expect((screen.getByLabelText('Note') as HTMLInputElement).value).toBe('less sugar');
   });
 
-  it('reads the page again for someone else, and closes what the first person had open', async () => {
-    render(createElement(Page, { sheet: true }));
+  it('stays over the first person’s page until it is there for someone else, and closes what was open', async () => {
+    const { rerender } = render(createElement(Page, { sheet: true }));
     tap(/^Switch person/);
     await comeIn(/^Farhan/);
     expect(refresh).toHaveBeenCalledOnce();
     expect(screen.queryByRole('dialog', { name: 'Take payment' })).toBeNull();
+    // The answer brought nothing new: Ravi's page may show what Farhan may not see.
+    expect(locked()).toBe(true);
+    expect(screen.getByText('The page didn’t open. Type your PIN again.')).toBeTruthy();
+    rerender(createElement(Page, { sheet: true, here: people[1] }));
     expect(locked()).toBe(false);
     expect(document.activeElement?.textContent).toBe('New order.');
+  });
+
+  it('covers an earlier page that was made for someone else, and reads it again', () => {
+    enterCounter('b');
+    const { rerender } = render(createElement(Page));
+    expect(locked()).toBe(true);
+    expect(refresh).toHaveBeenCalledOnce();
+    rerender(createElement(Page, { here: people[1] }));
+    expect(locked()).toBe(false);
+  });
+
+  it('tells the server again once the internet is back, for a lock made in a cut', () => {
+    net.isOn = false;
+    const { rerender } = render(createElement(Page));
+    tap(/^Switch person/);
+    expect(actions.leave).not.toHaveBeenCalled();
+    net.isOn = true;
+    rerender(createElement(Page));
+    expect(actions.leave).toHaveBeenCalledOnce();
   });
 
   it('covers the page that Back brings, and one that is loaded while nobody is in', async () => {
@@ -93,7 +116,7 @@ describe('the lock on a shared counter', () => {
     await comeIn(/^Ravi/);
     expect(locked()).toBe(false);
     cleanup();
-    render(createElement(Page, { isIn: false }));
+    render(createElement(Page, { here: null }));
     expect(locked()).toBe(true);
     expect(screen.queryByRole('button', { name: /^Switch person/ })).toBeNull();
   });

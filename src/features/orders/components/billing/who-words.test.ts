@@ -6,7 +6,7 @@ const ravi = { kind: 'person', id: 'u1', name: 'Ravi' } as const;
 
 describe('who did it, in words', () => {
   it('names a person, a display, the guest and the clock, and says when nobody was recorded', () => {
-    expect([ravi, { ...ravi, name: null }, { kind: 'display', name: 'Main kitchen' } as const, { kind: 'guest' } as const, { kind: 'clock' } as const, null].map(byText)).toEqual(['Ravi', 'Someone who has left', 'Kitchen display, Main kitchen', 'The guest', 'By itself, after 6 hours', 'Not recorded']);
+    expect([ravi, { ...ravi, name: null }, { kind: 'display', name: 'Main kitchen' } as const, { kind: 'guest' } as const, { kind: 'clock' } as const, null].map(byText)).toEqual(['Ravi', 'Someone who has left', 'Kitchen display, Main kitchen', 'The guest', 'Closed by the clock', 'Not recorded']);
   });
 
   it('puts each name with its own payment on a bill, and has nothing for someone who may not see names', () => {
@@ -17,6 +17,6 @@ describe('who did it, in words', () => {
 
   it('leaves out what didn’t happen to an order', () => {
     expect(orderDone({ dishesOff: [] })).toEqual([]);
-    expect(orderDone({ placedBy: ravi, paidBy: null, dishesOff: [{ text: '1 × Idli', by: { kind: 'display', name: 'Main' } }], cancelledBy: { kind: 'clock' } }).map(({ what }) => what)).toEqual(['Took the order', 'Took off 1 × Idli', 'Took the payment', 'Closed']);
+    expect(orderDone({ placedBy: ravi, paidBy: null, dishesOff: [{ text: '1 × Idli', by: { kind: 'display', name: 'Main' } }], cancelledBy: { kind: 'clock' } }).map(({ what }) => what)).toEqual(['Took the order', 'Took off 1 × Idli', 'Took the payment', 'Not finished in 6 hours']);
   });
 });

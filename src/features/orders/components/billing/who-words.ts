@@ -25,7 +25,7 @@ export function byText(by: DoneBy | null): string {
     case 'guest':
       return 'The guest';
     case 'clock':
-      return 'By itself, after 6 hours';
+      return 'Closed by the clock';
   }
 }
 
@@ -45,7 +45,7 @@ export function orderDone({ placedBy, paidBy, dishesOff, cancelledBy, refundedBy
     ['Took the order', placedBy],
     ...dishesOff.map(({ text, by }) => [`Took off ${text}`, by] as const),
     ['Took the payment', paidBy],
-    [cancelledBy?.kind === 'clock' ? 'Closed' : 'Cancelled it', cancelledBy],
+    [cancelledBy?.kind === 'clock' ? 'Not finished in 6 hours' : 'Cancelled it', cancelledBy],
     ['Gave money back', refundedBy],
   ];
   return steps.flatMap(([what, by]) => (by === undefined ? [] : [{ what, by: byText(by) }]));

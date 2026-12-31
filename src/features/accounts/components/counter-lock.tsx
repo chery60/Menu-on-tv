@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { goTo, useCut, useWork } from '@/features/orders/components/offline/carry-on';
 import { readDraft } from '@/features/orders/offline';
-import { setLocked, useLocked } from './locked';
+import { enterCounter, lockCounter, useCounterState } from './locked';
 import { SwitchCell } from './switch-cell';
 import { WhoHere, type NameTag, type PinAnswer } from './who-here';
 
@@ -12,7 +12,7 @@ export const LOCK_AFTER_MS = 15 * 60_000;
 const LOOK_MS = 10_000;
 
 export interface CounterActions {
-  /** Nobody is in from now on. The screen is covered whatever this answers. */
+  /** Nobody is in from now on. The screen is covered whatever this answers. It must not set a cookie in a Server Action: Next would read the page again for nobody, and what is on it under the lock would go. */
   readonly leave: () => Promise<unknown>;
   readonly enter: (userId: string, pin: string) => Promise<PinAnswer>;
   readonly pickOwn: (userId: string, pin: string) => Promise<string | null>;
@@ -45,26 +45,44 @@ export function CounterLock({ restaurant, people, here, actions }: CounterLockPr
   const router = useRouter();
   const { isCut, canCarryOn } = useCut();
   const place = useWork()?.place ?? null;
-  const isLocked = useLocked() || here === null;
+  const { isLocked, entered } = useCounterState();
+  /** The page was made for someone else than who came in: it stays covered until it was read for them. */
+  const isTheirs = entered === null || here?.userId === entered;
+  const isShown = isLocked || here === null || !isTheirs;
+  const [orderKept, setOrderKept] = useState(false);
   const [isReading, read] = useTransition();
   const lock = useRef<HTMLDialogElement>(null);
   const lastTap = useRef(0);
-  /** Who the page was made for, and whether the lock may go once it has been read again. */
-  const [entered, setEntered] = useState<string | null>(null);
-  const isShown = isLocked || isReading;
+  const left = useRef<Promise<unknown>>(Promise.resolve());
+  /** Who the page was last read again for. */
+  const asked = useRef<string | null>(null);
+  /** Someone else came in here, so they start at the page's title. */
+  const isNew = useRef(false);
 
   const { leave } = actions;
-  const cover = useCallback((): void => {
-    setLocked(true);
-    void leave().catch(() => undefined);
-  }, [leave]);
+  // Also once the internet is back, for a lock that was made without it.
+  useEffect(() => {
+    if (isLocked && !isCut) left.current = leave().catch(() => undefined);
+  }, [isLocked, isCut, leave]);
+
+  const readFor = useCallback(
+    (userId: string): void => {
+      asked.current = userId;
+      read(() => router.refresh());
+    },
+    [router],
+  );
+  // Back brought a page that was made for someone before them.
+  useEffect(() => {
+    if (!isLocked && entered !== null && !isTheirs && asked.current !== entered) readFor(entered);
+  }, [isLocked, entered, isTheirs, readFor]);
 
   useEffect(() => {
     if (isShown) return;
     lastTap.current = Date.now();
     const tapped = (): void => void (lastTap.current = Date.now());
     const look = (): void => {
-      if (Date.now() - lastTap.current >= LOCK_AFTER_MS && !isHeld()) cover();
+      if (Date.now() - lastTap.current >= LOCK_AFTER_MS && !isHeld()) lockCounter();
     };
     const timer = setInterval(look, LOOK_MS);
     // A tablet that slept has no timers: look before anyone can tap.
@@ -77,11 +95,13 @@ export function CounterLock({ restaurant, people, here, actions }: CounterLockPr
       document.removeEventListener('pointerdown', tapped, true);
       document.removeEventListener('keydown', tapped, true);
     };
-  }, [isShown, cover]);
+  }, [isShown]);
 
   useEffect(() => {
     const dialog = lock.current;
     if (!dialog || !isShown) return;
+    // An order on this page is read from the browser, so only once it is there.
+    setOrderKept(isOrderKept());
     dialog.showModal();
     dialog.focus();
     // A sheet that opens now, with an answer that was on its way, would lie over the lock.
@@ -99,29 +119,31 @@ export function CounterLock({ restaurant, people, here, actions }: CounterLockPr
 
   // The lock went and someone else's page is there: they start at its name.
   useEffect(() => {
-    if (isShown || entered === null) return;
+    if (isShown || !isNew.current) return;
+    isNew.current = false;
     const title = document.querySelector<HTMLElement>('main h1');
     if (!title) return;
     title.tabIndex = -1;
     title.focus({ preventScroll: true });
-  }, [isShown, entered]);
+  }, [isShown]);
 
   const goIn = (userId: string): void => {
-    setLocked(false);
     if (userId === here?.userId) {
       // Closed by hand, so the browser gives the keyboard back to where it was.
       lock.current?.close();
-      return setEntered(null);
+      enterCounter(userId);
+      return;
     }
     // What is open may show what only the first person may see. An order is kept in the browser, so it isn't lost.
     document.querySelectorAll('dialog[open]').forEach((open) => open !== lock.current && (open as HTMLDialogElement).close());
-    setEntered(userId);
-    read(() => router.refresh());
+    isNew.current = true;
+    readFor(userId);
+    enterCounter(userId);
   };
 
   return (
     <>
-      {here ? <SwitchCell name={here.name} onSwitch={cover} /> : null}
+      {here ? <SwitchCell name={here.name} onSwitch={lockCounter} /> : null}
       {isShown ? (
         <dialog
           ref={lock}
@@ -136,8 +158,11 @@ export function CounterLock({ restaurant, people, here, actions }: CounterLockPr
           <WhoHere
             restaurant={restaurant}
             people={people}
-            orderKept={isOrderKept()}
+            orderKept={orderKept}
+            isOpening={isReading}
             onPin={async (userId, pin) => {
+              // In turn, or a slow goodbye would put out whoever came in after it.
+              await left.current;
               const answer = await actions.enter(userId, pin);
               if (answer.status === 'in') goIn(userId);
               return answer;

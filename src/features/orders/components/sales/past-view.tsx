@@ -74,8 +74,8 @@ function OrderItem({ order, time }: { readonly order: PastOrder; readonly time: 
   const isMade = state === 'completed';
   const facts = [time.format(new Date(placedAt)), table && source === 'table' ? null : placeName(source), ref ? `slip ${ref}` : null, isMade && paid ? 'paid' : null].filter(Boolean).join(', ');
   const ending = isMade ? (paid ? null : 'Not paid') : endingText({ state, reason, paid });
-  // Only what was recorded: a line of "Not recorded" on every older order would say nothing.
-  const done = who ? orderDone(who).filter(({ by }) => by !== byText(null)) : [];
+  // Only what was recorded: "Not recorded" on every older order would say nothing, and the line above tells what the clock did.
+  const done = who ? orderDone(who).filter(({ by }) => by !== byText(null) && by !== byText({ kind: 'clock' })) : [];
   const row = (
     <>
       <span className="tabular w-12 shrink-0 font-display text-[1.5rem] leading-none">

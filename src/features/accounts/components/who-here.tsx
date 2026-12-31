@@ -20,6 +20,8 @@ interface WhoHereProps {
   readonly restaurant: string;
   /** In the order they were added, always: a hand learns the place. */
   readonly people: readonly NameTag[];
+  /** The page is being read again for whoever came in. */
+  readonly isOpening?: boolean;
   /** An order was being taken on this device. */
   readonly orderKept: boolean;
   readonly onPin: (userId: string, pin: string) => Promise<PinAnswer>;
@@ -31,18 +33,18 @@ interface WhoHereProps {
 
 type Answered = { readonly userId: string; readonly answer: PinAnswer | null } | null;
 
-function saysOf(answered: Answered): string {
+function saysOf(answered: Answered, isOpening: boolean): string {
   if (!answered) return '';
   const { answer } = answered;
   if (!answer) return 'We got no answer. Check the internet, then try again.';
   // Someone else's page is read again before they see it.
-  if (answer.status === 'in') return 'You’re in. Opening the page.';
+  if (answer.status === 'in') return isOpening ? 'You’re in. Opening the page.' : 'The page didn’t open. Type your PIN again.';
   if (answer.status !== 'wrong') return '';
   return answer.oneLeft ? 'That PIN didn’t work. One more wrong try locks it for a while.' : 'That PIN didn’t work. Try again.';
 }
 
 /** Name tags by the till: tap yours, type four digits (MT-118). Night, so a glance across the counter says nobody is in. */
-export function WhoHere({ restaurant, people, orderKept, onPin, cut = null, onPickOwn }: WhoHereProps) {
+export function WhoHere({ restaurant, people, orderKept, isOpening = false, onPin, cut = null, onPickOwn }: WhoHereProps) {
   const [userId, setUserId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [answered, setAnswered] = useState<Answered>(null);
@@ -86,7 +88,7 @@ export function WhoHere({ restaurant, people, orderKept, onPin, cut = null, onPi
         </h1>
         <p id="who-says" role="status" className="mt-2 mb-4 min-h-6 text-page/80">
           {orderKept ? 'An order is half taken. It’s kept. ' : ''}
-          {cut ? (cut.only === null ? 'No internet, so no PIN. The record says you were picked.' : 'No internet, and this device can’t sell without it yet. Wait for it to come back.') : orderKept ? '' : 'Tap your name.'}
+          {cut ? (cut.only === null ? 'No internet, so no PIN. The record says you were picked.' : 'No internet, and this device can’t sell without it yet. Wait for it to come back.') : isOpening && !person ? 'Opening the page.' : orderKept ? '' : 'Tap your name.'}
         </p>
         <ul ref={tags} className="grid grid-cols-2 gap-2 lg:grid-cols-3">
           {people.map(({ userId: id, name, job, hasPin }) => (
@@ -123,7 +125,7 @@ export function WhoHere({ restaurant, people, orderKept, onPin, cut = null, onPi
               <PickPin key={person.userId} onPick={(pin) => onPickOwn(person.userId, pin)} />
             ) : (
               <>
-                <PinPad key={person.userId} label={`${person.name}’s PIN`} says={saysOf(mine)} pending={pending || answer?.status === 'in'} onPin={(pin) => void send(pin)} />
+                <PinPad key={person.userId} label={`${person.name}’s PIN`} says={saysOf(mine, isOpening)} pending={pending || isOpening} onPin={(pin) => void send(pin)} />
                 <details className="mt-1">
                   <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center font-semibold underline decoration-1 underline-offset-4">Forgot it?</summary>
                   <p className="text-page/80">Ask the owner. They make a new one under Restaurant, People.</p>
