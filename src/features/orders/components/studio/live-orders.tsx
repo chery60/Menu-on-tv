@@ -12,6 +12,7 @@ import type { BillingActions } from '../../billing-contract';
 import { useSales } from '../../offline';
 import type { KitchenMove } from '../../schema';
 import type { OrderingActions, OrderRow, OrdersToday } from '../../setup-contract';
+import type { Upi } from '../../upi';
 import { TabsToPay } from '../billing/tabs-to-pay';
 import { TakePayment } from '../billing/take-payment';
 import { newOrderSecret } from '../guest/order-api';
@@ -198,12 +199,14 @@ interface LiveOrdersProps {
   readonly take: BillingActions['takePaymentAction'];
   readonly loadSlip: BillingActions['billSlipAction'];
   readonly canDiscount: boolean;
+  /** Where guests can pay by UPI, for the code in the payment sheet. */
+  readonly upi?: Upi | null;
   /** Open the payment for this order's table, or for the order, straight away. */
   readonly payFor: string | null;
 }
 
 /** Today's orders at the counter, live, for owners and staff. */
-export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDiscount, payFor }: LiveOrdersProps) {
+export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDiscount, upi, payFor }: LiveOrdersProps) {
   const router = useRouter();
   const tabs = unpaidTabs(orders);
   const [paying, setPaying] = useState<(Pick<Tab, 'id' | 'title'> & { /** Of the payment recorded in its sheet. */ readonly key?: string }) | null>(() => tabs.find((tab) => tab.orders.some((order) => order.orderId === payFor)) ?? null);
@@ -353,6 +356,7 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
           orders={tabs.find((tab) => tab.id === paying.id)?.orders ?? []}
           slips={slips}
           canDiscount={canDiscount}
+          payTo={upi ? { upi, timeZone } : null}
           take={(request) => {
             setPaying({ ...paying, key: request.key });
             return take(request);

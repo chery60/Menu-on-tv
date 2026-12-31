@@ -99,6 +99,18 @@
   font-weight: 500;
 }
 
+/* All of a 58 mm roll. Never cut in two by the end of a page. */
+.bill-scan {
+  break-inside: avoid;
+}
+
+.bill-scan svg {
+  display: block;
+  width: min(100%, 48mm);
+  margin-top: 1.5mm;
+  margin-inline: auto;
+}
+
 /* As large as the dish: it can be an allergy. */
 .bill-note {
   margin: 1mm 0 1mm 9mm;
@@ -134,6 +146,11 @@
 
   .bill-small {
     font-size: 0.85rem;
+  }
+
+  /* A guest may scan it here, across the counter. */
+  .bill-scan svg {
+    width: 100%;
   }
 }
 

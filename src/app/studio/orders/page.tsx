@@ -116,7 +116,7 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
         <OrderingStatus restaurantId={restaurant.id} isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} waiting={orders.waiting} maxWaiting={setup.maxWaiting} actions={{ setOrderingModeAction, useThisDeviceAction }} />
         <PausedPlaces places={[setup.reception, ...setup.tables].filter((place) => place.paused && place.waiting > 0).map(({ id, name, waiting }) => ({ id, name, waiting }))} action={cancelWaitingAction} />
         {guestsWait ? null : checklist}
-        <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={isOwner || setup.staffDiscounts} payFor={payFor} />
+        <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={isOwner || setup.staffDiscounts} upi={setup.upi} payFor={payFor} />
         {guestsWait ? checklist : null}
         <MorePages isOwner={isOwner} hasSetup />
       </div>

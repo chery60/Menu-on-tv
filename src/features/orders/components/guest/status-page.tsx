@@ -11,6 +11,7 @@ import { cancelOrder } from './order-api';
 import { orderWords, payLine, ranOutLine } from './order-copy';
 import { Panel } from './panel';
 import { Hindi } from './parts';
+import { PayByUpi } from './pay-by-upi';
 import { findOrder, forgetOrder } from './phone-storage';
 import { ReadyAlerts, stopNotify } from './ready-alerts';
 import { LoadingMenu, Message } from './states';
@@ -90,7 +91,8 @@ export function StatusPage({ secret }: { readonly secret: string }) {
             You’re due some money back. Show this page at the counter.
           </p>
         ) : null}
-        {words.tone === 'waiting' || words.tone === 'cooking' || words.tone === 'pay' ? <ReadyAlerts secret={secret} pushKey={order.pushKey} soundOn={soundOn} onSound={setSoundOn} /> : null}
+        {order.awaitingPayment && order.upi ? <PayByUpi upi={order.upi} totalPaise={order.totalPaise} /> : null}
+        {words.tone === 'waiting' || words.tone === 'cooking' || words.tone === 'pay' ? <ReadyAlerts secret={secret} pushKey={order.pushKey} soundOn={soundOn} isQuiet={order.upi !== undefined} onSound={setSoundOn} /> : null}
       </div>
       <OrderSlip order={order} />
       <footer className="od-status-foot">
@@ -139,6 +141,7 @@ export function OrderSlip({ order }: { readonly order: GuestOrder }) {
       </p>
       {pay ? <p className="od-slip-pay">{pay}</p> : null}
       <p className="od-place-tax">Prices include tax.</p>
+      {order.upi && !order.awaitingPayment ? <PayByUpi upi={order.upi} totalPaise={order.totalPaise} /> : null}
     </section>
   );
 }
