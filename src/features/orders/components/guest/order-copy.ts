@@ -62,8 +62,9 @@ const MINUTE = 60_000;
 export function waitLine({ readyAround }: GuestOrder, now: number, broughtBack = false): { readonly text: string; readonly isLong: boolean } | null {
   if (readyAround === undefined || broughtBack) return null;
   if (readyAround === null) return { text: 'We can’t say how long yet.', isLong: true };
-  const minutes = Math.ceil((Date.parse(readyAround) - now) / MINUTE);
-  return minutes > 0 ? { text: `About ${plural(minutes, 'minute', 'minutes')}.`, isLong: false } : { text: 'Taking a little longer than usual.', isLong: true };
+  const left = Date.parse(readyAround) - now;
+  const minutes = Math.max(1, Math.round(left / MINUTE));
+  return left > 0 ? { text: `About ${plural(minutes, 'minute', 'minutes')}.`, isLong: false } : { text: 'Taking a little longer than usual.', isLong: true };
 }
 
 /** Where to pay, under the total; null when it is paid, free or won't be made, and with Pay first, which says so at the top. */

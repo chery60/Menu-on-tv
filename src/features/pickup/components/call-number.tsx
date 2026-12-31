@@ -61,7 +61,7 @@ function CallSheet({ showing, owed, now, actions, onClose }: Omit<CallNumberProp
   };
   const show = (): void =>
     call.run(reached(() => actions.callNumberAction(Number(typed))), () => {
-      setSaid(`${typed} is on the TV in a few seconds.`);
+      setSaid(`${typed} shows on the TV in a few seconds.`);
       setTyped('');
       input.current?.focus();
     });
@@ -110,13 +110,14 @@ function CallSheet({ showing, owed, now, actions, onClose }: Omit<CallNumberProp
             <Feedback state={call.pending ? { status: 'idle' } : call.state.status === 'error' && !said ? call.state : { status: 'ok', message: said }} />
           </div>
         </form>
-        <OnTv showing={showing} owed={owed} now={now} actions={actions} />
+        <OnTv showing={showing} owed={owed} now={now} actions={actions} onChange={() => setSaid('')} />
       </div>
     </Sheet>
   );
 }
 
-function OnTv({ showing, owed, now, actions }: Omit<CallNumberProps, 'isMain'>) {
+/** `onChange`: what was said about a number may not hold any more. */
+function OnTv({ showing, owed, now, actions, onChange }: Omit<CallNumberProps, 'isMain'> & { readonly onChange: () => void }) {
   const { pending, state, run } = useRun();
   const [last, setLast] = useState<(Showing & { /** As it was then: a collected order isn't in `owed` any more. */ readonly unpaid: number }) | null>(null);
   const here = useRef<HTMLHeadingElement>(null);
@@ -125,6 +126,7 @@ function OnTv({ showing, owed, now, actions }: Omit<CallNumberProps, 'isMain'>) 
   const unpaid = ({ orderId }: Showing): number => (orderId && !slips.has(orderId) ? (owed[orderId] ?? 0) : 0);
   const collect = (entry: Showing): void =>
     run(reached(() => (entry.orderId ? actions.moveOrderAction({ type: 'complete', orderId: entry.orderId }) : actions.collectNumberAction(entry.number))), () => {
+      onChange();
       setLast({ ...entry, unpaid: unpaid(entry) });
       // Its row is gone, and the button in it.
       here.current?.focus();
@@ -160,7 +162,7 @@ function OnTv({ showing, owed, now, actions }: Omit<CallNumberProps, 'isMain'>) 
               <p className="min-w-0">
                 <span className="tabular block font-display text-2xl leading-tight">{entry.number}</span>
                 <span className="block text-sm text-night-soft">
-                  {entry.orderId ? 'Order, ' : ''}
+                  {entry.orderId ? 'Order, ' : 'Called '}
                   {agoText(new Date(entry.readyAt).toISOString(), now)}
                   {unpaid(entry) > 0 ? <strong className="text-night">, {rupees(unpaid(entry))} not paid</strong> : null}
                 </span>

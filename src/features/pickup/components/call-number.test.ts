@@ -51,7 +51,7 @@ it('shows a number on the TV, says so, and is ready for the next', async () => {
   await tap('7');
   await tap('Show on TV');
   expect(actions.callNumberAction).toHaveBeenCalledWith(57);
-  expect(screen.getByText('57 is on the TV in a few seconds.')).toBeTruthy();
+  expect(screen.getByText('57 shows on the TV in a few seconds.')).toBeTruthy();
   expect(number()).toBe('');
 });
 
@@ -67,7 +67,7 @@ it('keeps the number and says why when there is no internet', async () => {
 it('lists what is up, takes a typed number and an order down each in its own way, and brings one back', async () => {
   const show = await open([order12, typed57]);
   const rows = within(screen.getByRole('list')).getAllByRole('listitem').map((row) => row.textContent);
-  expect(rows).toEqual(['12Order, just now, ₹340 not paidCollected', '573 min agoCollected']);
+  expect(rows).toEqual(['12Order, just now, ₹340 not paidCollected', '57Called 3 min agoCollected']);
   await tap('Collected, 57');
   expect(actions.collectNumberAction).toHaveBeenCalledWith(57);
   await tap('Collected, 12');
