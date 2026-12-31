@@ -213,6 +213,24 @@ Prices are integers in paise. Every query is scoped to a restaurant through one 
   - **The reference stays** on the order and the bill (optional fields in the stored JSON, so no migration) to match the paper. An order the live page had placed keeps it too (`paperRef`), and is a live order in every other way: its state, times, day and prices stay. A bill the live page had already made when its reply was lost can't be changed, so there the reference is kept on the order's payment, and goes with the order after 30 days.
 - **Consequences:** the device holds unsent money records: clearing the browser's data in a cut loses them, and the page says so. A bill made in a cut has no number until it is sent, and numbers follow the order of sending, not of selling (question 3 for the accountant). Two devices don't see each other's sales in a cut, so the same table can be paid on both; the second one lands in "Needs a look". Service workers need https or localhost. Safari deletes a site's stored data after seven days of use without a tap on that site ([WebKit](https://webkit.org/tracking-prevention/)), so a sale has to be sent within a week there; an app added to the Home Screen is exempt but keeps its own, separate data.
 
+### ADR-015: Sales reports add up bills, never orders (1 January 2027)
+- **Context:** orders are deleted after 30 days (D3) and a report must agree with the Bills page to the rupee (MT-117).
+- **Decision:**
+  - **One source:** `bills` and `bill_payments`, by their `business_day`. One pure function adds them up for both kinds of storage, and takings come from `takingsOf`, the function the Bills page uses.
+  - **New bills carry more:** each line's dish and category, and where each order came from. They are optional fields in the bill's JSON, so no bill already made is touched and no table changes. A bill from before says so in the report instead of being guessed at.
+  - **Days:** a sale counts on its bill's day, a refund on the day the money went back, and a payment taken without internet on the day it was taken, as the Bills page has it.
+- **Consequences:** an order marked paid before there were bills isn't in any report. Totals for a past day can change when a sale made without internet reaches us late.
+
+### ADR-016: Stock is a record of movements, worked out from what was made (1 January 2027)
+- **Context:** the same dish can be started, undone, changed, sent twice, cancelled after cooking or sold without internet and never seen by a kitchen display. Taking stock off at each tap would count some of those twice (MT-116).
+- **Decision:**
+  - **Ingredients and recipes are a document** per restaurant, like the ordering settings. Amounts are whole grams, millilitres or pieces, never decimals.
+  - **Movements are a table that is only added to:** made, bought, wasted and counted, with who did it. A level for each ingredient is kept beside it and changed in the same step.
+  - **Orders are compared, not counted by taps.** For each order line, the portions made (started or done, or on an order that was paid or completed and not unavailable) are compared with the portions already taken, and only the difference is written, one restaurant at a time. Doing it again changes nothing. Putting portions back returns exactly what they took, even if the recipe has changed since.
+  - **It runs after the order is saved, never inside it.** An error is logged and the sale goes on. The same comparison runs over recent orders when the Stock page opens and in the hourly clean-up, so a missed one is caught.
+  - **A recipe counts from when it was saved.** Dishes made before that take nothing. Test orders take nothing.
+- **Consequences:** a level can go below zero, which means a purchase wasn't entered; the page says so and asks for a count. Stock can lag an order by a moment.
+
 ## Security and privacy
 
 - No cameras, microphones or guest identifiers anywhere. Play counts only.

@@ -176,3 +176,22 @@ Calls HQ made, which the founder can overrule:
 - **Its bill number comes when the internet is back.** Until then the slip has its own reference, which stays on the bill. Whether GST allows that is question 3 for the accountant.
 - **Only an owner can say a payment we couldn't record is sorted out,** because money was taken. Staff can try it again.
 - **Not in a cut:** guests ordering from their phones or the kiosk, refunds, and changing an order already sent.
+
+## D10: Finish what can be finished without the founder, for a test in the morning
+
+2027-01-01
+
+> "If there is any other pending development, then let's complete that as well so that in the morning I will test them. Make sure the quality is top-notch. And the UI is the best and having best user-friendliness."
+
+What this means:
+- **Tonight, on local branches only:** sales reports and past orders (MT-117, MT-94), stock and recipes (MT-116), moving an order to another table (the rest of MT-103), the menu-board work that was built and never finished (MT-25, MT-26, MT-28, MT-29, MT-98) and the guided first setup (MT-34).
+- **The roadmap said each phase waits until the one before it has been used in a real restaurant.** The founder asked for the next ones now, so they are built now. A real restaurant is still the test that counts.
+- **Fewer things, finished.** A piece joins the morning's build only when QA has checked it from its PRD and Design has walked it on a phone. Anything else stays on its own branch and is listed.
+- Pushing, merging to `main` and publishing wait for the founder.
+
+Calls HQ made, which the founder can overrule:
+- **No seventh tab.** Sales and stock are reached from the pages owners already open.
+- **Reports are the restaurant's own numbers, not a tax report.** The accountant's file (part of MT-117) waits for the accountant (MT-112).
+- **Stock never stops a sale.** If the numbers are wrong or the stock can't be saved, the order still goes through.
+- **Staff roles and shifts (MT-118) wait.** They change who may do what on every page, which is not work to rush in a night.
+- **Not started, because each needs the founder:** GST details (MT-112), email codes for the live site (MT-14), reading a menu from a photo and the AI writer (MT-19, MT-27), online payment (MT-97), SMS or WhatsApp (MT-95), charging for Plus (MT-33) and the pilot (MT-37).
