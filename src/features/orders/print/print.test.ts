@@ -77,6 +77,12 @@ describe('what is on a slip', () => {
     expect(printed).not.toMatch(/tax|gst|invoice/i);
   });
 
+  it('has the reference of the paper the guest got, when the payment was taken without internet', () => {
+    const rows = billRows({ ...bill, slip: 'KTP-2' });
+    expect(rows[rows.findIndex((row) => row.kind === 'pair' && row.left === 'Bill 11') + 1]).toEqual({ kind: 'text', text: 'Slip KTP-2', size: 'small' });
+    expect(words(billRows(bill))).not.toContain('Slip');
+  });
+
   it('says the amount to pay isn’t a bill', () => {
     const printed = words(billRows({ ...bill, number: null, payments: [], discount: null }));
     expect(printed).toContain('Amount to pay');

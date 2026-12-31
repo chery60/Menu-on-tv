@@ -27,6 +27,8 @@ export interface BillSlip extends Pick<Bill, 'restaurant' | 'table' | 'orderNumb
   readonly subtotalPaise?: number;
   readonly discount?: Bill['discount'];
   readonly payments?: BillPage['payments'];
+  /** The payment was taken without internet: the reference on the paper the guest got then. */
+  readonly slip?: string;
 }
 
 export const billSlip = ({ bill, payments, timeZone }: BillPage): BillSlip => ({ ...bill, at: bill.createdAt, payments, timeZone });
@@ -39,13 +41,14 @@ const timeText = (at: string, timeZone: string | undefined, withDay: boolean): s
   new Intl.DateTimeFormat('en-IN', { timeZone, ...(withDay ? { day: 'numeric', month: 'short', year: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' }).format(new Date(at));
 
 /** A bill, or the amount to pay. It carries no tax details (D7), so it is never called a tax invoice. */
-export function billRows({ restaurant, table, orderNumbers, lines, number, at, timeZone, totalPaise, subtotalPaise = totalPaise, discount = null, payments = [] }: BillSlip): readonly SlipRow[] {
+export function billRows({ restaurant, table, orderNumbers, lines, number, at, timeZone, totalPaise, subtotalPaise = totalPaise, discount = null, payments = [], slip }: BillSlip): readonly SlipRow[] {
   const last = number === null ? 'This isn’t a bill. You get one when you pay.' : restaurant.footer;
   return [
     text(restaurant.name, { size: 'large', bold: true }),
     ...[restaurant.address, restaurant.phone].filter(Boolean).map((value) => text(value)),
     RULE,
     pair(number === null ? 'Amount to pay' : `Bill ${number}`, table ?? 'Takeaway', { bold: true }),
+    ...(slip ? [text(`Slip ${slip}`, { size: 'small' })] : []),
     text(timeText(at, timeZone, true), { size: 'small' }),
     text(`${orderNumbers.length === 1 ? 'Order' : 'Orders'} ${orderNumbers.join(', ')}`, { size: 'small' }),
     RULE,

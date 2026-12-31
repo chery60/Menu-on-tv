@@ -144,6 +144,8 @@ export interface BoardTicket {
   readonly id: string;
   readonly orderId: string;
   readonly number: number;
+  /** Taken without internet: its reference on paper, like KTP-2. */
+  readonly ref?: string;
   readonly service: OrderService;
   readonly source: OrderSource;
   readonly table: string | null;
@@ -175,6 +177,8 @@ export interface BoardTotal {
 export interface BoardOrder {
   readonly orderId: string;
   readonly number: number;
+  /** Taken without internet: its reference on paper, like KTP-2. */
+  readonly ref?: string;
   readonly service: OrderService;
   readonly table: string | null;
   readonly pickupName: string;

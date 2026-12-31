@@ -101,6 +101,8 @@ export interface OrderRow {
   readonly totalPaise: number;
   /** Completed today. An older one would count as today's sale when it was completed again. */
   readonly canReopen: boolean;
+  /** Taken without internet: its reference on paper, like KTP-2, and whether a price differed from the menu's when it reached us. */
+  readonly offline?: { readonly ref: string; readonly pricesDiffer: boolean };
   /** "2 × Masala dosa (Large)", with the note when there is one. */
   readonly dishes: readonly { readonly text: string; readonly note: string; readonly unavailable: boolean }[];
 }

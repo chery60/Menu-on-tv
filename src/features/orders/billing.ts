@@ -68,13 +68,14 @@ export async function loadBills(restaurant: Restaurant, asked: string | null, no
     day,
     today,
     takings: takingsOf(payments),
-    bills: bills.map(({ id, number, table, totalPaise, createdAt, orderNumbers }) => ({
+    bills: bills.map(({ id, number, table, totalPaise, createdAt, orderNumbers, slip }) => ({
       billId: id,
       number,
       table,
       orderNumbers,
       totalPaise,
       createdAt,
+      slip,
       methods: [...new Set(payments.filter((payment) => payment.billId === id && payment.kind === 'payment').map((payment) => payment.method))],
       refundedPaise: payments.filter((payment) => payment.billId === id && payment.kind === 'refund').reduce((sum, payment) => sum + payment.paise, 0),
     })),

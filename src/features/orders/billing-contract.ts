@@ -15,6 +15,8 @@ export interface BillRow {
   readonly methods: readonly PayMethod[];
   /** Given back that same day. */
   readonly refundedPaise: number;
+  /** Taken without internet: its reference on paper, like KTP-2. */
+  readonly slip?: string;
 }
 
 export interface BillsPage {

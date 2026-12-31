@@ -92,6 +92,7 @@ function toBoardTicket({ order, station, lines, id }: Ticket, { dueAt, reason }:
     id,
     orderId: order.id,
     number: order.number,
+    ref: order.offline?.ref,
     service: order.service,
     source: order.source,
     table: order.table?.name ?? null,
@@ -137,6 +138,7 @@ export function kitchenBoard({ restaurant, ordering, device, checkIns, orders, n
       .map((order) => ({
         orderId: order.id,
         number: order.number,
+        ref: order.offline?.ref,
         service: order.service,
         table: order.table?.name ?? null,
         pickupName: order.pickupName,
