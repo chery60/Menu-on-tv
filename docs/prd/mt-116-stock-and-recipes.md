@@ -1,6 +1,6 @@
 # Stock and recipes
 
-Status: draft
+Status: approved
 Tracker: MT-116
 Surface: owner app
 
@@ -43,7 +43,7 @@ Design writes this part.
 | Undo of a start, on an unpaid order | Put back |
 | Ran out, or taken off the order | Put back |
 | Cancelled or closed | Dishes the kitchen had started stay taken; the rest are put back, paid or not |
-| Sold without internet | Taken when it reaches us |
+| Sold without internet | Taken when it reaches us, unless the ingredient was counted after the sale |
 | A test order, or a dish with no recipe | Nothing |
 
 ## Rules and edge cases
@@ -56,7 +56,7 @@ Design writes this part.
 - **Deleted dish:** its recipe goes; food already on an order still counts. **Renamed dish:** nothing changes. **Renamed, added or removed size:** a recipe whose size is gone is shown to the owner, "This was for Half. Use it for Small?", and until then the new size takes nothing.
 - **Deleted ingredient:** asks first, naming its dishes, then leaves their recipes. Its history is kept.
 - **Limits:** 100 ingredients, 15 in a recipe, names up to 40 letters and never the same twice, Hindi welcome.
-- **After an internet cut,** a sale that arrives after a count is still taken off, so count again.
+- **A count settles what was made before it.** A dish made before the count changes nothing afterwards, even if it reaches us later (a sale from an internet cut) or is undone. A dish that was paid for but not cooked yet when someone counted leaves the number a little high until the next count.
 
 ## Data it touches
 A `stock` document (ingredients, recipes, prices), and a movements table with a level for each ingredient, only added to. Reads orders and the menu; writes only the menu's sold-out marks. Nothing about guests.
@@ -89,4 +89,5 @@ Suppliers, purchase orders and what a purchase cost. Expiry dates. Batches made 
 16. A test order and a dish without a recipe take nothing.
 17. Rename "Half" to "Small": the owner is asked, and after one tap Small takes what Half did.
 18. An ingredient nobody counted says "Not counted yet" and never warns.
-19. Another restaurant's owner sees and changes none of it.
+19. Sell a roll without internet at 1:00, count 3 kg at 1:30, go back online at 2:00: it still says 3 kg. Sell the next one: 100 g is taken.
+20. Another restaurant's owner sees and changes none of it.

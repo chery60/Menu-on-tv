@@ -226,8 +226,9 @@ Prices are integers in paise. Every query is scoped to a restaurant through one 
 - **Decision:**
   - **Ingredients and recipes are a document** per restaurant, like the ordering settings. Amounts are whole grams, millilitres or pieces, never decimals.
   - **Movements are a table that is only added to:** made, bought, wasted and counted, with who did it. A level for each ingredient is kept beside it and changed in the same step.
-  - **Orders are compared, not counted by taps.** For each order line, the portions made (started or done, or on an order that was paid or completed and not unavailable) are compared with the portions already taken, and only the difference is written, one restaurant at a time. Doing it again changes nothing. Putting portions back returns exactly what they took, even if the recipe has changed since.
+  - **Orders are compared, not counted by taps.** For each order line, the portions made (started or done, or on an order that was paid or completed and not unavailable) are compared with the portions already taken, and only the difference is written, one restaurant at a time. Doing it again changes nothing. Putting portions back returns exactly what they took, even if the recipe has changed since. Once an order is cancelled or closed, only the dishes the kitchen had started stay taken, paid or not.
   - **It runs after the order is saved, never inside it.** An error is logged and the sale goes on. The same comparison runs over recent orders when the Stock page opens and in the hourly clean-up, so a missed one is caught.
+  - **A count settles everything made before it.** The time that matters is when the dish was started, or else paid for or sold. If its ingredient was counted after that, the movement is written down but the level doesn't change, and neither does putting it back.
   - **A recipe counts from when it was saved.** Dishes made before that take nothing. Test orders take nothing.
 - **Consequences:** a level can go below zero, which means a purchase wasn't entered; the page says so and asks for a count. Stock can lag an order by a moment.
 
