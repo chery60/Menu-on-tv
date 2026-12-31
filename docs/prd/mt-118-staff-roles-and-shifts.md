@@ -106,7 +106,7 @@ Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of e
 - **Three steps, no OK button:** "Switch", your name, four digits. The fourth digit sends it.
 - **Names** are tags at least 76px high, two across on a phone and in a column beside the pad from 768px, in Archivo with the job under it. They stay in the order people were added, so a hand learns the place. A long or Hindi name wraps and is never cut. Someone without a PIN is there in dim text: "No PIN yet. Ask the owner."
 - **The pad** is our own, 1 at the top, with keys of 56px or more that grow with the screen; a real keyboard works too. It fits a 360 by 640 phone and a short tablet on its side without scrolling. On a phone it takes the place of the names, with "Not Ravi?" above it. Four squares fill as digits go in; no digit is shown.
-- **What it says,** always on the same line so no key moves: "That PIN didn't work. Try again.", "One more wrong try locks this PIN for a while.", "Ravi's PIN is locked until 4:15 pm. Ask the owner for a new one." The last one takes the pad away. "Forgot it?" says who can help: "Ask the owner. They make a new one under Restaurant, People."
+- **What it says,** always on the same line so no key moves: "That PIN didn't work. Try again.", "That PIN didn't work. One more wrong try locks it for a while." Once it is locked, "Locked until 4:15 pm." takes the place of the pad, with "Wait, or ask the owner for a new one." "Forgot it?" says who can help: "Ask the owner. They make a new one under Restaurant, People."
 - **First time:** "Pick your own PIN.", then "Type it once more." A refused one says why: "1234 is too easy to guess."
 - **It covers everything,** open sheets too, so it is a modal that Esc doesn't close. The page stays as it was under it. If the same person comes back they are where they were. For someone else the page is read again before it shows, so nobody sees another person's totals. It never locks while a payment is being recorded.
 - **A half-taken order** is kept in the browser already. The screen says so: "An order is half taken. It's kept." Someone who can't take orders gets "You can't open this", and the order waits for the next person who can.
@@ -119,7 +119,7 @@ Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of e
 
 **People** (`people-list.tsx`, `add-person.tsx`, in `restaurant/`)
 - **A row a person:** name, then "Cashier, at the counter only" or "Manager, 98765 43210". It opens their sheet: name, job, a new PIN, remove. Wrong PINs are a sentence in the row: "5 wrong PINs at 4:10 pm. Locked until 4:15 pm." Someone without a name shows their number and "Add a name".
-- **Add someone** is one sheet with three questions: their name, "What will they do?", "How do they get in?". Then one screen with what to pass on. Adding a cashier for the counter is a name, two taps and Add.
+- **Add someone** is one sheet with three questions: their name, "What will they do?", "How do they get in?". Then one screen with what to pass on. Adding a cashier for the counter is a name, one tap and "Add Ravi with a PIN": the button says how they get in, because that question can be under the foot on a small phone.
 - **A job is a card with what the person can do,** never a list of permissions:
   - Manager: "Runs the day: orders, money back and the menu. Can't see Sales or change TVs, promos or people."
   - Cashier: "Takes orders and payments. Can't give money back or change prices."
@@ -137,7 +137,7 @@ Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of e
 3. **What stays:** "How much stays in the drawer?", with "₹500, as at the start" as one tap. The line under it says what to take out. "End the shift" is the chilli button.
 - **"Do you know why?"** is an optional line, only when it doesn't match, so the cashier's side is on the record beside the number. This isn't in the spec above and needs HQ's yes.
 
-**Who did it** (`billing/who-did-it.tsx`) is under the bill on a phone and beside it on a computer: "Took ₹305 in cash. Ravi, 4:12 pm". Small, no colour, no pictures. It is in the part that never prints, and separate from the rows the printer gets. Only owners and managers have it; for the rest it isn't sent.
+**Who did it** (`billing/who-did-it.tsx`) is under the bill on a phone and beside it on a computer: "Took ₹305 in cash. Ravi, 4:12 pm". Small, no colour, no pictures. It is in the part that never prints, and separate from the rows the printer gets. Only owners and managers have it; for the rest it isn't sent. Someone who left before they had a name reads "Someone who has left".
 
 **Keyboard and screen readers:** the pad says how many digits are in, never which. Focus goes to the pad after a name, and back to the page's title after switching. Messages are announced. Every target is 44px or more, and those on "Who's here?" 56px.
 

@@ -1,0 +1,37 @@
+/** What a shift came to, once it is counted (MT-118). It is sent only with the answer to a count, never before. */
+export interface ShiftResult {
+  readonly startPaise: number;
+  readonly takenPaise: number;
+  readonly putIn: readonly CashMove[];
+  readonly givenBackPaise: number;
+  readonly takenOut: readonly CashMove[];
+  readonly expectedPaise: number;
+  readonly countedPaise: number;
+}
+export interface CashMove {
+  readonly reason: string;
+  readonly paise: number;
+}
+
+export interface SumRow {
+  readonly name: string;
+  readonly paise: number;
+}
+
+/** How the expected cash is made up, so whoever counted can check it. A line that is nothing is left out. */
+export function sumRows({ startPaise, takenPaise, putIn, givenBackPaise, takenOut }: ShiftResult): readonly SumRow[] {
+  return [
+    { name: 'At the start', paise: startPaise },
+    { name: 'Cash taken', paise: takenPaise },
+    ...putIn.map(({ reason, paise }) => ({ name: `Put in: ${reason}`, paise })),
+    ...(givenBackPaise > 0 ? [{ name: 'Given back', paise: -givenBackPaise }] : []),
+    ...takenOut.map(({ reason, paise }) => ({ name: `Taken out: ${reason}`, paise: -paise })),
+  ];
+}
+
+/** "₹50 short.", "₹30 extra." or "It matches." The same calm words whichever way it goes. */
+export function differenceText({ expectedPaise, countedPaise }: Pick<ShiftResult, 'expectedPaise' | 'countedPaise'>, rupees: (paise: number) => string): string {
+  const difference = countedPaise - expectedPaise;
+  if (difference === 0) return 'It matches.';
+  return difference < 0 ? `${rupees(-difference)} short.` : `${rupees(difference)} extra.`;
+}
