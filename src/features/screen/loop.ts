@@ -1,3 +1,4 @@
+import { factsLines } from './fssai';
 import type { LayoutId, LocalAd, MenuCategory, MenuItem, Promo, Restaurant } from './types';
 
 /**
@@ -53,8 +54,8 @@ export interface SlideAt {
 export const BILINGUAL_ROW_WEIGHT = 1.9;
 /** The calorie and allergen line under a dish (MT-29): 2.1cqmin type on a 5.2cqmin row, about half a row. */
 export const FSSAI_LINE_ROWS = 0.5;
-/** The FSSAI footer band: one line of 1.9cqmin mono, two on Portrait, where the reference line wraps. */
-export const FSSAI_FOOTER_ROWS = { landscape: 1, portrait: 1.5 } as const;
+/** The FSSAI footer band, with its gap under the time bar: the allergen key over the reference line, which takes two lines on Portrait. */
+export const FSSAI_FOOTER_ROWS = { landscape: 1.5, portrait: 2 } as const;
 /** A category heading is taller than an item row: the title plus its gap. */
 export const HEADING_ROWS = 1.7;
 /** The most a row may grow when a page has room to spare. */
@@ -84,9 +85,9 @@ export const SIZE_ROW_WEIGHT = 0.8;
 /** Standard rows one item takes: a two-line bilingual name, or stacked sizes, whichever is taller. */
 export function itemRows(item: MenuItem, rowWeight = 1): number {
   const sizes = item.sizes?.length ?? 1;
-  // The calorie and allergen line sits under the name, so it adds to the name's side, not to stacked prices.
-  const label = item.kcal !== undefined || (item.allergens?.length ?? 0) > 0 ? FSSAI_LINE_ROWS : 0;
-  return Math.max(rowWeight + label, 1 + SIZE_ROW_WEIGHT * (sizes - 1));
+  // The calorie and allergen line runs under the name and the prices, so it adds to whichever is taller.
+  const label = FSSAI_LINE_ROWS * factsLines(item);
+  return Math.max(rowWeight, 1 + SIZE_ROW_WEIGHT * (sizes - 1)) + label;
 }
 
 /**

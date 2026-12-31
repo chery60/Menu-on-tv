@@ -6,6 +6,7 @@ describe('calories and allergens in words (MT-29)', () => {
   it('says the calories, then the serving', () => {
     expect(caloriesText({ kcal: 320, serving: '250 ml' })).toBe('320 kcal, 250 ml');
     expect(caloriesText({ kcal: 0 })).toBe('0 kcal');
+    expect(caloriesText({ kcal: 1240 })).toBe('1,240 kcal');
     expect(caloriesText({ serving: '250 ml' })).toBe('');
   });
 

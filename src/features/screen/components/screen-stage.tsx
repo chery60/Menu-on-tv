@@ -4,8 +4,8 @@ import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { inHindi, itemInHindi, languageAt, promoInHindi, rowWeightFor } from '../language';
 import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt } from '../loop';
 import { themeStyle } from '../themes';
-import type { LayoutId, MenuItem, Restaurant, ScreenLanguage, ThemeId } from '../types';
-import { AdCard, BadgePill, LONG_NAME_CHARS, MenuColumns, Plate, Price, PromoCard, Sizes, TickerBand } from './parts';
+import type { LayoutId, MenuCategory, MenuItem, Restaurant, ScreenLanguage, ThemeId } from '../types';
+import { AdCard, BadgePill, Facts, FactsFooter, LONG_NAME_CHARS, MenuColumns, Plate, Price, PromoCard, Sizes, TickerBand } from './parts';
 import { ClockOffsetContext } from './promo-countdown';
 import { useLoopPositions } from './use-loop-positions';
 
@@ -46,7 +46,7 @@ function Progress({ position }: { readonly position: SlideAt }) {
   return <span key={position.index} className="scr-progress" style={style} aria-hidden="true" />;
 }
 
-function Spotlight({ item, pairs, bilingual }: { readonly item: MenuItem; readonly pairs: readonly MenuItem[]; readonly bilingual: boolean }) {
+function Spotlight({ item, pairs, bilingual, fssai }: { readonly item: MenuItem; readonly pairs: readonly MenuItem[]; readonly bilingual: boolean; readonly fssai: boolean }) {
   return (
     <article className="scr-spotlight">
       <div className="scr-spotlight-art">
@@ -60,6 +60,7 @@ function Spotlight({ item, pairs, bilingual }: { readonly item: MenuItem; readon
             {item.nameHi}
           </p>
         ) : null}
+        <Facts item={item} />
         {item.sizes ? <Sizes sizes={item.sizes} className="scr-spotlight-price" /> : <Price amount={item.price} className="scr-spotlight-price" />}
         {pairs.length > 0 ? (
           <>
@@ -68,7 +69,10 @@ function Spotlight({ item, pairs, bilingual }: { readonly item: MenuItem; readon
               {pairs.map((pair) => (
                 <li key={pair.id}>
                   <Plate emoji={pair.emoji} photo={pair.photo} size="sm" />
-                  <span className="scr-pair-name">{pair.name}</span>
+                  <span className="scr-pair-name">
+                    {pair.name}
+                    <Facts item={pair} />
+                  </span>
                   <Price amount={pair.price} />
                 </li>
               ))}
@@ -76,6 +80,7 @@ function Spotlight({ item, pairs, bilingual }: { readonly item: MenuItem; readon
           </>
         ) : null}
       </div>
+      {fssai ? <FactsFooter items={[item, ...pairs]} /> : null}
     </article>
   );
 }
@@ -130,18 +135,22 @@ export function ScreenStage({
     onBoundary?.(mainLabel);
   }, [boundary, mainLabel, onBoundary]);
 
+  const pageOf = (page: number): readonly MenuCategory[] => {
+    const shown = onHindi ? hindiPages : pages;
+    return shown[page] ?? shown[0];
+  };
+
   const renderSlide = (slide: Slide, variant: 'takeover' | 'side' | 'hero'): ReactNode => {
     switch (slide.kind) {
       case 'menu': {
-        const shown = onHindi ? hindiPages : pages;
-        return <MenuColumns categories={shown[slide.page] ?? shown[0]} frame={frame} bilingual={bilingual} rowWeight={rowWeight} />;
+        return <MenuColumns categories={pageOf(slide.page)} frame={frame} bilingual={bilingual} rowWeight={rowWeight} />;
       }
       case 'promo':
         return <PromoCard promo={onHindi ? promoInHindi(slide.promo) : slide.promo} variant={variant} bilingual={bilingual} qrSvg={slide.promo.qrUrl ? qrCodes[slide.promo.id] : undefined} />;
       case 'ad':
         return <AdCard ad={slide.ad} variant={variant} />;
       case 'spotlight':
-        return <Spotlight item={onHindi ? itemInHindi(slide.item) : slide.item} pairs={onHindi ? slide.pairs.map(itemInHindi) : slide.pairs} bilingual={bilingual} />;
+        return <Spotlight item={onHindi ? itemInHindi(slide.item) : slide.item} pairs={onHindi ? slide.pairs.map(itemInHindi) : slide.pairs} bilingual={bilingual} fssai={restaurant.fssai === true} />;
     }
   };
 
@@ -158,6 +167,7 @@ export function ScreenStage({
     <div className="scr-menu-area">
       <Header restaurant={restaurant} />
       {zone(main, 'takeover', 'scr-zone-menu')}
+      {restaurant.fssai && main.slide.kind === 'menu' ? <FactsFooter items={pageOf(main.slide.page).flatMap((category) => category.items)} /> : null}
     </div>
   );
 

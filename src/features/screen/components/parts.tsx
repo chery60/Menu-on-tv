@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { Badge, Diet, LocalAd, MenuCategory, MenuItem, Promo } from '../types';
+import { ALLERGEN_LABELS } from '@/features/menu/allergens';
+import { allergenKey, ALLERGEN_MARKS, caloriesText, factsLines, REFERENCE_LINE } from '../fssai';
 import { formatRupees, menuRowSpacing, type MenuFrame } from '../loop';
 import { PromoCountdown } from './promo-countdown';
 
@@ -53,17 +55,59 @@ export function Sizes({ sizes, className = '' }: { readonly sizes: readonly { re
   );
 }
 
+/** Calories, serving and allergen marks: one quiet line under a dish, while the restaurant shows them (MT-29). Nothing to say, nothing drawn. */
+export function Facts({ item }: { readonly item: Pick<MenuItem, 'kcal' | 'serving' | 'allergens'> }) {
+  const lines = factsLines(item);
+  if (lines === 0) return null;
+  const calories = caloriesText(item);
+  return (
+    <span className={`scr-facts${lines === 2 ? ' is-two' : ''}`}>
+      {calories ? <span>{calories}</span> : null}
+      {item.allergens?.length ? (
+        <span className="scr-marks">
+          {item.allergens.map((allergen) => (
+            <abbr key={allergen} className="scr-mark" title={`Contains ${ALLERGEN_LABELS[allergen].toLowerCase()}`}>
+              {ALLERGEN_MARKS[allergen]}
+            </abbr>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Under every menu page and Spotlight dish: what the marks on this slide mean, and FSSAI's line, word for word. */
+export function FactsFooter({ items }: { readonly items: readonly MenuItem[] }) {
+  const key = allergenKey(items);
+  return (
+    <footer className="scr-facts-footer">
+      {key.length > 0 ? (
+        <p className="scr-key">
+          {key.map(({ mark, name }) => (
+            <span key={mark}>
+              <b className="scr-mark">{mark}</b> {name}
+            </span>
+          ))}
+        </p>
+      ) : null}
+      <p>{REFERENCE_LINE}</p>
+    </footer>
+  );
+}
+
 /** Names longer than this are set in Archivo's narrow width (DESIGN.md), on the header and on menu rows. */
 export const LONG_NAME_CHARS = 24;
 
 function ItemRow({ item, bilingual }: { readonly item: MenuItem; readonly bilingual: boolean }) {
   const badge = item.soldOut ? undefined : item.badges?.[0];
+  const facts = factsLines(item);
   const hindi = bilingual && item.nameHi;
   // Stacked sizes already make the row two lines tall (SIZE_ROW_WEIGHT), so the name may use the second line unless a badge or Hindi does.
   const wraps = (item.sizes?.length ?? 1) > 1 && !badge && !hindi;
-  const labelClass = ['scr-row-label', item.name.length > LONG_NAME_CHARS ? 'is-long' : '', wraps ? 'is-wrap' : ''].filter(Boolean).join(' ');
+  // A price past two figures takes the width of the name's last letters, so a long name goes narrow sooner beside it.
+  const labelClass = ['scr-row-label', item.name.length + Math.max(0, formatRupees(item.price).length - 2) > LONG_NAME_CHARS ? 'is-long' : '', wraps ? 'is-wrap' : ''].filter(Boolean).join(' ');
   return (
-    <li className={`scr-row ${item.soldOut ? 'is-sold-out' : ''}`}>
+    <li className={['scr-row', item.soldOut ? 'is-sold-out' : '', facts === 0 ? '' : `has-facts-${facts}`].join(' ').trim()}>
       <DietMark diet={item.diet} />
       <span className="scr-row-name">
         <span className="scr-row-title">
@@ -78,6 +122,7 @@ function ItemRow({ item, bilingual }: { readonly item: MenuItem; readonly biling
       </span>
       <span className="scr-leader" aria-hidden="true" />
       {item.soldOut ? <span className="scr-sold-out">Sold out</span> : item.sizes ? <Sizes sizes={item.sizes} /> : <Price amount={item.price} />}
+      <Facts item={item} />
     </li>
   );
 }

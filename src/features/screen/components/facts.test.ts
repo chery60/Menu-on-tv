@@ -1,0 +1,56 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { factsLines, REFERENCE_LINE } from '../fssai';
+import { LAYOUT_IDS, type LayoutId, type MenuItem, type Restaurant, type ScreenLanguage } from '../types';
+import { ScreenStage } from './screen-stage';
+
+const dish = (id: string, more: Partial<MenuItem> = {}): MenuItem => ({ id, name: `Dish ${id}`, nameHi: 'मसाला चाय', price: 30, diet: 'veg', emoji: '☕', ...more });
+const cafe: Restaurant = {
+  name: 'Chai Point',
+  tagline: '',
+  ticker: ['Fresh chai all day'],
+  ads: [],
+  promos: [{ id: 'p', kind: 'special', label: 'New', headline: 'New: Samosa', line: '', emoji: '🥟' }],
+  fssai: true,
+  categories: [{ id: 'c', name: 'Chai', items: [dish('a', { kcal: 1240, serving: '250 ml', allergens: ['milk', 'gluten'] }), dish('b', { allergens: ['soy'], soldOut: true }), dish('d')] }],
+};
+
+const stage = (layout: LayoutId, restaurant = cafe, language: ScreenLanguage = 'en'): string =>
+  renderToStaticMarkup(createElement(ScreenStage, { restaurant, layout, theme: 'paper', language, still: true }));
+const text = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+describe('calories and allergens on the TV (MT-29 slice 3)', () => {
+  it.each(LAYOUT_IDS.flatMap((layout) => [[layout, 'en'], [layout, 'en-hi']] as const))('%s, %s: calories, marks, their key and FSSAI’s line, word for word', (layout, language) => {
+    const said = text(stage(layout, cafe, language));
+    expect(said).toContain('1,240 kcal, 250 ml');
+    expect(said).toContain('Gl Gluten');
+    expect(said).toContain('Mi Milk');
+    expect(said.split(REFERENCE_LINE)).toHaveLength(2);
+    // The key explains only what is on this slide.
+    expect(said).not.toContain('Peanuts');
+  });
+
+  it.each(LAYOUT_IDS)('%s: with the switch off, none of it is drawn', (layout) => {
+    const plain: Restaurant = { ...cafe, fssai: undefined, categories: [{ id: 'c', name: 'Chai', items: [dish('a'), dish('b')] }] };
+    expect(stage(layout, plain)).not.toMatch(/scr-facts|scr-mark|kcal/);
+  });
+
+  it('draws nothing under a dish with nothing to say, and keeps the marks of a sold-out one', () => {
+    const rows = stage('split').match(/<li class="scr-row.*?<\/li>/g)!;
+    expect(rows[1]).toMatch(/is-sold-out has-facts-1.*So</);
+    expect(rows[2]).not.toContain('scr-facts');
+  });
+
+  it('gives the marks their own line when a long serving and many allergens don’t fit on one', () => {
+    expect(factsLines({})).toBe(0);
+    expect(factsLines({ kcal: 320, serving: '250 ml', allergens: ['milk', 'gluten'] })).toBe(1);
+    expect(factsLines({ kcal: 1240, serving: '2 pieces with chutney', allergens: ['milk', 'gluten', 'egg', 'soy'] })).toBe(2);
+  });
+});
+
+it('a long name goes narrow sooner beside a long price', () => {
+  const label = (name: string, price: number) => stage('split', { ...cafe, categories: [{ id: 'c', name: 'Chai', items: [dish('a', { name, price })] }] }).includes('scr-row-label is-long');
+  expect(label('Gulab jamun, two pieces', 90)).toBe(false);
+  expect(label('Party snack platter, big', 1250)).toBe(true);
+});

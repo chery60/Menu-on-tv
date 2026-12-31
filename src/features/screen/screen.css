@@ -13,6 +13,7 @@
   --scr-narrow: 68%;
   /* A hairline that still reads from across the room: about 2px on a 1080p TV. */
   --scr-hair: 0.2cqmin;
+  --scr-diet: 2.3cqmin;
   container-type: size;
   position: relative;
   width: 100%;
@@ -229,6 +230,91 @@
   font-size: 3.4cqmin;
 }
 
+/* Calories and allergens (MT-29) take their own line under the name and price, the column wide, so neither moves or
+   gets smaller. Its height is what loop.ts counts for it: FSSAI_LINE_ROWS, 2.6cqmin a line. */
+.scr-facts {
+  display: flex;
+  align-items: center;
+  gap: 1.2cqmin;
+  /* An owner may type the serving in Hindi, and a TV may have no Devanagari of its own. */
+  font-family: var(--font-geist-mono), var(--font-mukta), monospace;
+  font-size: 2.1cqmin;
+  font-weight: 500;
+  line-height: 2.6cqmin;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--scr-dim);
+}
+
+.scr-facts.is-two {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.scr-marks {
+  display: flex;
+  gap: 0.5cqmin;
+}
+
+.scr-mark {
+  display: inline-block;
+  padding: 0 0.3cqmin;
+  border: var(--scr-hair) solid currentColor;
+  font-size: 1.9cqmin;
+  font-weight: 600;
+  line-height: 1.9cqmin;
+  text-decoration: none;
+}
+
+.scr-row[class*='has-facts'] {
+  --facts: 2.6cqmin;
+  position: relative;
+  padding-bottom: calc((5.2cqmin * var(--air, 1) - 3.9cqmin) / 2 + var(--facts));
+}
+
+.scr-row.has-facts-2 {
+  --facts: 5.2cqmin;
+}
+
+/* Under the name, past the veg mark. */
+.scr-row > .scr-facts {
+  position: absolute;
+  left: calc(1.4cqmin + var(--scr-diet));
+  bottom: calc((5.2cqmin * var(--air, 1) - 3.9cqmin) / 2);
+}
+
+.scr-row.is-sold-out > .scr-facts {
+  opacity: 0.55;
+}
+
+/* The key for this slide's marks, then FSSAI's line in full. Below the slide's time bar; loop.ts counts its rows. */
+.scr-facts-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.7cqmin 3cqmin;
+  margin-top: 2.4cqmin;
+  font-family: var(--scr-mono);
+  font-size: 1.9cqmin;
+  line-height: 1.2;
+  /* A touch tighter, so FSSAI's line stays on one line beside a Split or L-bar's side zone. */
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  color: var(--scr-dim);
+}
+
+.scr-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5cqmin 1.8cqmin;
+}
+
+.scr-key > span {
+  white-space: nowrap;
+}
+
 /* Prices never shrink or overlap; the name goes narrow, then two lines (with sizes), and trims only after that. */
 .scr-row-name {
   display: flex;
@@ -435,8 +521,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 2.3cqmin;
-  height: 2.3cqmin;
+  width: var(--scr-diet);
+  height: var(--scr-diet);
   border: 0.3cqmin solid;
   border-radius: 0.15cqmin;
   background: #fff;
@@ -913,6 +999,24 @@
 /* With its Hindi name under it, the Spotlight name drops to the same 80% (where :has is supported). */
 .scr-spotlight-name:has(+ .scr-spotlight-hi) {
   font-size: 8.8cqmin;
+}
+
+.scr-spotlight-copy > .scr-facts {
+  margin-top: 1.4cqmin;
+  font-size: 2.8cqmin;
+}
+
+.scr-spotlight-copy > .scr-facts .scr-mark {
+  font-size: 2.4cqmin;
+  line-height: 2.8cqmin;
+}
+
+.scr-spotlight > .scr-facts-footer {
+  grid-column: 1 / -1;
+}
+
+.scr-spotlight:has(> .scr-facts-footer) {
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 
 .scr-spotlight-price {
