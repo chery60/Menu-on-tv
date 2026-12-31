@@ -100,7 +100,7 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
     );
   }
 
-  const orders = await loadOrdersToday(restaurant, now);
+  const orders = await loadOrdersToday(restaurant, now, may(role, 'bills.who'));
   // Guests' orders come before anything left to set up.
   const guestsWait = orders.open.some((order) => !order.test);
   const checklist = isOwner ? (

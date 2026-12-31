@@ -1,0 +1,52 @@
+import { METHOD_NAMES } from '../../bill';
+import type { BillPage } from '../../billing-contract';
+import type { DoneBy } from '../../done-by';
+import type { OrderWho } from '../../setup-contract';
+import { rupees } from '../guest/cart';
+
+/** Who did it, in words, for owners and managers only (MT-118). */
+
+export interface Done {
+  /** "Took ₹305, cash" */
+  readonly what: string;
+  readonly by: string;
+  /** "4:12 pm", where a time was kept. */
+  readonly at?: string;
+}
+
+/** Null is from before names were recorded. Someone with no name from that day, and none now, has left. */
+export function byText(by: DoneBy | null): string {
+  if (by === null) return 'Not recorded';
+  switch (by.kind) {
+    case 'person':
+      return by.name ?? 'Someone who has left';
+    case 'display':
+      return `Kitchen display, ${by.name}`;
+    case 'guest':
+      return 'The guest';
+    case 'clock':
+      return 'By itself, after 6 hours';
+  }
+}
+
+/** The discount first, then the money in the order it moved. */
+export function billDone({ bill, payments, timeZone, who }: BillPage): readonly Done[] {
+  if (!who) return [];
+  const time = new Intl.DateTimeFormat('en-IN', { timeZone, hour: 'numeric', minute: '2-digit' });
+  return [
+    ...(bill.discount && who.discount !== undefined ? [{ what: `Gave ${rupees(bill.discount.paise)} off`, by: byText(who.discount) }] : []),
+    ...payments.map(({ kind, method, paise, at }, index) => ({ what: `${kind === 'refund' ? 'Gave back' : 'Took'} ${rupees(paise)}, ${METHOD_NAMES[method] === 'UPI' ? 'UPI' : METHOD_NAMES[method].toLowerCase()}`, by: byText(who.payments[index] ?? null), at: time.format(new Date(at)) })),
+  ];
+}
+
+/** What isn't there didn't happen. */
+export function orderDone({ placedBy, paidBy, dishesOff, cancelledBy, refundedBy }: OrderWho): readonly Done[] {
+  const steps: readonly (readonly [string, DoneBy | null | undefined])[] = [
+    ['Took the order', placedBy],
+    ...dishesOff.map(({ text, by }) => [`Took off ${text}`, by] as const),
+    ['Took the payment', paidBy],
+    [cancelledBy?.kind === 'clock' ? 'Closed' : 'Cancelled it', cancelledBy],
+    ['Gave money back', refundedBy],
+  ];
+  return steps.flatMap(([what, by]) => (by === undefined ? [] : [{ what, by: byText(by) }]));
+}

@@ -4,13 +4,14 @@ import { OwnerFrame } from '@/components/owner/owner-frame';
 import { card, heading, kicker } from '@/components/owner/ui';
 import { formatIdentifier, formatPerson } from '@/features/accounts/identifier';
 import { getAccountsRepository } from '@/features/accounts/repository';
+import { PERSON_NAME_LETTERS } from '@/features/accounts/schema';
 import { may } from '@/features/accounts/permissions';
 import { requirePermission } from '@/features/accounts/session';
 import { dishesWithoutCalories } from '@/features/menu/calories';
 import { LISTED_WITHOUT_CALORIES } from '@/features/menu/components/calorie-flags';
 import { getMenusRepository } from '@/features/menu/repository';
 import { requestOrigin } from '@/lib/origin';
-import { AddPersonForm, CancelInviteButton, FssaiSwitch, RemovePersonButton, RestaurantDetailsForm } from './restaurant-forms';
+import { AddPersonForm, CancelInviteButton, FssaiSwitch, NamePerson, RemovePersonButton, RestaurantDetailsForm } from './restaurant-forms';
 
 export const metadata: Metadata = {
   title: 'Restaurant',
@@ -18,6 +19,9 @@ export const metadata: Metadata = {
 };
 
 const ROLE_NAMES = { owner: 'Owner', staff: 'Staff' } as const;
+
+/** Their number or email, also when they have a name. */
+const contactOf = ({ phone, email }: Pick<Parameters<typeof formatPerson>[0], 'phone' | 'email'>): string => formatPerson({ phone, email });
 
 /** A link that opens the owner's own WhatsApp or email with the sign-in link written for them. They send it. */
 function inviteLink(channel: 'phone' | 'email', destination: string, restaurant: string, signInUrl: string): { readonly href: string; readonly label: string } {
@@ -87,18 +91,21 @@ async function RestaurantContent() {
           <ul className="mt-5 divide-y divide-hairline">
             {team.members.map((member) => (
               <li key={member.userId} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div>
-                  <p className="font-semibold">
+                <div className="min-w-0">
+                  <p className="font-semibold break-words">
                     {formatPerson(member)}
                     {member.userId === user.id ? <span className="ml-2 text-sm font-normal text-night-dim">(you)</span> : null}
                   </p>
-                  <p className="text-sm text-night-dim">{ROLE_NAMES[member.role]}</p>
+                  <p className="text-sm break-words text-night-dim">
+                    {ROLE_NAMES[member.role]}
+                    {member.name ? `, ${contactOf(member)}` : ''}
+                    {member.role === 'owner' && owners <= 1 ? ', the only one' : ''}
+                  </p>
                 </div>
-                {member.role === 'owner' && owners <= 1 ? (
-                  <span className="text-sm text-night-dim">The only owner</span>
-                ) : (
-                  <RemovePersonButton userId={member.userId} who={formatPerson(member)} isSelf={member.userId === user.id} />
-                )}
+                <div className="flex flex-wrap gap-2">
+                  <NamePerson id={member.userId} name={member.name ?? null} contact={contactOf(member)} letters={PERSON_NAME_LETTERS} />
+                  {member.role === 'owner' && owners <= 1 ? null : <RemovePersonButton userId={member.userId} who={formatPerson(member)} isSelf={member.userId === user.id} />}
+                </div>
               </li>
             ))}
             {team.invites.map((invite) => {
@@ -107,19 +114,25 @@ async function RestaurantContent() {
               return (
                 <li key={invite.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div>
-                    <p className="font-semibold">{label}</p>
-                    <p className="text-sm text-night-dim">{ROLE_NAMES[invite.role]}, joins when they first sign in</p>
+                    <p className="font-semibold break-words">{invite.name ?? label}</p>
+                    <p className="text-sm break-words text-night-dim">
+                      {ROLE_NAMES[invite.role]}
+                      {invite.name ? `, ${label}` : ''}, joins when they first sign in
+                    </p>
                     <a href={share.href} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-chutney-deep underline underline-offset-4">
                       {share.label}
                     </a>
                   </div>
-                  <CancelInviteButton inviteId={invite.id} who={label} />
+                  <div className="flex flex-wrap gap-2">
+                    <NamePerson id={invite.id} name={invite.name ?? null} contact={label} letters={PERSON_NAME_LETTERS} />
+                    <CancelInviteButton inviteId={invite.id} who={invite.name ?? label} />
+                  </div>
                 </li>
               );
             })}
           </ul>
           <h3 className="mt-6 font-display text-[1.2rem]">Add someone.</h3>
-          <AddPersonForm />
+          <AddPersonForm letters={PERSON_NAME_LETTERS} />
         </section>
       ) : null}
     </div>

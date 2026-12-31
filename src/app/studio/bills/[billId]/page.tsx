@@ -5,10 +5,13 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { textLink } from '@/components/owner/ui';
+import { may } from '@/features/accounts/permissions';
 import { requirePermission } from '@/features/accounts/session';
 import { loadBill } from '@/features/orders/billing';
 import { PrintBill } from '@/features/orders/components/billing/print';
 import { Receipt } from '@/features/orders/components/billing/receipt';
+import { WhoDidIt } from '@/features/orders/components/billing/who-did-it';
+import { billDone } from '@/features/orders/components/billing/who-words';
 import { soldOfflineText } from '@/features/orders/components/sold-offline';
 import { billSlip } from '@/features/orders/print/slip';
 
@@ -19,8 +22,8 @@ export const metadata: Metadata = {
 
 async function BillContent({ params }: PageProps<'/studio/bills/[billId]'>) {
   const { billId } = await params;
-  const { restaurant } = await requirePermission(`/studio/bills/${encodeURIComponent(billId)}`, 'bills.see');
-  const found = await loadBill(restaurant, billId);
+  const { restaurant, role } = await requirePermission(`/studio/bills/${encodeURIComponent(billId)}`, 'bills.see');
+  const found = await loadBill(restaurant, billId, may(role, 'bills.who'));
   if (!found) notFound();
   const { bill } = found;
   const slip = billSlip(found);
@@ -36,7 +39,10 @@ async function BillContent({ params }: PageProps<'/studio/bills/[billId]'>) {
         {note ? <p className="-mt-1 mb-4 max-w-xl">{bill.slip ? 'Paid' : 'Sold'} without internet. {note}</p> : null}
         <PrintBill bill={slip} />
       </div>
-      <Receipt {...slip} />
+      <div className="flex flex-wrap items-start gap-x-12 gap-y-6">
+        <Receipt {...slip} />
+        <WhoDidIt done={billDone(found)} says="Guests never see this, and it isn’t on the printed bill." className="w-full max-w-sm sm:w-72" />
+      </div>
     </>
   );
 }

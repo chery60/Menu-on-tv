@@ -17,6 +17,8 @@ import type { OrderingActions, OrderRow, OrdersToday } from '../../setup-contrac
 import type { Upi } from '../../upi';
 import { TabsToPay } from '../billing/tabs-to-pay';
 import { TakePayment } from '../billing/take-payment';
+import { WhoDidIt } from '../billing/who-did-it';
+import { orderDone } from '../billing/who-words';
 import { newOrderSecret } from '../guest/order-api';
 import { CANCEL_REASONS, agoText, where } from '../kitchen/board-view';
 import { usePaidHere } from '../offline/use-paid-here';
@@ -161,6 +163,7 @@ function OrderSheet({ order, paidSlip, canChange, startWithCancel, moves, move, 
         )}
       </div>
       <Feedback state={state} />
+      {order.who && !cancelling ? <WhoDidIt done={orderDone(order.who)} className="mt-5" /> : null}
     </Sheet>
   );
 }
