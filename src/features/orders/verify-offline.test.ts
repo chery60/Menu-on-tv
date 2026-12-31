@@ -534,9 +534,9 @@ describe.each(STORES)('money taken without internet, on %s', (store) => {
       expect((await rows())[0]).toMatchObject({ number, offline: { ref: 'KTP-41' } });
       expect((await bills()).bills[0]).toMatchObject({ number: billNumber, slip: 'KTP-42' });
       const { slip } = await actions.billSlipAction(billId);
-      const printed = JSON.stringify(slip && billRows(slip));
-      expect(printed).toContain(`Bill ${billNumber}`);
-      expect(printed).toContain('KTP-42');
+      const printed = slip ? billRows(slip) : [];
+      expect(printed).toContainEqual(expect.objectContaining({ left: `Bill ${billNumber}` }));
+      expect(printed).toContainEqual(expect.objectContaining({ text: expect.stringMatching(/\bKTP-42$/) }));
     });
 
     it('a sale made online has no reference', async () => {

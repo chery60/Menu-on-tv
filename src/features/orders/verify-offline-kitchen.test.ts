@@ -9,7 +9,7 @@ import { getOrdersRepository } from './orders-store';
 import type { Order } from './schema';
 import type { OrderingActions } from './setup-contract';
 import { loadOrdersToday } from './studio';
-import { boardOf, cancelOf, cart, changeOrdering, dishes, linesOf, MINUTE, openCafe, pass, placed, PRICES, setClock, setPrice, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
+import { boardOf, cancelOf, cart, changeOrdering, dishes, editMenu, linesOf, MINUTE, openCafe, pass, placed, PRICES, setClock, setPrice, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
 import { breakStorage, closeStorage, openStorage, startPostgres, stopPostgres, storedOrders, STORES } from './verify-storage';
 
 /**
@@ -46,6 +46,10 @@ type Line = ReturnType<typeof sold>[number];
 const taking = (lines: readonly Line[], at: number, change: object = {}) => ({ kind: 'order', secret: generateToken(), ref: ref(), at: iso(at), service: 'takeaway', table: null, pickupName: '', lines, totalPaise: lines.reduce((total, line) => total + line.paise * line.quantity, 0), told: false, ...change });
 const paying = (orders: readonly object[], total: number, at: number, change: object = {}) => ({ kind: 'payment', key: generateToken(), ref: ref(), at: iso(at), orders, seenTotalPaise: total, discount: null, payments: [{ method: 'cash', paise: total }], told: true, ...change });
 const FROM_PAGE = { origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin' };
+/** A number on its own, not inside an id: a random id can hold any three digits. */
+const alone = (value: number): RegExp => new RegExp(`(?<![\\w-])${value}(?![\\w-])`);
+/** What the payments column can hold: ₹2,14,74,836.47, the most one order or bill can come to. */
+const MOST = 2_147_483_647;
 const isClientError = (status: number): boolean => status >= 400 && status < 500;
 
 interface Answer<T> { readonly status: number; readonly data: T; readonly error: string; readonly refusal?: SaleRefusal; readonly text: string; readonly headers: Headers }
@@ -96,8 +100,8 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
   };
   const toPay = async () => unpaidTabs(await loadOrdersToday(cafe.restaurant, new Date())).flatMap((tab) => tab.orders.map((order) => order.number));
   const books = async (of: Cafe = cafe): Promise<string> => JSON.stringify([(await storedOrders()).filter((order) => JSON.stringify(order).includes(of.id)), await Promise.all(Array.from({ length: 13 }, (_, index) => getOrdersRepository().billDay(of.id, `2026-12-${19 + index}`)))]);
-  const live = async (secret = generateToken()) => {
-    const { sent } = await actions.placeCounterOrderAction(cart(dishes('dosa'), { service: 'takeaway', secret }));
+  const live = async (secret = generateToken(), tableId: string | null = null) => {
+    const { sent } = await actions.placeCounterOrderAction(cart(dishes('dosa'), { service: tableId ? 'dine-in' : 'takeaway', tableId, secret }));
     if (!sent) throw new Error('The live page could not take the order.');
     return { ...sent, secret };
   };
@@ -235,21 +239,154 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(await toPay()).toEqual([number]);
     });
 
-    // Finding 4: the answer is a 200 that says nothing, and the order stays closed: not to pay, not on the display.
-    // The PRD says "An unpaid order stays under what is to pay"; ADR-014 says an order we already had keeps its state.
-    it.fails('is still to pay when it closed by itself as a Pay first order whose reply was lost, and nobody told the kitchen', async () => {
-      await changeOrdering(cafe, { payFirst: true });
-      const { secret, number } = await live();
-      pass(30);
-      await record(taking(sold('dosa'), START, { secret }));
-      expect(await toPay()).toEqual([number]);
-    });
-
     it('stays paid and stays there when the device then says it was cancelled', async () => {
       const { secret, number, orderId } = await live();
       await record(paying([{ orderId }], 12_000, START));
       await send(taking(sold('dosa'), START, { secret, cancelled: true }));
       expect((await rows())[0]).toMatchObject({ number, paid: true, state: 'placed' });
+    });
+  });
+
+  describe('an order the live page saved, whose reply was lost (6; ADR-014, as it was sold and told or not)', () => {
+    /** Taken on the live page, then found again by its secret. */
+    const lost = async (payFirst: boolean) => {
+      await changeOrdering(cafe, { payFirst });
+      return live();
+    };
+    const again = (secret: string, change: object = {}) => taking(sold('dosa'), START, { secret, ...change });
+    const answer = async () => ({ rings: await ringing(), pays: await toPay(), row: (await rows())[0] });
+
+    it.each([
+      ['waiting for payment', true, 5, false],
+      ['closed by the clock', true, 30, false],
+      ['closed by the clock and saved as closed', true, 30, true],
+      ['closed just inside 2 hours', true, 119, true],
+    ])('Pay first, %s: not told, it rings, is to pay, has its reference and is asked for no payment first; sent again, nothing changes', async (_name, payFirst, minutes, swept) => {
+      const { secret, number } = await lost(payFirst);
+      pass(minutes);
+      if (swept) await getOrdersRepository().sweep(new Date());
+      const sale = again(secret);
+      const sent = await record(sale);
+      expect(sent).toMatchObject({ number, servedUntold: false });
+      expect(await answer()).toMatchObject({ rings: [number], pays: [number], row: { awaitingPayment: false, offline: { ref: sale.ref }, reason: null } });
+      const before = await books();
+      pass(20);
+      expect(await record(sale)).toEqual(sent);
+      expect(await books()).toBe(before);
+    });
+
+    it.each([
+      ['Pay first, over 2 hours', true, 121],
+      ['ordinary, closed after 6 hours', false, 400],
+    ])('%s: not told, it arrives as served, the answer says so each time, and it is to pay', async (_name, payFirst, minutes) => {
+      const { secret, number } = await lost(payFirst);
+      pass(minutes);
+      const sale = again(secret);
+      const sent = await record(sale);
+      expect(sent).toMatchObject({ number, servedUntold: true });
+      expect(await answer()).toMatchObject({ rings: [], pays: [number], row: { state: 'completed', offline: { ref: sale.ref } } });
+      expect(await record(sale)).toEqual(sent);
+      await record(paying([{ secret }], 12_000, START + 10 * MINUTE));
+      expect(await answer()).toMatchObject({ rings: [], pays: [], row: { paid: true, refundDue: false } });
+    });
+
+    it.each([['Pay first', true], ['ordinary', false]])('an evening’s, %s, sent the next morning is to pay, and isn’t one of today’s sales', async (_name, payFirst) => {
+      setClock(ist(29, '21:00'));
+      const { secret, number } = await lost(payFirst);
+      setClock(ist(30, '09:00'));
+      expect(await record(taking(sold('dosa'), ist(29, '21:00'), { secret }))).toMatchObject({ number, servedUntold: true });
+      expect(await toPay()).toEqual([number]);
+      expect((await saved(secret)).businessDay).toBe('2026-12-29');
+      expect(await loadOrdersToday(cafe.restaurant, new Date())).toMatchObject({ completedCount: 0, completedPaise: 0 });
+    });
+
+    it('sent four times at the same moment, once it has closed, rings once and gives one answer', async () => {
+      const { secret, number } = await lost(true);
+      pass(30);
+      const sale = again(secret);
+      const replies = await Promise.all([1, 2, 3, 4].map(() => record(sale)));
+      expect(new Set(replies.map((reply) => JSON.stringify(reply))).size).toBe(1);
+      expect(await ringing()).toEqual([number]);
+      expect(await storedOrders()).toHaveLength(1);
+    });
+
+    it('sent at the same moment as a payment for it from another device: it is paid once and still rings', async () => {
+      const { secret, number, orderId } = await lost(true);
+      pass(30);
+      await Promise.all([record(again(secret)), record(paying([{ orderId }], 12_000, START + 20 * MINUTE, { told: false }))]);
+      expect(await answer()).toMatchObject({ rings: [number], pays: [], row: { paid: true, refundDue: false } });
+      expect((await getOrdersRepository().billDay(cafe.id, '2026-12-29')).bills).toHaveLength(1);
+    });
+
+    it('then paid by the device: no order in the payment waited for payment, so `told: true` says nothing about it, and it keeps ringing, however often it is sent', async () => {
+      const { secret, number } = await lost(true);
+      pass(30);
+      await record(again(secret));
+      const payment = paying([{ secret }], 12_000, START + 10 * MINUTE);
+      const sent = await record(payment);
+      expect(await ringing()).toEqual([number]);
+      expect(await record(payment)).toEqual(sent);
+      expect(await ringing()).toEqual([number]);
+    });
+
+    it('doesn’t bring another guest’s unpaid Pay first order at the same table to the kitchen, or into what was ordered', async () => {
+      await changeOrdering(cafe, { payFirst: true });
+      const guest = await placed(cafe.tables[0].link, cart(dishes('2 dosa')));
+      const { sent } = await actions.placeCounterOrderAction(cart(dishes('dosa'), { tableId: cafe.tables[0].id, secret: 'A'.repeat(43) }));
+      pass(5);
+      await record(taking(sold('dosa'), START, { secret: 'A'.repeat(43), service: 'dine-in', table: { id: cafe.tables[0].id, name: 'Table 1' } }));
+      expect(await ringing()).toEqual([sent?.number]);
+      expect((await board()).awaitingPayment.map((order) => order.number)).toEqual([guest.number]);
+      expect((await saved(guest.secret))).toMatchObject({ payFirst: true, totalPaise: 24_000 });
+      await record(paying([{ secret: 'A'.repeat(43) }], 12_000, START + MINUTE));
+      expect((await board()).awaitingPayment.map((order) => order.number)).toEqual([guest.number]);
+    });
+
+    it('cancelled by staff meanwhile stays cancelled, told or not', async () => {
+      const { secret, orderId } = await lost(true);
+      await actions.moveOrderAction({ type: 'cancel', orderId, reason: 'Too busy' });
+      for (const told of [false, true]) await record(again(secret, { told }));
+      expect(await answer()).toMatchObject({ rings: [], pays: [], row: { state: 'cancelled' } });
+    });
+
+    it('paid on the live page meanwhile stays paid, and rings once', async () => {
+      const { secret, orderId, number } = await lost(true);
+      await actions.takePaymentAction({ key: 'live', orderIds: [orderId], leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'cash', paise: 12_000 }] });
+      pass(30);
+      await record(again(secret));
+      expect(await answer()).toMatchObject({ rings: [number], pays: [], row: { paid: true, refundDue: false } });
+    });
+
+    it('changed on another device meanwhile keeps the change: the dish added, and the dish the kitchen ran out of', async () => {
+      const { secret, orderId, number } = await lost(false);
+      await actions.changeOrderAction({ orderId, key: 'more', add: dishes('chai'), remove: [], seenTotalPaise: 15_000 });
+      await tap(cafe.kitchen, { type: 'unavailable', lineId: ticketOf(await board(), number).lines[0].id });
+      for (const told of [false, true, false]) await record(again(secret, { told }));
+      expect((await rows())[0]).toMatchObject({ number, totalPaise: 3_000, state: 'completed' });
+    });
+
+    it('told between two tries leaves the display; told and then sent as not told doesn’t come back', async () => {
+      const { secret, number } = await lost(true);
+      pass(30);
+      await record(again(secret));
+      expect(await ringing()).toEqual([number]);
+      expect(await record(again(secret, { told: true }))).toMatchObject({ servedUntold: false });
+      expect(await ringing()).toEqual([]);
+      expect(await record(again(secret))).toMatchObject({ servedUntold: false });
+      expect(await answer()).toMatchObject({ rings: [], pays: [number] });
+    });
+
+    it('brought back or cancelled by staff after it arrived stays that way when it is sent again', async () => {
+      const { secret, orderId } = await lost(true);
+      const sale = again(secret, { told: true });
+      await record(sale);
+      await actions.moveOrderAction({ type: 'reopen', orderId });
+      expect((await saved(secret)).state).toBe('ready');
+      await record(sale);
+      expect((await saved(secret)).state).toBe('ready');
+      await actions.moveOrderAction({ type: 'cancel', orderId, reason: 'Spilled' });
+      await record(sale);
+      expect((await saved(secret)).state).toBe('cancelled');
     });
   });
 
@@ -337,9 +474,7 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect((await rows()).map((row) => row.paid)).toEqual([true]);
     };
 
-    // Finding 1: the payment is found by its key and `told` is dropped, so the order still rings and the food is made twice.
-    // Take `.fails` off once it arrives as served.
-    it.fails('paid on the live page, whose reply was lost, then told: it arrives as served, so it isn’t cooked twice (Back, The kitchen)', async () => {
+    it('paid on the live page, whose reply was lost, then told: it arrives as served, so it isn’t cooked twice (Back, The kitchen)', async () => {
       await paidLiveThenTold(false);
       expect(await ringing()).toEqual([]);
     });
@@ -347,6 +482,70 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
     it('paid on the live page, whose reply was lost, then told once a cook has started it: it stays as it is', async () => {
       await paidLiveThenTold(true);
       expect(await ringing()).toEqual([order.number]);
+    });
+
+    describe('paid on the live page, whose reply was lost, then sent by the device', () => {
+      const payLive = async (key: string, orderIds: string[], total = 12_000 * orderIds.length) => {
+        const state = await actions.takePaymentAction({ key, orderIds, leftOutIds: [], seenTotalPaise: total, discount: null, payments: [{ method: 'cash', paise: total }] });
+        if (!state.bill) throw new Error(state.message);
+        return state.bill;
+      };
+
+      it('with two Pay first orders, one started: told, only the other arrives as served', async () => {
+        const other = await live(undefined, cafe.tables[0].id);
+        const payment = paying([{ orderId }, { orderId: other.orderId }], 24_000, START);
+        await payLive(payment.key, [orderId, other.orderId]);
+        await start(order.number);
+        await record(payment);
+        expect(await ringing()).toEqual([order.number]);
+        expect((await saved(other.secret)).state).toBe('completed');
+      });
+
+      it('with an ordinary order that waits in the kitchen: told, only the Pay first one arrives as served', async () => {
+        await changeOrdering(cafe, { payFirst: false });
+        const ordinary = await live(undefined, cafe.tables[0].id);
+        const payment = paying([{ orderId }, { orderId: ordinary.orderId }], 24_000, START);
+        await payLive(payment.key, [orderId, ordinary.orderId]);
+        await record(payment);
+        expect(await ringing()).toEqual([ordinary.number]);
+        await record(payment);
+        expect(await ringing()).toEqual([ordinary.number]);
+      });
+
+      it('cancelled since: told, it stays cancelled with its refund still owed, and gives the same bill', async () => {
+        const payment = paying([{ orderId }], 12_000, START);
+        const bill = await payLive(payment.key, [orderId]);
+        await actions.moveOrderAction({ type: 'cancel', orderId, reason: 'Too busy' });
+        expect(await record(payment)).toMatchObject({ billId: bill.billId, number: bill.number });
+        expect((await rows())[0]).toMatchObject({ state: 'cancelled', refundDue: true, refundPaise: 12_000 });
+      });
+
+      // Finding 5: the bill was made by the live page, without the reference, and a bill can't be changed. The paper the guest
+      // got says "Keep this slip to find it", but Bills doesn't show it. PRD: "Orders, Bills and the kitchen display show the reference".
+      it.fails('has the reference on its paper beside the bill’s number (Back, The number comes now)', async () => {
+        const payment = paying([{ orderId }], 12_000, START);
+        await payLive(payment.key, [orderId]);
+        await record(payment);
+        expect((await getOrdersRepository().billDay(cafe.id, '2026-12-29')).bills).toMatchObject([{ slip: payment.ref }]);
+      });
+
+      it('not told and over 2 hours later, it isn’t lost: it still rings, or the answer says it was served', async () => {
+        const payment = paying([{ orderId }], 12_000, START, { told: false });
+        await payLive(payment.key, [orderId]);
+        pass(130);
+        const { servedUntold } = await record(payment);
+        expect([...(await ringing()), ...servedUntold]).toEqual([order.number]);
+      });
+
+      it('sent as not told, then as told, it leaves the display; sent as not told after that, it doesn’t come back', async () => {
+        const payment = paying([{ orderId }], 12_000, START, { told: false });
+        await record(payment);
+        expect(await ringing()).toEqual([order.number]);
+        await record({ ...payment, told: true });
+        expect(await ringing()).toEqual([]);
+        await record(payment);
+        expect(await ringing()).toEqual([]);
+      });
     });
 
     it('cancelled by the guest is still refused', async () => {
@@ -450,43 +649,90 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(await books()).toBe(before);
     });
 
-    // An answer of 500 is "a fault on our side", which the device tries again by itself, for ever (offline-contract).
-    const failsOnPostgres = store === 'Postgres' ? it.fails : it;
-
     /** Lines that come to this much: ten of 20 dishes at the highest price, then the rest. */
     const worth = (paise: number) => {
       const dosa = { ...sold('dosa')[0], paise: 10_000_000 };
       return [...Array.from({ length: 10 }, () => ({ ...dosa, quantity: 20 })), { ...dosa, quantity: 14 }, { ...dosa, paise: paise - 2_140_000_000 }];
     };
-    it('a payment of 2,147,483,647 paise is recorded', async () => {
-      const order = taking(worth(2_147_483_647), START);
+    it('an order and its payment of the most that can be kept are recorded', async () => {
+      const order = taking(worth(MOST), START);
       await record(order);
-      await record(paying([{ secret: order.secret }], order.totalPaise, START));
+      await record(paying([{ secret: order.secret }], MOST, START));
+      expect((await rows()).map((row) => [row.totalPaise, row.paid])).toEqual([[MOST, true]]);
     });
 
-    // Finding 2: `bill_payments.paise` is an INTEGER, so one paisa more is a 500, though its order was recorded.
-    failsOnPostgres.each<[string, () => Line[]]>([
-      ['one paisa more', () => worth(2_147_483_648)],
-      ['the largest order that can be read', () => Array.from({ length: 200 }, () => ({ ...sold('dosa')[0], quantity: 20, paise: 10_000_000 }))],
-    ])('%s is recorded or refused, never a fault', async (_name, lines) => {
-      const order = taking(lines(), START);
-      const reply = await send(order);
-      expect(reply.status === 200 || isClientError(reply.status)).toBe(true);
-      if (reply.status !== 200) return;
-      const paid = await send(paying([{ secret: order.secret }], order.totalPaise, START));
-      expect(paid.status === 200 || isClientError(paid.status), paid.text).toBe(true);
+    // An answer of 500 is "a fault on our side", which the device tries again by itself, for ever (offline-contract).
+    it.each<[string, () => Line[]]>([
+      ['one paisa more', () => worth(MOST + 1)],
+      ['200 lines of 20 at the highest price', () => Array.from({ length: 200 }, () => ({ ...sold('dosa')[0], quantity: 20, paise: 10_000_000 }))],
+    ])('an order for %s is a 422 that says so', async (_name, lines) => {
+      const before = await books();
+      const reply = await send(taking(lines(), START));
+      expect(reply.status).toBe(422);
+      expect(reply.text).toMatch(/too much/i);
+      expect(await books()).toBe(before);
     });
 
-    // Finding 3: Postgres can't keep half an emoji or a null character in JSON, so each of these is a 500.
-    failsOnPostgres.each([['half an emoji', 'Asha \ud83c'], ['a null character', 'Asha\u0000']])('words with %s in them are recorded or refused, never a fault', async (_name, words) => {
+    it('orders that come to more than one bill can hold are a 409 that says so, and can still be paid one at a time', async () => {
+      const orders = [taking(worth(MOST), START), taking(sold('chai'), START)];
+      for (const order of orders) await record(order);
+      const before = await books();
+      const both = orders.map(({ secret }) => ({ secret }));
+      for (const change of [{}, { discount: { kind: 'percent', value: 50, reason: 'Party' }, payments: [{ method: 'cash', paise: 1 }] }]) {
+        const reply = await send(paying(both, MOST + 3_000, START, change));
+        expect([reply.status, reply.error.length > 0]).toEqual([409, true]);
+        expect(await books()).toBe(before);
+      }
+      for (const order of orders) await record(paying([{ secret: order.secret }], order.totalPaise, START));
+      expect((await rows()).map((row) => row.paid)).toEqual([true, true]);
+    });
+
+    it('an order that comes to more is refused on the live page too, when it is taken and when a dish is added', async () => {
+      const names = Array.from({ length: 11 }, (_, index) => `feast-${index}`);
+      await editMenu(cafe, (menu) => ({ ...menu, categories: menu.categories.map((entry, index) => (index > 0 ? entry : { ...entry, items: names.map((id) => ({ ...entry.items[0], id, name: id, prices: [{ label: '', paise: 10_000_000 }] })) })) }));
+      const lines = names.map((itemId) => ({ itemId, size: '', quantity: 20, note: '' }));
+      const { sent } = await actions.placeCounterOrderAction(cart(lines.slice(1), { service: 'takeaway', seenTotalPaise: 2_000_000_000 }));
+      const before = await books();
+      const refusals = [
+        await actions.placeCounterOrderAction(cart(lines, { service: 'takeaway', seenTotalPaise: 2_200_000_000 })),
+        await actions.changeOrderAction({ orderId: sent?.orderId ?? '', key: 'more', add: [lines[0]], remove: [], seenTotalPaise: 2_200_000_000 }),
+      ];
+      for (const refusal of refusals) expect(refusal).toMatchObject({ status: 'error', message: expect.stringMatching(/too much/i) });
+      expect(await books()).toBe(before);
+    });
+
+    it.each([['half an emoji', 'Asha \ud83c', 'Asha \ufffd'], ['a null character', 'As\u0000ha', 'Asha'], ['a whole emoji', 'Asha 🌶️', 'Asha 🌶️']])('words with %s in them are recorded, cleaned', async (_name, words, kept) => {
+      const order = taking([{ ...sold('dosa')[0], note: words, name: words }], START, { pickupName: words });
+      await record(order);
+      const { billId } = await record(paying([{ secret: order.secret }], 12_000, START, { payments: [{ method: 'cash', paise: 11_500 }], discount: { kind: 'amount', value: 500, reason: words } }));
+      expect(await saved(order.secret)).toMatchObject({ pickupName: kept, lines: [{ name: kept, note: kept }] });
+      expect((await getOrdersRepository().bill(cafe.id, billId))?.bill).toMatchObject({ discount: { reason: kept }, lines: [{ name: kept }] });
+      // The live page saved it first, with the same words, and its reply was lost.
+      const input = cart([{ itemId: 'dosa', size: '', quantity: 1, note: words }], { service: 'takeaway', pickupName: words, seenTotalPaise: 12_000 });
+      expect(await actions.placeCounterOrderAction(input)).toMatchObject({ status: 'ok' });
+      await record(taking([{ ...sold('dosa')[0], note: words }], START, { secret: input.secret, pickupName: words }));
+      expect(await saved(input.secret)).toMatchObject({ pickupName: kept, lines: [{ note: kept }] });
+      expect(await storedOrders()).toHaveLength(2);
+    });
+
+    it('words that are nothing once they are cleaned are refused where words are needed, and a full note with a null character in it fits', async () => {
+      const nothing = '\u0000';
       const order = good();
       await record(order);
-      const replies = [
-        await send(taking([{ ...sold('dosa')[0], note: words }], START)),
-        await send({ ...good(), pickupName: words }),
-        await send(paying([{ secret: order.secret }], 12_000, START, { payments: [{ method: 'cash', paise: 11_500 }], discount: { kind: 'amount', value: 500, reason: words } })),
-      ];
-      expect(replies.map(({ status }) => (status === 200 || isClientError(status) ? 'fine' : status))).toEqual(['fine', 'fine', 'fine']);
+      expect((await send(taking([{ ...sold('dosa')[0], name: nothing }], START))).status).toBe(422);
+      expect((await send(paying([{ secret: order.secret }], 12_000, START, { payments: [{ method: 'cash', paise: 11_500 }], discount: { kind: 'amount', value: 500, reason: nothing } }))).status).toBe(422);
+      await record(taking([{ ...sold('dosa')[0], note: `${'x'.repeat(80)}${nothing}` }], START));
+    });
+
+    it.each([['the first year there is', '0001-01-01T00:00:00Z', '9999-12-31T23:59:59Z'], ['the last', '9999-12-31T23:59:59Z', '0001-01-01T00:00:00Z']])('a sale from %s, by a clock that is as wrong, is recorded within the last 7 days', async (_name, at, sentAt) => {
+      const order = { ...good(), at };
+      expect((await post(body(order, { sentAt }))).status).toBe(200);
+      expect((await post(body({ ...paying([{ secret: order.secret }], 12_000, START), at }, { sentAt }))).status).toBe(200);
+      const { placedAt, paidAt } = await saved(order.secret);
+      for (const time of [placedAt, paidAt ?? '']) {
+        expect(Date.parse(time)).toBeLessThanOrEqual(START);
+        expect(Date.parse(time)).toBeGreaterThanOrEqual(START - 7 * 24 * HOUR);
+      }
     });
   });
 
@@ -551,7 +797,8 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         const before = await books(other);
         const reply = await post(body(sale, change));
         expect(ok(reply.status)).toBe(true);
-        for (const secret of [theirs.orderId, theirBill.billId, other.id, String(theirs.number), String(theirs.number + 1)]) expect(reply.text).not.toContain(secret);
+        for (const secret of [theirs.orderId, theirBill.billId, other.id]) expect(reply.text).not.toContain(secret);
+        for (const number of [theirs.number, theirs.number + 1]) expect(reply.text).not.toMatch(alone(number));
         expect(await books(other)).toBe(before);
         return reply;
       };
@@ -578,7 +825,8 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         const reply = await send(taking(sold('chai'), START, { secret: theirs.secret, told: true }));
         expect(isClientError(reply.status), reply.text).toBe(true);
         expect(await rows()).toEqual([]);
-        for (const secret of [theirs.orderId, String(theirs.number)]) expect(reply.text).not.toContain(secret);
+        expect(reply.text).not.toContain(theirs.orderId);
+        expect(reply.text).not.toMatch(alone(theirs.number));
         session.token = other.token;
         expect(await saved(theirs.secret)).toMatchObject({ id: theirs.orderId, restaurantId: other.id, state: 'placed', totalPaise: 12_000 });
       });
@@ -624,7 +872,7 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         [guest.number + 1, 'Table 1', 'dine-in', 3_000, false, [[1, 'Chai', 3_000]]],
         [guest.number + 2, null, 'takeaway', 12_000, false, [[1, 'Masala dosa', 12_000]]],
       ]);
-      for (const secret of ['Asha', 'Ravi', 'Meena', '98765', 'example.com', 'birthday', cafe.phone, cafe.phone.slice(3), '9811111111', guest.secret, offline.secret, hashSecret(offline.secret), cafe.reception, cafe.kitchen, cafe.kiosk, ...cafe.tables.map((table) => table.link)]) expect(text).not.toContain(secret);
+      for (const secret of ['Asha', 'Ravi', 'Meena', '98765 43210', 'example.com', 'birthday', cafe.phone, cafe.phone.slice(3), '9811111111', guest.secret, offline.secret, hashSecret(offline.secret), cafe.reception, cafe.kitchen, cafe.kiosk, ...cafe.tables.map((table) => table.link)]) expect(text).not.toContain(secret);
       expect(data.bill).toEqual({ address: '12 100 Feet Road', phone: '080 4123 4567', footer: 'Come again' });
     });
 
