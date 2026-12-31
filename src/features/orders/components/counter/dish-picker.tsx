@@ -107,7 +107,7 @@ export function DishPicker({ categories, cart, onAdd }: PickerProps) {
             }} placeholder="Find a dish" aria-label="Find a dish. Enter adds the first one." autoComplete="off" enterKeyHint="done" className={`${fieldBox} w-full pl-11`} />
         </form>
         {categories.length > 1 && query === '' ? (
-          <div role="group" aria-label="Categories" className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+          <div role="group" aria-label="Categories" className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
             {[{ id: null, name: 'All' }, ...categories].map(({ id, name }) => (
               <button key={id ?? 'all'} type="button" aria-pressed={chosen === id} onClick={() => {
                   setChosen(id);
