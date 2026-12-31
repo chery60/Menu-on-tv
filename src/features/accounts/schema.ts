@@ -105,7 +105,7 @@ export const accountsFileSchema = z.looseObject({
   sessions: z.array(sessionSchema.loose()),
   codes: z.array(codeSchema.loose()),
   sends: z.array(sendSchema.loose()),
-  restaurants: z.array(restaurantSchema.extend({ outlets: z.array(outletSchema.loose()).min(1) }).loose()),
+  restaurants: z.array(restaurantSchema.extend({ outlets: z.array(outletSchema.loose()).min(1), look: lookSchema.loose().nullable().default(null) }).loose()),
   members: z.array(memberSchema.loose()),
   invites: z.array(inviteSchema.loose()),
 });
