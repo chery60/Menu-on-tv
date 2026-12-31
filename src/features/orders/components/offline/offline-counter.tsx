@@ -1,11 +1,12 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { BrandLogo } from '@/components/brand/brand-mark';
 import { CounterKeeper, useCounterMenu, useInternet } from '../../offline';
 import { OrderHere } from './order-here';
 import { Mark } from './owner-bar';
 import { Start, Title } from './start';
+import { focusOn, isLost } from './use-goes-on';
 import { usePlace } from './use-place';
 
 function Internet() {
@@ -21,6 +22,13 @@ function Internet() {
 function Here(): ReactNode {
   const menu = useCounterMenu();
   const { isHere, place } = usePlace();
+  const view = isHere ? (place?.at ?? 'start') : null;
+  const last = useRef<string | null>(null);
+  // Another view starts at its heading. What was just kept and a payment take the keyboard themselves.
+  useEffect(() => {
+    if (last.current && view !== 'kept' && view !== 'pay' && isLost()) focusOn(document.querySelector<HTMLElement>('main h1'));
+    last.current = view;
+  }, [view]);
   // The page is kept as it was built, so what this device holds shows only once it runs.
   if (!isHere) return <Title>Sell without internet.</Title>;
   if (place?.at === 'order') return menu ? <OrderHere menu={menu} /> : <Start place={null} />;

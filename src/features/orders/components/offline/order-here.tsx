@@ -56,7 +56,7 @@ export function OrderHere({ menu }: { readonly menu: CounterMenu }) {
       <button type="button" className={`${textLink} -mt-2 min-h-11 text-sm`} onClick={() => settle(null)}>
         Back
       </button>
-      <h1 className="mb-4 font-display text-[2rem] leading-tight sm:text-[2.4rem]">New order.</h1>
+      <h1 className="mb-4 font-display text-[2rem] leading-tight outline-none sm:text-[2.4rem]">New order.</h1>
       <OrderDesk
         menu={menu}
         cart={cart}

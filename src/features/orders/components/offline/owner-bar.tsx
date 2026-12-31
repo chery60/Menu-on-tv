@@ -1,10 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
-import { quiet, textLink } from '@/components/owner/ui';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Feedback, quiet, textLink } from '@/components/owner/ui';
 import { OFFLINE_PAGE, seenUntold, useInternet, useSales, useSending, useSnapshot, type Sending } from '../../offline';
+import { useRun } from '../studio/use-run';
 import { CarryOn, useCut, useWork } from './carry-on';
+import { onDevice } from './on-device';
+import { focusOn, isLost } from './use-goes-on';
 import { bannerOf, untoldOf, type Banner } from './words';
 
 const SHOWN_MS = 20_000;
@@ -37,7 +40,8 @@ export const Mark = ({ tone }: { readonly tone: 'chilli' | 'masala' | 'chutney' 
 const TONES = { 'sign-in': 'chilli', look: 'masala', untold: 'masala', sending: 'night', waiting: 'night', sent: 'chutney', elsewhere: 'night' } as const;
 const action = `${textLink} inline-flex min-h-11 items-center`;
 
-function Row({ banner, untold }: { readonly banner: Exclude<Banner, { readonly kind: 'cut' }>; readonly untold: ReturnType<typeof untoldOf> }) {
+function Row({ banner, untold, onChecked }: { readonly banner: Exclude<Banner, { readonly kind: 'cut' }>; readonly untold: ReturnType<typeof untoldOf>; readonly onChecked: () => void }) {
+  const { pending, state, run } = useRun();
   const { kind, text } = banner;
   return (
     <div className="border-t border-hairline bg-page">
@@ -55,10 +59,11 @@ function Row({ banner, untold }: { readonly banner: Exclude<Banner, { readonly k
             {kind === 'look' ? 'See what to do' : 'See them'}
           </a>
         ) : kind === 'untold' ? (
-          <button type="button" className={action} onClick={() => untold.forEach(({ id }) => void seenUntold(id))}>
+          <button type="button" className={action} disabled={pending} onClick={() => run(() => onDevice(() => Promise.all(untold.map(({ id }) => seenUntold(id))).then(() => true), ''), onChecked)}>
             They did
           </button>
         ) : null}
+        <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
       </div>
     </div>
   );
@@ -78,6 +83,14 @@ export function OwnerBar({ children }: { readonly children: ReactNode }) {
   const work = useWork();
   const banner = bannerOf({ online, sending, sales, hasMenu: useSnapshot() !== null, arrivedSeen });
   const isCut = banner?.kind === 'cut';
+  const [isChecked, setIsChecked] = useState(false);
+  const checked = (): void => {
+    setIsChecked(true);
+    // The row went with its button. On to the page below it.
+    requestAnimationFrame(() => {
+      if (isLost()) focusOn(document.querySelector<HTMLElement>('main h1'));
+    });
+  };
   return (
     <>
       <div className="mx-auto h-14 max-w-[1100px] border-x border-hairline sm:h-16">
@@ -94,7 +107,7 @@ export function OwnerBar({ children }: { readonly children: ReactNode }) {
           ) : null}
         </div>
       </div>
-      <div role="status">{banner && banner.kind !== 'cut' && !work ? <Row banner={banner} untold={untoldOf(sales.all)} /> : null}</div>
+      <div role="status">{banner && banner.kind !== 'cut' && !work ? <Row banner={banner} untold={untoldOf(sales.all)} onChecked={checked} /> : isChecked ? <span className="sr-only">Checked.</span> : null}</div>
     </>
   );
 }

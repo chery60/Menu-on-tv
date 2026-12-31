@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { KeptSale } from '../../offline';
+import { SNAPSHOT_KEY } from '../../offline/forget';
+import { fakeLocks, keepSnapshot, order, payment, secret } from '../../offline/fixtures';
+import { OfflineCounter } from './offline-counter';
+import { OwnerBar } from './owner-bar';
+
+type Sale = ReturnType<typeof order> | ReturnType<typeof payment>;
+const keep = (sale: Sale, ref: string, state: KeptSale['state'] = { kind: 'waiting' }): void => {
+  const id = sale.kind === 'order' ? sale.secret : sale.key;
+  localStorage.setItem(`menuontv.sale.${id}`, JSON.stringify({ restaurantId: 'r1', sale: { ...sale, ref }, tried: false, takenBy: 'owner', state }));
+};
+const refused = { kind: 'look', message: 'No.', refusal: null } as const;
+const sent = (untold: number[] = []) => ({ kind: 'sent', number: 47, untold, sentAt: '2026-12-31T07:00:00.000Z' }) as const;
+const heading = (name: string | RegExp): HTMLElement => screen.getByRole('heading', { name });
+const tap = (name: string): void => {
+  const button = screen.getAllByRole('button', { name })[0];
+  button.focus();
+  fireEvent.click(button);
+};
+/** A device that has no room left for a sale. */
+const full = () => {
+  const set = Storage.prototype.setItem;
+  return vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+    if (key.startsWith('menuontv.sale.')) throw new DOMException('full', 'QuotaExceededError');
+    set.call(this, key, value);
+  });
+};
+const open = (hash = '') => {
+  window.location.hash = hash;
+  render(createElement(OfflineCounter));
+};
+/** What another tab does to this device's storage. */
+const elsewhere = (change: () => void): void =>
+  act(() => {
+    change();
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+  });
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  fakeLocks();
+  keepSnapshot();
+  vi.stubGlobal('scrollTo', vi.fn());
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('No internet')));
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it('says on a refused order what was taken for it', () => {
+  keep(order('a'), 'KTP-2', refused);
+  keep(payment('p1', [{ secret: secret('a') }]), 'KTP-3');
+  open();
+  expect(screen.getByText('₹120 is already taken for it, slip KTP-3. It waits here too, so don’t take it again.')).toBeTruthy();
+});
+
+it('says on a sale it can’t read what was taken for it', () => {
+  localStorage.setItem(`menuontv.sale.${secret('a')}`, '{"restaurantId":"r1","sale":{"ref":"KTP-2"}}');
+  keep(payment('p1', [{ secret: secret('a') }]), 'KTP-3');
+  open();
+  expect(screen.getByText(/^₹120 is already taken for it, slip KTP-3\./)).toBeTruthy();
+});
+
+describe('what became of the sale that was just kept', () => {
+  it('is called sent only once it is', async () => {
+    keep(order('a'), 'KTP-2', sent());
+    open('#kept=KTP-2');
+    expect(heading('Order KTP-2 is now order 47.')).toBeTruthy();
+    elsewhere(() => localStorage.removeItem(`menuontv.sale.${secret('a')}`));
+    expect(heading('Order KTP-2 is now order 47.')).toBeTruthy();
+    expect(screen.getByText('It’s in Orders and Bills now.')).toBeTruthy();
+  });
+
+  it('isn’t guessed when it is gone from here', () => {
+    keep(order('a'), 'KTP-2');
+    open('#kept=KTP-2');
+    elsewhere(() => localStorage.removeItem(`menuontv.sale.${secret('a')}`));
+    expect(heading('We can’t find KTP-2 here now.')).toBeTruthy();
+    expect(screen.getByText('Look in Orders and Bills to see if it was sent.')).toBeTruthy();
+    expect(screen.queryByText(/is sent|in Orders and Bills now/)).toBeNull();
+  });
+
+  it('asks to sign in when another tab signed out: the sale is still here', () => {
+    keep(order('a'), 'KTP-2');
+    open('#kept=KTP-2');
+    elsewhere(() => localStorage.removeItem(SNAPSHOT_KEY));
+    expect(heading('We can’t find KTP-2 here now.')).toBeTruthy();
+    expect(screen.getByText('Nobody is signed in. If it isn’t sent yet, it stays on this device until you sign in again.')).toBeTruthy();
+  });
+});
+
+describe('someone who doesn’t use a pointer', () => {
+  const said = (text: string) => waitFor(() => expect(screen.getAllByRole('status').map(({ textContent }) => textContent)).toContain(text));
+
+  it('goes on at the list’s heading when a card in it is dealt with, and at the page’s when the list went too', async () => {
+    keep(order('a'), 'KTP-2');
+    keep(order('b'), 'KTP-3');
+    open();
+    tap('I’ve told the kitchen');
+    await waitFor(() => expect(document.activeElement).toBe(heading(/^Tell the kitchen/)));
+    await said('The kitchen has KTP-2.');
+    tap('I’ve told the kitchen');
+    await waitFor(() => expect(document.activeElement).toBe(heading('Sell without internet.')));
+    await said('The kitchen has KTP-3.');
+  });
+
+  it('is told that a refused sale is sorted out', async () => {
+    keep(payment('p1', [{ orderId: 'o1' }]), 'KTP-2', refused);
+    keep(payment('p2', [{ orderId: 'o2' }]), 'KTP-3', refused);
+    open();
+    tap('It’s sorted out');
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/won’t be in the takings/));
+    fireEvent.click(screen.getAllByRole('button', { name: 'It’s sorted out' })[0]);
+    await waitFor(() => expect(document.activeElement).toBe(heading(/^Needs a look/)));
+    await said('KTP-2 is sorted out.');
+  });
+
+  it('stays with what was just kept once the kitchen was told', async () => {
+    keep(order('a'), 'KTP-2');
+    open('#kept=KTP-2');
+    tap('I’ve told the kitchen');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Order KTP-2 is saved.' })));
+    await said('The kitchen has KTP-2.');
+  });
+
+  it('starts at the new view’s heading, there and back', async () => {
+    open();
+    tap('New order');
+    await waitFor(() => expect(document.activeElement).toBe(heading('New order.')));
+    tap('Back');
+    await waitFor(() => expect(document.activeElement).toBe(heading('Sell without internet.')));
+  });
+
+  it('isn’t moved when a sale goes by itself', () => {
+    keep(order('a'), 'KTP-2');
+    keep(order('b'), 'KTP-3');
+    open();
+    elsewhere(() => keep(order('a'), 'KTP-2', sent()));
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('a device with no room left', () => {
+  const NOT_SAVED = 'This device couldn’t save that. Try again.';
+
+  it('says that “They did” didn’t work, here and on the bar of every owner page', async () => {
+    keep(order('a'), 'KTP-2', sent([47]));
+    full();
+    open();
+    tap('They did');
+    await screen.findByText(NOT_SAVED);
+    cleanup();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response()));
+    render(createElement(OwnerBar, { children: null } as never));
+    tap('They did');
+    await screen.findByText(NOT_SAVED);
+  });
+});

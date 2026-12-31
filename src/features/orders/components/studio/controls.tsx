@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Busy, Feedback, field, hint, label, quiet } from '@/components/owner/ui';
 import type { ActionState } from '@/app/studio/action-state';
 import type { SetupStation } from '../../setup-contract';
@@ -10,10 +10,20 @@ import { useRun } from './use-run';
 export function AskFirst({ label: text, question, yes, className = quiet, action, done }: { readonly label: string; readonly question: string; readonly yes: string; readonly className?: string; readonly action: () => Promise<ActionState>; readonly done?: () => void }) {
   const [asking, setAsking] = useState(false);
   const { pending, state, run } = useRun();
+  // The button that was tapped is gone: on to the question, and back.
+  const here = useRef<HTMLElement | null>(null);
+  const turned = useRef(false);
+  const ask = (next: boolean): void => {
+    turned.current = true;
+    setAsking(next);
+  };
+  useEffect(() => {
+    if (turned.current) here.current?.focus();
+  }, [asking]);
   if (!asking) {
     return (
       <div>
-        <button type="button" className={className} onClick={() => setAsking(true)}>
+        <button ref={(element) => void (here.current = element)} type="button" className={className} onClick={() => ask(true)}>
           {text}
         </button>
         <Feedback state={state} />
@@ -22,7 +32,9 @@ export function AskFirst({ label: text, question, yes, className = quiet, action
   }
   return (
     <div className="basis-full border-l-4 border-chilli bg-masala-soft p-4">
-      <p className="font-semibold">{question}</p>
+      <p ref={(element) => void (here.current = element)} tabIndex={-1} className="font-semibold outline-none">
+        {question}
+      </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
@@ -30,14 +42,14 @@ export function AskFirst({ label: text, question, yes, className = quiet, action
           disabled={pending}
           onClick={() =>
             run(action, () => {
-              setAsking(false);
+              ask(false);
               done?.();
             })
           }
         >
           <Busy pending={pending}>{yes}</Busy>
         </button>
-        <button type="button" className={quiet} onClick={() => setAsking(false)}>
+        <button type="button" className={quiet} onClick={() => ask(false)}>
           Go back
         </button>
       </div>

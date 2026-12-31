@@ -1,8 +1,9 @@
 'use client';
 
-import { card, quiet } from '@/components/owner/ui';
+import { card, Feedback, quiet } from '@/components/owner/ui';
 import { sortOutSale, trySaleAgain, useInternet, type KeptSale } from '../../offline';
 import { AskFirst } from '../studio/controls';
+import { useRun } from '../studio/use-run';
 import { onDevice } from './on-device';
 import { lookOf, readableOf } from './words';
 
@@ -19,8 +20,9 @@ function SortOut({ id, isOwner, question }: { readonly id: string; readonly isOw
 }
 
 /** A sale we couldn't record: what happened, what this device took, and the one step that helps (MT-115). */
-export function LookCard({ kept, time, isOwner }: { readonly kept: KeptSale; readonly time: string; readonly isOwner: boolean }) {
+export function LookCard({ kept, paid, time, isOwner }: { readonly kept: KeptSale; /** What was already taken for it. */ readonly paid: string | null; readonly time: string; readonly isOwner: boolean }) {
   const online = useInternet();
+  const { pending, state, run } = useRun();
   const look = lookOf(kept, time, isOwner);
   if (!look) return null;
   return (
@@ -36,6 +38,7 @@ export function LookCard({ kept, time, isOwner }: { readonly kept: KeptSale; rea
           ))}
         </ul>
       ) : null}
+      {paid ? <p className="mt-2 font-semibold">{paid}</p> : null}
       <p className="mt-2 text-night-soft">{look.next}</p>
       <div className="mt-4">
         {online === false ? (
@@ -45,10 +48,11 @@ export function LookCard({ kept, time, isOwner }: { readonly kept: KeptSale; rea
             {look.step.label}
           </a>
         ) : (
-          <button type="button" className={step} onClick={() => void trySaleAgain(kept.id).catch(() => undefined)}>
+          <button type="button" className={step} disabled={pending} onClick={() => run(() => onDevice(() => trySaleAgain(kept.id).then(() => true), ''))}>
             {look.step.label}
           </button>
         )}
+        <Feedback state={state} />
       </div>
       <SortOut id={kept.id} isOwner={isOwner} question={look.sortOut} />
     </li>
@@ -56,12 +60,13 @@ export function LookCard({ kept, time, isOwner }: { readonly kept: KeptSale; rea
 }
 
 /** Never hidden: it may be money someone took. */
-export function UnreadableCard({ id, text, isOwner }: { readonly id: string; readonly text: string; readonly isOwner: boolean }) {
+export function UnreadableCard({ id, text, paid, isOwner }: { readonly id: string; readonly text: string; readonly paid: string | null; readonly isOwner: boolean }) {
   const found = readableOf(text);
   return (
     <li className={box}>
       <p className="text-lg leading-snug font-bold">We can’t read one sale kept here{found ? `: ${found}` : ''}.</p>
       <p className="mt-1">It isn’t sent. Reload this page with internet, as a newer version may read it. If it stays, find its paper slip and enter it in Orders.</p>
+      {paid ? <p className="mt-2 font-semibold">{paid}</p> : null}
       <SortOut id={id} isOwner={isOwner} question="This sale won’t be in your orders or takings, and it goes from this device." />
     </li>
   );

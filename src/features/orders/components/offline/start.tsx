@@ -1,30 +1,35 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { card, primary, quiet } from '@/components/owner/ui';
+import { card, Feedback, primary, quiet } from '@/components/owner/ui';
 import { counterNow, readDraft, seenUntold, tabsHere, useInternet, useSales, useSending, useSnapshot } from '../../offline';
 import { plural } from '../guest/cart';
+import { useRun } from '../studio/use-run';
 import { KeptNotice } from './kept-notice';
 import { LookCard, UnreadableCard } from './needs-look';
+import { onDevice } from './on-device';
 import { useArrivedSeen } from './owner-bar';
 import { PayHere } from './pay-here';
 import type { Place } from './place';
 import { SavedHere } from './saved-here';
 import { KitchenCard } from './tell-kitchen';
 import { ToPay, useTabToPay } from './to-pay';
+import { KITCHEN, LOOK, UNTOLD, useGoesOn, type Card } from './use-goes-on';
 import { enter } from './use-place';
 import { WhatWorks } from './what-works';
-import { isOnOther, bannerOf, canCancel, kitchenQueue, savedText, timeOf, untoldOf, untoldText } from './words';
+import { isOnOther, bannerOf, canCancel, kitchenQueue, paidFor, savedText, timeOf, untoldOf, untoldText } from './words';
 
 const SIGN_IN = '/sign-in?next=%2Fstudio%2Forders';
+/** Another tab was first. */
+const GONE = 'It isn’t on this device any more.';
 const wide = 'w-full sm:w-auto sm:min-w-64';
 
-export const Title = ({ children }: { readonly children: ReactNode }) => <h1 className="font-display text-[2rem] leading-tight sm:text-[2.6rem]">{children}</h1>;
+export const Title = ({ children }: { readonly children: ReactNode }) => <h1 className="font-display text-[2rem] leading-tight outline-none sm:text-[2.6rem]">{children}</h1>;
 
-function Group({ title, count, note, children }: { readonly title: string; readonly count: number; readonly note: string; readonly children: ReactNode }) {
+function Group({ id, title, count, note, children }: { readonly id?: string; readonly title: string; readonly count: number; readonly note: string; readonly children: ReactNode }) {
   return (
     <section>
-      <h2 className="font-display text-[1.45rem] leading-tight">
+      <h2 id={id} className="font-display text-[1.45rem] leading-tight outline-none">
         {title} {count > 0 ? <span className="tabular font-sans text-lg font-semibold text-night-dim">{count}</span> : null}
       </h2>
       <p className="mt-0.5 text-sm text-night-soft">{note}</p>
@@ -34,13 +39,15 @@ function Group({ title, count, note, children }: { readonly title: string; reado
 }
 
 function Untold({ id, numbers }: { readonly id: string; readonly numbers: readonly number[] }) {
+  const { pending, state, run } = useRun();
   return (
     <div className={`${card} border-l-4! border-l-masala! p-4!`}>
       <p className="text-lg leading-snug font-bold">{untoldText(numbers)}</p>
       <p className="mt-1">It reached us too late to ring in the kitchen, and nobody said they told them.</p>
-      <button type="button" className={`${quiet} mt-3 h-12! w-full sm:w-auto`} onClick={() => void seenUntold(id).catch(() => undefined)}>
+      <button type="button" className={`${quiet} mt-3 h-12! w-full sm:w-auto`} disabled={pending} onClick={() => run(() => onDevice(async () => (await seenUntold(id)) !== null, GONE))}>
         They did
       </button>
+      <Feedback state={state} />
     </div>
   );
 }
@@ -70,22 +77,28 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
   const looks = needsLook.length + unreadable.length;
   const mustSignIn = banner?.kind === 'sign-in' || !snapshot;
 
+  const untold = untoldOf(all);
+  const cardOf =
+    (list: string) =>
+    ({ id, sale }: (typeof all)[number]): Card => ({ id, ref: sale.ref, list });
+  const { status, onClickCapture } = useGoesOn(snapshot ? [...needsLook.map(cardOf(LOOK)), ...unreadable.map(({ id }) => ({ id, ref: 'It', list: LOOK })), ...kitchenQueue(all).map(cardOf(KITCHEN)), ...untold.map(({ id }) => ({ id, ref: '', list: UNTOLD }))] : [], all);
+
   const lookGroup =
     looks > 0 ? (
-      <Group key="look" title="Needs a look" count={looks} note="Not in your orders or takings yet.">
+      <Group key="look" id={LOOK} title="Needs a look" count={looks} note="Not in your orders or takings yet.">
         <ul className="space-y-3">
           {needsLook.map((entry) => (
-            <LookCard key={entry.id} kept={entry} time={time(entry.sale.at)} isOwner={isOwner} />
+            <LookCard key={entry.id} kept={entry} paid={paidFor(entry.id, all)} time={time(entry.sale.at)} isOwner={isOwner} />
           ))}
           {unreadable.map((entry) => (
-            <UnreadableCard key={entry.id} {...entry} isOwner={isOwner} />
+            <UnreadableCard key={entry.id} {...entry} paid={paidFor(entry.id, all)} isOwner={isOwner} />
           ))}
         </ul>
       </Group>
     ) : null;
   const kitchenGroup =
     queue.length > 0 ? (
-      <Group key="kitchen" title="Tell the kitchen" count={queue.length} note={online ? 'It rings there once it’s sent.' : 'Its display can’t hear this device without internet.'}>
+      <Group key="kitchen" id={KITCHEN} title="Tell the kitchen" count={queue.length} note={online ? 'It rings there once it’s sent.' : 'Its display can’t hear this device without internet.'}>
         <ul className="space-y-3">
           {queue.map((entry) => (
             <KitchenCard key={entry.id} kept={entry} canCancel={canCancel(entry, unpaid)} />
@@ -96,7 +109,8 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
   const hasWork = lookGroup !== null || kitchenGroup !== null;
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-7" onClickCapture={onClickCapture}>
+      <p ref={status} role="status" className="sr-only" />
       {isKept ? <KeptNotice reference={place.ref} changePaise={place.changePaise} kept={kept} canCancel={kept !== null && canCancel(kept, unpaid)} payId={kept && !isOnOther(kept) ? (keptTab?.id ?? null) : null} /> : null}
       <div>
         {isKept ? null : <Title>{online ? 'Sales on this device.' : 'Sell without internet.'}</Title>}
@@ -128,7 +142,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
         </div>
       ) : null}
 
-      {untoldOf(all).map((entry) => (
+      {untold.map((entry) => (
         <Untold key={entry.id} {...entry} />
       ))}
 

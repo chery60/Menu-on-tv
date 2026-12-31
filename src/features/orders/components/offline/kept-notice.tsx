@@ -7,6 +7,7 @@ import { billRows } from '../../print/slip';
 import { rupees } from '../guest/cart';
 import { Mark } from './owner-bar';
 import { CancelOrder, TellKitchen } from './tell-kitchen';
+import { isLost } from './use-goes-on';
 import { enter, settle } from './use-place';
 import { usePaper } from './use-paper';
 import { amountOf, asksKitchen, isOnOther, whereOf, withRefs } from './words';
@@ -22,8 +23,7 @@ function titleOf(kept: KeptSale): string {
 }
 
 /** It left this device a moment ago: the sale itself is gone, and we said what it is now. */
-const arrivedTitle = (reference: string, arrival: Arrival | undefined, wasCancelled: boolean): string =>
-  wasCancelled ? `Order ${reference} is cancelled.` : !arrival ? `${reference} is sent.` : arrival.kind === 'payment' ? `Paid. Slip ${reference} is now bill ${arrival.number}.` : `Order ${reference} is now order ${arrival.number}.`;
+const arrivedTitle = (reference: string, arrival: Pick<Arrival, 'kind' | 'number'>): string => (arrival.kind === 'payment' ? `Paid. Slip ${reference} is now bill ${arrival.number}.` : `Order ${reference} is now order ${arrival.number}.`);
 
 function detailOf(kept: KeptSale): string {
   const { sale, state } = kept;
@@ -34,13 +34,19 @@ function detailOf(kept: KeptSale): string {
   return `${what}. Saved on this device until the internet is back.`;
 }
 
+function goneDetail(isSent: boolean, wasCancelled: boolean, isSignedIn: boolean): string {
+  if (isSent) return wasCancelled ? 'It’s sent. Orders lists it under “Finished today”, as cancelled.' : 'It’s in Orders and Bills now.';
+  if (!isSignedIn) return 'Nobody is signed in. If it isn’t sent yet, it stays on this device until you sign in again.';
+  return 'Look in Orders and Bills to see if it was sent.';
+}
+
 /** It got no answer, so it may have reached us before the cut. */
 const triedText = ({ sale }: KeptSale): string => (sale.kind === 'payment' ? 'Don’t take it again. It will be recorded once.' : sale.told ? '' : 'The kitchen may already have it. Check before you tell them.');
 
 interface KeptNoticeProps {
   readonly reference: string;
   readonly changePaise: number;
-  /** Null once it went from this device: we have it. */
+  /** Null once it isn't shown here any more: we have it, an owner sorted it out, nobody is signed in or the browser's data was cleared. */
   readonly kept: KeptSale | null;
   readonly canCancel: boolean;
   /** Where to take its payment. Null when there is nothing to pay. */
@@ -54,7 +60,12 @@ export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: K
   const { all } = useSales();
   const { arrived } = useSending();
   const { state, pending, paper, print } = usePaper();
-  // Once it is sent, only its number is left here, and nothing says it was cancelled.
+  // Once it is sent the sale goes, and with the next ones what we said about it. Anything else that makes it go isn't "sent".
+  const now = kept?.state.kind === 'sent' ? { kind: kept.sale.kind, number: kept.state.number } : arrived.find(({ ref }) => ref === reference);
+  const [seen, setSeen] = useState<(Pick<Arrival, 'kind' | 'number'> & { readonly ref: string }) | null>(null);
+  if (now && seen?.ref !== reference) setSeen({ ref: reference, kind: now.kind, number: now.number });
+  const arrival = seen?.ref === reference ? seen : null;
+  // Nothing says it was cancelled once it is gone.
   const [cancelledRef, setCancelledRef] = useState<string | null>(null);
   if (kept && isCancelled(kept) && cancelledRef !== reference) setCancelledRef(reference);
   const wasCancelled = cancelledRef === reference;
@@ -65,14 +76,17 @@ export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: K
   }, [reference]);
   const slip = kept?.sale.kind === 'payment' && snapshot ? paidSlip(snapshot, all, kept.sale) : null;
   const isAsking = kept !== null && asksKitchen(kept);
+  useEffect(() => {
+    if (!isAsking && isLost()) root.current?.focus({ preventScroll: true });
+  }, [isAsking]);
   // Takeaway pays before it leaves; a table goes on ordering.
   const isPayNext = payId !== null && !isAsking && kept?.sale.kind === 'order' && !kept.sale.table;
   return (
     <section ref={root} tabIndex={-1} aria-labelledby="kept-title" className="max-w-2xl border border-night bg-page p-5 outline-offset-2 sm:p-7">
       <h1 id="kept-title" className="font-display text-[1.7rem] leading-tight">
-        {kept ? titleOf(kept) : arrivedTitle(reference, arrived.find(({ ref }) => ref === reference), wasCancelled)}
+        {kept ? titleOf(kept) : wasCancelled ? `Order ${reference} is cancelled.` : arrival ? arrivedTitle(reference, arrival) : `We can’t find ${reference} here now.`}
       </h1>
-      <p className="mt-1">{kept ? detailOf(kept) : wasCancelled ? 'It’s sent. Orders lists it under “Finished today”, as cancelled.' : 'It’s in Orders and Bills now.'}</p>
+      <p className="mt-1">{kept ? detailOf(kept) : goneDetail(arrival !== null, wasCancelled, snapshot !== null)}</p>
       {kept?.tried && kept.state.kind === 'waiting' && triedText(kept) ? <p className="mt-3 border-l-4 border-masala bg-masala-soft px-4 py-3 font-semibold">{triedText(kept)}</p> : null}
       {changePaise > 0 ? <p className="mt-3 text-xl font-bold">Give {rupees(changePaise)} change.</p> : null}
       {kept?.sale.kind === 'order' && !isCancelled(kept) && !isAsking && kept.state.kind === 'waiting' ? (
