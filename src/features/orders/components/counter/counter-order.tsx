@@ -64,8 +64,6 @@ export function CounterOrder({ menu: served, asOf, order, actions }: CounterOrde
   const [past, setPast] = useState(state);
   const panel = useRef<HTMLDivElement>(null);
   const before = useTyped();
-  // A refresh that fails loads the page again, and what was typed for an order we have is only in memory.
-  useFresh(pending || isTyped(typed) || before !== null, MENU_REFRESH_MS);
   const { isCut, canCarryOn } = useCut();
   const place: Place | null = order ? null : { at: 'order' };
   useAtWork(place);
@@ -73,6 +71,8 @@ export function CounterOrder({ menu: served, asOf, order, actions }: CounterOrde
   const priced = priceCart(cart, menu);
   // What the kitchen has started since can't come off any more. A change that may be made already goes again as it was.
   const takenOff = maybeSent ? removed : order ? removed.filter((id) => order.lines.some((line) => line.id === id && line.state === 'waiting')) : [];
+  // A refresh that fails loads the page again, and what was typed for an order we have is only in memory.
+  useFresh(pending || isTyped({ ...typed, removed: takenOff }) || before !== null, MENU_REFRESH_MS);
   const kept = order ? withoutLines(order.lines, takenOff).filter((line) => line.state !== 'unavailable') : [];
   const totalPaise = priced.totalPaise + kept.reduce((sum, line) => sum + line.paise * line.quantity, 0);
   // It goes again as it was, whatever has sold out or was started since.
@@ -93,6 +93,9 @@ export function CounterOrder({ menu: served, asOf, order, actions }: CounterOrde
   };
 
   const send = (thenPay = false): void => {
+    // A dish the kitchen has started since is let go of for good, so a second try asks for the same.
+    const going = { ...typed, removed: takenOff };
+    change({ removed: takenOff });
     // As it would be kept on this device if the internet goes before the answer comes.
     const sale = order ? null : orderSale(cart, menu, { secret, service: destination.service, tableId: destination.tableId || null, pickupName: destination.name, now: counterNow() });
     const input = toOrder(cart, { secret, service: destination.service, tableId: destination.service === 'dine-in' ? destination.tableId : null, pickupName: destination.service === 'takeaway' ? destination.name.trim() : '', seenTotalPaise: totalPaise });
@@ -101,8 +104,8 @@ export function CounterOrder({ menu: served, asOf, order, actions }: CounterOrde
       async (): Promise<CounterState> => {
         const act = () =>
           order
-            ? sendChange(draftOf(typed), order.orderId, asked, () => actions.changeOrderAction({ orderId: order.orderId, key: secret, add: input.lines, remove: [...takenOff], seenTotalPaise: totalPaise }))
-            : sendDraft(draftOf(typed), () => actions.placeCounterOrderAction(input));
+            ? sendChange(draftOf(going), order.orderId, asked, () => actions.changeOrderAction({ orderId: order.orderId, key: secret, add: input.lines, remove: [...takenOff], seenTotalPaise: totalPaise }))
+            : sendDraft(draftOf(going), () => actions.placeCounterOrderAction(input));
         let result: CounterState;
         try {
           const done = sale ? await orKeep(act, sale) : { kept: false as const, result: await act() };
@@ -235,7 +238,7 @@ export function CounterOrder({ menu: served, asOf, order, actions }: CounterOrde
         ) : null}
         {menu.payFirst && !order ? <p className="mt-2 text-sm text-night-soft">Pay first is on, so the kitchen starts once it’s paid.</p> : null}
         <Feedback state={isRefused ? state : { status: 'idle' }} />
-        {order && isRefused && !maybeSent && !pending ? <ShowChanges /> : null}
+        {isRefused && !maybeSent && !pending ? <ShowChanges /> : null}
       </OrderDesk>
     </div>
   );

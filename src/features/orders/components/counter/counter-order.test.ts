@@ -293,6 +293,33 @@ describe('while something is typed, whatever the line does', () => {
     expect(dishes()).toHaveLength(1);
   });
 
+  it('lets go of a dish marked to take off that the kitchen has started, and goes on as if it never was', async () => {
+    const change = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ status: 'ok', sent: { ...sent, again: true } });
+    const { rerender } = show(change, open);
+    tap('Take off Idli');
+    rerender(createElement(CounterOrder, { menu, asOf: LOADED, order: { ...open, lines: [{ ...open.lines[0], state: 'cooking' }] }, actions: { placeCounterOrderAction: change, changeOrderAction: change } as never }));
+    await comeBack();
+    expect(router.refresh).toHaveBeenCalledOnce();
+    tap(/Veg ?Chai/);
+    tap('Save the order');
+    await screen.findAllByText(/This change may already be saved/);
+    await answered();
+    tap('Save again');
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/studio/orders'));
+    expect(change.mock.calls.map(([asked]) => asked.remove)).toEqual([[], []]);
+  });
+
+  it('shows what changed for a new order too, as a device may have no menu of its own', async () => {
+    show(vi.fn().mockResolvedValue(REFUSED));
+    tap(/Veg ?Chai/);
+    tap('Send to kitchen');
+    await screen.findByText(/Check the new total/);
+    await answered();
+    tap('Show what changed');
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    expect(dishes()).toHaveLength(1);
+  });
+
   it('gets prices and sold out from this device when it has them newer than the page', async () => {
     show(vi.fn());
     tap(/Veg ?Masala dosa/);
