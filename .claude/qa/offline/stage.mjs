@@ -1,6 +1,6 @@
 // The café, its server, the line to it and the devices that use it. Starts and stops only what it starts.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -77,9 +77,13 @@ async function startServer() {
     WAITLIST_DATA_FILE: data('waitlist'),
     WORKSPACE_DATA_FILE: data('workspace'),
   };
-  server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT)], { cwd: APP, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  server = spawn(process.execPath, ['node_modules/next/dist/bin/next', process.env.QA_DEV ? 'dev' : 'start', '-p', String(PORT)], { cwd: process.env.APP_DIR ?? APP, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let said = '';
-  for (const stream of [server.stdout, server.stderr]) stream.on('data', (chunk) => (said += chunk));
+  for (const stream of [server.stdout, server.stderr]) stream.on('data', (chunk) => {
+      said += chunk;
+      // Everything the server said, to search for what must never be in a log.
+      appendFileSync(`${WORK}server.log`, chunk);
+    });
   if (!(await until(() => answers(`${SERVER}/studio`), Boolean, 30_000))) throw new Error(`The server didn't start: ${said.slice(-600)}`);
 }
 
@@ -127,6 +131,12 @@ export async function stage(options = {}) {
   execFileSync(process.execPath, [`${HERE}seed.mjs`, JSON.stringify(options)], { env: { ...process.env, APP_DIR: APP, DATA_DIR: `${WORK}d/` } });
   await line('reset');
   await startServer();
+}
+
+/** From here on the site is this build: the same café and address, another version. */
+export async function release(folder) {
+  process.env.APP_DIR = folder;
+  await change('ordering', (all) => all);
 }
 
 /** Changes what the café has set, as if done elsewhere: the server is stopped and started around it. */
@@ -295,7 +305,7 @@ export class Device {
   static async open(name, { who = 'o', width = 1280, height = 900, ahead = 0, printer = null, ownLine = false } = {}) {
     const device = Object.assign(new Device(), {
       name,
-      base: ownLine ? SERVER : LINE,
+      base: ownLine || process.env.QA_DEV ? SERVER : LINE,
       ahead,
       printer,
       size: { width, height, deviceScaleFactor: 1, isMobile: width < 800, hasTouch: width < 800 },
