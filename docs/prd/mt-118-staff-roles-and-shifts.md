@@ -129,7 +129,7 @@ Each is safe alone. Platform's come first; Design never edits a file Platform ow
 14. In a cut, a cashier picks the manager's name: they still can't give a discount. Nothing stored on the device holds a PIN or its hash.
 15. A discount given by a cashier in a cut, without permission, goes to "Needs a look" even when an owner is in when it's sent. A manager can sort it out.
 16. A sale kept by the version before this is sent, and says "Not recorded".
-17. Ending a shift with a sale waiting on the device is refused with the reason. One that "Needs a look" doesn't stop it, since a cashier can't sort it out: the result says "1 sale still needs a look: ₹280 in cash. It isn't in this count." and stays the same. A cash sale from another device that arrives after the count is listed under the shift and changes nothing else.
+17. Ending a shift with a sale waiting on the device is refused with the reason. One that "Needs a look" doesn't stop it, since a cashier can't sort it out: the result says "1 sale needed a look when this was counted: ₹280 in cash. It isn't in this count." and stays the same. A payment held up behind such an order counts with it, as one sale. One made before this shift started isn't mentioned. A cash sale from another device that arrives after the count is listed under the shift and changes nothing else.
 18. Two people end the same shift at once: one count is kept, and the other is told.
 19. After people have new jobs, the version before this still reads the accounts file and signs everyone in. It then saves something, and every job and name is still there when this version returns.
 20. A person of another restaurant can't be picked, named or sent as who did it.
