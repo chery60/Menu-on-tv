@@ -44,12 +44,26 @@ async function watch(token: string) {
   return { text: () => text, told, numbers: () => told().at(-1)?.numbers.map(({ number }) => number), versions: () => [...text.matchAll(/event: version/g)].length, close: async () => (controller.abort(), reading) };
 }
 const realTimeout = setTimeout;
-/** Real time for the reads behind a stream, which no fake clock moves. */
-const settle = () => new Promise((done) => realTimeout(done, 40));
-/** One check of an open stream, past what the server shares between TVs. */
+const realWait = (ms: number) => new Promise((done) => realTimeout(done, ms));
+/** One check of an open stream, past what the server shares between TVs, with real time for the reads behind it. For when nothing should be sent. */
 const check = async (ms = 2_000): Promise<void> => {
   await vi.advanceTimersByTimeAsync(ms);
-  await settle();
+  await realWait(100);
+};
+/** Real time, since no fake clock moves the reads behind a stream. */
+async function until<T>(read: () => T, wanted: T): Promise<void> {
+  for (let turn = 0; turn < 300 && JSON.stringify(read()) !== JSON.stringify(wanted); turn += 1) await realWait(10);
+  expect(read()).toEqual(wanted);
+}
+type Stream = Awaited<ReturnType<typeof watch>>;
+/** What the TV has heard after its next check. */
+const hears = async (stream: Stream, numbers: readonly number[]): Promise<void> => {
+  await vi.advanceTimersByTimeAsync(2_000);
+  await until(stream.numbers, numbers);
+};
+const hearsWait = async (stream: Stream, minutes: number | null): Promise<void> => {
+  await vi.advanceTimersByTimeAsync(2_000);
+  await until(() => stream.told().at(-1)?.waitMinutes, minutes);
 };
 
 describe.each(STORES)('ready numbers, on %s', (store) => {
@@ -100,23 +114,20 @@ describe.each(STORES)('ready numbers, on %s', (store) => {
   it('puts a number up at the next check, takes it down when it is collected or taken back, and never touches the menu', async () => {
     await turnOn();
     const stream = await watch(tv.token);
-    await check();
-    expect(stream.numbers()).toEqual([]);
+    await hears(stream, []);
     const mine = await order();
     await mine.ready();
-    await check();
+    await hears(stream, [mine.number]);
     expect(stream.told().at(-1)).toEqual({ numbers: [{ number: mine.number, readyAt: expect.any(Number) }], waitMinutes: null, now: expect.any(Number) });
     const first = stream.told().at(-1)!.numbers[0].readyAt;
     await mine.undo();
-    await check();
-    expect(stream.numbers()).toEqual([]);
+    await hears(stream, []);
     pass(3);
     await mine.ready();
-    await check();
+    await hears(stream, [mine.number]);
     expect(stream.told().at(-1)!.numbers[0].readyAt).toBeGreaterThanOrEqual(first + 3 * MINUTE);
     await mine.collected();
-    await check();
-    expect(stream.numbers()).toEqual([]);
+    await hears(stream, []);
     const before = stream.told().length;
     await check(10_000);
     expect([stream.told().length, stream.versions()]).toEqual([before, 1]);
@@ -128,9 +139,8 @@ describe.each(STORES)('ready numbers, on %s', (store) => {
     await (await order()).ready();
     for (let count = 0; count < 5; count += 1) await order(takeaway('chai: my own note'));
     const streams = [await watch(tv.token), await watch(tv.token)];
-    await check();
     for (const stream of streams) {
-      expect(stream.numbers()).toHaveLength(1);
+      await hears(stream, [1]);
       expect(stream.text().replace(/event: version\ndata: \S+/g, '')).toMatch(/^(?:retry: \d+|event: pickup\ndata: \{"numbers":\[\{"number":\d+,"readyAt":\d+\}\],"waitMinutes":null,"now":\d+\}|\s)+$/);
       await stream.close();
     }
@@ -152,10 +162,11 @@ describe.each(STORES)('ready numbers, on %s', (store) => {
     await mine.ready();
     await actions.callNumberAction(57);
     const [on, quiet, elsewhere] = [await watch(tv.token), await watch(off.token), await watch(theirs.token)];
+    // The typed number was called last, at the same moment.
+    await hears(on, [57, mine.number]);
+    await hears(elsewhere, []);
     await check();
-    expect([...on.numbers()!].sort((a, b) => a - b)).toEqual([mine.number, 57]);
     expect(quiet.told()).toEqual([]);
-    expect(elsewhere.numbers()).toEqual([]);
     for (const stream of [on, quiet, elsewhere]) await stream.close();
   });
 
@@ -171,11 +182,9 @@ describe.each(STORES)('ready numbers, on %s', (store) => {
     const stream = await watch(tv.token);
     expect(await actions.callNumberAction(57)).toMatchObject({ status: 'ok' });
     for (const wrong of [0, -1, 5.5, 12_345, NaN, '57', null, { number: 57 }]) expect((await actions.callNumberAction(wrong as number)).message).toBe('Use one to four digits.');
-    await check();
-    expect(stream.numbers()).toEqual([57]);
+    await hears(stream, [57]);
     await actions.collectNumberAction(57);
-    await check();
-    expect(stream.numbers()).toEqual([]);
+    await hears(stream, []);
     await stream.close();
     session.token = null;
     expect((await actions.callNumberAction(57)).status).toBe('error');
@@ -188,15 +197,12 @@ describe.each(STORES)('ready numbers, on %s', (store) => {
     pass(1);
     await actions.callNumberAction(mine.number);
     const stream = await watch(tv.token);
-    await check();
-    expect(stream.numbers()).toEqual([mine.number]);
+    await hears(stream, [mine.number]);
     expect((await loadPickupDesk(cafe.id, new Date())).showing.map(({ orderId }) => orderId)).toEqual([null, mine.orderId]);
     await mine.collected();
-    await check();
-    expect(stream.numbers()).toEqual([mine.number]);
+    await hears(stream, [mine.number]);
     await actions.collectNumberAction(mine.number);
-    await check();
-    expect(stream.numbers()).toEqual([]);
+    await hears(stream, []);
     await stream.close();
   });
 
@@ -224,7 +230,7 @@ describe.each(STORES)('ready numbers, on %s', (store) => {
   it('keeps its switch when the screen is edited, and changes the menu’s version only when it is on', async () => {
     const version = async () => {
       const stream = await watch(tv.token);
-      await settle();
+      await until(stream.versions, 1);
       await stream.close();
       return stream.text().match(/event: version\ndata: (\S+)/)?.[1];
     };
@@ -264,17 +270,14 @@ describe.each(STORES)('ready numbers, on %s', (store) => {
 
     const stream = await watch(tv.token);
     for (let count = 0; count < 3; count += 1) await order(takeaway('chai'));
-    await check();
-    expect(stream.told().at(-1)?.waitMinutes).toBeNull();
+    await hearsWait(stream, null);
     await order(takeaway('chai'));
-    await check();
-    expect(stream.told().at(-1)?.waitMinutes).toBe(12);
+    await hearsWait(stream, 12);
     await mine.ready();
     expect((await statusOf(mine.secret)).data).not.toHaveProperty('readyAround');
     await order(takeaway('chai'));
     await updateOrderingAction({ tellWait: false });
-    await check();
-    expect(stream.told().at(-1)?.waitMinutes).toBeNull();
+    await hearsWait(stream, null);
     expect((await statusOf((await order(takeaway('chai'))).secret)).data).not.toHaveProperty('readyAround');
     await stream.close();
   });
@@ -294,8 +297,8 @@ describe.each(STORES)('ready numbers, on %s', (store) => {
     expect([stream.versions(), stream.told()]).toEqual([1, []]);
     broken.mockRestore();
     await getScreensRepository().updateScreen(cafe.id, tv.id, { name: 'Door TV', layout: 'split', theme: 'night', language: 'en' }, new Date());
-    await check();
-    expect([stream.versions(), stream.numbers()]).toEqual([2, []]);
+    await hears(stream, []);
+    await until(stream.versions, 2);
     await stream.close();
   });
 });
