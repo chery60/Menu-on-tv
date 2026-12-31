@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useState } from 'react';
 
 const STORAGE_KEY = 'menutelly.pairing';
 const POLL_MS = 3_000;
@@ -11,6 +12,28 @@ interface Pending {
   readonly expiresAt: string;
   readonly qrSvg: string;
   readonly studioUrl: string;
+}
+
+/** Loaded only where there are sales: this page also runs on cheap TVs. */
+const PairWarning = dynamic(() => import('@/features/orders/components/offline/pair-warning'), { ssr: false });
+/** As `sales.ts` and `snapshot.ts` in orders/offline name them. */
+export const COUNTER_KEYS = { sale: 'menuontv.sale.', menu: 'menuontv.counter.snapshot' } as const;
+
+function hasSales(): boolean {
+  try {
+    return Object.keys(window.localStorage).some((key) => key.startsWith(COUNTER_KEYS.sale));
+  } catch {
+    return false;
+  }
+}
+
+/** A kitchen display or a kiosk isn't signed in any more, so the menu and unpaid orders kept for selling without internet go too (MT-115). */
+function forgetMenu(path: string): void {
+  try {
+    if (!path.startsWith('/s/')) window.localStorage.removeItem(COUNTER_KEYS.menu);
+  } catch {
+    // Blocked storage holds nothing.
+  }
 }
 
 type View = { readonly kind: 'starting' } | { readonly kind: 'waiting'; readonly pending: Pending } | { readonly kind: 'error'; readonly message: string };
@@ -51,8 +74,16 @@ export function pairedPath(data: { readonly token?: string; readonly path?: stri
  */
 export function PairScreen() {
   const [view, setView] = useState<View>({ kind: 'starting' });
+  const [isAsking, setIsAsking] = useState(false);
+  const [isWarned, setIsWarned] = useState(false);
+  const goOn = useCallback(() => setIsWarned(true), []);
 
   useEffect(() => {
+    // Showing the code is what can sign this browser out.
+    if (!isWarned && hasSales()) {
+      const ask = setTimeout(() => setIsAsking(true), 0);
+      return () => clearTimeout(ask);
+    }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
 
@@ -91,6 +122,7 @@ export function PairScreen() {
         const paired = status === 'paired' ? pairedPath(body.data) : null;
         if (paired) {
           savePending(null);
+          forgetMenu(paired);
           window.location.replace(paired);
           return;
         }
@@ -111,7 +143,7 @@ export function PairScreen() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, []);
+  }, [isWarned]);
 
   return (
     <main className="scr-message">
@@ -135,6 +167,8 @@ export function PairScreen() {
         <p className="scr-message-body" role="alert">
           {view.message} Trying again in a few seconds.
         </p>
+      ) : isAsking && !isWarned ? (
+        <PairWarning onGoOn={goOn} />
       ) : (
         <p className="scr-message-body">Getting a code…</p>
       )}

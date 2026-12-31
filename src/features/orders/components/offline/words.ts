@@ -49,6 +49,7 @@ export function bannerOf({ online, sending, sales: { all, waiting, needsLook, el
 export const unsentCount = ({ waiting, needsLook, elsewhere, unreadable }: Pick<Sales, 'waiting' | 'needsLook' | 'elsewhere' | 'unreadable'>): number => waiting.length + needsLook.length + elsewhere + unreadable.length;
 
 export const unsentText = (count: number): string => `${sales(count)} on this device ${count === 1 ? 'isn’t' : 'aren’t'} sent yet.`;
+export const stayText = (count: number): string => `${count === 1 ? 'It stays' : 'They stay'} on this device until someone from the same restaurant signs in here again. Until then ${count === 1 ? 'it isn’t' : 'they aren’t'} in your orders or takings.`;
 export const savedText = (count: number): string => `${sales(count)} saved on this device, waiting for the internet.`;
 
 /** The kitchen hasn't heard of this food: nobody said so, and it isn't with us, so no display rings for it. */
