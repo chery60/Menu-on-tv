@@ -131,5 +131,5 @@ Each is safe alone. Platform's come first; Design never edits a file Platform ow
 16. A sale kept by the version before this is sent, and says "Not recorded".
 17. Ending a shift with a sale waiting on the device is refused with the reason. A cash sale from another device that arrives after the count is listed under the shift and changes nothing else.
 18. Two people end the same shift at once: one count is kept, and the other is told.
-19. After people have new jobs, the version before this still reads the accounts file and signs everyone in.
+19. After people have new jobs, the version before this still reads the accounts file and signs everyone in. It then saves something, and every job and name is still there when this version returns.
 20. A person of another restaurant can't be picked, named or sent as who did it.
