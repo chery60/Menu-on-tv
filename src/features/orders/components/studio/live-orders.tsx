@@ -95,8 +95,7 @@ function OrderSheet({ order, paidSlip, canChange, startWithCancel, moves, move, 
   if (movingTable && moves) {
     return (
       <Sheet title={title} held={pending} onClose={onClose}>
-        {/* Somewhere else since: they pick again, from where it is now. */}
-        <MoveToTable key={order.tableId} order={order} {...moves} pending={pending} state={state} onMove={actTable} onKeep={() => setMovingTable(false)} />
+        <MoveToTable order={order} {...moves} pending={pending} state={state} onMove={actTable} onKeep={() => setMovingTable(false)} />
       </Sheet>
     );
   }
@@ -334,7 +333,7 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
         <h2 id="live-title" className={heading}>
           Orders now.
         </h2>
-        <div ref={news} role="status" tabIndex={-1} className="flex items-center gap-3 text-sm outline-none">
+        <div ref={news} role="status" tabIndex={-1} className="flex items-center gap-3 text-sm outline-none!">
           {saved ? (
             <span className="font-semibold">
               Order {saved.number} saved, {rupees(saved.totalPaise)}.
