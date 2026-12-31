@@ -7,6 +7,8 @@ import { useRun } from '@/features/orders/components/studio/use-run';
 import { readAmount } from '../amounts';
 import { STOCK_LIMITS, type DishSize, type DishSizeName, type OwnerIngredient, type OwnerStockActions, type UseChange } from '../contract';
 import { AmountBox, draftText, EMPTY, toDraft, type AmountDraft } from './amount-box';
+import { DidYouMean, questionId } from './did-you-mean';
+import { smallerGuess } from './recipe-draft';
 
 interface Line {
   readonly ingredientId: string;
@@ -27,6 +29,8 @@ export function RecipeForm({ itemId, size, ingredients, copyFrom, save, copy }: 
       return ingredient ? [{ ingredientId, draft: toDraft(amount, ingredient.unit) }] : [];
     }),
   );
+  /** Big amounts someone said are right, and the ones that were saved before. */
+  const [sure, setSure] = useState<readonly string[]>(() => lines.map(({ ingredientId, draft }) => draftText(draft, ingredients.find((one) => one.id === ingredientId)?.unit ?? 'piece')));
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({});
   const [newest, setNewest] = useState<string | null>(null);
   const id = `recipe-${size.size || 'one'}`;
@@ -46,6 +50,8 @@ export function RecipeForm({ itemId, size, ingredients, copyFrom, save, copy }: 
     setProblems(Object.fromEntries(wrong));
     const [first] = wrong;
     if (first) return document.getElementById(`${id}-${first[0]}`)?.focus();
+    const odd = lines.find(({ ingredientId, draft }) => smallerGuess(draft, ingredients.find((one) => one.id === ingredientId)?.unit ?? 'piece', sure));
+    if (odd) return document.getElementById(questionId(`${id}-${odd.ingredientId}`))?.focus();
     const gone = size.uses.filter((use) => !typed.some(({ ingredientId }) => ingredientId === use.ingredientId));
     const changes: readonly UseChange[] = [...typed.map(({ ingredientId, text }) => ({ itemId, size: size.size, ingredientId, amount: text })), ...gone.map(({ ingredientId }) => ({ itemId, size: size.size, ingredientId, amount: null }))];
     run(() => save(changes));
@@ -81,6 +87,14 @@ export function RecipeForm({ itemId, size, ingredients, copyFrom, save, copy }: 
                     </button>
                   </div>
                 </div>
+                <DidYouMean
+                  id={`${id}-${ingredientId}`}
+                  unit={ingredient.unit}
+                  draft={draft}
+                  sure={sure}
+                  onChange={(next) => setLines(lines.map((line) => (line.ingredientId === ingredientId ? { ...line, draft: next } : line)))}
+                  onSure={(text) => setSure([...sure, text])}
+                />
                 {problem ? (
                   <p id={`${id}-${ingredientId}-problem`} role="alert" className="mt-2 text-sm font-semibold text-masala">
                     {problem}
