@@ -36,6 +36,7 @@ Design writes this part.
 A switch on each TV and one with the ordering settings. Typed numbers: the number and when it was called, deleted within an hour. The wait is worked out from times orders already have; nothing new is kept.
 
 ## Rules and edge cases
+- **An order sold without internet isn't shown.** Its guest has a paper that says KTP-1 and never heard the number it was given later, so staff call it. Staff can still type a number for it.
 - **Numbers only.** The TV is never sent a name, a dish, a table or an order's id. The keypad takes digits only, at most four, so nobody can put a phone number on the TV.
 - **Its own live message to the TV,** outside the menu's version: a ready number doesn't reload the menu or wait for the next slide. A TV still running last night's player ignores it.
 - **The kitchen takes an order back** (Undo): its number goes. Ready again, it's new again, with its own 15 minutes.
