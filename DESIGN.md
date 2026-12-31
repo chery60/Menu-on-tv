@@ -85,6 +85,16 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **One question a screen** (`/studio/stock/add`): the question is the headline, common answers are 56px cells two across, and each answer is saved when it is given. Dishes with the ingredient in their name come first. The bar at the foot asks "How much in one?" for every ticked dish at once and checks it in words ("1.2 kg makes about 12."), and recipes start on the small unit, g or ml. More than 5 kg or 5 litres in one dish asks "Did you mean 120 ml in one?" and Save waits for the answer; the big amount can stay, for a catering tray.
 - **The low stock card** (`low-stock-card.tsx`) is on Today only while something is at its mark. Its button is outlined, because New order is Today's chilli button, and after a tap the same place says what happened, with Undo.
 
+## What TVs played (MT-31)
+
+`/studio/tvs/plays`, owners only: a page of a register, not a dashboard. No charts, no colour, no arrows up or down.
+
+- **Words:** a play is one slide shown to its end. Copy says "played" and never viewed, seen or reached, because the TV can't know who looked (`src/features/plays/components/words.ts`, checked by a test).
+- **Computer:** a table with a column for each day, today last, and a bold total. **Phone:** a block for each row with its week in seven small cells, four to a line when a day passes a lakh. Nothing scrolls sideways.
+- **Zeros** are a dim "0", and the foot of the page says what a zero means. A removed promo or dish stays, dimmed, so the total still adds up.
+- **A row** is one target, edge to edge. It opens a sheet with each TV's total and its hours, most plays first.
+- **Empty** says why: nothing has played yet, or nothing in these 7 days, when the file still has the month.
+
 ## Kitchen display
 
 `/k/<link>` (`src/features/orders/components/kitchen`, `kitchen.css`). A cook with wet hands glances from two metres and knows what to make next.

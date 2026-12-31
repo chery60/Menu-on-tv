@@ -15,12 +15,12 @@ export function PageTop({ title, up = { href: '/studio/orders', name: 'Orders' }
   );
 }
 
-export function OwnersOnly({ says }: { readonly says: string }) {
+export function OwnersOnly({ says, next = { href: '/studio/bills', name: 'See today’s bills' } }: { readonly says: string; readonly next?: { readonly href: string; readonly name: string } }) {
   return (
     <section className={card}>
       <h2 className={heading}>{says}</h2>
-      <Link href="/studio/bills" className={`${textLink} mt-2 inline-flex min-h-11 items-center`}>
-        See today’s bills
+      <Link href={next.href} className={`${textLink} mt-2 inline-flex min-h-11 items-center`}>
+        {next.name}
       </Link>
     </section>
   );

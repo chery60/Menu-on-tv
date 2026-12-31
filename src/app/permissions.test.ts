@@ -75,7 +75,7 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'offline.sell': ['route GET /api/studio/offline', 'route POST /api/studio/offline'],
   'tvs.see': ['page /studio/tvs'],
   'tvs.change': ['createScreen', 'updateScreen', 'connectTv', 'rotateLink', 'disconnectTv', 'removeScreen', 'keepLook', 'answerSpecialNudge', 'setReadyNumbers'].map((name) => `action ${name}Action`),
-  'tvs.plays': ['route GET /studio/tvs/plays/file'],
+  'tvs.plays': ['page /studio/tvs/plays', 'route GET /studio/tvs/plays/file'],
   'restaurant.see': ['page /studio/restaurant'],
   'restaurant.change': ['updateRestaurant', 'addPerson', 'renamePerson', 'removePerson', 'setFssai', 'cancelInvite'].map((name) => `action ${name}Action`),
 };
@@ -251,8 +251,8 @@ async function isTurnedAway(entry: Found): Promise<boolean> {
   const sentAway = problems.filter((problem) => problem.startsWith('Sent to '));
   expect(problems).toEqual(sentAway);
   // A page that let someone in, over data that didn't.
-  expect(html).not.toMatch(/We couldn’t (add up|read) your/);
-  return sentAway.length > 0 || /Only an owner can see (sales|past orders)/.test(html);
+  expect(html).not.toMatch(/We couldn’t (add up|read) (what )?your/);
+  return sentAway.length > 0 || /Only an owner can see (sales|past orders|what the TVs played)/.test(html);
 }
 
 let cafe: Cafe;
