@@ -78,6 +78,15 @@ describe.each(STORES)('on %s', (store) => {
     expect(sale.lines.some(({ deal }) => deal)).toBe(true);
   });
 
+  it('sells at the menu’s own names, sizes and prices, so an honest sale is never marked for the owner', async () => {
+    const snapshot = await take();
+    const sale = orderSale(cart, menuAt(snapshot, new Date()), { secret: generateToken(), service: 'takeaway', tableId: null, pickupName: '', now: new Date() });
+    if (!sale) throw new Error('expected a sale');
+    await send(kept(sale, 'KTP-1'));
+    expect(sale.lines.some((line) => line.deal) && sale.lines.some((line) => line.size)).toBe(true);
+    expect((await orders()).map((order) => order.offline?.pricesDiffer)).toEqual([false]);
+  });
+
   it('makes one bill of a live payment whose reply was lost and the same one kept here, with a discount', async () => {
     const { live } = await sell();
     await live();

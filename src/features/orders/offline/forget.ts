@@ -52,4 +52,6 @@ export function forgetSnapshot(): void {
     // Blocked storage keeps nothing in the other tabs either.
     if (!(error instanceof StorageError)) throw error;
   }
+  // Another tab may have kept it again just before it could see the mark.
+  remove(SNAPSHOT_KEY);
 }

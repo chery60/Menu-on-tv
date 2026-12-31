@@ -3,7 +3,7 @@ import type { ApiResponse } from '@/lib/api-response';
 import { FORGET_MS } from '../lifecycle';
 import { offlineSnapshotSchema, SERVER_TIME_HEADER, type OfflineSnapshot } from '../offline-contract';
 import { forgottenMark, isForgetting, SNAPSHOT_KEY } from './forget';
-import { parsed, read, StorageError, write } from './storage';
+import { parsed, read, remove, StorageError, write } from './storage';
 
 /** The menu, tables and unpaid orders this device takes along, and how far its clock is from ours (MT-115). */
 
@@ -79,11 +79,16 @@ export async function refreshSnapshot(): Promise<Refreshed> {
   const fresh = offlineSnapshotSchema.safeParse(body?.data).data;
   if (Number.isNaN(time) || (response.status !== 304 && !fresh)) return 'fault';
   // Signed out while this was on its way, here or in another tab.
-  if (forgottenMark() !== mark) return 'signed-out';
+  const isSignedOut = (): boolean => forgottenMark() !== mark;
+  if (isSignedOut()) return 'signed-out';
 
   const aheadMs = Math.round(time - (Date.now() - (performance.now() - askedAt) / 2));
   try {
     if (fresh) write(SNAPSHOT_KEY, JSON.stringify({ etag: response.headers.get('etag'), snapshot: fresh }));
+    if (isSignedOut()) {
+      remove(SNAPSHOT_KEY);
+      return 'signed-out';
+    }
     write(CLOCK_KEY, JSON.stringify({ aheadMs, savedAt: new Date(time).toISOString() }));
   } catch (error) {
     if (error instanceof StorageError) return 'kept';

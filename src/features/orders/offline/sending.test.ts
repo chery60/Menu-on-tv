@@ -386,6 +386,24 @@ describe('signing out', () => {
     expect(kept()).not.toBeNull();
   });
 
+  it('isn’t undone by another tab that keeps the menu at the very same moment', async () => {
+    const other = await newTab();
+    menu = () => whole();
+    const set = Storage.prototype.setItem;
+    let isOut = false;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (key === 'menuontv.counter.snapshot' && !isOut) {
+        isOut = true;
+        tab.forgetSnapshot();
+      }
+      set.call(this, key, value);
+    });
+    await other.catchUp();
+    vi.restoreAllMocks();
+    expect(isOut).toBe(true);
+    expect(kept()).toBeNull();
+  });
+
   it('takes the half-taken order along, in every tab, and leaves the sales', async () => {
     await keep(order('a'));
     tab.saveDraft(drafted);
