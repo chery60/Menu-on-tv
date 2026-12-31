@@ -19,7 +19,7 @@ export interface BillRow {
   readonly slip?: string;
   /** When a payment taken without internet reached us. `createdAt` is when it was taken. */
   readonly receivedAt?: string;
-  /** A dish on it was sold without internet with a name or price that wasn't the menu's then. */
+  /** A dish on it was sold without internet with a name or price that wasn't the menu's when it reached us, or a deal that wasn't on when it was sold. */
   readonly pricesDiffer?: boolean;
 }
 

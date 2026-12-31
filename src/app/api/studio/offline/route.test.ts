@@ -150,6 +150,14 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(await stored(data.orderId)).toMatchObject({ totalPaise: 3_000, offline: { pricesDiffer: true } });
     });
 
+    it('is marked when its Hindi name, which the kitchen reads, isn’t the menu’s, but not when it has none', async () => {
+      const [chai] = sale('chai').lines;
+      const isMarked = async (nameHi: string) => (await stored((await send(sale('chai', { lines: [{ ...chai, nameHi }] }))).data.orderId)).offline?.pricesDiffer;
+      expect(await isMarked('बिरयानी')).toBe(true);
+      await editMenu(cafe, (menu) => ({ ...menu, categories: menu.categories.map((category) => ({ ...category, items: category.items.map((item) => (item.id === 'chai' ? { ...item, nameHi: 'चाय' } : item)) })) }));
+      expect([await isMarked('चाय'), await isMarked(''), await isMarked('बिरयानी')]).toEqual([false, false, true]);
+    });
+
     describe('sold at a deal’s price', () => {
       const lunch = { template: 'combo', dishes: [{ itemId: 'dosa', size: '' }, { itemId: 'chai', size: '' }], dealPaise: 13_000, headline: 'Lunch combo', daypart: { from: 12 * 60, to: 14 * 60, days: [0, 1, 2, 3, 4, 5, 6] } };
       const deal = async (minutesAgo: number): Promise<boolean | undefined> => {

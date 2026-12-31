@@ -102,7 +102,7 @@ export const orderSchema = z.object({
     .object({
       /** Its reference on paper. */
       ref: slipRefSchema,
-      /** A dish's name or price wasn't the menu's, or its deal wasn't on when it was sold. */
+      /** A dish's name or price wasn't the menu's when it reached us, or its deal wasn't on when it was sold. */
       pricesDiffer: z.boolean(),
       /** When it reached us: the device says when it was sold. Not set for one the live page had sent before. */
       receivedAt: time.optional(),

@@ -49,8 +49,8 @@
  *
  * On the live pages, for the owner to notice (all optional, and only on sales made without internet):
  *
- *   OrderRow.offline.pricesDiffer            a dish's name or price wasn't the menu's, or its deal wasn't on then. In `open` and
- *                                            `done`, so also in `unpaidTabs(orders)`.
+ *   OrderRow.offline.pricesDiffer            a dish's name or price wasn't the menu's when it reached us, or its deal wasn't on when
+ *                                            it was sold. In `open` and `done`, so also in `unpaidTabs(orders)`.
  *   OrderRow.offline.receivedAt              when it reached us; `placedAt` is when the device says it was sold.
  *   OrderRow.offline.told                    only on a cancelled one: true when the kitchen had been told, so it may have been made.
  *   BillRow.pricesDiffer, .receivedAt        the same for a bill, and on `BillPage.bill`; `createdAt` is when the device says it was

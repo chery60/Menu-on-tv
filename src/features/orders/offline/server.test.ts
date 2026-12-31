@@ -9,7 +9,7 @@ import { offlineSaleSchema, type SentOrder, type SentPayment } from '../offline-
 import { loadOfflineSnapshot, recordSale } from '../offline-sales';
 import { getOrdersRepository } from '../orders-store';
 import { generateToken, hashSecret } from '@/features/screens/tokens';
-import { changeOrdering, openCafe, START, type Cafe } from '../verify-harness';
+import { changeOrdering, editMenu, openCafe, START, type Cafe } from '../verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, STORES } from '../verify-storage';
 import type { KeptSale, SaleDraft } from './sales';
 import { menuAt, orderSale, paidSlip, paymentSale, tabsHere, ticketsOf, type TabHere } from './selling';
@@ -79,11 +79,13 @@ describe.each(STORES)('on %s', (store) => {
   });
 
   it('sells at the menu’s own names, sizes and prices, so an honest sale is never marked for the owner', async () => {
+    await editMenu(cafe, (menu) => ({ ...menu, categories: menu.categories.map((category) => ({ ...category, items: category.items.map((item) => ({ ...item, nameHi: `हिंदी ${item.name}` })) })) }));
     const snapshot = await take();
     const sale = orderSale(cart, menuAt(snapshot, new Date()), { secret: generateToken(), service: 'takeaway', tableId: null, pickupName: '', now: new Date() });
     if (!sale) throw new Error('expected a sale');
     await send(kept(sale, 'KTP-1'));
     expect(sale.lines.some((line) => line.deal) && sale.lines.some((line) => line.size)).toBe(true);
+    expect(sale.lines.every((line) => line.nameHi)).toBe(true);
     expect((await orders()).map((order) => order.offline?.pricesDiffer)).toEqual([false]);
   });
 
