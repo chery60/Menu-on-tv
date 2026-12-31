@@ -8,9 +8,9 @@ const people: readonly NameTag[] = [
   { userId: 'a', name: 'Ravi', job: 'cashier', hasPin: true },
   { userId: 'b', name: 'Deepak', job: 'kitchen', hasPin: false },
 ];
-const show = (answer: () => Promise<PinAnswer>) => {
+const show = (answer: () => Promise<PinAnswer>, onPickOwn = vi.fn(async (): Promise<string | null> => null)) => {
   const onPin = vi.fn(answer);
-  render(createElement(WhoHere, { restaurant: 'Masala Mornings', people, orderKept: false, onPin }));
+  render(createElement(WhoHere, { restaurant: 'Masala Mornings', people, orderKept: false, onPin, onPickOwn }));
   return onPin;
 };
 const tap = (name: string | RegExp): void => void fireEvent.click(screen.getByRole('button', { name }));
@@ -51,5 +51,21 @@ describe('Who’s here?', () => {
     tap(/^Ravi/);
     ['1', '1', '2', '2'].forEach(tap);
     expect(await screen.findByText('We got no answer. Check the internet, then try again.')).toBeTruthy();
+  });
+
+  it('asks someone with a first PIN for their own, twice, and says why one is refused', async () => {
+    const onPickOwn = vi.fn(async (): Promise<string | null> => '1234 is too easy to guess.');
+    show(async () => ({ status: 'pick-own' }), onPickOwn);
+    tap(/^Ravi/);
+    ['4', '0', '7', '2'].forEach(tap);
+    expect(await screen.findByText(/^Pick your own PIN/)).toBeTruthy();
+    ['1', '2', '3', '4'].forEach(tap);
+    expect(screen.getByText('Type it once more.')).toBeTruthy();
+    ['1', '2', '3', '5'].forEach(tap);
+    expect(screen.getByText('Those two weren’t the same. Pick one again.')).toBeTruthy();
+    expect(onPickOwn).not.toHaveBeenCalled();
+    ['1', '2', '3', '4', '1', '2', '3', '4'].forEach(tap);
+    expect(await screen.findByText('1234 is too easy to guess.')).toBeTruthy();
+    expect(onPickOwn).toHaveBeenCalledExactlyOnceWith('a', '1234');
   });
 });
