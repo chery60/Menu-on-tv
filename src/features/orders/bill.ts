@@ -12,6 +12,9 @@ const id = z.string().min(1).max(64);
 const paise = z.number().int().min(0);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
+/** What an order or a payment made without internet is called on its paper: three letters for the device and a number, like KTP-2 (MT-115). For people: nothing is looked up by it. */
+export const slipRefSchema = z.string().regex(/^[A-Z]{3}-[1-9]\d{0,6}$/);
+
 /** What the owner puts on every bill. */
 export const billDetailsSchema = z.object({
   address: z.string().trim().max(BILL_LIMITS.address, { error: `Keep the address to ${BILL_LIMITS.address} characters.` }),
@@ -46,6 +49,8 @@ export const billSchema = z.object({
   subtotalPaise: paise,
   discount: z.object({ paise, percent: z.number().nullable(), reason: z.string() }).nullable(),
   totalPaise: paise,
+  /** The payment was taken without internet: the reference on the paper the guest got. */
+  slip: slipRefSchema.optional(),
 });
 export type Bill = z.infer<typeof billSchema>;
 

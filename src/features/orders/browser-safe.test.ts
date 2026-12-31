@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 
 /** The counter prices and bills on the device while there is no internet (MT-115), so none of this may need the server. */
 
-const SHARED = ['features/orders/served.ts', 'features/orders/pricing.ts', 'features/orders/settle.ts', 'lib/local-date.ts'];
+const SHARED = ['features/orders/offline-contract.ts', 'features/orders/served.ts', 'features/orders/pricing.ts', 'features/orders/settle.ts', 'lib/local-date.ts'];
 const src = fileURLToPath(new URL('../../', import.meta.url));
 
 it('what the counter needs without internet is built for a browser with nothing of the server in it', async () => {

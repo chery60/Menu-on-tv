@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { MENU_LIMITS } from '@/features/menu/schema';
-import { PAY_METHODS } from './bill';
+import { PAY_METHODS, slipRefSchema } from './bill';
 
 /** Orders as stored, and what guests and kitchens may send (MT-107). Money is in paise; times are ISO strings. Safe to import in the browser. */
 
@@ -12,7 +12,7 @@ export const ORDER_RATES = { table: 20, reception: 60, kiosk: 60 } as const;
 export const ORDER_RATE_WINDOW_MS = 10 * 60_000;
 
 /** Lines as stored: more than a guest may send, because a deal can split one and staff can add dishes. */
-const STORED_LINES = 200;
+export const STORED_LINES = 200;
 
 const id = z.string().min(1).max(64);
 const time = z.string();
@@ -87,6 +87,10 @@ export const orderSchema = z.object({
   updatedAt: time,
   /** The last few changes staff sent to it, so one that is sent again is made once. */
   changeKeys: z.array(z.string()).optional(),
+  /** Taken without internet (MT-115): its reference on paper, and whether a price differed from the menu's when it reached us. */
+  offline: z.object({ ref: slipRefSchema, pricesDiffer: z.boolean() }).optional(),
+  /** Sold or paid for without internet too long ago for the kitchen to start on it, and nobody said the kitchen was told. */
+  servedUntold: z.boolean().optional(),
 });
 
 export type OrderLine = z.infer<typeof orderLineSchema>;

@@ -1,0 +1,172 @@
+import { z } from 'zod';
+import { MAX_PAISE } from '@/features/menu/money';
+import { MENU_LIMITS, menuSchema } from '@/features/menu/schema';
+import { PROMO_LIMITS, promoSchema } from '@/features/promos/schema';
+import { billDetailsSchema, billLineSchema, discountSchema, slipRefSchema } from './bill';
+import { orderLineSchema, orderSecretSchema, placeOrderSchema, SERVICES, STORED_LINES } from './schema';
+import { MOST_ORDERS, payRequestSchema } from './settle';
+import { ORDERING_LIMITS } from './setup-contract';
+
+/**
+ * Selling without internet (MT-115, ADR-014): what a device keeps, what it sends and what it hears back, inside the
+ * usual `{ success, data, error }` envelope. Safe to import in the browser.
+ *
+ *   GET  /api/studio/offline   OfflineSnapshot, with an ETag: send it back in If-None-Match and an unchanged one is a 304.
+ *                              Both carry SERVER_TIME_HEADER. 401 signed out.
+ *   POST /api/studio/offline   one OfflineSend → SentSale. Orders go before the payments that name them.
+ *
+ * What a POST answers, and what the device does with the sale:
+ *   200           Recorded, now or by an earlier try. Forget it.
+ *   409           Staff must sort it out. `error` says why, ready to show; `refusal` (SaleRefusal) has the details when there are any.
+ *   422           We can't read it, or its lines don't add up. Staff must sort it out.
+ *   401           Signed out. Keep it, and ask someone to sign in.
+ *   403           It belongs to another restaurant than the one signed in, or came from another site. Keep it.
+ *   429, 503      Too much at once. Send it again after `Retry-After` seconds.
+ *   anything else A fault, or no answer. Send it again later.
+ */
+
+/** Our clock when we answered, as an ISO time: on every 200 and 304 of the GET. The device's clock may be wrong. */
+export const SERVER_TIME_HEADER = 'x-server-time';
+
+const id = z.string().min(1).max(64);
+const paise = z.number().int().min(0);
+/** By the device's own clock. The server corrects it by how far `sentAt` is from its own. */
+const deviceTime = z.iso.datetime();
+const tableSchema = z.object({ id, name: z.string().min(1).max(ORDERING_LIMITS.tableName) });
+
+/** A line as it was sold: with its price, after any deal. A combo can split one dish into two lines. */
+export const soldLineSchema = orderLineSchema.pick({ itemId: true, categoryId: true, diet: true, size: true, quantity: true, note: true }).extend({
+  name: z.string().min(1).max(MENU_LIMITS.name),
+  nameHi: z.string().max(MENU_LIMITS.name),
+  paise: paise.max(MAX_PAISE),
+  /** The promo whose price this is, and what the menu charged. */
+  deal: z.object({ id, name: z.string().min(1).max(PROMO_LIMITS.headline), menuPaise: paise.max(MAX_PAISE) }).optional(),
+});
+export type SoldLine = z.infer<typeof soldLineSchema>;
+
+const soldFor = (lines: readonly SoldLine[]): number => lines.reduce((sum, line) => sum + line.paise * line.quantity, 0);
+
+export const offlineOrderSchema = z
+  .object({
+    kind: z.literal('order'),
+    /** Made once for this order. Sending it twice, or after the live page sent it, makes one order. */
+    secret: orderSecretSchema,
+    ref: slipRefSchema,
+    at: deviceTime,
+    service: z.enum(SERVICES),
+    table: tableSchema.nullable(),
+    pickupName: placeOrderSchema.shape.pickupName,
+    lines: z.array(soldLineSchema).min(1).max(STORED_LINES),
+    totalPaise: paise,
+    /** The kitchen has it: its ticket went to the printer, or staff said so. It arrives as served. */
+    told: z.boolean(),
+    /** Staff cancelled it on the device before it was ever sent. */
+    cancelled: z.boolean().optional(),
+  })
+  .refine((order) => (order.service === 'dine-in') === (order.table !== null), { error: 'Pick a table for eating in, and none for takeaway.', path: ['table'] })
+  .refine((order) => soldFor(order.lines) === order.totalPaise, { error: 'The dishes don’t add up to the total.', path: ['totalPaise'] });
+export type OfflineOrder = z.infer<typeof offlineOrderSchema>;
+
+/** An order in a payment: by our id when it is from before the cut, or by its secret when this device took it. */
+export const paidOrderSchema = z.union([z.object({ orderId: id }), z.object({ secret: orderSecretSchema })]);
+
+export const offlinePaymentSchema = z.object({
+  kind: z.literal('payment'),
+  /** Made once for this payment. Sending it twice, or after the live page sent it, makes one bill. */
+  key: id,
+  ref: slipRefSchema,
+  at: deviceTime,
+  orders: z.array(paidOrderSchema).min(1).max(MOST_ORDERS),
+  /** What the orders came to, before any discount. */
+  seenTotalPaise: paise,
+  discount: discountSchema.nullable(),
+  payments: payRequestSchema.shape.payments,
+  /** The kitchen was told of the orders in it that waited for payment (Pay first). True when none did: the kitchen has the others already. */
+  told: z.boolean(),
+});
+export type OfflinePayment = z.infer<typeof offlinePaymentSchema>;
+
+export const offlineSaleSchema = z.discriminatedUnion('kind', [offlineOrderSchema, offlinePaymentSchema]);
+export type OfflineSale = z.infer<typeof offlineSaleSchema>;
+
+export const offlineSendSchema = z.object({
+  version: z.literal(1),
+  restaurantId: id,
+  /** The device's clock as it sends this, set anew for each try. */
+  sentAt: deviceTime,
+  sale: offlineSaleSchema,
+});
+export type OfflineSend = z.infer<typeof offlineSendSchema>;
+
+export const sentOrderSchema = z.object({
+  orderId: id,
+  number: z.number().int(),
+  /** Nobody said the kitchen was told, and it was too late to ring it there: check that the guest got the food. */
+  servedUntold: z.boolean(),
+});
+export type SentOrder = z.infer<typeof sentOrderSchema>;
+
+export const sentPaymentSchema = z.object({
+  billId: id,
+  number: z.number().int(),
+  /** The numbers of its orders that arrived as served though nobody said the kitchen was told. */
+  servedUntold: z.array(z.number().int()),
+});
+export type SentPayment = z.infer<typeof sentPaymentSchema>;
+
+export type SentSale = SentOrder | SentPayment;
+
+/** Why a sale can't be recorded, beside the message in `error`. */
+export const saleRefusalSchema = z.discriminatedUnion('kind', [
+  /** The bill is null for an order marked paid before there were bills. */
+  z.object({ kind: z.literal('paid'), orderNumber: z.number().int(), billId: id.nullable(), billNumber: z.number().int().nullable() }),
+  /** What the orders come to now. */
+  z.object({ kind: z.literal('amount'), orderNumbers: z.array(z.number().int()), totalPaise: paise }),
+  z.object({ kind: z.literal('cancelled'), orderNumber: z.number().int() }),
+  z.object({ kind: z.literal('discount') }),
+  /** It names an order by a secret we haven't had: send that order first. */
+  z.object({ kind: z.literal('order-first') }),
+]);
+export type SaleRefusal = z.infer<typeof saleRefusalSchema>;
+
+export const unpaidOrderSchema = z.object({
+  orderId: id,
+  number: z.number().int(),
+  service: z.enum(SERVICES),
+  table: z.object({ id, name: z.string() }).nullable(),
+  placedAt: z.string(),
+  totalPaise: paise,
+  /** Pay first is on and the kitchen hasn't had it: ask whether the kitchen was told once it is paid. */
+  awaitingPayment: z.boolean(),
+  lines: z.array(billLineSchema),
+});
+export type UnpaidOrder = z.infer<typeof unpaidOrderSchema>;
+
+/**
+ * What a device needs to sell without internet. No guest's name and no note. Read it with this schema when it comes back
+ * from the device's storage, too: a copy an older version saved may not fit.
+ *
+ * Prices come from the server's own functions: `servedNow` and `dealsServed` (`served.ts`), `dealsOnAir` and `priceCart`
+ * (`pricing.ts`), `localClock` (`lib/local-date.ts`) and `billLines` (`settle.ts`).
+ */
+export const offlineSnapshotSchema = z.object({
+  /** Changes when anything below it does. `savedAt` doesn't count. */
+  version: z.string(),
+  /** By our clock. After a 304 this copy is as good as new: move it on to SERVER_TIME_HEADER. */
+  savedAt: z.string(),
+  restaurantId: id,
+  name: z.string(),
+  timeZone: z.string(),
+  fssai: z.boolean(),
+  menu: menuSchema,
+  promos: z.array(promoSchema),
+  tables: z.array(z.object({ id, name: z.string() })),
+  /** The orders the Orders page shows as still to pay, oldest first. */
+  unpaid: z.array(unpaidOrderSchema),
+  /** What the owner puts on every bill. */
+  bill: billDetailsSchema,
+  /** This person may give a discount. */
+  canDiscount: z.boolean(),
+  isOwner: z.boolean(),
+});
+export type OfflineSnapshot = z.infer<typeof offlineSnapshotSchema>;

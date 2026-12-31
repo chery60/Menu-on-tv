@@ -6,7 +6,7 @@ import type { Order, OrderLine } from './schema';
 /** Taking the money for orders and giving it back (MT-103, MT-113), as pure functions. Storage runs them while it holds the orders. */
 
 const id = z.string().min(1).max(64);
-const MOST_ORDERS = 50;
+export const MOST_ORDERS = 50;
 
 export const payRequestSchema = z.object({
   /** Made by the page for this one payment. */
