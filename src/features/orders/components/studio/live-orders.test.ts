@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { OrderRow, OrdersToday } from '../../setup-contract';
@@ -33,6 +33,8 @@ const atTable = { service: 'dine-in', table: 'Table 4', tableId: 't4', source: '
 const today = (open: readonly OrderRow[], done: readonly OrderRow[] = []): OrdersToday => ({ open, done, completedCount: done.length, completedPaise: 0, waiting: open.length });
 const move = vi.fn(async () => ({ status: 'ok' as const }));
 const view = (orders: OrdersToday) => createElement(LiveOrders, { orders, now: Date.parse(NOW), move, take: vi.fn(), loadSlip: vi.fn(), canDiscount: true, payFor: null });
+const button = (name: string | RegExp): HTMLElement => screen.getByRole('button', { name });
+const isMain = (element: HTMLElement): boolean => element.className.split(' ').includes('bg-chilli');
 
 beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
@@ -40,4 +42,31 @@ afterEach(cleanup);
 it('puts refunds and food to hand over above the tables to pay, and the rest below', () => {
   render(view(today([row(1, { ...atTable, state: 'preparing' }), row(2), row(3, { awaitingPayment: true, state: 'placed' }), row(4, { paid: true, refundDue: true })])));
   expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent?.replace(/ \d+$/, ''))).toEqual(['Refund to give', 'Ready to hand over', 'Tables to pay', 'Waiting for payment', 'In the kitchen']);
+});
+
+it('asks for the money first when food that isn’t paid is collected, and says so if it goes without', async () => {
+  const { rerender } = render(view(today([row(16)])));
+  expect(isMain(button('Take payment for order 16'))).toBe(true);
+  expect(isMain(button('Collected'))).toBe(false);
+  fireEvent.click(button('Collected'));
+  await screen.findByText(/Order 16 collected, ₹45 not paid\./);
+  expect(button('Undo')).toBeTruthy();
+  rerender(view(today([], [row(16, { state: 'completed', paid: true })])));
+  expect(screen.getByText(/Order 16 collected\./)).toBeTruthy();
+});
+
+it('keeps handing over as the main button when it is paid, or a table pays later', async () => {
+  render(view(today([row(17, { paid: true }), row(18, atTable)])));
+  expect(isMain(button('Collected'))).toBe(true);
+  expect(isMain(button('Served'))).toBe(true);
+  expect(screen.queryByRole('button', { name: /Take payment for order/ })).toBeNull();
+  fireEvent.click(button('Served'));
+  await screen.findByText(/Order 18 served\./);
+});
+
+it('names what a paid order’s small button does', () => {
+  render(view(today([row(19, { paid: true }), row(20)])));
+  expect(button('Cancel order 19').textContent).toBe('Cancel order');
+  expect(button('Cancel order 19').className).toContain('underline');
+  expect(button('Change order 20').textContent).toBe('Change');
 });

@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Busy, card, Feedback, heading, kicker, primary, quiet } from '@/components/owner/ui';
+import { Busy, card, Feedback, heading, kicker, primary, quiet, textLink } from '@/components/owner/ui';
 import { Sheet } from '@/features/menu/components/sheet';
 import { formatRupees } from '@/features/screen/loop';
 import { METHOD_NAMES, PAY_METHODS } from '../../bill';
@@ -118,6 +118,8 @@ function OrderCard({ order, now, move, onOpen, onPay, onMoved }: { readonly orde
   const handOver = order.state === 'ready' && !order.refundDue;
   // A table pays from "Tables to pay", all its rounds together.
   const canPay = !order.paid && !order.test && !isFinished(order) && !order.awaitingPayment && order.tableId === null;
+  // It leaves with the guest, so the money comes first.
+  const payFirst = handOver && canPay;
   const opens = order.refundDue ? { text: `Refund ${refund(order)}`, act: () => onOpen(false) } : order.awaitingPayment ? { text: 'Take payment', act: onPay } : null;
   return (
     <li className="flex flex-col border border-hairline bg-page p-4">
@@ -134,15 +136,20 @@ function OrderCard({ order, now, move, onOpen, onPay, onMoved }: { readonly orde
         </div>
         <div className="shrink-0 text-right">
           <p className="tabular font-semibold">{rupees(order.totalPaise)}</p>
-          <p className={`text-sm ${order.paid ? 'text-chutney-deep' : 'text-night-soft'}`}>{order.paid ? 'Paid' : 'Not paid'}</p>
+          <p className={`text-sm ${order.paid ? 'text-chutney-deep' : payFirst ? 'font-bold text-night' : 'text-night-soft'}`}>{order.paid ? 'Paid' : 'Not paid'}</p>
         </div>
       </div>
       {order.test ? <p className={`${kicker} mt-2`}>Test order, not counted in today’s total</p> : null}
       {order.reason ? <p className="mt-2 text-sm text-night-soft">Guest was told: {order.reason}</p> : null}
       <Dishes order={order} />
       <div className="mt-auto flex flex-wrap gap-2 pt-4">
+        {payFirst ? (
+          <button type="button" className={`${primary} flex-1 basis-full`} onClick={onPay} aria-label={`Take payment for order ${order.number}`}>
+            Take payment
+          </button>
+        ) : null}
         {handOver ? (
-          <button type="button" className={`${primary} flex-1 ${canPay ? 'basis-full' : ''}`} disabled={pending} onClick={() => run(() => move({ type: 'complete', orderId }), () => onMoved(order))}>
+          <button type="button" className={`${payFirst ? `${quiet} h-12` : primary} flex-1`} disabled={pending} onClick={() => run(() => move({ type: 'complete', orderId }), () => onMoved(order))}>
             <Busy pending={pending}>{order.service === 'takeaway' ? 'Collected' : 'Served'}</Busy>
           </button>
         ) : opens ? (
@@ -150,14 +157,14 @@ function OrderCard({ order, now, move, onOpen, onPay, onMoved }: { readonly orde
             {opens.text}
           </button>
         ) : null}
-        {canPay ? (
+        {canPay && !payFirst ? (
           <button type="button" className={`${quiet} h-12 flex-1`} onClick={onPay} aria-label={`Take payment for order ${order.number}`}>
             Take payment
           </button>
         ) : null}
         {isFinished(order) ? null : (
-          <button type="button" className={`${quiet} h-12 ${handOver || opens || canPay ? '' : 'flex-1'}`} onClick={() => onOpen(order.paid)} aria-label={`${order.paid ? 'Cancel' : 'Change'} order ${order.number}`}>
-            {order.paid ? 'Cancel' : 'Change'}
+          <button type="button" className={order.paid ? `${textLink} min-h-12 px-2 text-sm` : `${quiet} h-12 ${handOver || opens || canPay ? '' : 'flex-1'}`} onClick={() => onOpen(order.paid)} aria-label={`${order.paid ? 'Cancel' : 'Change'} order ${order.number}`}>
+            {order.paid ? 'Cancel order' : 'Change'}
           </button>
         )}
       </div>
@@ -223,7 +230,10 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
   useFresh(open !== null || paying !== null || back.pending);
   const groups = groupOrders(orders);
   const owed = orders.done.filter(isOwed).length;
-  const order = [...orders.open, ...orders.done].find((entry) => entry.orderId === open?.orderId);
+  const find = (orderId: string | undefined): OrderRow | undefined => [...orders.open, ...orders.done].find((entry) => entry.orderId === orderId);
+  const order = find(open?.orderId);
+  // As it is now: it may have been paid since. A table still pays, from "Tables to pay".
+  const lastOwes = last !== null && last.tableId === null && !last.test && !(find(last.orderId) ?? last).paid;
   const section = (group: OrderGroup) => (
     <div key={group.id}>
       <h3 className="mb-2 font-semibold">
@@ -247,7 +257,8 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
         <div role="status" className="flex items-center gap-3 text-sm">
           {last ? (
             <>
-              Order {last.number} {last.service === 'takeaway' ? 'collected' : 'served'}.
+              Order {last.number} {last.service === 'takeaway' ? 'collected' : 'served'}
+              {lastOwes ? `, ${rupees(last.totalPaise)} not paid` : ''}.
               <button type="button" className={quiet} disabled={back.pending} onClick={() => bringBack(last.orderId)}>
                 <Busy pending={back.pending}>Undo</Busy>
               </button>
