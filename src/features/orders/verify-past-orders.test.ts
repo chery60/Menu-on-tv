@@ -53,7 +53,13 @@ describe.each(STORES)('Past orders, on %s', (store) => {
     if (!sent) throw new Error(`Refused: ${message}`);
     return sent;
   };
-  const complete = (orderId: string) => tap(cafe.kitchen, { type: 'complete', orderId });
+  /** Cooked and served, on a display that is on. */
+  const complete = async (orderId: string): Promise<void> => {
+    const { tickets } = (await boardOf(cafe.kitchen)).data;
+    const lineIds = tickets.filter((ticket) => ticket.orderId === orderId).flatMap((ticket) => ticket.lines.map((line) => line.id));
+    expect((await tap(cafe.kitchen, { type: 'done', lineIds })).status).toBe(200);
+    expect((await tap(cafe.kitchen, { type: 'complete', orderId })).status).toBe(200);
+  };
   const pay = async (orderId: string, total: number, change: object = {}): Promise<string> => {
     const state = await actions.takePaymentAction({ key: `k${(keys += 1)}`, orderIds: [orderId], leftOutIds: [], seenTotalPaise: total, discount: null, payments: [{ method: 'cash', paise: total }], ...change });
     if (!state.bill) throw new Error(`Not paid: ${state.message}`);
@@ -81,6 +87,7 @@ describe.each(STORES)('Past orders, on %s', (store) => {
     const paidBill = await pay(paid.orderId, 12_000, { discount: { kind: 'percent', value: 50, reason: 'Meera’s birthday' }, payments: [{ method: 'cash', paise: 6_000 }] });
     await complete(paid.orderId);
     setClock(at('2026-12-29 12:00'));
+    await boardOf(cafe.kitchen);
     const table = await placed(cafe.tables[3].link, cart(dishes('2 dosa: no nuts for Meera', 'thali Half', 'kebab')));
     const ticket = ticketOf((await boardOf(cafe.kitchen)).data, table.number);
     await tap(cafe.kitchen, { type: 'unavailable', lineId: ticket.lines.find(({ name }) => name === 'Kebab')?.id ?? '' });
@@ -88,6 +95,7 @@ describe.each(STORES)('Past orders, on %s', (store) => {
     setClock(at('2026-12-29 13:00'));
     const cancelled = await counter(['lassi'], { service: 'takeaway', pickupName: 'Meera' });
     await tap(cafe.kitchen, { type: 'cancel', orderId: cancelled.orderId, reason: 'The guest left.' });
+    await boardOf(cafe.kitchen);
     const byGuest = await placed(cafe.tables[4].link, cart(dishes('biryani')));
     expect((await cancelOf(byGuest.secret)).status).toBe(200);
     expect((await actions.sendTestOrderAction()).status).toBe('ok');
@@ -163,7 +171,7 @@ describe.each(STORES)('Past orders, on %s', (store) => {
     expect((await day('2026-12-30')).orders).toHaveLength(1);
   });
 
-  it('an order nobody touched is closed by the clock, listed with why, and not added', async () => {
+  it('an order nobody touched is closed by the clock, listed as closed, and not added', async () => {
     await counter(['dosa']);
     setClock(at('2026-12-31 10:00'));
     const all = await days();
@@ -171,7 +179,8 @@ describe.each(STORES)('Past orders, on %s', (store) => {
     const orders = closed.flatMap((entry) => entry?.orders ?? []);
     expect(orders).toHaveLength(1);
     expect(orders[0].state).toBe('closed');
-    expect(orders[0].reason).toBeTruthy();
+    // Nobody gave a reason, so the page says it in its own words: checked in the browser.
+    expect(orders[0].reason).toBeNull();
     expect(all.days.reduce((sum, { completedPaise }) => sum + completedPaise, 0)).toBe(0);
     expect(all.days.reduce((sum, { notMadeCount }) => sum + notMadeCount, 0)).toBe(1);
   });
