@@ -484,6 +484,14 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(await ringing()).toEqual([order.number]);
     });
 
+    it.each([['2 hours', 120, true], ['just over 2 hours', 121, false]])('its 2 hours count from the payment: placed 110 minutes before it, not told and sent %s after it', async (_name, minutes, rings) => {
+      const paidAt = START + 110 * MINUTE;
+      pass(110 + minutes);
+      const sent = await record(paying([{ orderId }], 12_000, paidAt, { told: false }));
+      expect(sent.servedUntold).toEqual(rings ? [] : [order.number]);
+      expect(await ringing()).toEqual(rings ? [order.number] : []);
+    });
+
     describe('paid on the live page, whose reply was lost, then sent by the device', () => {
       const payLive = async (key: string, orderIds: string[], total = 12_000 * orderIds.length) => {
         const state = await actions.takePaymentAction({ key, orderIds, leftOutIds: [], seenTotalPaise: total, discount: null, payments: [{ method: 'cash', paise: total }] });
@@ -529,12 +537,12 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         expect((await getOrdersRepository().billDay(cafe.id, '2026-12-29')).bills).toMatchObject([{ slip: payment.ref }]);
       });
 
-      it('not told and over 2 hours later, it isn’t lost: it still rings, or the answer says it was served', async () => {
+      it('not told and over 2 hours later, it stays as it is on the display, where the live page put it', async () => {
         const payment = paying([{ orderId }], 12_000, START, { told: false });
         await payLive(payment.key, [orderId]);
         pass(130);
-        const { servedUntold } = await record(payment);
-        expect([...(await ringing()), ...servedUntold]).toEqual([order.number]);
+        expect((await record(payment)).servedUntold).toEqual([]);
+        expect(await ringing()).toEqual([order.number]);
       });
 
       it('sent as not told, then as told, it leaves the display; sent as not told after that, it doesn’t come back', async () => {

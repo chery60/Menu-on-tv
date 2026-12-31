@@ -460,7 +460,7 @@ describe.each(STORES)('money taken without internet, on %s', (store) => {
       expect((await rows()).filter((row) => row.refundDue)).toEqual([]);
     });
 
-    it('one from 8 days back is recorded all the same, 7 days back (ADR-014, at most 7 days back)', async () => {
+    it('one from 8 days back counts on the day 7 days ago (Back, As it was sold)', async () => {
       const order = taking(sold('dosa'), START - 8 * DAY);
       await record(order);
       await record(paying([{ secret: order.secret }], 12_000, { cash: 12_000 }, START - 8 * DAY));
