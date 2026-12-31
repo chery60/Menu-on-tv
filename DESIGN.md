@@ -56,6 +56,15 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **What an owner should notice about a sale is a plain sentence under it** (`components/sold-offline.ts`), in ink and never a coloured tag: it is a fact to weigh, not an alarm.
 - **Pairing screen** (`pair-screen.tsx`, `.scr-message` in screen.css): night ground, Archivo title, the code in Geist Mono in glow. It connects a TV, a kitchen display or a kiosk, so it says "this screen" and names the tab for each. `/pair/connect` asks which one it is when the owner arrives by QR code. It shows the code large and says to connect only a screen in front of you that shows the same one, because anyone can send a link.
 
+## Sales and stock
+
+- **Where they are.** No seventh tab. Orders ends in one card of plain rows (Bills, Sales, Past orders, Setup), so today's orders keep the page. Owner-only pages say so in one sentence to staff who open the address.
+- **Sales** (`/studio/sales`, `src/features/orders/components/sales`): the answer comes first, as one Archivo figure, one sentence that compares it, and the sum behind it laid out like a paper bill. Nothing on the page is a chilli button, because nothing has to be done. Each section opens with its answer in words ("Busiest from 1 to 2 pm: ₹4,200 from 12 bills."). Money below zero is ink, with a minus.
+- **A chart is a list with bars** (`bar-rows.tsx`). Every figure is written out, and a 6px square bar in ink shows its size beside the others. Only the row the section's sentence names is chilli. No axis, legend, tooltip or chart library: a screen reader and an eye get the same words. `NamedBars` is for names that can be long, `LineBars` for hours and days.
+- **A month is a calendar** (`month-days.tsx`): seven cells across, edge to edge in its card so each is 44px wide on a 360px phone, each filled in paper 2 as high as the day was good. Weekends read straight down.
+- **Stepping through days, weeks and months** (`period-bar.tsx`): the bar is there before the figures are. An arrow with nowhere to go stays, greyed, so nothing moves under a thumb. Steps replace the page, so Back leaves in one tap.
+- **Past orders** (`/studio/orders/past`): a row a day, then a row an order, and a paid order opens its bill. Dishes get a line each, because a dish's name can have a comma in it.
+
 ## Kitchen display
 
 `/k/<link>` (`src/features/orders/components/kitchen`, `kitchen.css`). A cook with wet hands glances from two metres and knows what to make next.
