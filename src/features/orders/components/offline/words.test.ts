@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SaleRefusal } from '../../offline-contract';
 import type { KeptSale, Sales } from '../../offline';
-import { order, payment, secret } from '../../offline/fixtures';
+import { order, payment, secret, snapshot } from '../../offline/fixtures';
+import { amountSlip, tabsHere } from '../../offline';
+import { billRows } from '../../print/slip';
 import { hashOf, placeFrom, type Place } from './place';
-import { asksKitchen, bannerOf, canCancel, kitchenQueue, lookOf, paidHere, readableOf, timeOf, unsentCount, type BannerFacts } from './words';
+import { asksKitchen, bannerOf, canCancel, kitchenQueue, lookOf, paidHere, readableOf, timeOf, unsentCount, withRefs, type BannerFacts } from './words';
 
 const kept = (sale: ReturnType<typeof order> | ReturnType<typeof payment>, changes: Partial<KeptSale> = {}): KeptSale =>
   ({ id: sale.kind === 'order' ? sale.secret : sale.key, restaurantId: 'r1', sale: { ...sale, ref: 'KTP-2' }, tried: false, state: { kind: 'waiting' }, ...changes }) as KeptSale;
@@ -109,4 +111,12 @@ it('knows what was paid here and not sent yet, so it isn’t taken twice, but no
 it('says the time of a sale in the restaurant’s own zone, with the day when it wasn’t today', () => {
   const now = new Date('2026-12-31T08:00:00Z');
   expect([timeOf('2026-12-31T07:50:00Z', 'Asia/Kolkata', now), timeOf('2026-12-30T07:50:00Z', 'Asia/Kolkata', now)]).toEqual(['1:20 pm', '1:20 pm on 30 Dec']);
+});
+
+it('prints the number and the reference of an order whose reply was lost, as the kitchen’s ticket has them', () => {
+  const listed = { orderId: 'o47', number: 47, secretHash: 'hash-a', service: 'dine-in' as const, table: { id: 't1', name: 'Table 1' }, placedAt: '2026-12-31T06:00:00.000Z', totalPaise: 3_000, awaitingPayment: false, lines: [{ name: 'Masala chai', size: '', quantity: 1, paise: 3_000 }] };
+  const own = kept(order('a'), { secretHash: 'hash-a' });
+  const here = snapshot({ unpaid: [listed] });
+  const slip = amountSlip(here, tabsHere(here, [own])[0].orders, new Date());
+  expect(JSON.stringify(billRows(withRefs(slip, here, [own])))).toContain('Order 47, KTP-2');
 });

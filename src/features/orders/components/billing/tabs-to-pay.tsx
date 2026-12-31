@@ -12,9 +12,9 @@ export interface TabToPay {
 }
 
 /** Everything someone still has to pay for, one tap from the payment (MT-103, MT-115). */
-export function TabsToPay({ tabs, onPay }: { readonly tabs: readonly TabToPay[]; readonly onPay: (id: string) => void }) {
+export function TabsToPay({ tabs, isNarrow = false, onPay }: { readonly tabs: readonly TabToPay[]; /** Something is beside it. */ readonly isNarrow?: boolean; readonly onPay: (id: string) => void }) {
   return (
-    <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className={`grid grid-cols-[minmax(0,1fr)] gap-2 ${isNarrow ? '' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
       {tabs.map(({ id, title, detail, totalPaise, paidSlip }) => (
         <li key={id}>
           <button type="button" disabled={paidSlip !== undefined} className="flex min-h-16 w-full items-center justify-between gap-3 border border-hairline bg-page px-4 py-2 text-left enabled:hover:border-night" onClick={() => onPay(id)} aria-label={paidSlip ? `${title}, ${rupees(totalPaise)}, paid here, slip ${paidSlip}` : `Take payment, ${title}, ${rupees(totalPaise)}`}>

@@ -1,4 +1,5 @@
-import type { KeptSale, Sales, Sending } from '../../offline';
+import type { KeptSale, Sales, Sending, SlipHere, useSnapshot } from '../../offline';
+import type { BillSlip } from '../../print/slip';
 import { METHOD_NAMES } from '../../bill';
 import { rupees } from '../guest/cart';
 
@@ -143,3 +144,11 @@ export const paidHere = (all: Sales['all']): ReadonlyMap<string, string> =>
         : [],
     ),
   );
+
+/** With the reference of orders we turned out to have already: the kitchen's ticket has it. */
+export function withRefs(slip: SlipHere, { unpaid }: Pick<NonNullable<ReturnType<typeof useSnapshot>>, 'unpaid'>, all: Sales['all']): BillSlip {
+  const refs = all.flatMap(({ sale, serverId, secretHash }) =>
+    sale.kind === 'order' ? unpaid.filter((order) => order.orderId === serverId || order.secretHash === secretHash).map(({ number }): readonly [number, string] => [number, sale.ref]) : [],
+  );
+  return { ...slip, refByNumber: Object.fromEntries(refs) };
+}

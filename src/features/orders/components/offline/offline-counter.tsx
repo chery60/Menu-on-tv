@@ -1,0 +1,46 @@
+'use client';
+
+import type { ReactNode } from 'react';
+import { BrandLogo } from '@/components/brand/brand-mark';
+import { CounterKeeper, useCounterMenu, useInternet } from '../../offline';
+import { OrderHere } from './order-here';
+import { Mark } from './owner-bar';
+import { Start, Title } from './start';
+import { usePlace } from './use-place';
+
+function Internet() {
+  const online = useInternet();
+  return (
+    <p role="status" className="ml-auto flex items-center gap-2 text-[0.95rem] font-bold">
+      <Mark tone={online === null ? 'night' : online ? 'chutney' : 'chilli'} />
+      {online === null ? 'Checking the internet' : online ? 'Internet is on' : 'No internet'}
+    </p>
+  );
+}
+
+function Here(): ReactNode {
+  const menu = useCounterMenu();
+  const { isHere, place } = usePlace();
+  // The page is kept as it was built, so what this device holds shows only once it runs.
+  if (!isHere) return <Title>Sell without internet.</Title>;
+  if (place?.at === 'order') return menu ? <OrderHere menu={menu} wasSent={place.sent} /> : <Start place={null} />;
+  return <Start place={place} />;
+}
+
+/** The owner app when there is no internet: orders, payments and paper from this device alone (MT-115, ADR-014). */
+export function OfflineCounter() {
+  return (
+    <div className="site min-h-dvh">
+      <CounterKeeper />
+      <header className="sticky top-0 z-30 border-b border-hairline bg-mist/90 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-[1100px] items-center border-x border-hairline px-4 sm:h-16 sm:px-6">
+          <BrandLogo />
+          <Internet />
+        </div>
+      </header>
+      <main className="mx-auto max-w-[1100px] px-4 pt-6 pb-16 sm:px-6 sm:pt-10">
+        <Here />
+      </main>
+    </div>
+  );
+}

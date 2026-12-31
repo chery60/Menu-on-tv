@@ -1,3 +1,4 @@
+import { orderNames } from '../components/order-name';
 import { METHOD_NAMES, type Bill } from '../bill';
 import type { BillPage } from '../billing-contract';
 import { rupees } from '../components/guest/cart';
@@ -31,6 +32,8 @@ export interface BillSlip extends Pick<Bill, 'restaurant' | 'table' | 'orderNumb
   readonly slip?: string;
   /** Orders taken without internet that have no number yet, by their references. */
   readonly orderRefs?: readonly string[];
+  /** The reference of those that have a number too, by that number, so the bill matches the kitchen's ticket. */
+  readonly refByNumber?: Readonly<Record<number, string>>;
 }
 
 export const billSlip = ({ bill, payments, timeZone }: BillPage): BillSlip => ({ ...bill, at: bill.createdAt, payments, timeZone });
@@ -44,10 +47,10 @@ const timeText = (at: string, timeZone: string | undefined, withDay: boolean): s
   new Intl.DateTimeFormat('en-IN', { timeZone, ...(withDay ? { day: 'numeric', month: 'short', year: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' }).format(new Date(at));
 
 /** A bill, or the amount to pay. It carries no tax details (D7), so it is never called a tax invoice. */
-export function billRows({ restaurant, table, orderNumbers, orderRefs = [], lines, number, at, timeZone, totalPaise, subtotalPaise = totalPaise, discount = null, payments = [], slip }: BillSlip): readonly SlipRow[] {
+export function billRows({ restaurant, table, orderNumbers, orderRefs = [], refByNumber = {}, lines, number, at, timeZone, totalPaise, subtotalPaise = totalPaise, discount = null, payments = [], slip }: BillSlip): readonly SlipRow[] {
   // Paid without internet: the bill gets its number later, so the reference is what finds it.
   const isPaidHere = number === null && slip !== undefined;
-  const orders = [...orderNumbers, ...orderRefs];
+  const orders = orderNames([...orderNumbers.map((value) => ({ number: value, ref: refByNumber[value] })), ...orderRefs.map((ref) => ({ number: null, ref }))]);
   const last = isPaidHere ? [restaurant.footer, MADE_WITHOUT_INTERNET] : [number === null ? 'This isn’t a bill. You get one when you pay.' : restaurant.footer];
   return [
     text(restaurant.name, { size: 'large', bold: true }),
@@ -56,7 +59,7 @@ export function billRows({ restaurant, table, orderNumbers, orderRefs = [], line
     pair(isPaidHere ? `Paid, slip ${slip}` : number === null ? 'Amount to pay' : `Bill ${number}`, table ?? 'Takeaway', { bold: true }),
     ...(slip && !isPaidHere ? [text(`Slip ${slip}`, { size: 'small' })] : []),
     text(timeText(at, timeZone, true), { size: 'small' }),
-    text(`${orders.length === 1 ? 'Order' : 'Orders'} ${orders.join(', ')}`, { size: 'small' }),
+    text(orders, { size: 'small' }),
     RULE,
     ...lines.flatMap((line) => [
       pair(`${line.quantity} × ${line.name}${line.size ? ` (${line.size})` : ''}`, rupees(line.paise * line.quantity)),
