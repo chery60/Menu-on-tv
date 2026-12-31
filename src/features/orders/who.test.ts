@@ -196,17 +196,44 @@ describe.each(STORES)('who did it, on %s', (store) => {
       }
     });
 
-    it('still arrives once they have another job, and once they have left', async () => {
-      const [first, second] = [sold(), sold()];
-      await getAccountsRepository().renamePerson(cafe.id, staffId, 'Zarina K');
+    it('still arrives once they have another job or name, and once they have left', async () => {
+      const [first, second, third] = [sold(), sold(), sold()];
+      const accounts = getAccountsRepository();
       session.token = cafe.token;
-      expect((await rowOf((await send(first, { madeById: staffId })).orderId))?.who?.placedBy).toMatchObject({ id: staffId, name: 'Zarina K' });
-      await getAccountsRepository().removePerson(cafe.id, staffId);
-      const { orderId } = await send(second, { madeById: staffId });
-      const { billId } = await send(paidFor(second), { madeById: staffId });
+      await accounts.removePerson(cafe.id, staffId);
+      expect(await accounts.addPerson(cafe.id, { channel: 'phone', value: STAFF }, 'owner', now(), NAME)).toBe('added');
+      expect((await accounts.team(cafe.id)).members.find(({ userId }) => userId === staffId)?.role).toBe('owner');
+      expect((await rowOf((await send(first, { madeById: staffId })).orderId))?.who?.placedBy).toEqual(zarina());
+      await accounts.renamePerson(cafe.id, staffId, 'Zarina K');
+      expect((await rowOf((await send(second, { madeById: staffId })).orderId))?.who?.placedBy).toEqual({ ...zarina(), name: 'Zarina K' });
+      await accounts.removePerson(cafe.id, staffId);
+      const { orderId } = await send(third, { madeById: staffId });
+      const { billId } = await send(paidFor(third), { madeById: staffId });
       expect((await rowOf(orderId))?.who).toMatchObject({ placedBy: null, paidBy: null });
       expect((await loadBill(cafe.restaurant, billId, true))?.bill.totalPaise).toBe(12_000);
       expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toContain(staffId);
+    });
+
+    it('keeps who we recorded when a live order or payment, whose answer was lost, is sent again from the device', async () => {
+      const ownerId = (await getAccountsRepository().access(cafe.token, now()))?.user.id;
+      const order = sold();
+      const live = await actions.placeCounterOrderAction(cart(dishes('dosa'), { service: 'takeaway', secret: order.secret }));
+      expect((await send(order, { madeById: ownerId })).orderId).toBe(live.sent?.orderId);
+      const payment = paidFor(order);
+      const { bill } = await actions.takePaymentAction({ key: payment.key, orderIds: [live.sent?.orderId ?? ''], leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'cash', paise: 12_000 }] });
+      expect((await send(payment, { madeById: ownerId })).billId).toBe(bill?.billId);
+      expect((await rowOf(live.sent?.orderId ?? ''))?.who).toEqual({ placedBy: zarina(), paidBy: zarina(), dishesOff: [] });
+      expect((await loadBill(cafe.restaurant, bill?.billId ?? '', true))?.who).toEqual({ payments: [zarina()] });
+    });
+
+    it('is under whoever took the money when the clock had closed the order before its payment came', async () => {
+      const order = sold({ told: false });
+      const { orderId } = await send(order, { madeById: staffId });
+      const payment = paidFor(order);
+      pass(24 * 60 + 1);
+      expect(await pastOf(orderId)).toMatchObject({ cancelledBy: { kind: 'clock' } });
+      await send(payment, { madeById: staffId });
+      expect(await pastOf(orderId)).toEqual({ placedBy: zarina(), paidBy: zarina(), dishesOff: [] });
     });
   });
 
