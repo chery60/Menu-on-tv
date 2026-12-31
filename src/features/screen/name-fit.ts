@@ -31,9 +31,8 @@ const EVEN_BREAK = 1.12;
 /** What an extra line adds, in standard rows of 5.2cqmin. Devanagari lines are taller (.scr-hi). */
 const LINE_ROWS = 0.75;
 const HINDI_LINE_ROWS = 0.9;
-/** What a full page really has clear under its last dish, beyond the rows loop.ts counts; more with both languages on. */
-const SPARE_ROWS = 0.8;
-const SPARE_ROWS_BILINGUAL = 1.2;
+/** What a column really has beyond the rows loop.ts counts, measured on the fullest page: Split with nine allergen marks in the key. */
+const SPARE_ROWS = 0.7;
 
 const DEVANAGARI = /\p{Script=Devanagari}/u;
 
@@ -105,7 +104,7 @@ export function fitNames(page: readonly MenuCategory[], frame: MenuFrame, rowWei
   const fitted = (granted: ReadonlySet<string>): readonly MenuCategory[] =>
     page.map((category, c) => ({ ...category, items: category.items.map((item, i) => ({ ...item, fit: rowFit(item, measured[c][i], (line) => granted.has(wishKey({ line, category: c, item: i }))) })) }));
   const wishes = WISH_ORDER.flatMap((line) => measured.flatMap((items, category) => items.flatMap((m, item) => (m.wishes.includes(line) ? [{ line, category, item }] : []))));
-  const roomy = { ...frame, rows: frame.rows + (bilingual ? SPARE_ROWS_BILINGUAL : SPARE_ROWS) };
+  const roomy = { ...frame, rows: frame.rows + SPARE_ROWS };
   return fitted(
     wishes.reduce<ReadonlySet<string>>((granted, wish) => {
       const more = new Set([...granted, wishKey(wish)]);
