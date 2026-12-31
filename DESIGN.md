@@ -75,6 +75,16 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **Stepping through days, weeks and months** (`period-bar.tsx`): the bar is there before the figures are. An arrow with nowhere to go stays, greyed, so nothing moves under a thumb. Steps replace the page, so Back leaves in one tap.
 - **Past orders** (`/studio/orders/past`): a row a day, then a row an order, and a paid order opens its bill. Dishes get a line each, because a dish's name can have a comma in it.
 
+## What TVs played (MT-31)
+
+`/studio/tvs/plays`, owners only: a page of a register, not a dashboard. No charts, no colour, no arrows up or down.
+
+- **Words:** a play is one slide shown to its end. Copy says "played" and never viewed, seen or reached, because the TV can't know who looked (`src/features/plays/components/words.ts`, checked by a test).
+- **Computer:** a table with a column for each day, today last, and a bold total. **Phone:** a block for each row with its week in seven small cells, four to a line when a day passes a lakh. Nothing scrolls sideways.
+- **Zeros** are a dim "0", and the foot of the page says what a zero means. A removed promo or dish stays, dimmed, so the total still adds up.
+- **A row** is one target, edge to edge. It opens a sheet with each TV's total and its hours, most plays first.
+- **Empty** says why: nothing has played yet, or nothing in these 7 days, when the file still has the month.
+
 ## Kitchen display
 
 `/k/<link>` (`src/features/orders/components/kitchen`, `kitchen.css`). A cook with wet hands glances from two metres and knows what to make next.

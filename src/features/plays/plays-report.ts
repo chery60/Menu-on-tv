@@ -14,6 +14,8 @@ import type { PlayedHour } from './schema';
 /** What a restaurant's TVs played in the last 7 ordering days (MT-31, ADR-018). */
 
 const REPORT_DAYS = 7;
+/** The days the CSV file covers. */
+export const FILE_DAYS = 30;
 
 /** This many ordering days up to today, the oldest first. */
 export const lastDays = (count: number, now: Date, timeZone: string): readonly string[] => {
@@ -36,6 +38,12 @@ export async function countPlays({ restaurant, role }: RestaurantAccess, now: Da
   if (role !== 'owner') return null;
   const timeZone = zoneOf(restaurant);
   return getPlaysRepository().total(restaurant.id, startOf(lastDays(REPORT_DAYS, now, timeZone)[0], timeZone));
+}
+
+/** Whether the last 30 days, what the file covers, have anything: the report says so when its own 7 days are empty. */
+export async function hasPlayedThisMonth(restaurant: Restaurant, now: Date): Promise<boolean> {
+  const timeZone = zoneOf(restaurant);
+  return (await getPlaysRepository().total(restaurant.id, startOf(lastDays(FILE_DAYS, now, timeZone)[0], timeZone))) > 0;
 }
 
 export async function readPlayed(restaurant: Restaurant, fromDay: string, now: Date): Promise<{ readonly hours: readonly PlayedHour[]; readonly names: Names }> {

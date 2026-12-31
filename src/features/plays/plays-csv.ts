@@ -5,11 +5,10 @@ import { csvFile, csvText } from '@/lib/csv';
 import { timeReader } from '@/lib/local-date';
 import { readLabel, tvKey, type PlayedSlide } from './names';
 import type { PlayedKind } from './plays-contract';
-import { lastDays, readPlayed } from './plays-report';
+import { FILE_DAYS, lastDays, readPlayed } from './plays-report';
 
 /** What TVs played as a CSV for a spreadsheet (MT-31): a row for each TV, hour and slide of the last 30 days. */
 
-const FILE_DAYS = 30;
 /** The ordering day, so rows add up to the report, then the real date and hour: 1 am on Sunday is in Saturday. */
 const COLUMNS = ['Day', 'Hour', 'TV', 'Slide type', 'Slide', 'Plays', 'Seconds on screen'] as const;
 const KIND_NAMES: Readonly<Record<PlayedKind, string>> = { promo: 'Promo', dish: 'Dish', ad: 'Ad', special: 'Today’s special', menu: 'Menu' };
