@@ -22,6 +22,15 @@ export function parsed<T>(schema: z.ZodType<T>, text: string | null): T | null {
   }
 }
 
+/** Reads the last text only once: every card on a page asks for the same one. */
+export function remembering<K, T>(from: (text: K) => T): (text: K) => T {
+  let last: { readonly text: K; readonly result: T } | null = null;
+  return (text) => {
+    if (last?.text !== text) last = { text, result: from(text) };
+    return last.result;
+  };
+}
+
 /** Throws unless the device really has it: a full or blocked storage never passes for saved. */
 export function write(key: string, text: string): void {
   try {

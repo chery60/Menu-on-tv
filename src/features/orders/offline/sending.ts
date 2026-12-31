@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { saleRefusalSchema, sentOrderSchema, sentPaymentSchema, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
-import { changeSale, forgetSent, isStuck, markSent, readSales, type KeptSale } from './sales';
+import { changeSale, forgetSent, isStuck, markSent, readSales, type KeptSale, type Sales } from './sales';
 import { counterNow, forgetOldNotes, keepOnlyMenu, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
 import { StorageError } from './storage';
 
@@ -103,9 +103,8 @@ async function post({ restaurantId, sale, takenBy, isAllowed }: KeptSale): Promi
 }
 
 /** The orders of a payment that haven't arrived. It waits for each to arrive, or for an owner to sort it out. */
-function missingOrders({ sale }: KeptSale): readonly ('waiting' | 'stuck')[] {
+function missingOrders({ sale }: KeptSale, sales: Sales): readonly ('waiting' | 'stuck')[] {
   if (sale.kind === 'order') return [];
-  const sales = readSales();
   return sale.orders.flatMap((order): readonly ('waiting' | 'stuck')[] => {
     if (!('secret' in order)) return [];
     if (sales.waiting.some(({ id }) => id === order.secret)) return ['waiting'];
@@ -114,10 +113,10 @@ function missingOrders({ sale }: KeptSale): readonly ('waiting' | 'stuck')[] {
 }
 
 /** What can go in one go: not a payment whose order is stuck. */
-const canGo = (): readonly KeptSale[] => readSales().waiting.filter((kept) => !missingOrders(kept).includes('stuck'));
+const canGo = (sales: Sales): readonly KeptSale[] => sales.waiting.filter((kept) => !missingOrders(kept, sales).includes('stuck'));
 /** The next to go. Orders first; a payment follows once its orders have arrived. */
-const nextToGo = (gone: ReadonlySet<string>): KeptSale | undefined => {
-  const left = canGo().filter((kept) => !gone.has(kept.id) && missingOrders(kept).length === 0);
+const nextToGo = (sales: Sales, gone: ReadonlySet<string>): KeptSale | undefined => {
+  const left = canGo(sales).filter((kept) => !gone.has(kept.id) && missingOrders(kept, sales).length === 0);
   return left.find(({ sale }) => sale.kind === 'order') ?? left[0];
 };
 
@@ -171,17 +170,20 @@ async function sendOne(id: string): Promise<'done' | 'fault' | 'stop'> {
 async function sendAll(): Promise<boolean> {
   const gone = new Set<string>();
   let hadFault = false;
-  let sale = nextToGo(gone);
+  // Read once for each one that goes: another tab may have saved more meanwhile.
+  let sales = readSales();
+  let sale = nextToGo(sales, gone);
   if (!sale) return false;
   report({ isSending: true, total: 0, arrived: [] });
   try {
     while (sale) {
-      report({ total: gone.size + canGo().filter(({ id }) => !gone.has(id)).length });
+      report({ total: gone.size + canGo(sales).filter(({ id }) => !gone.has(id)).length });
       gone.add(sale.id);
       const outcome = await sendOne(sale.id);
       if (outcome === 'stop') return sending.arrived.length > 0;
       if (outcome === 'fault') hadFault = true;
-      sale = nextToGo(gone);
+      sales = readSales();
+      sale = nextToGo(sales, gone);
     }
     if (hadFault) waitAfterFault();
     else faults = 0;
@@ -238,4 +240,4 @@ export const catchUp = (): Promise<void> =>
   }));
 
 /** How long until there is something to do again, at most `ms`. */
-export const nextIn = (ms: number): number => (nextToGo(new Set()) && !sending.isSignedOut ? Math.min(Math.max(notBefore - performance.now(), 1_000), ms) : ms);
+export const nextIn = (ms: number): number => (nextToGo(readSales(), new Set()) && !sending.isSignedOut ? Math.min(Math.max(notBefore - performance.now(), 1_000), ms) : ms);

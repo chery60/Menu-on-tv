@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { slipRefSchema } from '../bill';
 import { offlineSaleSchema, saleRefusalSchema, type OfflineOrder, type OfflinePayment, type OfflineSale } from '../offline-contract';
 import { counterNow, readSnapshot } from './snapshot';
-import { alone, keysFrom, read, remove, StorageError, write } from './storage';
+import { alone, keysFrom, read, remembering, remove, StorageError, write } from './storage';
 
 /** The sales this device made without internet, each under its own key until it is sent or an owner sorts it out (MT-115). */
 
@@ -78,9 +78,16 @@ const restaurantOf = (value: unknown): unknown => (typeof value === 'object' && 
 /** All of them as one text, so a page can tell whether anything changed. */
 export const salesText = (): string => JSON.stringify(keysFrom(SALE_PREFIX).toSorted().map((key) => [key.slice(SALE_PREFIX.length), read(key)]));
 
+const entriesFrom = remembering((text: string) =>
+  (JSON.parse(text) as readonly (readonly [string, string | null])[]).flatMap(([id, saved]) => {
+    if (saved === null) return [];
+    const value = json(saved);
+    return [{ id, text: saved, value, kept: keptSchema.safeParse(value).data }];
+  }),
+);
+
 export function salesFrom(text: string, restaurantId: string | null): Sales {
-  const entries = (JSON.parse(text) as readonly (readonly [string, string | null])[]).flatMap(([id, saved]) => (saved === null ? [] : [{ id, text: saved, value: json(saved) }]));
-  const found = entries.map((entry) => ({ ...entry, kept: keptSchema.safeParse(entry.value).data }));
+  const found = entriesFrom(text);
   const mine = (id: unknown): boolean => id === restaurantId;
   const all = found
     .flatMap(({ id, kept }): KeptSale[] => (kept && mine(kept.restaurantId) ? [{ ...kept, id }] : []))

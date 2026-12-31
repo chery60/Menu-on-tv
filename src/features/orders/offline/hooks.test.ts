@@ -2,7 +2,7 @@
 import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeLocks, keepSnapshot, newTab, order, secret } from './fixtures';
+import { fakeLocks, keepSnapshot, newTab, order, payment, secret } from './fixtures';
 import { readDraft, saveDraft, sendDraft } from './draft';
 import { clearDraft } from './forget';
 import { useCounterMenu, useInternet, useSales, useSnapshot } from './hooks';
@@ -147,6 +147,27 @@ describe('the keeper', () => {
     await pass(60_000);
     expect(calls).toEqual([]);
   });
+});
+
+it('reads the menu and the sales once for all the cards on a page, and for what goes next', async () => {
+  const tab = await newTab();
+  const payments = ['k', 'l', 'm'];
+  for (const letter of ['a', 'b', 'c']) await tab.saveSale(order(letter));
+  for (const [index, key] of payments.entries()) await tab.saveSale(payment(key, [{ secret: secret('abc'[index]) }]));
+  const parse = vi.spyOn(JSON, 'parse');
+  const reads = (part: string): number => parse.mock.calls.filter(([text]) => text.startsWith('{') && text.includes(part)).length;
+  const { useSales: sales, useSnapshot: menu } = await import('./hooks');
+  const Card = (): null => {
+    sales();
+    menu();
+    return null;
+  };
+  render(createElement('div', null, Array.from({ length: 20 }, (_, key) => createElement(Card, { key }))));
+  expect(reads('"menu"')).toBeLessThanOrEqual(1);
+  expect(reads('"kind":"payment","key":"k"')).toBeLessThanOrEqual(1);
+  parse.mockClear();
+  tab.nextIn(20_000);
+  expect(reads('"menu"') + reads('"kind":"payment"')).toBe(0);
 });
 
 describe('the order being taken', () => {

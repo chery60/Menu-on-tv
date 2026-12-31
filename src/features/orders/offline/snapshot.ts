@@ -3,7 +3,7 @@ import type { ApiResponse } from '@/lib/api-response';
 import { FORGET_MS } from '../lifecycle';
 import { offlineSnapshotSchema, SERVER_TIME_HEADER, type OfflineSnapshot } from '../offline-contract';
 import { forgottenMark, isForgetting, SNAPSHOT_KEY } from './forget';
-import { parsed, read, remove, StorageError, write } from './storage';
+import { parsed, read, remembering, remove, StorageError, write } from './storage';
 
 /** The menu, tables and unpaid orders this device takes along, and how far its clock is from ours (MT-115). */
 
@@ -13,6 +13,7 @@ const TIMEOUT_MS = 15_000;
 
 const keptSchema = z.object({ etag: z.string().nullable(), snapshot: offlineSnapshotSchema });
 type Kept = z.infer<typeof keptSchema>;
+const keptFrom = remembering((text: string | null) => parsed(keptSchema, text));
 /** `aheadMs`: what to add to this device's clock to get ours. `savedAt`: when the snapshot was last known to be current, by ours. */
 const clockSchema = z.object({ aheadMs: z.number(), savedAt: z.string() });
 
@@ -22,7 +23,7 @@ const withoutOldNotes = (unpaid: OfflineSnapshot['unpaid'], now: number): Offlin
 
 /** The snapshot out of what is in storage, or null when there is none this version can read. */
 export function snapshotFrom(text: string | null, clockText: string | null): OfflineSnapshot | null {
-  const kept = parsed(keptSchema, text);
+  const kept = keptFrom(text);
   if (!kept) return null;
   const clock = parsed(clockSchema, clockText);
   return { ...kept.snapshot, savedAt: clock?.savedAt ?? kept.snapshot.savedAt, unpaid: withoutOldNotes(kept.snapshot.unpaid, Date.now() + (clock?.aheadMs ?? 0)) };
@@ -35,7 +36,7 @@ export const counterNow = (): Date => new Date(Date.now() + (parsed(clockSchema,
 
 /** Takes something out of the copy on this device. */
 function trim(change: (kept: Kept) => Kept): void {
-  const kept = parsed(keptSchema, read(SNAPSHOT_KEY));
+  const kept = keptFrom(read(SNAPSHOT_KEY));
   if (!kept) return;
   const next = JSON.stringify(change(kept));
   if (next === JSON.stringify(kept)) return;
@@ -61,7 +62,7 @@ export async function refreshSnapshot(): Promise<Refreshed> {
   if (isForgetting()) return 'signed-out';
   const mark = forgottenMark();
   // A copy this version can't read is asked for whole, or "unchanged" would leave it like that.
-  const etag = parsed(keptSchema, read(SNAPSHOT_KEY))?.etag;
+  const etag = keptFrom(read(SNAPSHOT_KEY))?.etag;
   const askedAt = performance.now();
   let response: Response;
   let body: ApiResponse<unknown> | null;
