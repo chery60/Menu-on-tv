@@ -1,6 +1,6 @@
 # Sales and past orders
 
-Status: draft
+Status: approved
 Tracker: MT-117, MT-94
 Surface: owner app
 
@@ -49,7 +49,7 @@ Design writes this part.
 
 ## Data it touches
 - **Reads** `bills` and `bill_payments` (ADR-015), and `orders` for past orders. Changes nothing.
-- **New bills carry more:** each line's dish and category, with the category's name then, and for each order where it came from and its share of the bill. Both the live counter and a sale sent after a cut do this. Older bills stay as they are.
+- **New bills carry more:** each line's dish and category, with the category's name then, and for each order where it came from, when it was placed and its share of the bill. When it was placed isn’t shown yet: it is kept because it is gone once the order is deleted. Both the live counter and a sale sent after a cut do this. Older bills stay as they are.
 
 ## Rules and edge cases
 - **Older bills:** their dishes count by name. Their category and place go in one row, "Not recorded", with "Bills made before this update don't say." If exactly one dish has that name, they join it; if not, they get their own row.

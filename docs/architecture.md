@@ -217,7 +217,7 @@ Prices are integers in paise. Every query is scoped to a restaurant through one 
 - **Context:** orders are deleted after 30 days (D3) and a report must agree with the Bills page to the rupee (MT-117).
 - **Decision:**
   - **One source:** `bills` and `bill_payments`, by their `business_day`. One pure function adds them up for both kinds of storage, and takings come from `takingsOf`, the function the Bills page uses.
-  - **New bills carry more:** each line's dish and category, and where each order came from. They are optional fields in the bill's JSON, so no bill already made is touched and no table changes. A bill from before says so in the report instead of being guessed at.
+  - **New bills carry more:** each line's dish and category, and for each order where it came from, when it was placed and its share of the bill. They are optional fields in the bill's JSON, so no bill already made is touched and no table changes. A bill from before says so in the report instead of being guessed at.
   - **Days:** a sale counts on its bill's day, a refund on the day the money went back, and a payment taken without internet on the day it was taken, as the Bills page has it.
 - **Consequences:** an order marked paid before there were bills isn't in any report. Totals for a past day can change when a sale made without internet reaches us late.
 
