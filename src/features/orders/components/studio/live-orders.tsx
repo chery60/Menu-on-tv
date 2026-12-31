@@ -334,7 +334,7 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
         <h2 id="live-title" className={heading}>
           Orders now.
         </h2>
-        <div ref={news} role="status" tabIndex={-1} className="flex items-center gap-3 text-sm outline-none">
+        <div ref={news} role="status" tabIndex={-1} className="flex items-center gap-3 text-sm outline-none!">
           {saved ? (
             <span className="font-semibold">
               Order {saved.number} saved, {rupees(saved.totalPaise)}.

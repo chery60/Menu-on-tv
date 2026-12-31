@@ -56,7 +56,7 @@ export function MoveToTable({ order, together, tables, pending, state, onMove, o
       ref={form}
       tabIndex={-1}
       aria-label="Move to another table"
-      className="outline-none"
+      className="outline-none!"
       onSubmit={(event) => {
         event.preventDefault();
         if (to && order.tableId && !pending) onMove({ orderIds: moving.map(({ orderId }) => orderId), fromTableId: order.tableId, toTableId: to.id });
