@@ -64,6 +64,7 @@ next-env.d.ts
 /data/stock.json
 /data/stock-levels.json
 /data/shifts.json
+/data/counter.json
 # what each TV played
 /data/plays.json
 

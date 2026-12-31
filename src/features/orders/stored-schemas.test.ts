@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { accountsFileSchema } from '@/features/accounts/schema';
+import { counterFileSchema } from '@/features/counter/schema';
 import { storedOrderSchema } from './schema';
 import { orderingFileSchema } from './settings';
 
@@ -25,6 +26,7 @@ describe('what we save again', () => {
     ['Orders setup', orderingFileSchema],
     ['the accounts file', accountsFileSchema],
     ['an order', storedOrderSchema],
+    ['PINs and who is in at the counter', counterFileSchema],
   ])('%s keeps fields it doesn’t know at every level', (_, schema) => {
     expect(dropsFieldsAt(schema)).toEqual([]);
   });
