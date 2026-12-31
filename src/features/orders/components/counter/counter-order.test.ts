@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CounterMenu, CounterOrder as OpenOrder } from '../../counter-contract';
 import { forgetSnapshot, readDraft } from '../../offline';
 import { keepSnapshot } from '../../offline/fixtures';
+import { LATE_TAP_MS } from '../studio/show-changes';
 import { CounterOrder } from './counter-order';
 import { saySaved, useSaved } from '../studio/saved-order';
 import { addedLine } from './order-panel';
@@ -375,6 +376,36 @@ describe('while something is typed, whatever the line does', () => {
     await waitFor(() => expect(buttons('Show what changed')).toHaveLength(0));
     expect(screen.getByText('Masala dosa has sold out.')).toBeTruthy();
     expect(screen.queryByText(/new total/)).toBeNull();
+  });
+
+  it('gives the keyboard to "Show what changed" after a refusal', async () => {
+    show(vi.fn().mockResolvedValue(REFUSED), open);
+    tap(/Veg ?Chai/);
+    tap('Save the order');
+    await screen.findByRole('button', { name: 'Show what changed' });
+    expect(document.activeElement).toBe(buttons('Show what changed')[0]);
+  });
+
+  it.each(['Send to kitchen', 'Send and take payment'])('takes no late tap for "%s" when the new total comes by itself', async (name) => {
+    keepSnapshot({ savedAt: '2026-12-29T06:00:00.000Z' });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 48));
+    const action = vi.fn().mockResolvedValue(REFUSED);
+    const older = { ...menu, categories: [{ ...menu.categories[0], dishes: [dish('coffee', 'Cold coffee', 11_000)] }] } as unknown as CounterMenu;
+    render(page(action, null, older));
+    tap(/Veg ?Cold coffee/);
+    tap('Send to kitchen');
+    await screen.findByRole('button', { name: 'Show what changed' });
+    act(() => {
+      keepSnapshot({ savedAt: '2026-12-29T07:05:00.000Z' });
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    });
+    await screen.findByText(/This is the new total, ₹120/);
+    fireEvent.click(buttons(name)[0], { clientX: 150, clientY: 120 });
+    expect(action).toHaveBeenCalledOnce();
+    await new Promise((done) => setTimeout(done, LATE_TAP_MS));
+    fireEvent.click(buttons(name)[0], { clientX: 150, clientY: 120 });
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(2));
+    vi.restoreAllMocks();
   });
 
   it('gets prices and sold out from this device when it has them newer than the page', async () => {

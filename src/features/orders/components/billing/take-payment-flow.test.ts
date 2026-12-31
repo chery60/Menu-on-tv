@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeLocks, keepSnapshot } from '../../offline/fixtures';
 import type { PayRequest } from '../../settle';
 import type { OrderRow } from '../../setup-contract';
+import { LATE_TAP_MS } from '../studio/show-changes';
 import { TakePayment } from './take-payment';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
@@ -24,7 +25,10 @@ beforeEach(() => {
   // There is internet; only the payment's own answer gets lost.
   vi.stubGlobal('fetch', vi.fn(async () => new Response()));
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const row = (number: number): OrderRow => ({ orderId: `o${number}`, number, totalPaise: 10_000, dishes: [{ text: '1 × Masala dosa', note: '', unavailable: false }] }) as unknown as OrderRow;
 const bill = { billId: 'b1', number: 7, totalPaise: 10_000 };
@@ -55,8 +59,10 @@ const isMain = (name: string): boolean => screen.getByRole('button', { name, hid
 
 describe('after a refusal', () => {
   const REFUSAL = 'Table 4 has another order, 2. Check the new total, then take the payment.';
+  const take = vi.fn();
   const refused = async (orders = [row(1)], message = REFUSAL) => {
-    const props = { title: 'Payment', slips: new Map(), canDiscount: true, take: vi.fn().mockResolvedValue({ status: 'error', message }) as never, loadSlip: vi.fn(), onClose: vi.fn(), onLeave: vi.fn() };
+    take.mockResolvedValue({ status: 'error', message });
+    const props = { title: 'Payment', slips: new Map(), canDiscount: true, take: take as never, loadSlip: vi.fn(), onClose: vi.fn(), onLeave: vi.fn() };
     const { rerender } = render(createElement(TakePayment, { ...props, orders }));
     tap('Cash');
     fireEvent.change(screen.getByLabelText(/Cash they gave, to work out/), { target: { value: '500' } });
@@ -93,6 +99,44 @@ describe('after a refusal', () => {
     // The total moves on with what staff change next, so it isn't news any more.
     fireEvent.click(screen.getByRole('checkbox', { name: /Order 2/, hidden: true }));
     expect(screen.queryByText(/This is the new total/)).toBeNull();
+  });
+
+  it('gives the keyboard to "Show what changed", and leaves it where someone is typing', async () => {
+    await refused();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show what changed', hidden: true })));
+    expect(document.activeElement?.hasAttribute('tabindex')).toBe(false);
+    screen.getByLabelText(/Cash they gave, to work out/).focus();
+    tap('Record ₹100');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Show what changed', hidden: true })).toBeTruthy());
+    expect(document.activeElement).toBe(screen.getByLabelText(/Cash they gave, to work out/));
+  });
+
+  it('never takes a second tap on "Show what changed" for a tap on the new amount', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 48));
+    const tapAt = (clientY: number) => fireEvent.click(screen.getByRole('button', { name: 'Record ₹100', hidden: true }), { clientX: 150, clientY });
+    const refresh = await refused([row(1), row(2)]);
+    tap('Show what changed');
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    refresh([row(2)]);
+    await screen.findByText(/This is the new total/);
+    tapAt(120);
+    expect(take).toHaveBeenCalledOnce();
+    // Nothing went out, so the news stays.
+    expect(screen.getByText(/This is the new total/)).toBeTruthy();
+    await new Promise((done) => setTimeout(done, LATE_TAP_MS));
+    tapAt(120);
+    await waitFor(() => expect(take).toHaveBeenCalledTimes(2));
+  });
+
+  it('takes a quick tap on the new amount where "Show what changed" never was', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 48));
+    const refresh = await refused([row(1), row(2)]);
+    tap('Show what changed');
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    refresh([row(2)]);
+    await screen.findByText(/This is the new total/);
+    fireEvent.click(screen.getByRole('button', { name: 'Record ₹100', hidden: true }), { clientX: 150, clientY: 190 });
+    await waitFor(() => expect(take).toHaveBeenCalledTimes(2));
   });
 
   it('says that the total is still the same, and why it was refused', async () => {

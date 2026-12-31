@@ -1,11 +1,14 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { Busy, Feedback, primary } from '@/components/owner/ui';
 import { rupees } from '../guest/cart';
 import { focusOn, isLost } from '../offline/use-goes-on';
 import { reachable } from './use-fresh';
+
+/** A tap this soon after the news was on its way before it. */
+export const LATE_TAP_MS = 500;
 
 export interface Changes {
   /** `behind`: refused, so the page may not be what we have. `shown`: it is now. */
@@ -49,9 +52,32 @@ export const totalNews = (message: string, beforePaise: number, nowPaise: number
 export function ShowChanges({ changes: { stage, isLoading, show }, message, news }: { readonly changes: Changes; readonly message: string; readonly news: string | null }) {
   const said = useRef<HTMLParagraphElement>(null);
   const isShown = news !== null;
-  // The button that was tapped is gone: carry on from what it brought.
+  const button = useRef<HTMLButtonElement>(null);
+  const place = useRef<DOMRect | null>(null);
+  useLayoutEffect(() => {
+    if (button.current) place.current = button.current.getBoundingClientRect();
+  });
+  // With an order fewer on the page, the button that takes the money is where this one was. A second tap here isn't for it.
+  useLayoutEffect(() => {
+    if (!isShown) return;
+    const drop = (event: MouseEvent): void => {
+      const at = place.current;
+      if (!at || event.clientX <= at.left || event.clientX >= at.right || event.clientY <= at.top || event.clientY >= at.bottom) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('click', drop, true);
+    const over = setTimeout(() => window.removeEventListener('click', drop, true), LATE_TAP_MS);
+    return () => {
+      clearTimeout(over);
+      window.removeEventListener('click', drop, true);
+    };
+  }, [isShown]);
+  // The button that was tapped is gone, or was off while we waited: carry on from what came of it.
   useEffect(() => {
-    if (isShown && isLost()) focusOn(said.current);
+    if (!isLost()) return;
+    if (isShown) focusOn(said.current);
+    else button.current?.focus({ preventScroll: true });
   }, [isShown]);
   return (
     <div className="mb-4">
@@ -67,7 +93,7 @@ export function ShowChanges({ changes: { stage, isLoading, show }, message, news
       {isShown ? null : (
         <>
           <Feedback state={{ status: 'error', message }} />
-          <button type="button" className={`${primary} mt-3 w-full aria-disabled:cursor-wait aria-disabled:opacity-70`} aria-disabled={isLoading} onClick={() => (isLoading ? undefined : show())}>
+          <button ref={button} type="button" className={`${primary} mt-3 w-full aria-disabled:cursor-wait aria-disabled:opacity-70`} aria-disabled={isLoading} onClick={() => (isLoading ? undefined : show())}>
             <Busy pending={isLoading}>{isLoading ? 'Getting what changed' : 'Show what changed'}</Busy>
           </button>
           {stage === 'failed' && !isLoading ? <Feedback state={{ status: 'error', message: 'We can’t get it now. Check the internet, then try again.' }} /> : null}
