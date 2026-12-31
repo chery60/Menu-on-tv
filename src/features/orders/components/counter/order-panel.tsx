@@ -1,19 +1,37 @@
 'use client';
 
 import { Minus, Plus, X } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { field, label } from '@/components/owner/ui';
+import { sheetFooter } from '@/features/menu/components/sheet';
 import type { CounterMenu, CounterOrder } from '../../counter-contract';
 import { ORDER_LIMITS } from '../../schema';
-import { roomFor, rupees, setNote, setQuantity, type Cart, type PricedCart, type PricedLine } from '../guest/cart';
+import { lineKey, roomFor, rupees, setNote, setQuantity, type Cart, type PricedCart, type PricedLine } from '../guest/cart';
 
 const step = 'grid size-11 place-items-center border border-night/30 hover:border-night disabled:opacity-40';
 
+/** Scrolls only the panel, never the page, so that a dish isn't behind the total and the send buttons. */
+function showLine(line: Element | null | undefined): void {
+  const panel = line?.closest('[data-order-panel]');
+  const foot = panel?.querySelector('[data-order-foot]');
+  const scroller = panel?.closest('aside, dialog');
+  if (!line || !foot || !scroller) return;
+  const box = line.getBoundingClientRect();
+  const below = box.bottom - foot.getBoundingClientRect().top;
+  const above = box.top - scroller.getBoundingClientRect().top;
+  if (below > 0) scroller.scrollTop += below;
+  else if (above < 0) scroller.scrollTop += above;
+}
+
 function Line({ line, canAdd, onQuantity, onNote }: { readonly line: PricedLine; readonly canAdd: boolean; readonly onQuantity: (quantity: number) => void; readonly onNote: (note: string) => void }) {
   const [writing, setWriting] = useState(false);
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (writing) showLine(row.current);
+  }, [writing]);
   const name = `${line.name}${line.size ? ` (${line.size})` : ''}`;
   return (
-    <li className="py-3">
+    <li ref={row} className="py-3">
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 font-semibold break-words">{name}</p>
         <p className="tabular shrink-0 font-semibold">{line.problem ? '' : rupees(line.totalPaise)}</p>
@@ -150,14 +168,23 @@ interface PanelProps {
   readonly destination: Destination;
   readonly onDestination: (value: Destination) => void;
   readonly totalPaise: number;
-  /** The send buttons and what they answered. */
+  /** The send buttons and what they answered: with the total, always in reach at the foot. */
   readonly children: ReactNode;
 }
 
+/** Where the dish is that was just added, or that there is one more of; -1 when none was. */
+export const addedLine = (before: Cart, after: Cart): number => after.findIndex((line) => line.quantity > (before.find((old) => lineKey(old) === lineKey(line))?.quantity ?? 0));
+
 /** The order being taken: its dishes, where it goes, the total and the send button. */
 export function OrderPanel({ menu, cart, priced, onCart, busy, order, removed, onRemove, destination, onDestination, totalPaise, children }: PanelProps) {
+  const lines = useRef<HTMLUListElement>(null);
+  const shown = useRef(cart);
+  useEffect(() => {
+    showLine(lines.current?.children[addedLine(shown.current, cart)]);
+    shown.current = cart;
+  }, [cart]);
   return (
-    <div className="space-y-4">
+    <div data-order-panel>
       <div className="space-y-4" inert={busy}>
         {order ? (
           <CurrentLines order={order} removed={removed} onRemove={onRemove} />
@@ -165,7 +192,7 @@ export function OrderPanel({ menu, cart, priced, onCart, busy, order, removed, o
           <DestinationFields tables={menu.tables} value={destination} onChange={onDestination} />
         )}
         {priced.lines.length > 0 ? (
-          <ul className="divide-y divide-hairline border-y border-hairline">
+          <ul ref={lines} className="divide-y divide-hairline border-y border-hairline">
             {priced.lines.map((line) => (
               <Line key={line.key} line={line} canAdd={!line.problem && roomFor(cart, line.itemId) > 0} onQuantity={(quantity) => onCart(setQuantity(cart, line.key, quantity))} onNote={(note) => onCart(setNote(cart, line.key, note))} />
             ))}
@@ -174,11 +201,13 @@ export function OrderPanel({ menu, cart, priced, onCart, busy, order, removed, o
           <p className="border-y border-hairline py-5 text-night-soft">{order ? 'Tap dishes to add them to this order.' : 'Tap dishes to start the order.'}</p>
         )}
       </div>
-      <p className="flex items-baseline justify-between gap-3">
-        <span className="font-semibold">Total</span>
-        <span className="tabular font-display text-[1.9rem] leading-none">{rupees(totalPaise)}</span>
-      </p>
-      {children}
+      <div data-order-foot className={sheetFooter}>
+        <p className="mb-3 flex items-baseline justify-between gap-3">
+          <span className="font-semibold">Total</span>
+          <span className="tabular font-display text-[1.9rem] leading-none">{rupees(totalPaise)}</span>
+        </p>
+        {children}
+      </div>
     </div>
   );
 }

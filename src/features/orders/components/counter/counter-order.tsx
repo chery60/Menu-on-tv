@@ -2,7 +2,7 @@
 
 import { TriangleAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { aboveTabBar, Busy, card, Feedback, primary, quiet } from '@/components/owner/ui';
 import { closeSheet, Sheet } from '@/features/menu/components/sheet';
 import { withoutLines } from '../../amend';
@@ -34,6 +34,24 @@ interface Sent extends CounterSent {
   readonly older: boolean;
 }
 
+const PANEL_TOP_PX = 80;
+
+/** Ends the panel at the window's foot wherever the page has put its top, so its buttons are never below the fold. */
+function useFitPanel() {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const fit = (): void => panel.current?.style.setProperty('--panel-top', `${Math.max(PANEL_TOP_PX, panel.current.getBoundingClientRect().top)}px`);
+    fit();
+    window.addEventListener('scroll', fit, { passive: true });
+    window.addEventListener('resize', fit);
+    return () => {
+      window.removeEventListener('scroll', fit);
+      window.removeEventListener('resize', fit);
+    };
+  });
+  return panel;
+}
+
 /** Staff take an order at the counter, or add dishes to one (MT-111). */
 export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
   const router = useRouter();
@@ -48,6 +66,7 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
   const tries = useRef<ReadonlySet<string>>(new Set());
   const { pending, state, run } = useRun();
   const panel = useRef<HTMLDivElement>(null);
+  const aside = useFitPanel();
   useFresh(pending, MENU_REFRESH_MS);
 
   const priced = priceCart(cart, menu);
@@ -168,8 +187,8 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
             }}
           />
         </div>
-        <aside aria-label="This order" className={`${card} sticky top-20 hidden max-h-[calc(100dvh-6rem)] overflow-y-auto lg:block`}>
-          {contents}
+        <aside ref={aside} aria-label="This order" className={`${card} sticky top-20 hidden max-h-[calc(100dvh-var(--panel-top,5rem)-1rem)] overflow-y-auto p-0! lg:block`}>
+          <div className="px-5 pt-5 pb-6">{contents}</div>
         </aside>
       </div>
       {order || cart.length > 0 ? (

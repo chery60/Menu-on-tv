@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CounterMenu, CounterOrder as OpenOrder } from '../../counter-contract';
 import { CounterOrder } from './counter-order';
+import { addedLine } from './order-panel';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
@@ -98,4 +99,13 @@ it('says nothing is missing when what came before was refused, not lost', async 
   tap('Send to kitchen');
   await screen.findByText(/is with the kitchen/);
   expect(screen.queryByText(/Your first try/)).toBeNull();
+});
+
+it('knows which dish was just added, so it can be brought into view', () => {
+  const line = (itemId: string, quantity = 1, note = '') => ({ itemId, name: itemId, size: '', quantity, note });
+  expect(addedLine([], [line('dosa')])).toBe(0);
+  expect(addedLine([line('dosa'), line('chai')], [line('dosa'), line('chai'), line('idli')])).toBe(2);
+  expect(addedLine([line('dosa'), line('chai')], [line('dosa', 2), line('chai')])).toBe(0);
+  expect(addedLine([line('dosa'), line('chai', 2)], [line('dosa'), line('chai')])).toBe(-1);
+  expect(addedLine([line('dosa')], [])).toBe(-1);
 });
