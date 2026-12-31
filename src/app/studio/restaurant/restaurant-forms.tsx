@@ -51,7 +51,7 @@ export function AddPersonForm() {
           They can
         </label>
         <select id="person-role" name="role" defaultValue="staff" className={field}>
-          <option value="staff">Take orders and payments, edit the menu</option>
+          <option value="staff">Take orders and edit the menu</option>
           <option value="owner">Do everything, as an owner</option>
         </select>
       </div>
