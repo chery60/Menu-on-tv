@@ -33,6 +33,8 @@ const keptSchema = z.object({
   tried: z.boolean(),
   /** Our id for the order or the bill, once we have it. */
   serverId: z.string().optional(),
+  /** For an order: its secret's hash, which the snapshot's unpaid orders carry too. That is how one we have already is told from a new one. */
+  secretHash: z.string().optional(),
   state: stateSchema,
 });
 export type KeptSale = z.infer<typeof keptSchema> & { readonly id: string };
@@ -106,8 +108,8 @@ function nextRef(): string {
   return ref;
 }
 
-const put = (id: string, { restaurantId, sale, tried, serverId, state }: Omit<KeptSale, 'id'>): KeptSale => {
-  const kept = { restaurantId, sale, tried, serverId, state };
+const put = (id: string, { restaurantId, sale, tried, serverId, secretHash, state }: Omit<KeptSale, 'id'>): KeptSale => {
+  const kept = { restaurantId, sale, tried, serverId, secretHash, state };
   write(keyOf(id), JSON.stringify(kept));
   return { id, ...kept };
 };
@@ -130,6 +132,16 @@ function askToPersist(): void {
 
 export const sendSoon = (): boolean => window.dispatchEvent(new Event(SEND_SOON));
 
+/** As `hashSecret` makes it on the server. Without one the order is kept all the same, and stands by itself until it is sent. */
+async function hashOf(secret: string): Promise<string | undefined> {
+  try {
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret)));
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return undefined;
+  }
+}
+
 export type Saved = { readonly ok: true; readonly sale: KeptSale } | { readonly ok: false; readonly message: string };
 
 /** Keeps a sale. `ok` only once the device really has it. Keeping the same sale again gives back the first. */
@@ -138,6 +150,7 @@ export async function saveSale(draft: SaleDraft, { tried = false }: { readonly t
   const restaurantId = readSnapshot()?.restaurantId;
   if (!restaurantId) return failed('This device hasn’t got the menu. Open Orders once with internet.');
   if (!offlineSaleSchema.safeParse({ ...draft, ref: 'AAA-1' }).success) return failed('Something in it doesn’t add up. Check it and try again.');
+  const secretHash = draft.kind === 'order' ? await hashOf(draft.secret) : undefined;
   try {
     const saved = await alone((): Saved => {
       const id = idOf(draft);
@@ -147,7 +160,7 @@ export async function saveSale(draft: SaleDraft, { tried = false }: { readonly t
         return { ok: true, sale: tried && !before.tried ? put(id, { ...before, tried }) : before };
       }
       const sale: OfflineSale = offlineSaleSchema.parse({ ...draft, ref: nextRef() });
-      return { ok: true, sale: put(id, { restaurantId, sale, tried, state: { kind: 'waiting' } }) };
+      return { ok: true, sale: put(id, { restaurantId, sale, tried, secretHash, state: { kind: 'waiting' } }) };
     });
     askToPersist();
     sendSoon();

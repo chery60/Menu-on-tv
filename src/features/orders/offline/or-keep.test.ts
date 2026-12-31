@@ -29,11 +29,14 @@ beforeEach(async () => {
     setTimeout(() => controller.abort(), ms);
     return controller.signal;
   } });
+  // The real one works outside the test's clock, so an order would be kept a moment after `outcome` has looked.
+  vi.spyOn(crypto.subtle, 'digest').mockResolvedValue(new ArrayBuffer(32));
   tab = await newTab();
 });
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /** What it came to within a minute, or "still waiting". */

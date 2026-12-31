@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hashSecret } from '@/features/screens/tokens';
 import { fakeLocks, keepSnapshot, newTab, order, payment, secret } from './fixtures';
 import { forgetSent, markSent, REF_KEY, SALE_PREFIX, saveSale, readSales, cancelSale, markTold, seenUntold, sortOutSale, trySaleAgain, changeSale, type KeptSale, type SaleDraft } from './sales';
 import { forgetSnapshot, SNAPSHOT_KEY } from './snapshot';
@@ -64,6 +65,19 @@ describe('keeping a sale', () => {
     const other = await saveSale(order('a', { pickupName: 'Ravi' }));
     expect(other.ok).toBe(false);
     expect(readSales().all).toEqual([{ ...first, tried: true }]);
+  });
+
+  it('notes the hash of an order’s secret as we have it, and it stays through every change', async () => {
+    const { id, secretHash } = await keep(order('a'));
+    expect(secretHash).toBe(hashSecret(secret('a')));
+    await markTold(id);
+    expect(readSales().all[0].secretHash).toBe(secretHash);
+    expect((await keep(payment('k', [{ orderId: 'o1' }]))).secretHash).toBeUndefined();
+  });
+
+  it('keeps an order also when its hash can’t be made', async () => {
+    vi.spyOn(crypto.subtle, 'digest').mockRejectedValue(new Error('no'));
+    expect((await keep(order('a'))).state).toEqual({ kind: 'waiting' });
   });
 
   it('never takes a cancelled order for the same one saved again', async () => {

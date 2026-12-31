@@ -1,5 +1,5 @@
 import { localClock } from '@/lib/local-date';
-import { discountPaise, type BillLine } from '../bill';
+import { discountPaise } from '../bill';
 import { priceCart, type Cart } from '../components/guest/cart';
 import type { BoardLine, BoardTicket } from '../contract';
 import type { CounterMenu } from '../counter-contract';
@@ -7,6 +7,7 @@ import { applyDeals } from '../deals';
 import type { OfflineOrder, OfflinePayment, OfflineSnapshot, SoldLine } from '../offline-contract';
 import { dealsOnAir } from '../pricing';
 import type { BillSlip } from '../print/slip';
+import { orderSecretSchema } from '../schema';
 import { dealsServed, servedNow } from '../served';
 import { billLines, type PayRequest } from '../settle';
 import type { OrderRow } from '../setup-contract';
@@ -55,15 +56,20 @@ export function orderSale(cart: Cart, menu: Pick<CounterMenu, 'categories' | 'de
   return { kind: 'order', secret, at: now.toISOString(), service, table: table && { id: table.id, name: table.name }, pickupName: service === 'takeaway' ? pickupName.trim() : '', lines, totalPaise, told: false };
 }
 
-/** An order still to pay in a cut. It fits where the counter's payment sheet takes an `OrderRow`, but has no number while it is only here. */
+type Listed = OfflineSnapshot['unpaid'][number];
+
+/**
+ * An order still to pay in a cut. It fits where the counter's payment sheet takes an `OrderRow`, but has no number
+ * while it is only here. One we have that is kept here too has a number, a reference and a secret: it is one order.
+ */
 export interface UnpaidHere extends Pick<OrderRow, 'orderId' | 'service' | 'table' | 'tableId' | 'placedAt' | 'totalPaise' | 'awaitingPayment' | 'dishes'> {
-  /** Our number, or null for an order taken here. */
+  /** Our number, or null while the order is only here. */
   readonly number: number | null;
-  /** Its reference on paper, for an order taken here. */
+  /** Its reference on paper, for an order kept here. */
   readonly ref: string | null;
-  /** Set for an order taken here: a payment names it by this. */
+  /** Set for an order kept here: a payment names it by this. */
   readonly secret?: string;
-  readonly lines: readonly BillLine[];
+  readonly lines: Listed['lines'];
 }
 
 export interface TabHere {
@@ -74,21 +80,23 @@ export interface TabHere {
   readonly totalPaise: number;
 }
 
-/** What to call it: "Order 12", or "Order KTP-1" for one taken here. */
-export const nameOf = ({ number, ref }: Pick<UnpaidHere, 'number' | 'ref'>): string => `Order ${ref ?? number}`;
+/** What to call it: "Order 12", or "Order KTP-1" while it has no number. */
+export const nameOf = ({ number, ref }: Pick<UnpaidHere, 'number' | 'ref'>): string => `Order ${number ?? ref}`;
 
-const dishesOf = (lines: readonly BillLine[]): UnpaidHere['dishes'] => lines.map(({ quantity, name, size }) => ({ text: `${quantity} × ${name}${size ? ` (${size})` : ''}`, note: '', unavailable: false }));
+const dishesOf = (lines: UnpaidHere['lines']): UnpaidHere['dishes'] => lines.map(({ quantity, name, size, note = '' }) => ({ text: `${quantity} × ${name}${size ? ` (${size})` : ''}`, note, unavailable: false }));
 
-const fromSnapshot = ({ orderId, number, service, table, placedAt, totalPaise, awaitingPayment, lines }: OfflineSnapshot['unpaid'][number]): UnpaidHere => ({
+/** An order as we have it. When it is kept here too, that sale takes it to the kitchen, so a payment doesn't ask about it again. */
+const fromSnapshot = ({ orderId, number, service, table, placedAt, totalPaise, awaitingPayment, lines }: Listed, own: KeptSale | undefined): UnpaidHere => ({
   orderId,
   number,
-  ref: null,
+  ref: own?.sale.ref ?? null,
+  ...(own ? { secret: own.id } : {}),
   service,
   table: table?.name ?? null,
   tableId: table?.id ?? null,
   placedAt,
   totalPaise,
-  awaitingPayment,
+  awaitingPayment: awaitingPayment && !own,
   dishes: dishesOf(lines),
   lines,
 });
@@ -96,26 +104,29 @@ const fromSnapshot = ({ orderId, number, service, table, placedAt, totalPaise, a
 function fromSale({ id, sale }: KeptSale): readonly UnpaidHere[] {
   if (sale.kind !== 'order' || sale.cancelled) return [];
   const { ref, service, table, at, totalPaise } = sale;
-  const lines = billLines(sale.lines);
+  const lines = [...billLines(sale.lines)];
   return [{ orderId: id, secret: id, number: null, ref, service, table: table?.name ?? null, tableId: table?.id ?? null, placedAt: at, totalPaise, awaitingPayment: false, dishes: dishesOf(lines), lines }];
 }
 
-/** Every order this device knows of, paid here or not. Once we have one taken here, a newer snapshot says how it is. */
+/** The order kept here that is this one of ours: by our id once it is sent, and by its secret's hash before that. */
+const keptAs = ({ orderId, secretHash }: Listed, sales: readonly KeptSale[]): KeptSale | undefined => sales.find((kept) => kept.sale.kind === 'order' && (kept.serverId === orderId || kept.secretHash === secretHash));
+
+/** Every order this device knows of, paid here or not, each once. Once we have one kept here, a newer snapshot says how it is. */
 function ordersHere(snapshot: OfflineSnapshot, sales: readonly KeptSale[]): readonly UnpaidHere[] {
-  const known = new Set(snapshot.unpaid.map(({ orderId }) => orderId));
-  const isOnlyHere = ({ serverId, state }: KeptSale): boolean => !serverId || (!known.has(serverId) && !(state.kind === 'sent' && state.sentAt <= snapshot.savedAt));
-  return [...snapshot.unpaid.map(fromSnapshot), ...sales.filter(isOnlyHere).flatMap(fromSale)];
+  const listed = snapshot.unpaid.map((order) => fromSnapshot(order, keptAs(order, sales)));
+  const isOnlyHere = ({ id, state }: KeptSale): boolean => !listed.some(({ secret }) => secret === id) && !(state.kind === 'sent' && state.sentAt <= snapshot.savedAt);
+  return [...listed, ...sales.filter(isOnlyHere).flatMap(fromSale)];
 }
 
 type Payment = Extract<KeptSale['sale'], { kind: 'payment' }>;
 
-/** The orders a payment is for. One taken here goes by its secret until the snapshot has it, and by our id from then on. */
+/** The orders a payment is for, whether it names them by our id or by their secret. */
 function ordersOf(payment: Payment, snapshot: OfflineSnapshot, sales: readonly KeptSale[]): readonly (UnpaidHere | undefined)[] {
   const here = ordersHere(snapshot, sales);
   return payment.orders.map((order) => {
     const own = sales.find(({ id, serverId }) => ('secret' in order ? id === order.secret : serverId === order.orderId));
     const names = ['secret' in order ? order.secret : order.orderId, own?.id, own?.serverId];
-    return here.find(({ orderId }) => names.includes(orderId));
+    return here.find(({ orderId, secret }) => names.includes(orderId) || (secret !== undefined && names.includes(secret)));
   });
 }
 
@@ -134,13 +145,14 @@ export function tabsHere(snapshot: OfflineSnapshot, sales: readonly KeptSale[]):
 
 /** The payment as it was taken, from what the payment sheet sends. `orders` are the ones on it: `UnpaidHere` in a cut, `OrderRow` on the live page. */
 export function paymentSale({ key, orderIds, seenTotalPaise, discount, payments }: PayRequest, orders: readonly (Pick<OrderRow, 'orderId' | 'awaitingPayment'> & { readonly secret?: string })[], now: Date): Omit<OfflinePayment, 'ref'> {
-  const paid = orders.filter(({ orderId }) => orderIds.includes(orderId));
+  // The sheet may have been opened before we said we have the order: it was called by its secret then.
+  const paid = orders.filter(({ orderId, secret }) => orderIds.includes(orderId) || (secret !== undefined && orderIds.includes(secret)));
   return {
     kind: 'payment',
     key,
     at: now.toISOString(),
     orders: orderIds.map((orderId) => {
-      const secret = paid.find((order) => order.orderId === orderId)?.secret;
+      const secret = paid.find((order) => order.orderId === orderId)?.secret ?? orderSecretSchema.safeParse(orderId).data;
       return secret ? { secret } : { orderId };
     }),
     seenTotalPaise,
@@ -151,9 +163,9 @@ export function paymentSale({ key, orderIds, seenTotalPaise, discount, payments 
   };
 }
 
-/** `BillSlip` for a bill made here. The words for it are still to come in `print/slip.ts`: with no number, `billRows` says it isn't a bill. */
+/** `BillSlip` for a bill made here. */
 export interface SlipHere extends BillSlip {
-  /** The references of the orders taken here: they have no number yet. */
+  /** The references of the orders that have no number yet. */
   readonly orderRefs: readonly string[];
 }
 
@@ -162,7 +174,7 @@ export const amountSlip = (snapshot: OfflineSnapshot, orders: readonly UnpaidHer
   restaurant: { ...snapshot.bill, name: snapshot.name },
   table: orders[0]?.table ?? null,
   orderNumbers: orders.flatMap(({ number }) => number ?? []),
-  orderRefs: orders.flatMap(({ ref }) => ref ?? []),
+  orderRefs: orders.flatMap(({ number, ref }) => (number === null && ref) || []),
   lines: billLines(orders.flatMap(({ lines }) => lines)),
   number: null,
   at: now.toISOString(),
@@ -201,12 +213,12 @@ function ticketOf({ orderId, number, ref, service, table, queuedAt }: Pick<Unpai
   };
 }
 
-/** The kitchen tickets of a sale: the order's own, or one for each Pay first order a payment is for. Those come without the guest's notes, which the snapshot doesn't have. */
+/** The kitchen tickets of a sale: the order's own, or one for each Pay first order a payment is for, with the guest's notes. */
 export function ticketsOf(snapshot: OfflineSnapshot, sales: readonly KeptSale[], { id, sale }: KeptSale): readonly TicketHere[] {
   if (sale.kind === 'order') return [ticketOf({ orderId: id, number: null, ref: sale.ref, service: sale.service, table: sale.table?.name ?? null, queuedAt: sale.at }, sale.lines)];
   return ordersOf(sale, snapshot, sales).flatMap((order) => {
     if (!order?.awaitingPayment) return [];
     // Told apart by name: a bill's lines carry no dish id.
-    return [ticketOf({ ...order, queuedAt: sale.at }, order.lines.map(({ name, size, quantity }) => ({ itemId: name, name, nameHi: '', size, diet: 'veg', quantity, note: '' })))];
+    return [ticketOf({ ...order, queuedAt: sale.at }, order.lines.map(({ name, size, quantity, note = '' }) => ({ itemId: name, name, nameHi: '', size, diet: 'veg', quantity, note })))];
   });
 }

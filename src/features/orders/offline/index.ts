@@ -17,8 +17,13 @@
  *
  *   const sale = orderSale(cart, menu, { secret, service, tableId, pickupName, now: counterNow() });   null: it can't be sold as it is
  *   const saved = sale && (await saveSale(sale));   only `saved.ok` means "Saved on this device"; else show `saved.message`
- *   const tabs = snapshot ? tabsHere(snapshot, all) : [];                                              what is still to pay
+ *   const tabs = snapshot ? tabsHere(snapshot, all) : [];                                              what is still to pay, each order once
+ *       order.number, order.ref              47 and null: from before the cut. null and "KTP-1": only here. 47 and "KTP-1": kept
+ *                                            here, and we turned out to have it already (its reply was lost). Show both.
+ *       order.awaitingPayment                a Pay first order the kitchen hasn't had: ask whether it was told once it is paid.
+ *       order.dishes[n].note                 only for those: the guest's note. It is on their ticket too, and never on a bill.
  *   await saveSale(paymentSale(request, tab.orders, counterNow()));                                    `request` is TakePayment's
+ *       The payment works out itself how to name each order. Give it the tab's orders as they are now, not ids of your own.
  *   After saving: `clearDraft()`, and a new secret for the next order.
  *
  * On the live pages, around the action:

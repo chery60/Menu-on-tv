@@ -66,6 +66,6 @@ export function fakeLocks(): void {
 /** This folder's code as another tab has it: its own memory, the same storage and locks. */
 export async function newTab() {
   vi.resetModules();
-  const [index, sales, sending, internet] = await Promise.all([import('./index'), import('./sales'), import('./sending'), import('./internet')]);
-  return { ...index, ...sales, ...sending, ...internet };
+  const [index, sales, sending, internet, kept] = await Promise.all([import('./index'), import('./sales'), import('./sending'), import('./internet'), import('./snapshot')]);
+  return { ...index, ...sales, ...sending, ...internet, ...kept };
 }

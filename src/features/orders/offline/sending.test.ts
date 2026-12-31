@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hashSecret } from '@/features/screens/tokens';
 import type { OfflineSend } from '../offline-contract';
 import { fakeLocks, keepSnapshot, newTab, order, payment, secret, snapshot } from './fixtures';
 
@@ -10,6 +11,8 @@ const NOW = '2026-12-30T06:40:00.000Z';
 const sentOrder = (number: number, servedUntold = false): Reply => ({ status: 200, body: { success: true, data: { orderId: `o${number}`, number, servedUntold } } });
 const sentBill = (number: number, servedUntold: number[] = []): Reply => ({ status: 200, body: { success: true, data: { billId: `b${number}`, number, servedUntold } } });
 const refused = (status: number, error: string, refusal?: object): Reply => ({ status, body: { success: false, error, refusal } });
+
+const listed = (letter: string, changes: object = {}) => ({ orderId: 'o47', secretHash: hashSecret(secret(letter)), number: 47, service: 'takeaway' as const, table: null, placedAt: NOW, totalPaise: 12_000, awaitingPayment: false, lines: [], ...changes });
 
 let tab: Tab;
 let posts: OfflineSend[];
@@ -242,22 +245,46 @@ describe('sending', () => {
     expect(tab.readSales().all).toEqual([]);
   });
 
-  it('never lists an order twice: a new snapshot waits while an order we may have is still here', async () => {
+  it('takes a new snapshot along at once while an order we have is still waiting here, and lists it once', async () => {
     await tab.saveSale(order('a'), { tried: true });
-    const listed = { orderId: 'o47', number: 47, service: 'takeaway' as const, table: null, placedAt: NOW, totalPaise: 12_000, awaitingPayment: false, lines: [] };
-    menu = () => whole([listed]);
+    menu = () => whole([listed('a')]);
     reply = () => ({ status: 500 });
     await tab.catchUp();
-    const shown = (): unknown => {
-      const here = tab.readSales();
-      const kept = JSON.parse(localStorage.getItem('menuontv.counter.snapshot') ?? '').snapshot;
-      return tab.tabsHere(kept, here.all).map(({ title }) => title);
-    };
-    expect(shown()).toEqual([expect.stringMatching(/^Order [A-Z]{3}-1$/)]);
+    const shown = (): unknown => tab.tabsHere(tab.readSnapshot() ?? snapshot(), tab.readSales().all).map(({ title }) => title);
+    expect(waiting()).toHaveLength(1);
+    expect(shown()).toEqual(['Order 47']);
     later(10 * 60_000);
     reply = () => sentOrder(47);
     await tab.catchUp();
+    expect(waiting()).toEqual([]);
     expect(shown()).toEqual(['Order 47']);
+  });
+
+  it('takes a sale another tab saves meanwhile along in the same round', async () => {
+    const other = await newTab();
+    await keep(order('a'));
+    let number = 46;
+    reply = async () => {
+      if (number === 46) await other.saveSale(order('b'));
+      return sentOrder((number += 1));
+    };
+    await tab.catchUp();
+    expect(posts.map(({ sale }) => sale.kind === 'order' && sale.secret[0])).toEqual(['a', 'b']);
+  });
+
+  it('sends a sale saved as another tab’s round ends within 5 seconds', async () => {
+    const other = await newTab();
+    let end = (): void => undefined;
+    const round = navigator.locks.request('menuontv.counter.send', () => new Promise<void>((done) => (end = done)));
+    await other.saveSale(order('b'));
+    await other.catchUp();
+    expect(posts).toEqual([]);
+    expect(other.nextIn(20_000)).toBeLessThanOrEqual(5_000);
+    end();
+    await round;
+    later(other.nextIn(20_000));
+    await other.catchUp();
+    expect(posts).toHaveLength(1);
   });
 });
 
@@ -290,6 +317,23 @@ describe('the clock and the snapshot', () => {
     await tab.catchUp();
     expect(localStorage.getItem('menuontv.counter.snapshot')).toBeNull();
     expect(tags).toHaveLength(3);
+  });
+
+  it('forgets a guest’s note 23 hours after the order was placed, also from the storage and in a cut', async () => {
+    const note = { awaitingPayment: true, lines: [{ name: 'Samosa', size: '', quantity: 1, paise: 12_000, note: 'No nuts' }] };
+    // The device’s clock is 3 hours behind ours.
+    keepSnapshot({ unpaid: [listed('a', { ...note, placedAt: '2026-12-29T10:41:00.000Z' }), listed('b', { ...note, orderId: 'o48', placedAt: '2026-12-29T10:45:00.000Z' })] }, 3 * 60 * 60_000);
+    hasLine = false;
+    const notes = (): unknown => tab.readSnapshot()?.unpaid.map(({ lines }) => lines[0].note);
+    expect(notes()).toEqual(['No nuts', 'No nuts']);
+    later(2 * 60_000);
+    expect(notes()).toEqual([undefined, 'No nuts']);
+    await tab.catchUp();
+    expect(localStorage.getItem('menuontv.counter.snapshot')?.split('No nuts')).toHaveLength(2);
+    later(10 * 60_000);
+    await tab.catchUp();
+    expect(localStorage.getItem('menuontv.counter.snapshot')).not.toContain('No nuts');
+    expect(tab.readSnapshot()?.unpaid).toHaveLength(2);
   });
 
   it('asks for nothing while there is no internet, and waits a moment when it is back', async () => {

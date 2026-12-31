@@ -6,7 +6,7 @@ import { dealsOnAir, priceCart } from '../pricing';
 import { billRows, ticketRows } from '../print/slip';
 import { OUR_NOON, order, payment, secret, snapshot } from './fixtures';
 import type { KeptSale, SaleDraft } from './sales';
-import { amountSlip, menuAt, orderSale, paidSlip, paymentSale, tabsHere, ticketsOf } from './selling';
+import { amountSlip, menuAt, nameOf, orderSale, paidSlip, paymentSale, tabsHere, ticketsOf } from './selling';
 
 const at = (time: string): Date => new Date(`2026-12-30T${time}:00+05:30`);
 const cart: Cart = [
@@ -16,8 +16,9 @@ const cart: Cart = [
   { itemId: 'noodles', name: 'Noodles', size: 'Full', quantity: 1, note: '' },
 ];
 const choices = { secret: secret('a'), service: 'takeaway', tableId: null, pickupName: ' Asha ', now: at('12:00') } as const;
-const kept = (sale: SaleDraft, more: Partial<KeptSale> = {}): KeptSale => ({ id: sale.kind === 'order' ? sale.secret : sale.key, restaurantId: 'r1', sale: { ...sale, ref: sale.kind === 'order' ? 'KTP-1' : 'KTP-2' } as KeptSale['sale'], tried: false, state: { kind: 'waiting' }, ...more });
-const unpaid = { orderId: 'o12', number: 12, service: 'dine-in' as const, table: { id: 't1', name: 'Table 1' }, placedAt: '2026-12-30T06:00:00.000Z', totalPaise: 8000, awaitingPayment: false, lines: [{ name: 'Samosa', size: '', quantity: 2, paise: 4000 }] };
+const kept = (sale: SaleDraft, more: Partial<KeptSale> = {}): KeptSale => ({ id: sale.kind === 'order' ? sale.secret : sale.key, restaurantId: 'r1', sale: { ...sale, ref: sale.kind === 'order' ? 'KTP-1' : 'KTP-2' } as KeptSale['sale'], tried: false, ...(sale.kind === 'order' ? { secretHash: hashOf(sale.secret[0]) } : {}), state: { kind: 'waiting' }, ...more });
+const hashOf = (letter: string): string => letter.repeat(64);
+const unpaid = { orderId: 'o12', secretHash: hashOf('0'), number: 12, service: 'dine-in' as const, table: { id: 't1', name: 'Table 1' }, placedAt: '2026-12-30T06:00:00.000Z', totalPaise: 8000, awaitingPayment: false, lines: [{ name: 'Samosa', size: '', quantity: 2, paise: 4000 }] };
 
 describe('the menu in a cut', () => {
   const coffee = (time: string): number | undefined => orderSale([{ itemId: 'coffee', name: 'Cold coffee', size: '', quantity: 1, note: '' }], menuAt(snapshot(), at(time)), choices)?.totalPaise;
@@ -52,7 +53,7 @@ describe('an order from the cart', () => {
 
 describe('what is still to pay', () => {
   const atTable = order('a', { service: 'dine-in', table: { id: 't1', name: 'Table 1' }, pickupName: '' });
-  const numbers = (from: ReturnType<typeof tabsHere>): unknown => from.map(({ title, orders, totalPaise }) => [title, orders.map(({ number, ref }) => ref ?? number), totalPaise]);
+  const numbers = (from: ReturnType<typeof tabsHere>): unknown => from.map(({ title, orders, totalPaise }) => [title, orders.map(({ number, ref }) => number ?? ref), totalPaise]);
 
   it('puts a table’s rounds together, from before the cut and from here, without the cancelled ones', () => {
     const sales = [kept(atTable), kept(order('b')), kept(order('c', { cancelled: true }))];
@@ -84,6 +85,55 @@ describe('what is still to pay', () => {
   });
 });
 
+describe('an order we have that is kept here too', () => {
+  const atTable = (letter: string) => order(letter, { service: 'dine-in', table: { id: 't1', name: 'Table 1' }, pickupName: '' });
+  const listed = { ...unpaid, orderId: 'o47', number: 47, totalPaise: 12_000, secretHash: hashOf('a'), awaitingPayment: true, lines: [{ name: 'Cold coffee', size: '', quantity: 1, paise: 12_000, note: 'No ice' }] };
+  const here = snapshot({ unpaid: [listed] });
+  const pay = (orderIds: string[], orders: Parameters<typeof paymentSale>[1]) => paymentSale({ key: 'k', orderIds, leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'cash', paise: 12_000 }] }, orders, new Date(OUR_NOON));
+
+  it('is one order, with our number and total and its reference here', () => {
+    const [tab, ...others] = tabsHere(here, [kept(atTable('a'), { tried: true })]);
+    expect(others).toEqual([]);
+    expect(tab).toMatchObject({ title: 'Table 1', totalPaise: 12_000, orders: [{ orderId: 'o47', number: 47, ref: 'KTP-1', secret: secret('a') }] });
+    expect(nameOf(tab.orders[0])).toBe('Order 47');
+    expect(amountSlip(here, tab.orders, new Date(OUR_NOON))).toMatchObject({ orderNumbers: [47], orderRefs: [], totalPaise: 12_000 });
+  });
+
+  it('is left out once a payment here covers it, whichever way the payment names it', () => {
+    for (const named of [{ secret: secret('a') }, { orderId: 'o47' }]) {
+      const sales = [kept(atTable('a'), { tried: true }), kept(payment('k', [named]))];
+      expect(tabsHere(here, sales)).toEqual([]);
+      const paid = sales[1].sale;
+      expect(paid.kind === 'payment' && paidSlip(here, sales, paid)).toMatchObject({ totalPaise: 12_000, orderNumbers: [47], orderRefs: [] });
+    }
+  });
+
+  it('is paid once, by its secret, so its own sale goes first and the kitchen isn’t asked twice', () => {
+    const own = kept(atTable('a'), { tried: true });
+    const [{ orders }] = tabsHere(here, [own]);
+    const sale = pay(['o47'], orders);
+    expect(sale).toMatchObject({ orders: [{ secret: secret('a') }], told: true });
+    expect(ticketsOf(here, [own, kept(sale)], kept(sale))).toEqual([]);
+    expect(ticketsOf(here, [own], own)).toHaveLength(1);
+  });
+
+  it('keeps its name in a payment that was open while we said we have it, or while it was sent', () => {
+    // The sheet was opened when the order was only here, so it still asks for it by the id it had then.
+    expect(pay([secret('a')], tabsHere(here, [kept(atTable('a'), { tried: true })])[0].orders).orders).toEqual([{ secret: secret('a') }]);
+    expect(pay([secret('a')], tabsHere(here, [])[0].orders).orders).toEqual([{ secret: secret('a') }]);
+  });
+
+  it('leaves the table’s other round as it is', () => {
+    const sales = [kept(atTable('a'), { tried: true }), kept(atTable('b'))];
+    const [tab, ...others] = tabsHere(here, sales);
+    expect(others).toEqual([]);
+    expect(tab.totalPaise).toBe(24_000);
+    expect(tab.orders.map(({ number, secret: by }) => [number, by])).toEqual([[47, secret('a')], [null, secret('b')]]);
+    expect(pay(tab.orders.map(({ orderId }) => orderId), tab.orders).orders).toEqual([{ secret: secret('a') }, { secret: secret('b') }]);
+    expect(tabsHere(here, [...sales, kept(payment('k', [{ secret: secret('a') }]))])[0].orders.map(({ secret: by }) => by)).toEqual([secret('b')]);
+  });
+});
+
 describe('a payment and its paper', () => {
   const [tab] = tabsHere(snapshot({ unpaid: [{ ...unpaid, awaitingPayment: true }] }), [kept(order('a', { service: 'dine-in', table: { id: 't1', name: 'Table 1' }, pickupName: '' }))]);
   const request = { key: 'k', orderIds: tab.orders.map(({ orderId }) => orderId), leftOutIds: [], seenTotalPaise: 20_000, discount: { kind: 'percent' as const, value: 10, reason: 'Regular' }, payments: [{ method: 'cash' as const, paise: 10_000 }, { method: 'upi' as const, paise: 8_000 }] };
@@ -108,12 +158,16 @@ describe('a payment and its paper', () => {
   });
 
   it('prints an order’s ticket with its notes, and one for a Pay first order that is now paid', () => {
-    const here = snapshot({ unpaid: [{ ...unpaid, awaitingPayment: true, lines: [...unpaid.lines, { name: 'Vada', size: '', quantity: 1, paise: 0 }] }] });
+    const here = snapshot({ unpaid: [{ ...unpaid, awaitingPayment: true, lines: [{ name: 'Samosa', size: '', quantity: 1, paise: 4000, note: 'No nuts' }, { name: 'Samosa', size: '', quantity: 1, paise: 4000 }] }] });
     const [own] = ticketsOf(here, sales, sales[0]);
     expect(own.ticket).toMatchObject({ ref: 'KTP-1', table: 'Table 1' });
     expect(ticketRows(own.ticket, own.lines)).toEqual(expect.arrayContaining([{ kind: 'dish', quantity: 1, name: 'Cold coffee', under: '' }, { kind: 'note', text: 'No ice' }]));
     const paidFirst = ticketsOf(here, sales, sales[1]);
     expect(paidFirst.map(({ ticket }) => ticket.number)).toEqual([12]);
-    expect(ticketRows(paidFirst[0].ticket, paidFirst[0].lines).filter(({ kind }) => kind === 'dish')).toHaveLength(2);
+    const rows = ticketRows(paidFirst[0].ticket, paidFirst[0].lines);
+    expect(rows.filter(({ kind }) => kind === 'dish')).toHaveLength(2);
+    expect(rows).toContainEqual({ kind: 'note', text: 'No nuts' });
+    expect(tabsHere(here, [])[0].orders[0].dishes.map(({ text, note }) => [text, note])).toEqual([['1 × Samosa', 'No nuts'], ['1 × Samosa', '']]);
+    expect(JSON.stringify(amountSlip(here, tabsHere(here, [])[0].orders, new Date(OUR_NOON)))).not.toContain('No nuts');
   });
 });

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { saleRefusalSchema, sentOrderSchema, sentPaymentSchema, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
 import { changeSale, forgetSent, markSent, readSales, type KeptSale } from './sales';
-import { counterNow, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
+import { counterNow, forgetOldNotes, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
 import { StorageError } from './storage';
 
 /** Sends what this device sold without internet, one tab at a time and each sale once (MT-115). What an answer means is in `offline-contract.ts`. */
@@ -204,16 +204,10 @@ const sendInTurn = async (): Promise<boolean> =>
     return false;
   });
 
-/** An order that may have reached us would be in our list of unpaid orders and in this device's own. */
-const mayStore = (restaurantId: string): boolean => {
-  const { waiting } = readSales();
-  return !waiting.some((kept) => kept.restaurantId === restaurantId && kept.sale.kind === 'order' && kept.tried && !kept.serverId);
-};
-
 /** False when we weren't reached. */
 async function refresh(): Promise<boolean> {
   const slow = setTimeout(checkInternet, SLOW_MS);
-  const answer = await refreshSnapshot(mayStore).finally(() => clearTimeout(slow));
+  const answer = await refreshSnapshot().finally(() => clearTimeout(slow));
   if (answer === 'no-answer') {
     wait(FIRST_WAIT_MS);
     await checkInternet();
@@ -226,6 +220,7 @@ async function refresh(): Promise<boolean> {
 }
 
 async function catchUpNow(): Promise<void> {
+  forgetOldNotes();
   if (hasInternet() === false) {
     if (!(await checkInternet())) return;
     await pause(Math.random() * SPREAD_MS);
