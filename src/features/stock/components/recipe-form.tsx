@@ -96,7 +96,7 @@ export function RecipeForm({ itemId, size, ingredients, copyFrom, save, copy }: 
         {unused.length > 0 && lines.length < STOCK_LIMITS.perRecipe ? (
           <div>
             <label htmlFor={`${id}-add`} className={`${label} flex items-center gap-1.5`}>
-              <Plus className="size-4" aria-hidden="true" />
+              <Plus className="-my-1 size-4" aria-hidden="true" />
               Add an ingredient
             </label>
             <select
