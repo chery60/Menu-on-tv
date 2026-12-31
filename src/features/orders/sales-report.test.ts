@@ -211,7 +211,7 @@ describe.each(STORES)('sales, on %s', (store) => {
     // The refund's bill is from before the day it is asked for, and its row still says which bill it was.
     const [, refund, ...more] = await rows('?by=day&on=2026-12-29');
     expect(more).toEqual([]);
-    expect(refund).toEqual(['2026-12-29', '13:30', '1', 'Refund', '', String(monday.number), '', '', '', '', '0', '-310', '0', '']);
+    expect(refund).toEqual(['2026-12-29', '2026-12-29 13:30', '1', 'Refund', '', String(monday.number), '', '', '', '', '0', '-310', '0', '']);
   });
 
   it('share a table’s bill between the places its orders came from', async () => {
@@ -233,7 +233,7 @@ describe.each(STORES)('sales, on %s', (store) => {
     expect(await sales('day')).toMatchObject({ billCount: 0, lateBills: 0 });
     const week = await sales('week');
     expect(week).toMatchObject({ billedPaise: 3_000, lateBills: 1, days: [{ day: '2026-12-28', lateBills: 1, billedPaise: 3_000 }, { lateBills: 0 }] });
-    expect((await rows('?by=day&on=2026-12-28'))[1]).toEqual(['2026-12-28', '17:30', '1', 'Bill', '', expect.any(String), '1 × Chai', '30', '0', '30', '0', '30', '0', 'KTP-2']);
+    expect((await rows('?by=day&on=2026-12-28'))[1]).toEqual(['2026-12-28', '2026-12-28 17:30', '1', 'Bill', '', expect.any(String), '1 × Chai', '30', '0', '30', '0', '30', '0', 'KTP-2']);
   });
 
   it('are the owner’s own: not staff’s, and not another restaurant’s', async () => {
@@ -286,6 +286,13 @@ describe.each(STORES)('sales, on %s', (store) => {
     expect(await sales('month', '2026-12-29')).toEqual({ ...december, today: '2027-02-20' });
     // Straight from the reader: the owner's session is over by then.
     expect((await salesFile(cafe.restaurant, { by: 'month', on: '2026-12-29' }, now())).content).toContain('"1 × Masala dosa",120,0,120,120,0,0,');
+  });
+
+  it('download with the day a bill counts on beside when it was really paid', async () => {
+    setClock('2026-12-31T19:40:00Z'); // 1:10 am on 1 January in Bengaluru
+    await pay([await order('dosa')]);
+    const [head, row] = await rows('');
+    expect([head.slice(0, 2), row.slice(0, 2)]).toEqual([['Day', 'Paid at'], ['2026-12-31', '2027-01-01 01:10']]);
   });
 
   it('keep a name that looks like a formula as text', async () => {

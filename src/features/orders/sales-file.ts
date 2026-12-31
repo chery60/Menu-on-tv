@@ -9,7 +9,8 @@ import { readAsked, type SalesAsked } from './sales-report';
 
 /** The sales of a period as a CSV for a spreadsheet (MT-117): a row for each bill and each refund, so its money columns add up to the page. */
 
-const COLUMNS = ['Date', 'Time', 'Bill number', 'Type', 'Table', 'Order numbers', 'Dishes', 'Dishes total', 'Discount', 'Billed', 'Cash', 'UPI', 'Card', 'Slip'] as const;
+/** The ordering day, so rows add up to the page, then the date and time the money really moved: a bill paid at 1 am is in the day before. */
+const COLUMNS = ['Day', 'Paid at', 'Bill number', 'Type', 'Table', 'Order numbers', 'Dishes', 'Dishes total', 'Discount', 'Billed', 'Cash', 'UPI', 'Card', 'Slip'] as const;
 
 /** Excel reads UTF-8, so ₹ and Hindi, only when a file starts with this. */
 const BYTE_ORDER_MARK = '\uFEFF';

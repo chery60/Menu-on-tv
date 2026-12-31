@@ -144,7 +144,7 @@ const FIRST_HOUR = 4;
 
 function salesByHour(bills: readonly SoldBill[], timeZone: string): readonly HourSales[] {
   const timeOf = timeReader(timeZone);
-  const sold = Map.groupBy(bills, (bill) => Number(timeOf(new Date(bill.createdAt)).slice(0, 2)));
+  const sold = Map.groupBy(bills, (bill) => Number(timeOf(new Date(bill.createdAt)).slice(11, 13)));
   const hasBills = (hour: number): boolean => sold.has(hour);
   const hours = Array.from({ length: HOURS }, (_, index) => (index + FIRST_HOUR) % HOURS);
   return hours.slice(Math.max(0, hours.findIndex(hasBills)), hours.findLastIndex(hasBills) + 1).map((hour) => ({ hour, ...billSums(sold.get(hour)) }));

@@ -35,9 +35,9 @@ export function instantAt(localTime: string, timeZone: string): number {
   return asUtc - offset(asUtc - offset(asUtc));
 }
 
-/** Reads the outlet's time of day as HH:mm, from midnight. Making a format is slow and using it isn't, so read a list with one. */
+/** Reads the outlet's date and time as YYYY-MM-DD HH:mm, from midnight. Making a format is slow and using it isn't, so read a list with one. */
 export function timeReader(timeZone: string): (at: Date) => string {
-  const format = (zone: string) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const format = (zone: string) => new Intl.DateTimeFormat('sv-SE', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   let made: Intl.DateTimeFormat;
   try {
     made = format(timeZone);
