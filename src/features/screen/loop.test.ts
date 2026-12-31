@@ -22,6 +22,7 @@ import {
   PROMO_SLIDE_MS,
   sideLoop,
   sideLoopStart,
+  specialShowing,
   sideSlides,
   slideAt,
   slideLabel,
@@ -325,6 +326,36 @@ describe('the side zone’s clock with today’s special (MT-25)', () => {
     const restaurant = withSpecial(SET_AT);
     const repriced = { ...restaurant, promos: restaurant.promos.map((promo) => ({ ...promo, price: 99 })), categories: restaurant.categories.slice(1) };
     expect(sideLoopStart(repriced)).toBe(sideLoopStart(restaurant));
+  });
+
+  describe('the first showing on a TV that has just heard of it', () => {
+    const cases = TIMING_CHOICES.promoSeconds.flatMap((promoSeconds) => across(promoSeconds * 1000).map((offset) => ({ timing: { ...DEFAULT_TIMING, promoSeconds }, beat: promoSeconds * 1000, restaurant: withSpecial(SET_AT + offset), setAt: SET_AT + offset })));
+
+    it('starts at once, lasts a promo’s length at least, and ends as a slide of the loop that isn’t the special starts', () => {
+      for (const { timing, beat, restaurant, setAt } of cases) {
+        for (const heardMs of [0, 400, 2_100, 5_000, 10_000, 39_600, 62_000]) {
+          const { from, until } = specialShowing(restaurant, setAt + heardMs, timing);
+          expect(from).toBe(setAt + heardMs);
+          expect(until - from).toBeGreaterThanOrEqual(beat);
+          expect(until - from).toBeLessThan(3 * beat);
+          expect(side(restaurant, until, timing).elapsedMs).toBe(0);
+          expect(shows(restaurant, until, timing)).not.toBe('promo:special-adrak-chai');
+        }
+      }
+    });
+
+    it('ends at the same moment on every TV that hears within the lead', () => {
+      for (const { timing, restaurant, setAt } of cases) {
+        const ends = [0, 400, 1_300, 2_100, SPECIAL_LEAD_MS].map((heardMs) => specialShowing(restaurant, setAt + heardMs, timing).until);
+        expect(new Set(ends).size).toBe(1);
+      }
+    });
+
+    it('ends when the loop has nothing but the special', () => {
+      const alone = withSpecial(SET_AT, { ...DEMO_RESTAURANT, promos: [], ads: [] });
+      const { from, until } = specialShowing(alone, SET_AT);
+      expect(until - from).toBeLessThan(3 * PROMO_SLIDE_MS);
+    });
   });
 
   it('leaves Full board, Ticker and Spotlight on the clock’s zero', () => {

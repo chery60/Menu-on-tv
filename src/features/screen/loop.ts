@@ -5,6 +5,7 @@ import type { LayoutId, LocalAd, MenuCategory, MenuItem, Promo, Restaurant } fro
  * The screen loop. Pure functions only: the player passes in the wall-clock time, so every TV
  * in a shop shows the same slide at the same moment without talking to each other. The side zone
  * counts from today's special when one is set (sideLoopStart); everything else counts from the clock's zero.
+ * One slide doesn't wait for the clock: a special just picked (specialShowing).
  * Timings follow docs/screen-design.md.
  */
 
@@ -269,6 +270,9 @@ export function mainSlides(layout: LayoutId, restaurant: Restaurant, rowWeight =
   return menu;
 }
 
+/** The layouts that draw the side zone. Its loop runs on every layout, seen or not. */
+export const SIDE_ZONE_LAYOUTS: readonly LayoutId[] = ['split', 'lbar', 'portrait'];
+
 /**
  * The side zone's slides (Split, L-bar, Portrait). A restaurant with no promos and no featured dishes
  * still gets a welcome card with its name, so the zone is never empty.
@@ -282,20 +286,38 @@ export function sideLoop(restaurant: Restaurant, timing: LoopTiming = DEFAULT_TI
   return canAllEnd ? [...slides, { ...welcome, fallback: true }] : slides;
 }
 
-/** Time for a changed bundle to reach the TVs: the live stream checks for a new version every 2 s, then the TV fetches it. */
+/** Time for a changed bundle to reach most TVs: the live stream checks for a new version every 2 s, then the TV fetches it. */
 export const SPECIAL_LEAD_MS = 3_000;
 
 /**
  * When the side zone's loop starts, in wall-clock milliseconds. Every side slide lasts one promo beat, so the side zone
  * changes on the same beat on every TV whatever plays. With today's special set, the loop counts from the first beat at
- * least SPECIAL_LEAD_MS after it was set: the special, the loop's first slide, comes up then on every TV on the link,
- * once the new bundle has landed, instead of waiting for the loop to come round (MT-25). A TV swaps bundles only between
- * slides, so counting from the moment itself would join the special mid-slide or miss it.
+ * least SPECIAL_LEAD_MS after it was set, so its own turn for the special joins on to the showing each TV started when
+ * it heard (specialShowing), and the TVs that heard by then are back in step when it ends (MT-25).
  */
 export function sideLoopStart(restaurant: Restaurant, timing: LoopTiming = DEFAULT_TIMING): number {
   if (restaurant.specialSetAt === undefined) return 0;
   const beat = durations(timing).promo;
   return Math.ceil((restaurant.specialSetAt + SPECIAL_LEAD_MS) / beat) * beat;
+}
+
+/** A new special's first showing in the side zone, by the loop's clock. `setAt` says which pick it is for. */
+export interface SpecialShowing {
+  readonly setAt?: number;
+  readonly from: number;
+  readonly until: number;
+}
+
+/**
+ * A special just picked goes up the moment a TV hears of it, `nowMs`, and stays until the first beat that gives it a
+ * promo's length; then the loop goes on by the clock. When the loop would show the special again right then, it stays up
+ * for that turn too, as one showing, so it never comes in twice.
+ */
+export function specialShowing(restaurant: Restaurant, nowMs: number, timing: LoopTiming = DEFAULT_TIMING): SpecialShowing {
+  const beat = durations(timing).promo;
+  const until = Math.ceil((nowMs + beat) / beat) * beat;
+  const isItsTurn = slideAt(sideLoop(restaurant, timing), until, sideLoopStart(restaurant, timing)).index === 0;
+  return { setAt: restaurant.specialSetAt, from: nowMs, until: isItsTurn ? until + beat : until };
 }
 
 export function loopLength(slides: readonly Slide[]): number {
