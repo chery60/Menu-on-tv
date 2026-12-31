@@ -64,7 +64,7 @@ export interface Settlement {
 }
 
 /** The orders to pay for, or why they can't be. `held` also has the table's other unpaid orders, so a new round is noticed. */
-function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[]): readonly Order[] {
+function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[], isTaken: boolean): readonly Order[] {
   const orders = held.filter((order) => orderIds.includes(order.id)).sort((a, b) => a.placedAt.localeCompare(b.placedAt) || a.number - b.number);
   if (orders.length !== new Set(orderIds).size) throw new OrderingError(ALREADY_MOVED);
   const paid = orders.find((order) => order.paidAt !== null);
@@ -73,7 +73,9 @@ function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[
   if (over?.test) throw new OrderingError('A test order isn’t paid for.');
   if (over) throw new OrderingError(`Order ${over.number} was cancelled or closed, so there’s nothing to pay.`, { kind: 'cancelled', orderNumber: over.number });
   const [{ table }] = orders;
-  if (orders.length > 1 && (!table || orders.some((order) => order.table?.id !== table.id))) throw new OrderingError('Only orders from one table can go on one bill.');
+  // Money that was taken without internet is recorded, even if one of its orders was moved to another table since.
+  const isTogether = orders.length === 1 || orders.every((order) => order.table && (isTaken || order.table.id === table?.id));
+  if (!isTogether) throw new OrderingError('These orders aren’t at one table now, so they can’t go on one bill. Check the new total, then take the payment.');
   const fresh = held.find((order) => !orderIds.includes(order.id) && !leftOutIds.includes(order.id) && isUnpaid(order) && order.table?.id === table?.id);
   if (fresh) throw new OrderingError(`${fresh.table?.name ?? 'The guest'} has another order, ${fresh.number}. Check the new total, then take the payment.`);
   return orders;
@@ -81,7 +83,7 @@ function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[
 
 /** One bill for these orders, its payments, and the orders marked paid. Throws, changing nothing, when anything differs from what staff saw. */
 export function settle(request: PayRequest, held: readonly Order[], { billId, restaurantId, restaurant, businessDay, now, takenAt = now, slip }: SettleParts): Settlement {
-  const orders = ordersToPay(request, held);
+  const orders = ordersToPay(request, held, slip !== undefined);
   const subtotalPaise = orders.reduce((sum, order) => sum + order.totalPaise, 0);
   sameAmount(orders.length === 1 ? 'This order' : 'The total', request.seenTotalPaise, subtotalPaise, { kind: 'amount', orderNumbers: orders.map((order) => order.number), totalPaise: subtotalPaise });
   const off = discountPaise(request.discount, subtotalPaise);

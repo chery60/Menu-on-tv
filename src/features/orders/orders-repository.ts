@@ -25,8 +25,11 @@ export interface OrdersRepository {
   finished(restaurantId: string, since: Date, states: readonly OrderState[], limit: number | null, now: Date): Promise<readonly Order[]>;
   /** Finished orders from any day that still owe a guest money. */
   owed(restaurantId: string, now: Date): Promise<readonly Order[]>;
-  /** Changes these orders together, or none if the change throws. Ids from another restaurant are skipped. */
-  change(restaurantId: string, orderIds: readonly string[], change: (order: Order) => Order, now: Date): Promise<readonly Change[]>;
+  /**
+   * Changes these orders together, or none if the change throws. Ids from another restaurant are skipped.
+   * `no-payments`: no payment is taken meanwhile, for a change that puts an order on another table's bill.
+   */
+  change(restaurantId: string, orderIds: readonly string[], change: (order: Order) => Order, now: Date, during?: 'no-payments'): Promise<readonly Change[]>;
   /** Makes one bill, its payments and its paid orders together, or none of it. The same key again gives back the first bill. */
   settle(request: SettleRequest, now: Date): Promise<Bill>;
   /** Records a refund with its order, or neither. The same key again changes nothing. False when there is no such order. */
