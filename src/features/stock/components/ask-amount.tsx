@@ -7,7 +7,8 @@ import { readAmount } from '../amounts';
 import type { OwnerStockActions, StockActions, StockActionState, StockIngredient, StockUnit } from '../contract';
 import { AmountBox, draftText, EMPTY, toDraft, type AmountDraft } from './amount-box';
 
-const draftOf = (amount: number | null, unit: StockUnit): AmountDraft => (amount === null ? EMPTY : toDraft(amount, unit));
+/** Below zero is empty: nobody can count that. */
+const draftOf = (amount: number | null, unit: StockUnit): AmountDraft => (amount === null || amount < 0 ? EMPTY : toDraft(amount, unit));
 
 /** What the box means in g, ml or pieces, or null while it is empty or can't be read. */
 const read = (draft: AmountDraft, unit: StockUnit): number | null => {

@@ -192,9 +192,15 @@ export function SalesView({ report }: { readonly report: SalesReport }) {
         <h2 className={heading}>{noSalesText(report)}</h2>
         <p className="mt-2 text-night-soft">A sale counts here once you take its payment.</p>
         {isUnfinished ? (
-          <Link href="/studio/orders/new" className={`${textLink} mt-2 inline-flex min-h-11 items-center`}>
-            Take an order
-          </Link>
+          <div className="mt-2 flex flex-wrap gap-x-6">
+            {/* Opened before the first sale of the day or month: what is worth seeing is the one before. */}
+            <Link href={salesHref(by, report.previous)} className={`${textLink} inline-flex min-h-11 items-center`}>
+              See {by === 'day' ? 'yesterday' : `last ${by}`}
+            </Link>
+            <Link href="/studio/orders/new" className={`${textLink} inline-flex min-h-11 items-center`}>
+              Take an order
+            </Link>
+          </div>
         ) : null}
       </section>
     );
