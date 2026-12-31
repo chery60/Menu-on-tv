@@ -1,4 +1,5 @@
 import { checkInternet, pause } from './internet';
+import { isAnswer, whileNoted } from './noted';
 import { hasOfflinePage } from './page-cache';
 import { saveSale, type KeptSale, type SaleDraft } from './sales';
 import { readSnapshot } from './snapshot';
@@ -11,17 +12,17 @@ const NO_ANSWER_MS = 8_000;
 
 type Ended<T> = { readonly result: T } | { readonly error: unknown };
 
-/** The server did answer, with an error of its own: Next marks those. */
-const isAnswer = (error: unknown): boolean => typeof error === 'object' && error !== null && 'digest' in error;
-
 /** A device that has never taken the menu along, or can't open the page for a cut, has nowhere to go on from. */
 const canGoOn = async (): Promise<boolean> => readSnapshot() !== null && (await hasOfflinePage());
 
 /**
  * Runs a live action. If it gets no answer and the internet is gone, keeps exactly what was sent, with the same secret
  * or key, so it counts once even if we had it after all. Otherwise it answers or throws as the action does.
+ * A payment is noted on this device meanwhile, in case the page goes. An order has its draft for that (`sendDraft`).
  */
-export async function orKeep<T>(action: () => Promise<T>, sale: SaleDraft): Promise<OrKept<T>> {
+export const orKeep = <T>(action: () => Promise<T>, sale: SaleDraft): Promise<OrKept<T>> => (sale.kind === 'payment' ? whileNoted(sale, () => waitOrKeep(action, sale)) : waitOrKeep(action, sale));
+
+async function waitOrKeep<T>(action: () => Promise<T>, sale: SaleDraft): Promise<OrKept<T>> {
   let ended: Ended<T> | null = null;
   const running = action().then(
     (result) => void (ended = { result }),

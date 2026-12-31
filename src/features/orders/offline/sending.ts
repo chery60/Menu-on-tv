@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { saleRefusalSchema, sentOrderSchema, sentPaymentSchema, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
+import { keepLostPayments } from './noted';
 import { changeSale, forgetSent, isStuck, markSent, readSales, type KeptSale, type Sales } from './sales';
 import { counterNow, forgetOldNotes, keepOnlyMenu, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
 import { StorageError } from './storage';
@@ -223,6 +224,8 @@ async function refresh(): Promise<boolean> {
 
 async function catchUpNow(): Promise<void> {
   forgetOldNotes();
+  // Also in a cut: it must show as taken, or the guest is asked to pay twice.
+  await keepLostPayments();
   if (hasInternet() === false) {
     if (!(await checkInternet())) return;
     await pause(Math.random() * SPREAD_MS);

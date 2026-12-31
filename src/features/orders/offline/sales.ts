@@ -155,15 +155,27 @@ async function hashOf(secret: string): Promise<string | undefined> {
 
 export type Saved = { readonly ok: true; readonly sale: KeptSale } | { readonly ok: false; readonly message: string };
 
+const notSaved = (draft: SaleDraft, message: string): Saved => ({ ok: false, message: `This ${draft.kind} isn’t saved. ${message}` });
+
 /** Keeps a sale. `ok` only once the device really has it. Keeping the same sale again gives back the first. */
 export async function saveSale(draft: SaleDraft, { tried = false }: { readonly tried?: boolean } = {}): Promise<Saved> {
-  const failed = (message: string): Saved => ({ ok: false, message: `This ${draft.kind} isn’t saved. ${message}` });
   const snapshot = readSnapshot();
-  if (!snapshot) return failed('This device hasn’t got the menu. Open Orders once with internet.');
+  if (!snapshot) return notSaved(draft, 'This device hasn’t got the menu. Open Orders once with internet.');
+  const saved = await keepSale(draft, { restaurantId: snapshot.restaurantId, takenBy: snapshot.isOwner ? 'owner' : 'staff', tried });
+  if (saved.ok) {
+    askToPersist();
+    sendSoon();
+  }
+  return saved;
+}
+
+/** Keeps a sale for whoever took it, which may not be who is signed in here now. */
+export async function keepSale(draft: SaleDraft, { restaurantId, takenBy, tried }: Pick<KeptSale, 'restaurantId' | 'takenBy' | 'tried'>): Promise<Saved> {
+  const failed = (message: string): Saved => notSaved(draft, message);
   if (!offlineSaleSchema.safeParse({ ...draft, ref: 'AAA-1' }).success) return failed('Something in it doesn’t add up. Check it and try again.');
   const secretHash = draft.kind === 'order' ? await hashOf(draft.secret) : undefined;
   try {
-    const saved = await alone((): Saved => {
+    return await alone((): Saved => {
       const id = idOf(draft);
       if (read(keyOf(id)) !== null) {
         const before = get(id);
@@ -171,11 +183,8 @@ export async function saveSale(draft: SaleDraft, { tried = false }: { readonly t
         return { ok: true, sale: tried && !before.tried ? put(id, { ...before, tried }) : before };
       }
       const sale: OfflineSale = offlineSaleSchema.parse({ ...draft, ref: nextRef() });
-      return { ok: true, sale: put(id, { restaurantId: snapshot.restaurantId, sale, tried, takenBy: snapshot.isOwner ? 'owner' : 'staff', secretHash, state: { kind: 'waiting' } }) };
+      return { ok: true, sale: put(id, { restaurantId, sale, tried, takenBy, secretHash, state: { kind: 'waiting' } }) };
     });
-    askToPersist();
-    sendSoon();
-    return saved;
   } catch (error) {
     return failed(error instanceof StorageError ? error.message : 'Try again.');
   }

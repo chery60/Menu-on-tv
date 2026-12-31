@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { fakeLocks, keepSnapshot, newTab, order, payment } from './fixtures';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeLocks, keepSnapshot, newTab, order, payment, secret } from './fixtures';
 
 type Tab = Awaited<ReturnType<typeof newTab>>;
 type Line = 'up' | 'cut' | 'hangs';
@@ -14,6 +14,7 @@ const never = new Promise<never>(() => undefined);
 beforeEach(async () => {
   vi.useFakeTimers();
   localStorage.clear();
+  sessionStorage.clear();
   fakeLocks();
   keepSnapshot();
   line = 'up';
@@ -104,4 +105,93 @@ it('behaves as before without the menu, without the page, or when the storage is
   localStorage.clear();
   expect(await outcome(tab.orKeep(() => Promise.reject(cut), order('a')))).toBe('threw Failed to fetch');
   expect(kept()).toBe(0);
+});
+
+describe('a payment on its way', () => {
+  const sale = payment('k', [{ orderId: 'o12' }], { discount: { kind: 'percent', value: 10, reason: 'Regular' }, payments: [{ method: 'cash', paise: 10_800 }] });
+  const notes = (): readonly string[] => Object.keys(localStorage).filter((key) => key.startsWith('menuontv.paying.'));
+  /** The browser lets go of a page's locks when it is closed or reloaded. */
+  const close = (): void => fakeLocks();
+  const settled = (): Promise<unknown> => vi.advanceTimersByTimeAsync(0);
+
+  it('is noted before it goes, without a reference, and the note goes with the answer', async () => {
+    for (const answer of [{ status: 'ok' }, { status: 'error', message: 'Order 12 is already paid.' }]) {
+      let before: readonly string[] = [];
+      expect(await outcome(tab.orKeep(async () => {
+        before = notes();
+        return answer;
+      }, sale))).toEqual({ kept: false, result: answer });
+      expect([before, notes()]).toEqual([['menuontv.paying.k'], []]);
+    }
+    expect(await outcome(tab.orKeep(() => Promise.reject(Object.assign(new Error('Broke'), { digest: '1' })), sale))).toBe('threw Broke');
+    expect([notes(), kept(), localStorage.getItem('menuontv.counter.ref')]).toEqual([[], 0, null]);
+  });
+
+  it('is kept as tried, by whoever took it, when the page goes before an answer', async () => {
+    keepSnapshot({ isOwner: false });
+    void tab.orKeep(() => never, sale);
+    await settled();
+    close();
+    keepSnapshot({ isOwner: true });
+    const after = await newTab();
+    line = 'cut';
+    await outcome(after.catchUp());
+    expect(after.readSales().all).toEqual([{ id: 'k', restaurantId: 'r1', tried: true, takenBy: 'staff', state: { kind: 'waiting' }, sale: { ...sale, ref: expect.stringMatching(/^[A-Z]{3}-1$/) } }]);
+    expect(notes()).toEqual([]);
+  });
+
+  it('is left alone by other tabs, and by its own, for as long as its page waits', async () => {
+    const paying = tab.orKeep(() => new Promise((resolve) => setTimeout(resolve, 30_000, 'paid')), sale);
+    await settled();
+    const other = await newTab();
+    await Promise.all([other.catchUp(), tab.catchUp()]);
+    expect([notes().length, kept()]).toEqual([1, 0]);
+    expect(await outcome(paying)).toEqual({ kept: false, result: 'paid' });
+    expect([notes().length, kept()]).toEqual([0, 0]);
+  });
+
+  it('is picked up at once when its reply is lost and nobody waits any more, and once only after a retry', async () => {
+    expect(await outcome(tab.orKeep(() => Promise.reject(cut), sale))).toBe('threw Failed to fetch');
+    expect(notes()).toHaveLength(1);
+    await tab.catchUp();
+    expect([notes().length, tab.readSales().all.map(({ id }) => id)]).toEqual([0, ['k']]);
+    line = 'cut';
+    expect(await outcome(tab.orKeep(() => Promise.reject(cut), { ...sale, at: '2026-12-30T06:31:00.000Z' }))).toMatchObject({ kept: true, sale: { id: 'k' } });
+    expect([notes().length, kept()]).toEqual([0, 1]);
+  });
+
+  it('goes ahead when the note can’t be written, or the browser has no locks', async () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    expect(await outcome(tab.orKeep(async () => 'paid', sale))).toEqual({ kept: false, result: 'paid' });
+    full.mockRestore();
+    Object.assign(navigator, { locks: undefined });
+    expect(await outcome(tab.orKeep(async () => 'paid', sale))).toEqual({ kept: false, result: 'paid' });
+  });
+
+  it('keeps its note while there is no room for the sale, and one this version can’t read shows to an owner', async () => {
+    void tab.orKeep(() => never, sale);
+    await settled();
+    close();
+    localStorage.setItem('menuontv.paying.old', '{"restaurantId":"r1"}');
+    const set = Storage.prototype.setItem;
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (key === 'menuontv.sale.k') throw new DOMException('full', 'QuotaExceededError');
+      set.call(this, key, value);
+    });
+    await tab.catchUp();
+    expect([notes(), tab.readSales().unreadable]).toEqual([['menuontv.paying.k'], [{ id: 'old', text: '{"restaurantId":"r1"}' }]]);
+    full.mockRestore();
+    await tab.catchUp();
+    expect([notes().length, kept()]).toEqual([0, 1]);
+  });
+});
+
+it('an order whose page goes before an answer is still there after a reload, as one that may have been sent', async () => {
+  const draft = { cart: [{ itemId: 'coffee', name: 'Cold coffee', size: '', quantity: 1, note: '' }], service: 'takeaway' as const, tableId: '', pickupName: 'Asha', secret: secret('a') };
+  void tab.orKeep(() => tab.sendDraft(draft, () => never), order('a'));
+  await vi.advanceTimersByTimeAsync(0);
+  fakeLocks();
+  expect((await newTab()).readDraft()).toEqual({ ...draft, maybeSent: true });
 });

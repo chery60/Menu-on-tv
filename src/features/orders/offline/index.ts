@@ -53,6 +53,10 @@
  *                                            lock the dishes, and keep it with `saveSale(sale, { tried: true })`. `saveDraft` leaves it as it is.
  *                                            Leave Send on even when a locked dish has sold out: we give back the order we have, or say
  *                                            `notPlaced` and it can be changed. In a cut `orderSale` is null for such a dish, so it waits.
+ *   A payment                                is noted here before it goes and until it is answered. When the page is reloaded, closed or left
+ *                                            in between, or `orKeep` throws without an answer (it does while there is internet), it turns up in
+ *                                            `useSales()` within seconds as a waiting payment that was tried, with a slip, and is sent by
+ *                                            itself. So after such a throw don't ask for it again: say it is saved here and being sent.
  *   await hasOfflinePage()                   false: this device can't open the page for a cut.
  *
  * Printing: `billRows(amountSlip(snapshot, tab.orders, counterNow()))`, `paidSlip(snapshot, all, payment)`, and
