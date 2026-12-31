@@ -41,7 +41,7 @@ Guests waiting at the counter. Staff, who stop shouting numbers. The owner choos
 - *Hindi on:* the label and the two sentences are in Hindi under the English. Where both lines don't fit in both languages (Portrait, L-bar and Ticker), only how long it takes is said. Numbers stay 0 to 9, as on the guest's slip.
 
 **Call a number** (Orders)
-- *Place:* a quiet button beside New order, only when a TV shows ready numbers. With none, the page is as it is now. With ordering off it is the page's one action.
+- *Place:* a quiet button beside New order, only when a TV shows ready numbers. With none, the page is as it is now. With ordering off it is the page's one action for staff; for an owner that is "Turn on ordering".
 - *The sheet:* the number at the top, large; a keypad of our own under it with 56px keys, so the phone's keyboard doesn't cover the list; "Show on TV" in chilli. A computer's number keys and Enter work too. Letters and a fifth digit do nothing.
 - *On the TV now:* newest first, each with when it was called and "Collected". One of our orders says "Order", and what isn't paid. After Collected, "57 is off the TV." with Undo, since a tap in a rush lands on the wrong row.
 - *States:* none yet; a TV was turned off meanwhile; fifty up; no internet: "The TV can't get this until the internet is back." What was typed stays.
@@ -70,6 +70,7 @@ A switch on each TV and one with the ordering settings. Typed numbers: the numbe
 - **Never on the TV:** test orders, paid or unpaid state, or a wait older than 5 minutes when the TV has lost its internet.
 - **Not shown as a wait:** an order waiting for payment. The kitchen hasn't got it.
 - **Without internet at the counter,** "Call a number" says "The TV can't get this until the internet is back." It isn't kept for later: the guest will have gone.
+- **When no TV with ready numbers is on,** the sheet says "No TV with ready numbers is on right now. Turn it on, or call the number out." A number shows if the TV comes on within 15 minutes.
 - **Fifty** typed numbers at most at once.
 
 ## Not in this version

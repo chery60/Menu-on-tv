@@ -27,7 +27,7 @@ afterEach(cleanup);
 const button = (name: string | RegExp): HTMLElement => screen.getByRole('button', { name });
 const tap = (name: string | RegExp): Promise<void> => act(async () => void fireEvent.click(button(name)));
 const number = (): string => (screen.getByLabelText('Number') as HTMLInputElement).value;
-const props = (showing: readonly { number: number; readyAt: number; orderId: string | null }[] = []) => ({ showing, owed: { o12: 34_000 }, now: NOW, actions });
+const props = (showing: readonly { number: number; readyAt: number; orderId: string | null }[] = []) => ({ showing, owed: { o12: 34_000 }, now: NOW, isTvOn: true, actions });
 async function open(showing?: Parameters<typeof props>[0]) {
   const { rerender } = render(createElement(CallNumber, props(showing)));
   await tap('Call a number');
@@ -55,6 +55,19 @@ it('shows a number on the TV, says so, and is ready for the next', async () => {
   expect(actions.callNumberAction).toHaveBeenCalledWith(57);
   expect(screen.getByText('57 shows on the TV in a few seconds.')).toBeTruthy();
   expect(number()).toBe('');
+});
+
+it('says so when no TV that shows numbers is on, and promises nothing', async () => {
+  const { rerender } = render(createElement(CallNumber, { ...props(), isTvOn: false }));
+  await tap('Call a number');
+  expect(screen.getByText('No TV with ready numbers is on right now. Turn it on, or call the number out.')).toBeTruthy();
+  await tap('7');
+  await tap('Show on TV');
+  expect(screen.getByText('7 shows if the TV comes on within 15 minutes.')).toBeTruthy();
+  expect(screen.queryByText(/in a few seconds|On the TV now/)).toBeNull();
+  rerender(createElement(CallNumber, props()));
+  expect(screen.getByText('7 shows on the TV in a few seconds.')).toBeTruthy();
+  expect(screen.queryByText(/No TV with|if the TV comes on/)).toBeNull();
 });
 
 it('keeps the number and says why when there is no internet', async () => {
