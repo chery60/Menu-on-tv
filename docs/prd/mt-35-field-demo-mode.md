@@ -45,7 +45,7 @@ A MenuOnTV rep walks into a shop, builds a draft of the owner's own menu on the 
 - **A rep isn't one of the jobs in MT-118.** It is a mark on the person, checked with the draft's own mark. The permission table gets one column for it.
 - A number that already owns a restaurant, or works at one, can't receive a draft (one restaurant per account for now). The rep is told to hand over to another number.
 - Only reps see Demos, and every demo action checks the rep mark and that the draft is the rep's own, in `guard.ts`. A draft that was handed over is never a draft again.
-- **Deleting a draft** takes its menu, photos, promos, TVs and settings with it. Nothing in the app deletes a restaurant today, so this is new and works on drafts only.
+- **Deleting a draft** takes its menu, photos, promos, TVs, what they played (MT-31) and settings with it. Nothing in the app deletes a restaurant today, so this is new and works on drafts only.
 - In production, the owner's sign-in after the hand over needs the email or SMS provider, like every sign-in (MT-14). In development the code shows on the sign-in page, as now.
 
 ## Waiting on the founder (D2)

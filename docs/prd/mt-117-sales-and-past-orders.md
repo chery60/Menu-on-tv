@@ -23,7 +23,7 @@ No new tab. **Sales** (`/studio/sales`) opens from a card on Orders, from Bills 
 **2. Compared with before:** money kept, in rupees and percent, in words: "₹1,200 more than last Friday by this time (18%)."
 - A day is compared with the same day last week, a week with the week before, a month with the month before.
 - **Unfinished** ones are compared up to the same point: the same time, weekday or date. If the month before is too short, with all of it.
-- No percentage when the earlier figure is zero or less. No comparison at all if the earlier period began before the restaurant's first bill: "Not enough days yet to compare."
+- No percentage when either figure is zero or less. No comparison at all if the earlier period began before the restaurant's first bill: "Not enough days yet to compare."
 
 **3. What sells.** Each dish with how many and how much, most money first, its sizes under it. The first 10, then "Show all". Then the same by category. Both are before discounts, and add up to dishes sold. Combo and happy-hour prices are what the guest was charged, so they are not discounts.
 
@@ -71,7 +71,7 @@ The day's total is called **"Completed orders"**, never sales, and says why it c
 **The one new piece, a bar row** (`bar-rows.tsx`): text, a figure, and a 6px square bar on one baseline. The list itself is the chart, so a screen reader and an eye get the same words and there is no tooltip and no second table. Bars are ink. Only the one the sentence above names is chilli, and the sentence says it too, so colour is never alone. A bar is never shorter than 2px when there was a sale, and ₹0 has none. No chart library, no legend, no axis.
 
 **States**
-- **Nothing sold:** "No sales on Tuesday 29 December." The bar stays, and there are no empty lists. Today, before the first bill: "No sales yet today." and "Take an order" as a text link.
+- **Nothing sold:** "No sales on Tuesday 29 December." The bar stays, and there are no empty lists. Today, before the first bill: "No sales yet today." with "See yesterday" and "Take an order" as text links; a new week or month offers "See last week" or "See last month".
 - **Only money given back:** not empty. The figure is −₹120 in ink, never red, then the sum and how it was given back. What sells, busy and places are left out.
 - **A day's row shows billed and its page shows kept,** so a row with money given back says so: "₹0, ₹100 given back".
 - **Loading:** the period bar at once, grey blocks under it. **Error:** the sentence and "Try again", in the frame with the tabs.

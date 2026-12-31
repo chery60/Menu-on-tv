@@ -31,12 +31,12 @@ Owners and staff, signed in. Not a guest, and not a kitchen display.
 Taps from Orders: the order, Move, the table, the button. Four, or five for only one of several.
 
 - **After:** the sheet closes, and "3 orders are now at Table 5." sits above the lists, where a saved order says so today. A screen reader hears it, and the keyboard goes there.
-- **Someone was quicker:** the reason stays in the sheet with "Show what changed", as everywhere on Orders (MT-115).
-- **A paid order** has no button. A plain line says "Paid, so it stays at Table 4. Tell the kitchen where to take it." An order waiting to be sent from this device has none either.
+- **Someone was quicker:** the reason stays in the sheet, which shows the order where it is now, and staff pick again. No "Show what changed" button: that is for a total someone is about to take, and nothing is typed here.
+- **A paid order** has no button. A plain line says "Paid, so it stays at Table 4. If they moved, tell the kitchen where to take it." An order waiting to be sent from this device has none either.
 
 **Kitchen display:** "Table 5" takes Table 4's place at the same size, with "Was Table 4" on its own line under it, in ink and semibold, readable from where the cook stands. No colour and no flash: it is a fact for whoever carries the plate.
 
-**Guest's page:** the place line changes to "Table 5" and the sentence under it says the rest, in a hairline box that stays. It is a polite announcement, with no sound: the sound means food is ready.
+**Guest's page:** the place line changes to "Table 5" and the sentence under it says the rest, in a hairline box that stays. It is a polite announcement, with no sound: the sound means food is ready. "Order something else" goes away there: it would order for the table they left.
 
 **On a computer** the sheet is the same, with five tables across.
 
@@ -44,6 +44,7 @@ Taps from Orders: the order, Move, the table, the button. Four, or five for only
 The order's table, and the table it was first placed at, for "Was Table 4". Moving it back clears that. Its number, prices, time and where it was ordered stay, so reports (MT-117) and stock (MT-116) don't change.
 
 ## Rules and edge cases
+- **"Cancel waiting orders" at a table leaves out orders that were moved away from it.** It stops fake orders from that table's code, and staff know about an order they moved.
 - **Only unpaid orders at a table.** Not takeaway, cancelled, closed or test orders. A paid one says "Order 14 is paid, so it stays at Table 4. Tell the kitchen where to take it." When all of a table's orders move, its paid ones stay.
 - **Someone was quicker.** If an order was paid, cancelled or moved meanwhile, nothing moves, and staff see it as it is now. All the chosen orders move, or none.
 - **A payment sheet open for either table** can't take the wrong amount: nothing is taken and the new total shows.

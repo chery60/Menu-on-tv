@@ -1,0 +1,22 @@
+// Puts the café in DATA_DIR into a new database on the Postgres at QA_POSTGRES_URL, with the app's own migrations, and prints its address for NETLIFY_DB_URL.
+import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+const { Client } = createRequire(`${process.cwd()}/`)('pg');
+const name = `cafe_${Date.now()}`;
+const connect = async (address) => { const client = new Client({ connectionString: address }); await client.connect(); return client; };
+const admin = await connect(process.env.QA_POSTGRES_URL);
+await admin.query(`CREATE DATABASE ${name}`);
+await admin.end();
+const url = new URL(process.env.QA_POSTGRES_URL);
+url.pathname = `/${name}`;
+const db = await connect(url.href);
+const folder = 'netlify/database/migrations';
+for (const file of readdirSync(folder).filter((entry) => entry.endsWith('.sql')).sort()) await db.query(readFileSync(`${folder}/${file}`, 'utf8'));
+const read = (file) => JSON.parse(readFileSync(`${process.env.DATA_DIR}${file}.json`, 'utf8'));
+for (const document of ['accounts', 'menus', 'screens', 'promos', 'ordering']) await db.query('INSERT INTO documents (name, body) VALUES ($1, $2)', [document, JSON.stringify(read(document))]);
+const { orders, bills, payments } = read('orders');
+for (const { secretHash, order } of orders) await db.query('INSERT INTO orders (id, restaurant_id, secret_hash, business_day, number, placed_at, ended_at, tick_at, body) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [order.id, order.restaurantId, secretHash, order.businessDay, order.number, order.placedAt, order.endedAt, order.placedAt, JSON.stringify(order)]);
+for (const { key, bill } of bills) await db.query('INSERT INTO bills (id, restaurant_id, number, business_day, key, created_at, body) VALUES ($1, $2, $3, $4, $5, $6, $7)', [bill.id, bill.restaurantId, bill.number, bill.businessDay, key, bill.createdAt, JSON.stringify(bill)]);
+for (const { id, restaurantId, billId, kind, method, paise, businessDay, key, at } of payments) await db.query('INSERT INTO bill_payments (id, restaurant_id, bill_id, kind, method, paise, business_day, key, at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [id, restaurantId, billId, kind, method, paise, businessDay, key, at]);
+await db.end();
+console.log(url.href);

@@ -48,6 +48,8 @@ Today keeps what it has now (the live preview and the first-screen checklist) an
 - Two phones changing the same price: each save applies to the server's latest menu, and the last one wins (as in the editor).
 - Owners and staff both. Every action goes through `guard.ts` like every menu edit.
 - An offline TV plays its last bundle until it reconnects, as with sold out.
+- **A change comes at the next slide change in either zone.** The side zone's beat runs on every layout, so at the usual timing the TV takes a sold-out dish or a new price within 7 seconds (measured 1 January 2027: 1.7 to 6.8). If that page isn't up, guests see it when the page comes round. An owner who keeps each promo up for 10 to 15 seconds may wait a little longer than 10 seconds; closing that is a later fix.
+- **A new special doesn't wait its turn** in the side zone (Split, L-bar, Portrait). It comes up as soon as the TV hears of it, ending the slide that is on with the usual change, stays for at least one promo's length, and then the loop goes on by the clock, the same on every TV. This happens once, when it is picked: not when a TV starts, reloads or comes back after a cut. (Changed 1 January 2027: working out the moment in advance made a TV that heard late wait a whole pass, 40 seconds.)
 - The special plays before the automatic featured dishes (bestsellers, new, chef's picks), which keep playing after it. Only promos made in the promo studio (MT-26) replace them.
 
 ## Not in this version
