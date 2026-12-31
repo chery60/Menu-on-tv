@@ -1,10 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Promo as StudioPromo } from '@/features/promos/schema';
 import { mainSlides, sideLoop } from '@/features/screen/loop';
 import { applyEdit, emptyMenu } from './edit';
 import { sampleMenu } from './sample';
 import { menuEditSchema, menusFileSchema, type Menu, type MenuEdit } from './schema';
-import { featuredPromos, screenRestaurant } from './to-screen';
+import { featuredPromos, screenProfile, screenRestaurant } from './to-screen';
 
 const NOW = new Date('2026-10-19T10:00:00.000Z');
 const TODAY = '2026-10-19';
@@ -21,6 +22,13 @@ function ids() {
 function edit(menu: Menu, value: MenuEdit): Menu {
   return applyEdit(menu, menuEditSchema.parse(value), { today: TODAY, now: NOW, newId: ids() });
 }
+
+it('a preview is told about calories and allergens, so its pages split where the TV’s do', () => {
+  expect(screenProfile({ ...profile, fssai: true })).toEqual({ ...profile, fssai: true });
+  for (const page of ['page.tsx', 'tvs/page.tsx', 'menu/page.tsx']) {
+    expect(readFileSync(`src/app/studio/${page}`, 'utf8'), page).toMatch(/screenProfile\(restaurant\)/);
+  }
+});
 
 describe('screenRestaurant', () => {
   it('leaves out a category outside its daypart, so breakfast is gone by the afternoon', () => {

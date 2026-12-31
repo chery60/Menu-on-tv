@@ -3,7 +3,7 @@
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { getAccountsRepository } from '@/features/accounts/repository';
-import { DEFAULT_LOOK } from '@/features/accounts/schema';
+import { newScreenLook } from '@/features/accounts/schema';
 import { getScreensRepository, type ClaimResult } from '@/features/screens/repository';
 import { screenInputSchema } from '@/features/screens/schema';
 import { isPairingCode } from '@/features/screens/tokens';
@@ -75,8 +75,7 @@ export async function connectTvAction(_previous: ActionState, form: FormData): P
     if (screenId.data !== NEW_SCREEN) return CLAIM_MESSAGES[await screens.claimPairing(code, restaurant.id, screenId.data, now)];
 
     const count = (await screens.listScreens(restaurant.id)).length;
-    // The first TV plays the look picked while getting started (MT-34); later ones start on Split, Paper.
-    const { layout, theme } = (count === 0 && restaurant.look) || DEFAULT_LOOK;
+    const { layout, theme } = newScreenLook(restaurant.look, count);
     const screen = await screens.addScreen(restaurant.id, { name: count === 0 ? 'Counter TV' : `Screen ${count + 1}`, layout, theme, language: 'en' }, now);
     const claimed = await screens.claimPairing(code, restaurant.id, screen.id, now);
     if (claimed !== 'claimed') await screens.removeScreen(restaurant.id, screen.id);

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { requireRestaurant } from '@/features/accounts/session';
+import { screenProfile } from '@/features/menu/to-screen';
 import { MenuEditor } from '@/features/menu/components/menu-editor';
 import { canReadMenuPhotos } from '@/features/menu/photo-reader';
 import { getMenusRepository } from '@/features/menu/repository';
@@ -25,7 +26,7 @@ async function MenuContent() {
     <MenuEditor
       initialMenu={menu}
       clock={localClock(now, restaurant.outlets[0].timeZone)}
-      profile={{ name: restaurant.name, tagline: restaurant.tagline, fssai: restaurant.fssai }}
+      profile={screenProfile(restaurant)}
       previewScreen={first ? { name: first.name, layout: first.layout, theme: first.theme, language: first.language, timing: first.timing } : DEFAULT_PREVIEW}
       canReadPhotos={canReadMenuPhotos()}
     />

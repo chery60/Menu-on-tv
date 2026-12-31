@@ -9,6 +9,7 @@ import { OpenLater } from '@/components/owner/open-later';
 import { card, heading, kicker, quiet } from '@/components/owner/ui';
 import type { Restaurant } from '@/features/accounts/schema';
 import { requireRestaurant } from '@/features/accounts/session';
+import { screenProfile } from '@/features/menu/to-screen';
 import { MenuPreview } from '@/features/menu/components/menu-preview';
 import { PricesCard } from '@/features/menu/components/price-sheet';
 import { SoldOutCard } from '@/features/menu/components/sold-out-card';
@@ -66,7 +67,7 @@ async function TodayContent() {
   const hasTv = links.some((link) => link.lastSeenAt);
   const onAir = links.filter((link) => tvStatus(link.lastSeenAt, now.getTime()).online).length;
   const [first] = screens;
-  const profile = { name: restaurant.name, tagline: restaurant.tagline };
+  const profile = screenProfile(restaurant);
   const path = firstScreenPath({ dishes, look: restaurant.look, screen: first ?? null, hasTv, takesOrders });
   const place = isOwner ? path.place : 'none';
   const pathProps = {
