@@ -206,6 +206,15 @@ describe('the order being taken', () => {
       expect(readDraft()).toEqual({ ...draft, maybeSent: false });
     });
 
+    it('has no time limit until we say we don’t have it', async () => {
+      await expect(lost()).rejects.toThrow('Failed to fetch');
+      vi.advanceTimersByTime(3 * HOUR);
+      expect(readDraft()).toEqual({ ...draft, maybeSent: true });
+      await sendDraft(draft, async () => ({ status: 'error', notPlaced: true }));
+      vi.advanceTimersByTime(30 * 60_000);
+      expect(readDraft()).toBeNull();
+    });
+
     it('keeps what was typed while it waited for the answer', async () => {
       await sendDraft(draft, async () => {
         saveDraft({ ...draft, pickupName: 'Asha' });

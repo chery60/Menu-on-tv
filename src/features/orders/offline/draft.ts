@@ -48,14 +48,14 @@ export async function sendDraft(draft: OrderDraft, action: () => Promise<Counter
   return answer;
 }
 
-/** The order that was being taken here, or null: none, over 30 minutes old, another restaurant's, or from before this browser was signed out. */
+/** The order that was being taken here, or null: none, over 30 minutes old (never while it may have been sent), another restaurant's, or from before this browser was signed out. */
 export function readDraft(): DraftHere | null {
   const text = draftStore.read();
   const kept = parsed(keptSchema, text);
   const here = readSnapshot()?.restaurantId;
   // Without a menu on this device we don't know whose it is, and the tab is still the same.
   const isElsewhere = Boolean(kept?.restaurantId && here && kept.restaurantId !== here);
-  if (kept && !isElsewhere && kept.mark === forgottenMark() && Date.now() - kept.typedAt < KEPT_MS) return { ...kept.draft, maybeSent: kept.maybeSent };
+  if (kept && !isElsewhere && kept.mark === forgottenMark() && (kept.maybeSent || Date.now() - kept.typedAt < KEPT_MS)) return { ...kept.draft, maybeSent: kept.maybeSent };
   if (text !== null) clearDraft();
   return null;
 }
