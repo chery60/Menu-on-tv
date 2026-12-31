@@ -47,7 +47,18 @@ function Progress({ position }: { readonly position: SlideAt }) {
   return <span key={position.index} className="scr-progress" style={style} aria-hidden="true" />;
 }
 
-function Spotlight({ item, pairs, bilingual, fssai }: { readonly item: MenuItem; readonly pairs: readonly MenuItem[]; readonly bilingual: boolean; readonly fssai: boolean }) {
+/** Characters of a Spotlight name that stay on one line, in English and in Hindi. */
+const ONE_LINE_NAME = { en: 12, hi: 17 } as const;
+
+/** How many dishes fit under "Goes well with". Calories take room, and then each name of two lines takes one dish's place. */
+function pairsThatFit(item: MenuItem, bilingual: boolean, fssai: boolean): number {
+  if (!fssai) return 3;
+  const secondLines = [item.name.length > ONE_LINE_NAME.en, bilingual && (item.nameHi ?? '').length > ONE_LINE_NAME.hi].filter(Boolean).length;
+  return 3 - secondLines;
+}
+
+function Spotlight({ item, pairs: candidates, bilingual, fssai }: { readonly item: MenuItem; readonly pairs: readonly MenuItem[]; readonly bilingual: boolean; readonly fssai: boolean }) {
+  const pairs = candidates.slice(0, pairsThatFit(item, bilingual, fssai));
   return (
     <article className="scr-spotlight">
       <div className="scr-spotlight-art">
