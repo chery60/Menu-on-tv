@@ -101,6 +101,14 @@ export interface GuestOrderLine {
   readonly deal?: string;
 }
 
+export interface GuestUpi {
+  readonly id: string;
+  /** To copy: rupees and nothing else, like "340.00". */
+  readonly amount: string;
+  /** Opens the guest's UPI app with the amount filled in. Many iPhones don't open it, so the ID and the amount stay beside it. */
+  readonly link: string;
+}
+
 export interface GuestOrder {
   readonly version: string;
   readonly restaurant: string;
@@ -125,6 +133,13 @@ export interface GuestOrder {
   readonly readyAt: string | null;
   /** The web push public key, or null when push isn't set up: then only the open page rings. */
   readonly pushKey: string | null;
+  /** Paying by UPI (MT-93). Only on an order that can be paid now; we never know whether the guest did. */
+  readonly upi?: GuestUpi;
+  /**
+   * About when it will be ready, while the kitchen has it, from how long orders really take (MT-41). Past that time: "Taking
+   * a little longer than usual." Null when we can't say yet; not set when there is nothing to say.
+   */
+  readonly readyAround?: string | null;
 }
 
 export interface BoardLine {

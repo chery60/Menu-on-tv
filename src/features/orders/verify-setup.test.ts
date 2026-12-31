@@ -267,6 +267,7 @@ describe.each(STORES)('the setup, on %s', (store) => {
       billSlipAction: () => actions.billSlipAction(orderId),
       saveBillDetailsAction: () => actions.saveBillDetailsAction({ address: 'x', phone: '', footer: '' }),
       setStaffDiscountsAction: () => actions.setStaffDiscountsAction(true),
+      saveUpiAction: () => actions.saveUpiAction({ id: 'mine@bank', name: 'Mine' }),
     });
     const STAFF_TOO = ['pausePlaceAction', 'cancelWaitingAction', 'moveOrderAction', 'moveToTableAction', 'placeCounterOrderAction', 'changeOrderAction', 'takePaymentAction', 'billSlipAction'];
     async function targets() {

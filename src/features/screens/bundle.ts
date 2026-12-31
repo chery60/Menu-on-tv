@@ -15,6 +15,8 @@ export interface ScreenBundle {
   readonly timing: LoopTiming;
   readonly restaurant: Restaurant;
   readonly qrCodes: Readonly<Record<string, string>>;
+  /** The menu leaves room for ready numbers, which come by themselves (MT-40). In here so a TV without internet keeps the room too. */
+  readonly readyNumbers?: true;
   /**
    * When the server sent this copy, by the server's clock (epoch ms). Not part of the version: it only tells a TV,
    * after an offline reload, which of its saved copies (the page's own, the cached bundle) is newer.
@@ -26,7 +28,7 @@ const VERSION_LENGTH = 16;
 
 /** The restaurant passed in is already what guests should see: today's sold-out items marked, hidden ones gone. */
 export function buildBundle(screen: Screen, restaurant: Restaurant, qrCodes: Readonly<Record<string, string>>, servedAt?: number): ScreenBundle {
-  const content = { name: screen.name, layout: screen.layout, theme: screen.theme, language: screen.language, timing: screen.timing ?? DEFAULT_TIMING, restaurant, qrCodes };
+  const content = { name: screen.name, layout: screen.layout, theme: screen.theme, language: screen.language, timing: screen.timing ?? DEFAULT_TIMING, restaurant, qrCodes, ...(screen.readyNumbers ? { readyNumbers: true as const } : {}) };
   const version = createHash('sha256').update(JSON.stringify(content)).digest('hex').slice(0, VERSION_LENGTH);
   return { version, ...content, ...(servedAt === undefined ? {} : { servedAt }) };
 }

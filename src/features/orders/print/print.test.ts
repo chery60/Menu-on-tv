@@ -116,6 +116,14 @@ describe('what is on a slip', () => {
     expect(printed).not.toContain('Thank you.');
   });
 
+  it('has the QR code to pay with on the amount to pay, and never on a bill or once it is paid (MT-93)', () => {
+    const payLink = 'upi://pay?pa=name%40bank';
+    const code = (changes: Partial<BillSlip>) => billRows({ ...bill, payLink, ...changes }).filter((row) => row.kind === 'text' && row.qr);
+    expect(code({ number: null, payments: [] })).toEqual([{ kind: 'text', text: 'Scan to pay ₹48.60 by UPI', bold: true, qr: payLink }]);
+    for (const paid of [{}, { number: null, slip: 'KTP-2' }]) expect(code(paid)).toEqual([]);
+    expect(code({ number: null, payments: [], payLink: undefined })).toEqual([]);
+  });
+
   it('gives a cook the number, place, dishes and notes, and no price or name', () => {
     const [ticket] = makeBoard([chai]).tickets;
     const printed = words(ticketRows(ticket, ticket.lines, { added: true }));

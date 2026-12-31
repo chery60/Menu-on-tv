@@ -2,6 +2,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import type { Restaurant } from '@/features/accounts/schema';
+import { anyoneCanSignIn } from '@/features/accounts/send-code';
 import { getMenusRepository } from '@/features/menu/repository';
 import { generateToken, hashSecret } from '@/features/screens/tokens';
 import { tvStatus } from '@/features/screens/status';
@@ -53,7 +54,7 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
     requestOrigin(),
   ]);
   const on = displaysOn(ordering, checkIns, now.getTime());
-  const { mode, dineIn, takeaway, payFirst, startNumber, maxWaiting, testOrderDone, bill, staffDiscounts } = ordering;
+  const { mode, dineIn, takeaway, payFirst, startNumber, maxWaiting, testOrderDone, bill, staffDiscounts, upi, tellWait } = ordering;
   return {
     mode,
     dineIn,
@@ -63,6 +64,9 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
     maxWaiting,
     bill,
     staffDiscounts,
+    upi,
+    canSetUpi: !anyoneCanSignIn(),
+    tellWait,
     defaultPrepMinutes: DEFAULT_PREP_MINUTES,
     hasMenu: menu.categories.some((category) => category.items.some((item) => !item.hidden)),
     kitchenOn: on.length > 0,

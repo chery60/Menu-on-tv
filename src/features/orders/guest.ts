@@ -11,8 +11,9 @@ import { sharedRead } from '@/lib/shared-read';
 import { displaysOn } from './board';
 import type { GuestMenu, GuestOrder } from './contract';
 import { businessDay } from './day';
-import { closedMessage, guestMenu, guestOrder, readService, sourceIdOf, type GuestSource } from './guest-view';
+import { canPayByUpi, closedMessage, guestMenu, guestOrder, readService, sourceIdOf, type GuestSource } from './guest-view';
 import { cancelByGuest } from './lifecycle';
+import { freshReads, sharedReads, type LiveReads } from './live-reads';
 import { getOrderingRepository } from './ordering-repository';
 import type { PlaceOutcome, PlaceRequest } from './orders-repository';
 import { getOrdersRepository } from './orders-store';
@@ -22,6 +23,7 @@ import type { PushTarget } from './push-target';
 import { placedAs } from './same-order';
 import { isOver, orderSecretSchema, type Order, type PlaceOrderInput } from './schema';
 import type { Ordering } from './settings';
+import { averageMinutes, isInKitchen } from './wait';
 
 /** What a guest can do: see a menu from a QR code or a kiosk, order from it, and follow that order. */
 
@@ -120,7 +122,6 @@ interface OwnOrder {
 }
 
 type ReadRestaurant = (restaurantId: string) => Promise<Restaurant | null>;
-type ReadOpen = (restaurantId: string) => Promise<readonly Order[]>;
 
 const readRestaurant: ReadRestaurant = (restaurantId) => getAccountsRepository().restaurant(restaurantId);
 
@@ -136,16 +137,17 @@ async function findOwnOrder(secret: string, now: Date, restaurantOf = readRestau
   return expired ? null : { secretHash, order, restaurant };
 }
 
-const readOpen = (now: Date): ReadOpen => (restaurantId) => getOrdersRepository().open(restaurantId, now);
-
-async function toGuestOrder({ order, restaurant }: Pick<OwnOrder, 'order' | 'restaurant'>, openOf: ReadOpen): Promise<GuestOrder> {
-  const open = order.state === 'placed' ? await openOf(restaurant.id) : [];
-  return guestOrder(restaurant.name, order, open, pushPublicKey());
+/** Asks only for what this order's page shows. */
+async function toGuestOrder({ order, restaurant }: Pick<OwnOrder, 'order' | 'restaurant'>, read: LiveReads, now: Date): Promise<GuestOrder> {
+  const cooking = isInKitchen(order);
+  const [open, finished, ordering] = await Promise.all([cooking ? read.open(restaurant.id) : [], cooking ? read.finished(restaurant.id) : [], cooking || canPayByUpi(order) ? read.ordering(restaurant.id) : null]);
+  const averageNow = ordering?.tellWait ? averageMinutes([...open, ...finished], now) : undefined;
+  return guestOrder(restaurant.name, order, open, pushPublicKey(), ordering && { upi: ordering.upi, timeZone: timeZoneOf(restaurant), averageMinutes: averageNow });
 }
 
 export async function loadGuestOrder(secret: string, now: Date): Promise<GuestOrder | null> {
   const own = await findOwnOrder(secret, now);
-  return own ? toGuestOrder(own, readOpen(now)) : null;
+  return own ? toGuestOrder(own, freshReads(now), now) : null;
 }
 
 /** How long the live pages of one restaurant share what they read about it. Shorter than the time between two checks. */
@@ -155,7 +157,7 @@ const SHARE_MS = 1_000;
 export async function guestOrderVersion(secret: string, now: Date): Promise<string | null> {
   const own = await findOwnOrder(secret, now, (id) => sharedRead(`restaurant/${id}`, SHARE_MS, () => readRestaurant(id)));
   if (!own) return null;
-  return (await toGuestOrder(own, (id) => sharedRead(`open-orders/${id}`, SHARE_MS, () => readOpen(now)(id)))).version;
+  return (await toGuestOrder(own, sharedReads(now), now)).version;
 }
 
 export async function cancelGuestOrder(secret: string, now: Date): Promise<GuestOrder | null> {
@@ -163,7 +165,7 @@ export async function cancelGuestOrder(secret: string, now: Date): Promise<Guest
   if (!own) return null;
   const [cancelled] = await getOrdersRepository().change(own.restaurant.id, [own.order.id], (order) => cancelByGuest(order, now), now);
   stockFollows(own.restaurant, [own.order.id]);
-  return cancelled ? toGuestOrder({ order: cancelled.after, restaurant: own.restaurant }, readOpen(now)) : null;
+  return cancelled ? toGuestOrder({ order: cancelled.after, restaurant: own.restaurant }, freshReads(now), now) : null;
 }
 
 /** Starts or stops the ready alert for one order. Null for a dead link; false when the order is already over. */
