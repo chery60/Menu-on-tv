@@ -27,10 +27,13 @@ export async function salesFile(restaurant: Restaurant, asked: SalesAsked, now: 
   const { timeZone } = restaurant.outlets[0];
   const { by, from, to } = readAsked(asked, now, timeZone);
   const orders = getOrdersRepository();
-  const [{ bills, payments }, slips] = await Promise.all([orders.sales(restaurant.id, { from, to, paymentsFrom: from }), orders.slips(restaurant.id, from, to)]);
+  const { bills, payments } = await orders.sales(restaurant.id, { from, to, paymentsFrom: from });
   const refunds = payments.filter((payment) => payment.kind === 'refund');
   const known = new Set(bills.map((bill) => bill.id));
   const earlier = await orders.billsById(restaurant.id, [...new Set(refunds.map((refund) => refund.billId))].filter((id) => !known.has(id)));
+  // A refund can be for a bill from long before.
+  const oldest = earlier.reduce((day, bill) => (bill.businessDay < day ? bill.businessDay : day), from);
+  const slips = await orders.slips(restaurant.id, oldest, to);
   const billOf = new Map([...bills, ...earlier].map((bill) => [bill.id, withSlip(bill, slips)]));
   const paidFor = Map.groupBy(payments.filter((payment) => payment.kind === 'payment'), (payment) => payment.billId);
   const timeOf = timeReader(timeZone);

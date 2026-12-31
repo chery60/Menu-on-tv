@@ -7,6 +7,7 @@ import { offlineSaleSchema } from './offline-contract';
 import { recordSale } from './offline-sales';
 import type { MovedPayment, SalesRead, SoldBill } from './orders-repository';
 import { getOrdersRepository } from './orders-store';
+import { salesFile } from './sales-file';
 import { addUp, loadSales, readAsked } from './sales-report';
 import type { SalesPeriod, SalesReport } from './sales-report-contract';
 import { generateToken } from '@/features/screens/tokens';
@@ -268,6 +269,23 @@ describe.each(STORES)('sales, on %s', (store) => {
     const column = (index: number): number => data.reduce((total, row) => total + Math.round(Number(row[index]) * 100), 0);
     expect([column(10), column(11), column(12)]).toEqual([takings.byMethod.cash, takings.byMethod.upi, takings.byMethod.card]);
     expect(data.filter((row) => row[3] === 'Bill')).toHaveLength(billCount);
+  });
+
+  it('stay whole once the month’s orders are deleted, with the slip a bill’s order alone kept until then', async () => {
+    const paid = await order('dosa');
+    await pay([paid]);
+    await getOrdersRepository().change(cafe.id, [paid.id], (current) => ({ ...current, payment: current.payment && { ...current.payment, slip: 'KTP-9' } }), now());
+    setClock('2027-01-20T08:00:00Z');
+    await tap(cafe.kitchen, { type: 'refunded', orderId: paid.id, amountPaise: paid.totalPaise, method: 'cash' });
+    // The bill is older than the range and the 8 days before it.
+    expect((await rows('?by=day&on=2027-01-20'))[1].at(-1)).toBe('KTP-9');
+    const december = await sales('month', '2026-12-29');
+    setClock('2027-02-20T08:00:00Z');
+    await getOrdersRepository().sweep(now());
+    expect(await getOrdersRepository().finished(cafe.id, new Date(0), ['completed', 'closed'], null, now())).toEqual([]);
+    expect(await sales('month', '2026-12-29')).toEqual({ ...december, today: '2027-02-20' });
+    // Straight from the reader: the owner's session is over by then.
+    expect((await salesFile(cafe.restaurant, { by: 'month', on: '2026-12-29' }, now())).content).toContain('"1 × Masala dosa",120,0,120,120,0,0,');
   });
 
   it('keep a name that looks like a formula as text', async () => {
