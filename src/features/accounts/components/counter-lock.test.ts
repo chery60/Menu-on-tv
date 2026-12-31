@@ -31,10 +31,12 @@ function Page({ sheet = false, held = false, isIn = true }: { readonly sheet?: b
   );
 }
 const tap = (name: string | RegExp): void => void fireEvent.click(screen.getByRole('button', { name }));
+/** A digit by its text: looking through every role for each is slow. */
+const press = (digit: string): void => void fireEvent.click(screen.getByText(digit, { selector: 'button' }));
 const locked = (): boolean => screen.queryByRole('dialog', { name: 'Who’s here?' }) !== null;
 const comeIn = async (name: RegExp): Promise<void> => {
   tap(name);
-  ['4', '0', '7', '2'].forEach(tap);
+  ['4', '0', '7', '2'].forEach(press);
   await act(async () => undefined);
 };
 

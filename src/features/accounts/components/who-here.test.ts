@@ -14,6 +14,8 @@ const show = (answer: () => Promise<PinAnswer>, onPickOwn = vi.fn(async (): Prom
   return onPin;
 };
 const tap = (name: string | RegExp): void => void fireEvent.click(screen.getByRole('button', { name }));
+/** A digit by its text: looking through every role for each is slow. */
+const press = (digit: string): void => void fireEvent.click(screen.getByText(digit, { selector: 'button' }));
 
 afterEach(cleanup);
 
@@ -21,7 +23,7 @@ describe('Who’s here?', () => {
   it('sends the PIN with the fourth digit, and never shows a digit that was typed', async () => {
     const onPin = show(async () => ({ status: 'wrong', oneLeft: false }));
     tap(/^Ravi/);
-    ['4', '0', '7'].forEach(tap);
+    ['4', '0', '7'].forEach(press);
     expect(onPin).not.toHaveBeenCalled();
     expect(screen.getByText('3 of 4 digits.')).toBeTruthy();
     tap('2');
@@ -40,7 +42,7 @@ describe('Who’s here?', () => {
   it('takes the pad away while a PIN is locked, and says until when', async () => {
     show(async () => ({ status: 'locked', until: '4:15 pm' }));
     tap(/^Ravi/);
-    ['1', '1', '2', '2'].forEach(tap);
+    ['1', '1', '2', '2'].forEach(press);
     expect(await screen.findByText('Locked until 4:15 pm.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '1' })).toBeNull();
   });
@@ -49,7 +51,7 @@ describe('Who’s here?', () => {
     show(() => Promise.reject(new Error('offline')));
     expect(screen.getByRole('button', { name: /^Deepak/ }).hasAttribute('disabled')).toBe(true);
     tap(/^Ravi/);
-    ['1', '1', '2', '2'].forEach(tap);
+    ['1', '1', '2', '2'].forEach(press);
     expect(await screen.findByText('We got no answer. Check the internet, then try again.')).toBeTruthy();
   });
 
@@ -57,14 +59,14 @@ describe('Who’s here?', () => {
     const onPickOwn = vi.fn(async (): Promise<string | null> => '1234 is too easy to guess.');
     show(async () => ({ status: 'pick-own' }), onPickOwn);
     tap(/^Ravi/);
-    ['4', '0', '7', '2'].forEach(tap);
+    ['4', '0', '7', '2'].forEach(press);
     expect(await screen.findByText(/^Pick four digits/)).toBeTruthy();
-    ['1', '2', '3', '4'].forEach(tap);
+    ['1', '2', '3', '4'].forEach(press);
     expect(screen.getByText('Type it once more.')).toBeTruthy();
-    ['1', '2', '3', '5'].forEach(tap);
+    ['1', '2', '3', '5'].forEach(press);
     expect(screen.getByText('Those two weren’t the same. Pick one again.')).toBeTruthy();
     expect(onPickOwn).not.toHaveBeenCalled();
-    ['1', '2', '3', '4', '1', '2', '3', '4'].forEach(tap);
+    ['1', '2', '3', '4', '1', '2', '3', '4'].forEach(press);
     expect(await screen.findByText('1234 is too easy to guess.')).toBeTruthy();
     expect(onPickOwn).toHaveBeenCalledExactlyOnceWith('a', '1234');
   });
