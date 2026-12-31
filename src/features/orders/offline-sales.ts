@@ -72,12 +72,15 @@ async function recordOrder(restaurant: Restaurant, sale: OfflineOrder, soldAt: D
   const order = (await orders.bySecret(hashSecret(sale.secret), now)) ?? (await placeSold(restaurant, sale, soldAt, now));
   if (order.restaurantId !== restaurant.id) throw new OrderingError(NOT_YOURS);
   if (sale.cancelled && order.state !== 'cancelled' && order.state !== 'closed') throw new OrderingError(`Order ${order.number} was sent before it was cancelled here. Cancel it in Orders.`);
-  if (sale.told && order.state === 'placed') {
+  if (sale.told && isUntouched(order)) {
     // The live page's order had reached us after all, and the kitchen was told by hand: it isn't cooked twice.
-    await orders.change(restaurant.id, [order.id], (current) => (current.state === 'placed' ? served(restaurant, current, soldAt, now) : current), now);
+    await orders.change(restaurant.id, [order.id], (current) => (isUntouched(current) ? served(restaurant, current, soldAt, now) : current), now);
   }
   return { orderId: order.id, number: order.number, servedUntold: order.servedUntold === true };
 }
+
+/** Nobody started it, even if the clock has closed it unpaid since. */
+const isUntouched = (order: Order): boolean => order.state === 'placed' || (order.state === 'closed' && order.paidAt === null && !order.startedAt);
 
 async function placeSold(restaurant: Restaurant, sale: OfflineOrder, soldAt: Date, now: Date): Promise<Order> {
   const [ordering, menu, promos] = await Promise.all([getOrderingRepository().get(restaurant.id), getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id)]);

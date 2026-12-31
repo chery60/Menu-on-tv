@@ -175,6 +175,18 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(await stored(orders[2].id)).toEqual(orders[2]);
     });
 
+    it('the live page had sent with Pay first on is served and still to pay, though the clock closed it before the kitchen’s word came', async () => {
+      await changeOrdering(cafe, { payFirst: true });
+      const input = cart(dishes('dosa'), { service: 'takeaway' });
+      const order = await placeCounterOrder(cafe.restaurant, input, new Date());
+      pass(30);
+      expect((await stored(order.id)).state).toBe('closed');
+      expect(await send(sale('dosa', { secret: input.secret, minutesAgo: 30 }))).toMatchObject({ status: 200, data: { orderId: order.id } });
+      expect(await stored(order.id)).toMatchObject({ state: 'completed', reason: null, paidAt: null });
+      expect((await snapshot()).unpaid).toMatchObject([{ orderId: order.id, awaitingPayment: false }]);
+      expect((await send(payment([{ secret: input.secret }], 12_000, { minutesAgo: 10 }))).status).toBe(200);
+    });
+
     it('cancelled on the device leaves a trace, never rings and can’t be paid', async () => {
       const made = sale('dosa', { told: false, cancelled: true });
       const sent = await send(made);
