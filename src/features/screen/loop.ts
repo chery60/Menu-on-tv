@@ -1,8 +1,10 @@
+import { factsLines } from './fssai';
 import type { LayoutId, LocalAd, MenuCategory, MenuItem, Promo, Restaurant } from './types';
 
 /**
  * The screen loop. Pure functions only: the player passes in the wall-clock time, so every TV
- * in a shop shows the same slide at the same moment without talking to each other.
+ * in a shop shows the same slide at the same moment without talking to each other. The side zone
+ * counts from today's special when one is set (sideLoopStart); everything else counts from the clock's zero.
  * Timings follow docs/screen-design.md.
  */
 
@@ -52,8 +54,8 @@ export interface SlideAt {
 export const BILINGUAL_ROW_WEIGHT = 1.9;
 /** The calorie and allergen line under a dish (MT-29): 2.1cqmin type on a 5.2cqmin row, about half a row. */
 export const FSSAI_LINE_ROWS = 0.5;
-/** The FSSAI footer band: one line of 1.9cqmin mono, two on Portrait, where the reference line wraps. */
-export const FSSAI_FOOTER_ROWS = { landscape: 1, portrait: 1.5 } as const;
+/** The FSSAI footer band, with its gap under the time bar: the allergen key over the reference line, which takes two lines on Portrait. */
+export const FSSAI_FOOTER_ROWS = { landscape: 1.5, portrait: 2 } as const;
 /** A category heading is taller than an item row: the title plus its gap. */
 export const HEADING_ROWS = 1.7;
 /** The most a row may grow when a page has room to spare. */
@@ -83,9 +85,9 @@ export const SIZE_ROW_WEIGHT = 0.8;
 /** Standard rows one item takes: a two-line bilingual name, or stacked sizes, whichever is taller. */
 export function itemRows(item: MenuItem, rowWeight = 1): number {
   const sizes = item.sizes?.length ?? 1;
-  // The calorie and allergen line sits under the name, so it adds to the name's side, not to stacked prices.
-  const label = item.kcal !== undefined || (item.allergens?.length ?? 0) > 0 ? FSSAI_LINE_ROWS : 0;
-  return Math.max(rowWeight + label, 1 + SIZE_ROW_WEIGHT * (sizes - 1));
+  // The calorie and allergen line runs under the name and the prices, so it adds to whichever is taller.
+  const label = FSSAI_LINE_ROWS * factsLines(item);
+  return Math.max(rowWeight, 1 + SIZE_ROW_WEIGHT * (sizes - 1)) + label;
 }
 
 /**
@@ -149,13 +151,40 @@ function fillPages(categories: readonly MenuCategory[], frame: MenuFrame, rowWei
   return pages;
 }
 
+/** Whether dishes under one heading fit a page, running from one column into the next as the TV lays them out. */
+function fitsPage(items: readonly MenuItem[], frame: MenuFrame, rowWeight: number): boolean {
+  let columns = 1;
+  let used = HEADING_ROWS;
+  for (const item of items) {
+    const rows = itemRows(item, rowWeight);
+    if (used + rows > frame.rows) {
+      columns += 1;
+      used = 0;
+    }
+    used += rows;
+  }
+  return columns <= frame.columns;
+}
+
+/** A category too long for a page of its own, in as few even parts as fit, each under the same heading. Any other stays whole. */
+function splitCategory(category: MenuCategory, frame: MenuFrame, rowWeight: number): readonly MenuCategory[] {
+  const { items } = category;
+  for (let parts = 1; ; parts += 1) {
+    const from = (part: number): number => Math.ceil((part * items.length) / parts);
+    const split = Array.from({ length: parts }, (_, part) => items.slice(from(part), from(part + 1)));
+    if (parts < items.length && !split.every((part) => fitsPage(part, frame, rowWeight))) continue;
+    return split.map((part, index) => ({ ...category, id: index === 0 ? category.id : `${category.id}-${index + 1}`, items: part }));
+  }
+}
+
 const LIMIT_STEP = 0.5;
 
 /**
  * Splits categories into pages of whole categories so that no column on any page holds more rows
- * than the frame allows. Uses as few pages as possible, then evens them out so no page is nearly empty.
+ * than the frame allows; a category longer than a page runs over several. Uses as few pages as possible, then evens them out so no page is nearly empty.
  */
-export function paginateMenu(categories: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): readonly (readonly MenuCategory[])[] {
+export function paginateMenu(menu: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): readonly (readonly MenuCategory[])[] {
+  const categories = menu.flatMap((category) => splitCategory(category, frame, rowWeight));
   let best = fillPages(categories, frame, rowWeight, frame.rows);
   if (best.length <= 1) return best.length > 0 ? best : [[]];
   for (let limit = frame.rows - LIMIT_STEP; limit >= LIMIT_STEP; limit -= LIMIT_STEP) {
@@ -253,6 +282,22 @@ export function sideLoop(restaurant: Restaurant, timing: LoopTiming = DEFAULT_TI
   return canAllEnd ? [...slides, { ...welcome, fallback: true }] : slides;
 }
 
+/** Time for a changed bundle to reach the TVs: the live stream checks for a new version every 2 s, then the TV fetches it. */
+export const SPECIAL_LEAD_MS = 3_000;
+
+/**
+ * When the side zone's loop starts, in wall-clock milliseconds. Every side slide lasts one promo beat, so the side zone
+ * changes on the same beat on every TV whatever plays. With today's special set, the loop counts from the first beat at
+ * least SPECIAL_LEAD_MS after it was set: the special, the loop's first slide, comes up then on every TV on the link,
+ * once the new bundle has landed, instead of waiting for the loop to come round (MT-25). A TV swaps bundles only between
+ * slides, so counting from the moment itself would join the special mid-slide or miss it.
+ */
+export function sideLoopStart(restaurant: Restaurant, timing: LoopTiming = DEFAULT_TIMING): number {
+  if (restaurant.specialSetAt === undefined) return 0;
+  const beat = durations(timing).promo;
+  return Math.ceil((restaurant.specialSetAt + SPECIAL_LEAD_MS) / beat) * beat;
+}
+
 export function loopLength(slides: readonly Slide[]): number {
   return slides.reduce((total, slide) => total + slide.durationMs, 0);
 }
@@ -271,12 +316,12 @@ export function liveSlides(slides: readonly Slide[], nowMs: number): readonly Sl
   return fallback.length > 0 ? fallback : slides;
 }
 
-/** Which slide is on screen at wall-clock time `nowMs`. Deterministic, so screens stay in sync. */
-export function slideAt(slides: readonly Slide[], nowMs: number): SlideAt {
+/** Which slide is on screen at wall-clock time `nowMs` in a loop counted from `startMs`. Deterministic, so screens stay in sync. */
+export function slideAt(slides: readonly Slide[], nowMs: number, startMs = 0): SlideAt {
   if (slides.length === 0) throw new Error('A screen loop needs at least one slide.');
   const playing = liveSlides(slides, Math.floor(nowMs));
   const total = loopLength(playing);
-  const position = ((Math.floor(nowMs) % total) + total) % total;
+  const position = (((Math.floor(nowMs) - startMs) % total) + total) % total;
   let start = 0;
   for (let index = 0; index < playing.length; index += 1) {
     const slide = playing[index];

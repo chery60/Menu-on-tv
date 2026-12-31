@@ -1,25 +1,12 @@
 import { z } from 'zod';
 import { BADGE_IDS } from '@/features/screen/types';
+import { ALLERGENS } from './allergens';
 import { daypartSchema } from './dayparts';
 import { MAX_PAISE } from './money';
 
 /** The menu as data (ADR-003): categories and items with prices in paise, diet marks, calories and allergens. */
 
-/** The allergens FSSAI's labelling and display rules ask food businesses to declare. */
-export const ALLERGENS = ['gluten', 'crustacean', 'milk', 'egg', 'fish', 'peanut', 'tree-nut', 'soy', 'sulphite'] as const;
-export type Allergen = (typeof ALLERGENS)[number];
-
-export const ALLERGEN_LABELS: Readonly<Record<Allergen, string>> = {
-  gluten: 'Gluten',
-  crustacean: 'Crustaceans',
-  milk: 'Milk',
-  egg: 'Egg',
-  fish: 'Fish',
-  peanut: 'Peanuts',
-  'tree-nut': 'Tree nuts',
-  soy: 'Soy',
-  sulphite: 'Sulphite',
-};
+export { ALLERGEN_LABELS, ALLERGENS, type Allergen } from './allergens';
 
 export const MENU_LIMITS = {
   categories: 30,
@@ -75,8 +62,11 @@ export const categorySchema = z.object({
 export const menuSchema = z.object({
   updatedAt: z.string(),
   categories: z.array(categorySchema).max(MENU_LIMITS.categories),
-  /** Today's special: one dish, for the day it was set on. Menus saved before MT-25 have none. */
-  special: z.object({ itemId: id, on: day }).nullable().optional(),
+  /**
+   * Today's special: one dish, for the day it was set on, and the moment it was set, which TVs count their side zone from
+   * so it comes up within seconds. Menus saved before MT-25 have none; specials set before that moment was kept have no `setAt`.
+   */
+  special: z.object({ itemId: id, on: day, setAt: z.iso.datetime().optional() }).nullable().optional(),
 });
 
 export const menusFileSchema = z.object({

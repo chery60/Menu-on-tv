@@ -10,7 +10,7 @@ import { closeSheet, Sheet } from '@/features/menu/components/sheet';
 import { SpecialPicker } from '@/features/menu/components/special-card';
 import type { Menu, MenuEdit } from '@/features/menu/schema';
 import type { LocalClock } from '@/lib/local-date';
-import type { Promo } from '../schema';
+import { PROMO_LIMITS, type Promo } from '../schema';
 import { promoStatus } from '../status';
 import { draftFrom, emptyDraft, priceText, promoSummary, statusLabel, TEMPLATES, type PromoDraft, type StatusTone, type TemplateChoice } from './promo-form';
 import { PromoEditor } from './promo-editor';
@@ -55,6 +55,7 @@ function TemplateGrid({ onPick }: { readonly onPick: (template: TemplateChoice) 
 /** The Promos page's list and sheets (MT-26). Owners make, edit, pause and remove; staff read. */
 export function PromosStudio({ menu, clock, promos, isOwner, onSave, onPause, onRemove, onSaveMenu }: PromosStudioProps) {
   const router = useRouter();
+  const isFull = promos.length >= PROMO_LIMITS.perRestaurant;
   const [open, setOpen] = useState<Open>(null);
   const [notice, setNotice] = useState<{ readonly kind: 'ok' | 'error'; readonly text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -88,17 +89,9 @@ export function PromosStudio({ menu, clock, promos, isOwner, onSave, onPause, on
 
   return (
     <section aria-labelledby="promos-title" className={card}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="promos-title" className={heading}>
-          Your promos.
-        </h2>
-        {isOwner && promos.length > 0 ? (
-          <button type="button" className={primary} onClick={() => setOpen({ kind: 'templates' })} disabled={promos.length >= 20}>
-            <Plus className="size-4" aria-hidden="true" />
-            New promo
-          </button>
-        ) : null}
-      </div>
+      <h2 id="promos-title" className={heading}>
+        Your promos.
+      </h2>
 
       {notice ? (
         <p role={notice.kind === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm font-semibold ${notice.kind === 'error' ? 'text-masala' : 'text-chutney-deep'}`}>
@@ -154,6 +147,15 @@ export function PromosStudio({ menu, clock, promos, isOwner, onSave, onPause, on
               );
             })}
           </ul>
+          {isOwner ? (
+            <div className="mt-5">
+              <button type="button" className={`${primary} w-full sm:w-auto`} onClick={() => setOpen({ kind: 'templates' })} disabled={isFull}>
+                <Plus className="size-4" aria-hidden="true" />
+                New promo
+              </button>
+              {isFull ? <p className={`${hint} mt-2`}>That’s {PROMO_LIMITS.perRestaurant} promos, the most there is room for. Remove one to add another.</p> : null}
+            </div>
+          ) : null}
         </>
       )}
 
