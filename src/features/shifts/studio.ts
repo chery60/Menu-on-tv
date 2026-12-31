@@ -65,7 +65,7 @@ async function toDrawer(restaurant: Restaurant, shift: Shift | null, show: ShowW
   const end = shift && endOf(shift);
   const before: BeforeStart = { leftPaise: end?.paise ?? null, cashSince };
   if (!shift || !count || end) return { status: 'none', ...before, last: result };
-  return { status: 'counted', ...before, shiftId: shift.id, countedAt: count.at, count: count.turn, startPaise: shift.startPaise, countedPaise: count.paise, canCountAgain: count.turn === 1, result };
+  return { status: 'counted', ...before, shiftId: shift.id, startedAt: shift.startedAt, countedAt: count.at, count: count.turn, startPaise: shift.startPaise, countedPaise: count.paise, canCountAgain: count.turn === 1, result };
 }
 
 /** Null when there is no such shift, it isn't counted yet, or it is someone else's and this person doesn't see every one. */

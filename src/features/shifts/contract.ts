@@ -66,6 +66,7 @@ export interface OpenShift {
 export interface CountedShift extends BeforeStart {
   readonly status: 'counted';
   readonly shiftId: string;
+  readonly startedAt: string;
   readonly countedAt: string;
   /** The count to name in `CountAgain` and `EndShift`. */
   readonly count: 1 | 2;

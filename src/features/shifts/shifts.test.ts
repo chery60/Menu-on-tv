@@ -331,7 +331,7 @@ describe.each(STORES)('shifts, on %s', (store) => {
     await worked(count(470));
     await as(ravi, async () => {
       const theirs = await counted();
-      expect(theirs).toMatchObject({ result: null, countedPaise: 47_000 });
+      expect(theirs).toMatchObject({ result: null, startedAt: expect.any(String), countedPaise: 47_000 });
       expect(JSON.stringify(theirs)).not.toMatch(/expected|48000/i);
       expect(await loadShift(await access(), shiftId)).toBeNull();
       expect(await loadShifts(await access(), null)).toBeNull();
