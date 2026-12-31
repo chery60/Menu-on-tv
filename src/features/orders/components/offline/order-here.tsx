@@ -24,7 +24,10 @@ export function OrderHere({ menu, wasSent }: { readonly menu: CounterMenu; reado
   const panel = useRef<HTMLDivElement>(null);
   const priced = priceCart(cart, menu);
   const missing = missingFrom(typed, priced.blocked);
-  useEffect(() => window.scrollTo({ top: 0, behavior: 'instant' }), []);
+  useEffect(() => {
+    // In braces: newer browsers give back a promise, which React would take for a clean-up.
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
 
   const save = (thenPay: boolean): void =>
     run(async (): Promise<CounterState> => {

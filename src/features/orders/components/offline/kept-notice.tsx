@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Feedback, primary, quiet } from '@/components/owner/ui';
+import { Feedback, primary, quiet, textLink } from '@/components/owner/ui';
 import { paidSlip, useSales, useSnapshot, type KeptSale } from '../../offline';
 import { billRows } from '../../print/slip';
 import { rupees } from '../guest/cart';
@@ -44,19 +44,20 @@ export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: K
   // The button that was tapped is gone: carry on from here, and have this read out.
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
-    root.current?.focus();
+    root.current?.focus({ preventScroll: true });
   }, [reference]);
   const slip = kept?.sale.kind === 'payment' && snapshot ? paidSlip(snapshot, all, kept.sale) : null;
   const isAsking = kept !== null && asksKitchen(kept);
-  const isDone = kept?.sale.kind === 'order' && !isAsking;
+  // Takeaway pays before it leaves; a table goes on ordering.
+  const isPayNext = payId !== null && !isAsking && kept?.sale.kind === 'order' && !kept.sale.table;
   return (
     <section ref={root} tabIndex={-1} aria-labelledby="kept-title" className="border border-night bg-page p-5 outline-offset-2 sm:p-7">
-      <h2 id="kept-title" className="font-display text-[1.7rem] leading-tight">
+      <h1 id="kept-title" className="font-display text-[1.7rem] leading-tight">
         {kept ? titleOf(kept) : `${reference} isn’t waiting here any more.`}
-      </h2>
+      </h1>
       <p className="mt-1">{kept ? detailOf(kept) : 'It is in Orders and Bills.'}</p>
       {changePaise > 0 ? <p className="mt-3 text-xl font-bold">Give {rupees(changePaise)} change.</p> : null}
-      {isDone && kept.state.kind === 'waiting' ? (
+      {kept?.sale.kind === 'order' && !isAsking && kept.state.kind === 'waiting' ? (
         <p className="mt-3 flex items-center gap-2.5 font-semibold">
           <Mark tone="chutney" /> The kitchen has it.
         </p>
@@ -67,28 +68,28 @@ export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: K
           <TellKitchen kept={kept} isNext />
         </div>
       ) : null}
-      <div className="mt-2 grid gap-2">
+      <div className={`grid gap-2 ${isAsking ? 'mt-2' : 'mt-4'} ${payId || slip ? 'grid-cols-2' : ''}`}>
         {payId ? (
-          <button type="button" className={`${quiet} h-12! w-full`} onClick={() => enter({ at: 'pay', id: payId })}>
+          <button type="button" className={`${isPayNext ? primary : quiet} h-12! px-2!`} onClick={() => enter({ at: 'pay', id: payId })}>
             Take payment
           </button>
         ) : null}
         {slip && snapshot ? (
-          <button type="button" className={`${quiet} h-12! w-full`} disabled={pending} onClick={() => void print([billRows(withRefs(slip, snapshot, all))])}>
+          <button type="button" className={`${quiet} h-12! px-2!`} disabled={pending} onClick={() => void print([billRows(withRefs(slip, snapshot, all))])}>
             Print the bill
           </button>
         ) : null}
-        <button type="button" className={`${isAsking ? quiet : primary} h-12! w-full`} onClick={() => (isAsking ? settle(null) : enter({ at: 'order', sent: false }))}>
-          {isAsking ? 'Do this later' : 'New order'}
+        <button type="button" className={`${isAsking || isPayNext ? quiet : primary} h-12! px-2!`} onClick={() => enter({ at: 'order', sent: false })}>
+          New order
         </button>
-        {!isAsking ? (
-          <button type="button" className={`${quiet} h-12! w-full`} onClick={() => settle(null)}>
-            Done
-          </button>
-        ) : null}
       </div>
       <Feedback state={state} />
-      {canCancel && kept ? <CancelOrder kept={kept} /> : null}
+      <div className="mt-1 -mb-2 flex flex-wrap items-start justify-between gap-x-5">
+        <button type="button" className={`${textLink} min-h-11 text-sm`} onClick={() => settle(null)}>
+          Done
+        </button>
+        {canCancel && kept ? <CancelOrder kept={kept} /> : null}
+      </div>
       {paper}
     </section>
   );

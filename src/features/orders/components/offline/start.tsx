@@ -85,7 +85,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
     ) : null;
   const kitchenGroup =
     queue.length > 0 ? (
-      <Group key="kitchen" title="Tell the kitchen" count={queue.length} note="Its display can’t hear this device without internet.">
+      <Group key="kitchen" title="Tell the kitchen" count={queue.length} note={online ? 'It rings there once it’s sent.' : 'Its display can’t hear this device without internet.'}>
         <ul className="space-y-3">
           {queue.map((entry) => (
             <KitchenCard key={entry.id} kept={entry} canCancel={canCancel(entry, unpaid)} />
@@ -97,8 +97,9 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
 
   return (
     <div className="space-y-7">
+      {isKept ? <KeptNotice reference={place.ref} changePaise={place.changePaise} kept={kept} canCancel={kept !== null && canCancel(kept, unpaid)} payId={keptTab ? payIdOf(keptTab) : null} /> : null}
       <div>
-        <Title>{online ? 'Sales on this device.' : 'Sell without internet.'}</Title>
+        {isKept ? null : <Title>{online ? 'Sales on this device.' : 'Sell without internet.'}</Title>}
         {!online && waiting.length > 0 ? <p className="mt-2 font-semibold">{savedText(waiting.length)} Don’t clear this browser’s data.</p> : null}
         {online && banner && banner.kind !== 'cut' && banner.kind !== 'untold' ? <p className="mt-2 font-semibold">{banner.text}</p> : null}
         {online && !banner && snapshot ? <p className="mt-2 text-night-soft">Everything is sent. If the internet goes, you can keep selling from here.</p> : null}
@@ -110,7 +111,6 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
         ) : null}
       </div>
 
-      {isKept ? <KeptNotice reference={place.ref} changePaise={place.changePaise} kept={kept} canCancel={kept !== null && canCancel(kept, unpaid)} payId={keptTab ? payIdOf(keptTab) : null} /> : null}
       {place?.at === 'pay' && !paying && snapshot ? <p className="border-l-4 border-masala bg-masala-soft p-4 font-semibold">That order isn’t to pay here. It is paid already, or it came in after {since}.</p> : null}
 
       {online || (snapshot && (!isKept || dishes > 0)) ? (
@@ -140,8 +140,10 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
             <Group title="Still to pay" count={tabs.length} note={`Orders up to ${since}, and what was sold here since.`}>
               <ToPay tabs={tabs} all={all} isNarrow={hasWork} />
             </Group>
-            {all.length > 0 ? <SavedHere sales={all} time={time} unpaid={unpaid} /> : null}
-            <WhatWorks isOpen={isCut && all.length === 0} canDiscount={snapshot.canDiscount} since={since} />
+            <div className="divide-y divide-hairline border-y border-hairline">
+              {all.length > 0 ? <SavedHere sales={all} time={time} unpaid={unpaid} /> : null}
+              <WhatWorks isOpen={isCut && all.length === 0} canDiscount={snapshot.canDiscount} since={since} />
+            </div>
           </div>
         </div>
       ) : null}

@@ -15,7 +15,7 @@ const List = ({ title, items }: { readonly title: string; readonly items: readon
 /** Open for someone who hasn't sold anything here yet. `since` is when this device last heard from us. */
 export function WhatWorks({ isOpen, canDiscount, since }: { readonly isOpen: boolean; readonly canDiscount: boolean; readonly since: string }) {
   return (
-    <details open={isOpen} className="border-y border-hairline">
+    <details open={isOpen}>
       <summary className="flex min-h-12 cursor-pointer items-center font-semibold">What works without internet</summary>
       <div className="space-y-4 border-t border-hairline py-4 text-[0.95rem]">
         <List title="Works" items={canDiscount ? [...WORKS, 'Discounts'] : WORKS} />

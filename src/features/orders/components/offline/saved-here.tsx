@@ -21,10 +21,10 @@ export function SavedHere({ sales, time, unpaid }: { readonly sales: readonly Ke
   const again = (kept: KeptSale): void => {
     if (!snapshot) return;
     const slip = kept.sale.kind === 'payment' ? paidSlip(snapshot, all, kept.sale) : null;
-    void print(kept.sale.kind === 'payment' ? (slip ? [billRows(withRefs(slip, snapshot, all))] : []) : ticketsOf(snapshot, all, kept).map(({ ticket, lines }) => ticketRows(ticket, lines, { again: true })));
+    void print(kept.sale.kind === 'payment' ? (slip ? [billRows(withRefs(slip, snapshot, all))] : []) : ticketsOf(snapshot, all, kept).map(({ ticket, lines }) => ticketRows(ticket, lines, { again: kept.sale.told })));
   };
   return (
-    <details className="border-y border-hairline">
+    <details>
       <summary className="flex min-h-12 cursor-pointer items-center gap-2 font-semibold">
         Saved here <span className="tabular text-night-dim">{sales.length}</span>
       </summary>
@@ -48,7 +48,7 @@ export function SavedHere({ sales, time, unpaid }: { readonly sales: readonly Ke
               <div className="flex flex-wrap items-start gap-x-5">
                 {canPrint ? (
                   <button type="button" className={`${textLink} min-h-11 text-sm`} disabled={pending} onClick={() => again(kept)}>
-                    {sale.kind === 'order' ? 'Print the ticket again' : 'Print the bill'}
+                    {sale.kind === 'order' ? `Print the ticket${sale.told ? ' again' : ''}` : 'Print the bill'}
                   </button>
                 ) : null}
                 {canCancel(kept, unpaid) ? <CancelOrder kept={kept} /> : null}
