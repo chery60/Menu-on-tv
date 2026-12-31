@@ -34,7 +34,7 @@ Owners and staff at the counter, on a device that has opened an owner page with 
 
 ## What happens when the internet is back
 - Sales are sent by themselves from any owner page, orders before payments. Staff see "Sending 3 sales", then "3 sales sent". The page never moves under someone taking an order: they finish, and it goes at once.
-- **As it was sold.** Prices and dishes stay as sold, even if a dish has sold out since. If the menu's price differs, the order says so. An order that closed by itself, before or after it was paid in the cut, still takes the payment. Orders and payments count on the day they were made, up to 7 days back (an older one counts on the day 7 days ago), so an earlier day's total can go up.
+- **As it was sold.** Prices and dishes stay as sold, even if a dish has sold out since. If the dish's name or price wasn't the menu's at that time, Orders and Bills say so, and they say when a sale reached us if that was over 2 hours later or on another day. An order that closed by itself, before or after it was paid in the cut, still takes the payment. Orders and payments count on the day they were made, up to 7 days back (an older one counts on the day 7 days ago), so an earlier day's total can go up.
 - **The number comes now.** Orders, Bills and the kitchen display show the reference beside the real number: "Order 47, KTP-1".
 - **The kitchen.** An order it already has on its display stays as it is there, unless staff told the kitchen and nobody has started it: then it arrives as served, so it isn't cooked twice. Told orders arrive as served. The rest ring as new, unless they are over 2 hours old: those arrive as served, and staff are told which, to check the guest got the food. An unpaid order stays under what is to pay. A Pay first order paid in the cut follows the same rule, not the first one, and its 2 hours count from the payment.
 - **Signed out meanwhile?** "Sign in to send 3 sales." Anyone from the restaurant can.
@@ -93,4 +93,5 @@ Design writes this. At a glance the owner must be able to tell: whether there is
 19. With the device's clock 3 hours wrong, prices are right for the hour, and the sale has the right time and day.
 20. "It's sorted out" asks twice, and staff can't tap it. A reload or a new day never removes a sale.
 21. An unpaid order cancelled on the device arrives as cancelled and never rings.
-22. An owner does check 1 on a phone with nobody explaining it.
+22. A dish sold in a cut at another price, or under another name, is marked for the owner in Orders and Bills, also once it is served and paid. A sale sent the next morning says when it arrived.
+23. An owner does check 1 on a phone with nobody explaining it.
