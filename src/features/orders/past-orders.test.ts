@@ -82,6 +82,47 @@ describe.each(STORES)('past orders, on %s', (store) => {
     expect(await seen()).toEqual(before);
   });
 
+  describe('a paid counter order in a shop without a kitchen display', () => {
+    const paidOrder = async () => {
+      const placed = await order('dosa');
+      await takePayment(cafe.restaurant, { key: generateToken(), orderIds: [placed.id], leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'cash', paise: 12_000 }] }, true, now());
+      return placed;
+    };
+    const owed = async (): Promise<readonly string[]> => (await getOrdersRepository().owed(cafe.id, now())).map(({ id }) => id);
+
+    it('is completed 7 hours later and owed nothing, before and after a sweep saves it', async () => {
+      const { id } = await paidOrder();
+      setClock(START + 7 * 60 * 60_000);
+      const seen = async () => ({ owed: await owed(), today: await loadOrdersToday(cafe.restaurant, now()), days: await days(), opened: (await day('2026-12-29'))?.orders });
+      const expected = {
+        owed: [],
+        today: { open: [], completedCount: 1, completedPaise: 12_000, done: [{ orderId: id, state: 'completed', refundDue: false, refundPaise: 0, canReopen: true }] },
+        days: [{ day: '2026-12-29', completedCount: 1, completedPaise: 12_000, notMadeCount: 0 }],
+        opened: [{ orderId: id, state: 'completed', paid: true }],
+      };
+      expect(await seen()).toMatchObject(expected);
+      await getOrdersRepository().sweep(now());
+      expect(await seen()).toMatchObject(expected);
+    });
+
+    it('is owed back once staff bring it back and cancel it, because the guest got nothing', async () => {
+      const { id } = await paidOrder();
+      setClock(START + 7 * 60 * 60_000);
+      await getOrdersRepository().sweep(now());
+      expect((await tap(cafe.kitchen, { type: 'reopen', orderId: id })).status).toBe(200);
+      expect((await tap(cafe.kitchen, { type: 'cancel', orderId: id, reason: 'Never made' })).status).toBe(200);
+      expect(await owed()).toEqual([id]);
+      expect((await loadOrdersToday(cafe.restaurant, now())).done).toMatchObject([{ orderId: id, refundDue: true, refundPaise: 12_000 }]);
+    });
+
+    it('is owed nothing when the old rule closed it, but for what ran out after it was paid', async () => {
+      const [closed, ranOut] = [await paidOrder(), await paidOrder()];
+      const at = now().toISOString();
+      await getOrdersRepository().change(cafe.id, [closed.id, ranOut.id], (order) => ({ ...order, state: 'closed', endedAt: at, ...(order.id === ranOut.id ? { totalPaise: 0, lines: order.lines.map((line) => ({ ...line, state: 'unavailable', doneAt: at })) } : {}) }), now());
+      expect(await owed()).toEqual([ranOut.id]);
+    });
+  });
+
   it('turn over at 4 am, by when an order ended', async () => {
     setClock('2026-12-29T22:20:00.000Z'); // 3:50 am in Bengaluru
     const [before, after] = [await order('dosa'), await order('chai')];

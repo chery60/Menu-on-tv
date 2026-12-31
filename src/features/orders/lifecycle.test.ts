@@ -85,14 +85,17 @@ describe('finishing, payment and refunds', () => {
     expect(() => play(paid, { type: 'paid', orderId, amountPaise: 18_000 }, later(5))).toThrow('already paid');
   });
 
-  it('owes all of a paid order the clock closed before anyone started it, and nothing once one was started', () => {
+  it('owes nothing for a paid order the clock ended, and all of it once staff bring that back and cancel it', () => {
     const paid = run(two(), { type: 'paid', orderId, amountPaise: 18_000 });
-    expect(refundPaise(tick(paid, later(359)))).toBe(0);
-    const closed = tick(paid, later(361));
-    expect([closed.state, refundPaise(closed)]).toEqual(['closed', 18_000]);
-    expect(refundPaise(play(closed, { type: 'refunded', orderId, amountPaise: 18_000 }, later(362)))).toBe(0);
-    expect(refundPaise(tick(run(paid, start('o1:1'), undo('o1:1')), later(361)))).toBe(0);
-    expect(refundPaise(tick(two(), later(361)))).toBe(0);
+    const ended = tick(paid, later(361));
+    expect([ended.state, refundPaise(ended)]).toEqual(['completed', 0]);
+    const cancelled = play(play(ended, { type: 'reopen', orderId }, later(362)), { type: 'cancel', orderId, reason: 'Never made' }, later(363));
+    expect(refundPaise(cancelled)).toBe(18_000);
+    const ranOut = tick(play(paid, { type: 'unavailable', lineId: 'o1:1' }, later(5)), later(361));
+    expect([ranOut.state, refundPaise(ranOut)]).toEqual(['completed', 12_000]);
+    // Stored by the old rule, which closed it.
+    const closed: Order = { ...paid, state: 'closed', endedAt: later(360).toISOString() };
+    expect([refundPaise(closed), refundPaise({ ...closed, payment: undefined })]).toEqual([0, 0]);
   });
 
   it('takes or gives back only the amount staff saw, so a dish that ran out meanwhile can’t hide money', () => {
@@ -135,11 +138,14 @@ describe('the clock', () => {
     expect(tick(two(), later(60)).state).toBe('placed');
   });
 
-  it('completes a ready order after 45 minutes, and closes an unfinished one after 6 hours', () => {
+  it('completes a ready order after 45 minutes, and after 6 hours ends an unfinished one: completed if paid, else closed', () => {
     const ready = run(two(), done('o1:1', 'o1:2'));
     expect(tick(ready, later(45)).state).toBe('ready');
     expect(tick(ready, later(46))).toMatchObject({ state: 'completed', endedAt: later(46).toISOString() });
     expect(tick(two(), later(6 * 60))).toMatchObject({ state: 'closed' });
+    expect(tick(run(two(), start('o1:1')), later(6 * 60))).toMatchObject({ state: 'closed' });
+    const paid = run(two(), { type: 'paid', orderId, amountPaise: 18_000 });
+    for (const order of [paid, run(paid, start('o1:1'))]) expect(tick(order, later(6 * 60))).toMatchObject({ state: 'completed', reason: null, endedAt: later(6 * 60).toISOString() });
   });
 
   it('forgets names and notes within a day, even for an order nobody touched again', () => {
