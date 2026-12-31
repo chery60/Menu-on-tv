@@ -1,6 +1,6 @@
 # Ready numbers and wait times
 
-Status: draft
+Status: approved
 Tracker: MT-40 with MT-41
 Surface: TV, guest's phone, owner app (TVs, Orders)
 
