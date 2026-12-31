@@ -41,7 +41,8 @@ export function formatIdentifier({ channel, value }: Identifier): string {
   return value;
 }
 
-/** How an owner sees one of their people. */
-export function formatPerson({ phone, email }: { readonly phone: string | null; readonly email: string | null }): string {
+/** How an owner sees one of their people: by name, once they have one (MT-118). */
+export function formatPerson({ name, phone, email }: { readonly name?: string; readonly phone: string | null; readonly email: string | null }): string {
+  if (name) return name;
   return phone ? formatIdentifier({ channel: 'phone', value: phone }) : (email ?? 'Someone');
 }
