@@ -1,4 +1,5 @@
 import { formatRupees } from '@/features/screen/loop';
+import type { SaleRefusal } from './offline-contract';
 import { isOver, type Order, type OrderLine, type OrderMove } from './schema';
 
 /** How an order moves (MT-107): every tap and every clock rule, as pure functions that return a new order. */
@@ -11,6 +12,8 @@ export const READY_COMPLETES_MS = 45 * MINUTE;
 export const UNFINISHED_CLOSES_MS = 6 * HOUR;
 /** An hour early, so nothing outlives 24 hours between hourly sweeps (D3). */
 export const FORGET_MS = 23 * HOUR;
+/** Nobody is still waiting for food that was sold without internet longer ago than this (MT-115). */
+const COOK_WITHIN_MS = 2 * HOUR;
 export const DELETE_AFTER_MS = 30 * 24 * HOUR;
 
 export const ALREADY_MOVED = 'This order has already moved.';
@@ -19,7 +22,11 @@ const NOT_PAID = 'It wasn’t paid for in time.';
 
 /** A problem the person who tapped can act on; its message is ready to show. */
 export class OrderingError extends Error {
-  constructor(message: string) {
+  /** `refusal`: the details, for a sale made without internet (MT-115). */
+  constructor(
+    message: string,
+    readonly refusal?: SaleRefusal,
+  ) {
     super(message);
     this.name = 'OrderingError';
   }
@@ -84,8 +91,8 @@ function dropLine(order: Order, lineId: string, at: string): Order {
 export const rupeesText = (paise: number): string => `₹${formatRupees(paise / 100)}`;
 
 /** Refuses when the amount changed after staff saw it. */
-export function sameAmount(what: string, seen: number, now: number): void {
-  if (seen !== now) throw new OrderingError(`${what} is now ${rupeesText(now)}. Check it, then tap again.`);
+export function sameAmount(what: string, seen: number, now: number, refusal?: SaleRefusal): void {
+  if (seen !== now) throw new OrderingError(`${what} is now ${rupeesText(now)}. Check it, then tap again.`, refusal);
 }
 
 /**
@@ -160,4 +167,42 @@ export function nextTickAt(order: Order): string | null {
 export function tick(order: Order, now: Date): Order {
   const due = nextDue(order);
   return due && due.at <= now.getTime() ? tick(due.apply(order, new Date(due.at).toISOString()), now) : order;
+}
+
+export const canStillCook = (soldAt: Date, now: Date): boolean => now.getTime() - soldAt.getTime() <= COOK_WITHIN_MS;
+
+/** Handed over at `at` without a tap from the kitchen. */
+export function asServed<O extends Omit<Order, 'number'>>(order: O, at: string): O {
+  return {
+    ...order,
+    state: 'completed',
+    reason: null,
+    lines: order.lines.map((line) => (line.state === 'unavailable' ? line : { ...line, state: 'done', startedAt: line.startedAt ?? at, doneAt: line.doneAt ?? at })),
+    queuedAt: order.queuedAt ?? at,
+    startedAt: order.startedAt ?? at,
+    readyAt: order.readyAt ?? at,
+    endedAt: at,
+    updatedAt: at,
+  };
+}
+
+export interface PaidOffline {
+  readonly takenAt: Date;
+  readonly told: boolean;
+  readonly now: Date;
+}
+
+/**
+ * An order as its payment finds it when that was taken without internet and arrives later (MT-115). The clock may have
+ * closed the order while the payment waited: it was paid in time, so it isn't closed. A Pay first order reaches the
+ * kitchen now, unless the kitchen was told or it is too late to cook. Anything else is as it was.
+ */
+export function asPaidOffline(order: Order, { takenAt, told, now }: PaidOffline): Order {
+  const at = takenAt.toISOString();
+  const closedSince = order.state === 'closed' && order.paidAt === null && order.endedAt !== null && order.endedAt > at;
+  if (!closedSince && !isAwaitingPayment(order)) return order;
+  // The kitchen has had this one since it was placed. Nobody tapped it to the end.
+  if (!order.payFirst) return asServed(order, order.endedAt ?? at);
+  if (told) return asServed(order, at);
+  return canStillCook(takenAt, now) ? { ...order, state: 'placed', reason: null, endedAt: null } : { ...asServed(order, at), servedUntold: true };
 }

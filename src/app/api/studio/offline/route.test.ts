@@ -1,0 +1,398 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAccountsRepository } from '@/features/accounts/repository';
+import { loadBill, loadBills, loadAmount, takePayment } from '@/features/orders/billing';
+import { placeCounterOrder } from '@/features/orders/counter';
+import { offlineSnapshotSchema, SERVER_TIME_HEADER, type OfflineOrder, type OfflinePayment, type OfflineSale, type OfflineSnapshot, type SaleRefusal, type SentOrder, type SentPayment } from '@/features/orders/offline-contract';
+import type { OrdersRepository } from '@/features/orders/orders-repository';
+import { getOrdersRepository } from '@/features/orders/orders-store';
+import type { Order } from '@/features/orders/schema';
+import { loadOrdersToday } from '@/features/orders/studio';
+import { boardOf, cart, changeOrdering, dishes, editMenu, linesOf, MINUTE, openCafe, pass, PRICES, setClock, setPrice, sellOut, START, tap, ticketOf, type Cafe } from '@/features/orders/verify-harness';
+import { closeStorage, openStorage, startPostgres, stopPostgres, storedText, STORES } from '@/features/orders/verify-storage';
+import { getPromosRepository } from '@/features/promos/repository';
+import { promoInputSchema } from '@/features/promos/schema';
+import { generateToken } from '@/features/screens/tokens';
+import { BusyError } from '@/lib/lanes';
+
+vi.mock('server-only', () => ({}));
+vi.mock('next/cache', () => ({ refresh: vi.fn() }));
+vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), connection: async () => undefined }));
+vi.mock('@/lib/document-store', async (original) => (await import('@/features/orders/verify-storage')).switchable(await original<typeof import('@/lib/document-store')>()));
+const session = vi.hoisted(() => ({ token: null as string | null }));
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers({ host: 'localhost:3000' }),
+  cookies: async () => ({ get: (name: string) => (session.token && name === 'mt_session' ? { name, value: session.token } : undefined) }),
+}));
+
+const { GET, POST } = await import('./route');
+
+const HOUR = 60;
+const DAY = 24 * HOUR;
+const FROM_OUR_PAGE = { 'sec-fetch-site': 'same-origin', origin: 'http://localhost:3000' };
+
+interface Answer<T> {
+  readonly status: number;
+  readonly data: T;
+  readonly error?: string;
+  readonly refusal?: SaleRefusal;
+}
+
+beforeAll(startPostgres, 60_000);
+afterAll(stopPostgres);
+
+describe.each(STORES)('selling without internet, on %s', (store) => {
+  let cafe: Cafe;
+  let refs = 0;
+  /** How far the device's clock is ahead of ours, in minutes. */
+  let ahead = 0;
+  const deviceTime = (minutesAgo = 0): string => new Date(Date.now() + (ahead - minutesAgo) * MINUTE).toISOString();
+  const ref = (): string => `KTP-${(refs += 1)}`;
+
+  const sale = (wanted: string, { minutesAgo = 0, table = null, ...change }: { minutesAgo?: number; table?: number | null } & Partial<Omit<OfflineOrder, 'table'>> = {}): OfflineOrder => {
+    const lines = dishes(...wanted.split(', ')).map((line) => ({ ...line, categoryId: 'mains', name: `The ${line.itemId}`, nameHi: '', diet: 'veg' as const, paise: PRICES[line.itemId] }));
+    const place = table === null ? { service: 'takeaway' as const, table: null } : { service: 'dine-in' as const, table: { id: cafe.tables[table].id, name: cafe.tables[table].name } };
+    return { kind: 'order', secret: generateToken(), ref: ref(), at: deviceTime(minutesAgo), ...place, pickupName: '', lines, totalPaise: lines.reduce((sum, line) => sum + line.paise * line.quantity, 0), told: true, ...change };
+  };
+  const payment = (orders: OfflinePayment['orders'], totalPaise: number, { minutesAgo = 0, ...change }: { minutesAgo?: number } & Partial<OfflinePayment> = {}): OfflinePayment => ({
+    kind: 'payment', key: generateToken(), ref: ref(), at: deviceTime(minutesAgo), orders, seenTotalPaise: totalPaise, discount: null, payments: [{ method: 'cash', paise: totalPaise }], told: true, ...change,
+  });
+  const post = (body: unknown, headers: Record<string, string> = FROM_OUR_PAGE): Promise<Response> => POST(new Request('http://internal/api/studio/offline', { method: 'POST', headers, body: JSON.stringify(body) }));
+  const send = async <T extends OfflineSale>(made: T, change: object = {}): Promise<Answer<T extends OfflineOrder ? SentOrder : SentPayment>> => {
+    const response = await post({ version: 1, restaurantId: cafe.id, sentAt: deviceTime(), sale: made, ...change });
+    return { status: response.status, ...(await response.json()) };
+  };
+  const snapshot = async (): Promise<OfflineSnapshot> => offlineSnapshotSchema.parse((await (await GET(new Request('http://internal/api'))).json()).data);
+  const stored = async (id: string): Promise<Order> => {
+    const [change] = await getOrdersRepository().change(cafe.id, [id], (order) => order, new Date());
+    return change.after;
+  };
+  const live = (wanted: string, table: number | null = null): Promise<Order> => placeCounterOrder(cafe.restaurant, cart(dishes(...wanted.split(', ')), table === null ? { service: 'takeaway' } : { service: 'dine-in', tableId: cafe.tables[table].id }), new Date());
+  const board = async () => (await boardOf(cafe.kitchen)).data;
+  const today = () => loadOrdersToday(cafe.restaurant, new Date());
+  const bills = async () => (await loadBills(cafe.restaurant, null, new Date())).bills;
+  const signInStaff = async (): Promise<void> => {
+    const accounts = getAccountsRepository();
+    const value = `+9197${cafe.phone.slice(-8)}`;
+    await accounts.addPerson(cafe.id, { channel: 'phone', value }, 'staff', new Date());
+    const started = await accounts.startSignIn({ channel: 'phone', value }, new Date());
+    if (started.status !== 'sent') throw new Error('expected a code');
+    const verified = await accounts.verifySignIn(started.challengeId, started.code, new Date());
+    if (verified.status !== 'signed-in') throw new Error('expected to sign in');
+    session.token = verified.token;
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    setClock(START);
+    ahead = 0;
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    await openStorage(store);
+    cafe = await openCafe();
+    session.token = cafe.token;
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    await closeStorage();
+  });
+
+  describe('an order', () => {
+    it('is recorded as it was sold, once, however often it is sent', async () => {
+      const made = sale('2 dosa, chai: no sugar', { minutesAgo: 20, table: 0 });
+      const first = await send(made);
+      expect(first).toEqual({ status: 200, success: true, data: { orderId: expect.any(String), number: expect.any(Number), servedUntold: false } });
+      expect(await send(made)).toEqual(first);
+      expect(await stored(first.data.orderId)).toMatchObject({ source: 'counter', payFirst: false, state: 'completed', table: made.table, totalPaise: 27_000, placedAt: made.at, endedAt: made.at, paidAt: null, offline: { ref: made.ref, pricesDiffer: false }, lines: [{ state: 'done', quantity: 2, paise: 12_000 }, { state: 'done', note: 'no sugar' }] });
+      expect((await today()).done).toMatchObject([{ orderId: first.data.orderId, paid: false, offline: { ref: made.ref, pricesDiffer: false } }]);
+      expect((await board()).tickets).toEqual([]);
+    });
+
+    it('is made once when two tabs send it together, and two orders get two numbers', async () => {
+      const made = sale('dosa');
+      const [one, same, other] = await Promise.all([send(made), send(made), send(sale('chai'))]);
+      expect(same.data).toEqual(one.data);
+      expect(other.data.number).not.toBe(one.data.number);
+      expect((await today()).done).toHaveLength(2);
+    });
+
+    it('keeps what it was sold for when the dish was repriced, hidden or sold out since, or ordering is off', async () => {
+      await sellOut(cafe, 'chai');
+      const soldOut = await send(sale('chai'));
+      await setPrice(cafe, 'dosa', 14_000);
+      const repriced = await send(sale('dosa'));
+      await editMenu(cafe, (menu) => ({ ...menu, categories: menu.categories.filter((category) => category.id !== 'rice') }));
+      await changeOrdering(cafe, { mode: 'off' });
+      const gone = await send(sale('biryani'));
+      expect(await stored(soldOut.data.orderId)).toMatchObject({ offline: { pricesDiffer: false } });
+      expect(await stored(repriced.data.orderId)).toMatchObject({ totalPaise: 12_000, offline: { pricesDiffer: true } });
+      expect(await stored(gone.data.orderId)).toMatchObject({ totalPaise: 25_000, offline: { pricesDiffer: true } });
+    });
+
+    it('sold at a deal’s price differs only when the deal or the menu has changed, not when its hour is over', async () => {
+      const daypart = { from: 12 * 60, to: 14 * 60, days: [0, 1, 2, 3, 4, 5, 6] };
+      await getPromosRepository().create(cafe.id, promoInputSchema.parse({ template: 'combo', dishes: [{ itemId: 'dosa', size: '' }, { itemId: 'chai', size: '' }], dealPaise: 13_000, headline: 'Lunch combo', daypart }), new Date());
+      // 2 dosas and a chai: one dosa in the combo, one on its own.
+      const { lines } = await placeCounterOrder(cafe.restaurant, cart(dishes('2 dosa', 'chai'), { service: 'takeaway', seenTotalPaise: 25_000 }), new Date());
+      expect(lines).toHaveLength(3);
+      pass(2 * HOUR);
+      const differs = async (): Promise<boolean | undefined> => (await stored((await send(sale('dosa', { lines: [...lines], totalPaise: 25_000, minutesAgo: 2 * HOUR }))).data.orderId)).offline?.pricesDiffer;
+      expect(await differs()).toBe(false);
+      await setPrice(cafe, 'chai', 3_500);
+      expect(await differs()).toBe(true);
+    });
+
+    it('rings in the kitchen as new when nobody told it, and it was sold at most 2 hours ago', async () => {
+      const seconds = await send(sale('dosa', { told: false, minutesAgo: 40 / 60 }));
+      const almost = await send(sale('chai', { told: false, minutesAgo: 2 * HOUR }));
+      expect(seconds.data.servedUntold || almost.data.servedUntold).toBe(false);
+      const { tickets } = await board();
+      expect(tickets.map((ticket) => ticket.number).sort()).toEqual([seconds.data.number, almost.data.number].sort());
+      expect(ticketOf(await board(), almost.data.number)).toMatchObject({ ref: expect.stringMatching(/^KTP-/), queuedAt: new Date().toISOString() });
+      await tap(cafe.kitchen, { type: 'done', lineIds: linesOf(ticketOf(await board(), seconds.data.number)) });
+      expect((await board()).ready).toMatchObject([{ number: seconds.data.number, ref: expect.stringMatching(/^KTP-/) }]);
+    });
+
+    it('arrives as served when nobody told the kitchen 3 hours ago, and says so each time', async () => {
+      const made = sale('dosa', { told: false, minutesAgo: 3 * HOUR });
+      expect((await send(made)).data.servedUntold).toBe(true);
+      expect((await send(made)).data.servedUntold).toBe(true);
+      expect((await board()).tickets).toEqual([]);
+      expect((await today()).done).toHaveLength(1);
+    });
+
+    it('the live page had already sent arrives as served once the kitchen was told, unless somebody started it', async () => {
+      const [waiting, started, unsaid] = [cart(dishes('dosa'), { service: 'takeaway' }), cart(dishes('chai'), { service: 'takeaway' }), cart(dishes('idli'), { service: 'takeaway' })];
+      const orders = [];
+      for (const input of [waiting, started, unsaid]) orders.push(await placeCounterOrder(cafe.restaurant, input, new Date()));
+      await tap(cafe.kitchen, { type: 'start', lineIds: linesOf(ticketOf(await board(), orders[1].number)) });
+      pass(1);
+      const again = async (input: { secret: string }, wanted: string, told: boolean) => send(sale(wanted, { secret: input.secret, told, minutesAgo: 1 }));
+      expect((await again(waiting, 'dosa', true)).data).toMatchObject({ orderId: orders[0].id, number: orders[0].number });
+      await again(started, 'chai', true);
+      await again(unsaid, 'idli', false);
+      expect((await stored(orders[0].id)).state).toBe('completed');
+      expect((await stored(orders[1].id)).state).toBe('preparing');
+      expect(await stored(orders[2].id)).toEqual(orders[2]);
+    });
+
+    it('cancelled on the device leaves a trace, never rings and can’t be paid', async () => {
+      const made = sale('dosa', { told: false, cancelled: true });
+      const sent = await send(made);
+      expect(await stored(sent.data.orderId)).toMatchObject({ state: 'cancelled', reason: 'Cancelled at the counter.', number: sent.data.number, offline: { ref: made.ref } });
+      expect((await board()).tickets).toEqual([]);
+      expect(await send(payment([{ secret: made.secret }], 12_000))).toMatchObject({ status: 409, refusal: { kind: 'cancelled', orderNumber: sent.data.number } });
+    });
+
+    it('sold at 3:55 am and sent at 4:10 counts in the day before, and can still be paid at 11 am', async () => {
+      setClock('2026-12-29T22:40:00.000Z'); // 4:10 am in Bengaluru on the 30th
+      const made = sale('dosa', { minutesAgo: 15 });
+      const { data } = await send(made);
+      expect(await stored(data.orderId)).toMatchObject({ businessDay: '2026-12-29', placedAt: made.at, endedAt: new Date().toISOString() });
+      setClock('2026-12-30T05:30:00.000Z'); // 11 am
+      expect((await today()).done).toMatchObject([{ orderId: data.orderId, paid: false }]);
+      expect((await snapshot()).unpaid).toMatchObject([{ orderId: data.orderId }]);
+      expect(await loadAmount(cafe.restaurant, [data.orderId], new Date())).toMatchObject({ totalPaise: 12_000 });
+    });
+
+    it('has the right time when the device’s clock is a day or 3 hours wrong, never later than now nor over 7 days ago', async () => {
+      for (const wrong of [DAY, -DAY, 3 * HOUR]) {
+        ahead = wrong;
+        const { data } = await send(sale('dosa', { minutesAgo: 30 }));
+        expect((await stored(data.orderId)).placedAt).toBe(new Date(Date.now() - 30 * MINUTE).toISOString());
+      }
+      ahead = 0;
+      expect((await stored((await send(sale('dosa', { minutesAgo: -60 }))).data.orderId)).placedAt).toBe(new Date().toISOString());
+      expect((await stored((await send(sale('dosa', { minutesAgo: 30 * DAY }))).data.orderId)).placedAt).toBe(new Date(Date.now() - 7 * DAY * MINUTE).toISOString());
+    });
+
+    it('keeps a guest’s name and note for under a day after the sale, and never saves them later', async () => {
+      const fresh = await send(sale('dosa: for Meenakshi', { pickupName: 'Meenakshi' }));
+      expect(await stored(fresh.data.orderId)).toMatchObject({ pickupName: 'Meenakshi' });
+      await send(sale('dosa: for Lakshmi', { pickupName: 'Lakshmi', minutesAgo: 23 * HOUR }));
+      expect(await storedText()).not.toContain('Lakshmi');
+    });
+  });
+
+  describe('a payment', () => {
+    it('for a table’s orders from before and in the cut makes one bill on its own time, with its reference, however often it is sent', async () => {
+      const before = await live('dosa', 0);
+      await live('idli', 0);
+      pass(30);
+      const inTheCut = sale('chai', { minutesAgo: 10, table: 0 });
+      await send(inTheCut);
+      const made = payment([{ orderId: before.id }, { secret: inTheCut.secret }], 15_000, { minutesAgo: 5, payments: [{ method: 'cash', paise: 5_000 }, { method: 'upi', paise: 10_000 }] });
+      const [first, together] = await Promise.all([send(made), send(made)]);
+      expect(first).toEqual({ status: 200, success: true, data: { billId: expect.any(String), number: 1, servedUntold: [] } });
+      expect(together).toEqual(first);
+      expect(await send(made)).toEqual(first);
+      expect(await bills()).toMatchObject([{ number: 1, slip: made.ref, createdAt: made.at, totalPaise: 15_000 }]);
+      expect(await loadBill(cafe.restaurant, first.data.billId)).toMatchObject({ bill: { slip: made.ref, businessDay: '2026-12-29' }, payments: [{ at: made.at }, { at: made.at }] });
+      // The kitchen has the one from before the cut, and goes on with it.
+      expect(await stored(before.id)).toMatchObject({ state: 'placed', paidAt: made.at });
+      expect((await snapshot()).unpaid).toMatchObject([{ totalPaise: 6_000 }]);
+    });
+
+    it('can’t come before its order', async () => {
+      expect(await send(payment([{ secret: generateToken() }], 12_000))).toMatchObject({ status: 409, error: expect.stringContaining('Send the order first'), refusal: { kind: 'order-first' } });
+      expect(await bills()).toEqual([]);
+    });
+
+    it('says what is in the way: already paid with its bill, a new amount, or cancelled', async () => {
+      const [paid, changed, cancelled] = [await live('dosa'), await live('dosa, chai'), await live('idli')];
+      const bill = await takePayment(cafe.restaurant, { key: 'live', orderIds: [paid.id], leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'upi', paise: 12_000 }] }, true, new Date());
+      await tap(cafe.kitchen, { type: 'unavailable', lineId: changed.lines[1].id });
+      await tap(cafe.kitchen, { type: 'cancel', orderId: cancelled.id, reason: 'Guest left' });
+      expect(await send(payment([{ orderId: paid.id }], 12_000))).toEqual({ status: 409, success: false, error: `Order ${paid.number} is already paid, bill ${bill.number}.`, refusal: { kind: 'paid', orderNumber: paid.number, billId: bill.id, billNumber: bill.number } });
+      expect(await send(payment([{ orderId: changed.id }], 15_000))).toEqual({ status: 409, success: false, error: `Order ${changed.number} is now ₹120.`, refusal: { kind: 'amount', orderNumbers: [changed.number], totalPaise: 12_000 } });
+      expect(await send(payment([{ orderId: cancelled.id }], 6_000))).toMatchObject({ status: 409, refusal: { kind: 'cancelled', orderNumber: cancelled.number } });
+      expect(await bills()).toHaveLength(1);
+    });
+
+    it('from two devices for one order makes one bill', async () => {
+      const { id } = await live('dosa');
+      const answers = await Promise.all([send(payment([{ orderId: id }], 12_000)), send(payment([{ orderId: id }], 12_000))]);
+      expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409]);
+      expect(answers.find((answer) => answer.status === 409)).toMatchObject({ refusal: { kind: 'paid', billNumber: 1 } });
+    });
+
+    it('with a discount needs an owner or the owner’s permission, but not to hear about a bill it already made', async () => {
+      const { id } = await live('dosa');
+      const made = payment([{ orderId: id }], 12_000, { discount: { kind: 'percent', value: 10, reason: 'Regular guest' }, payments: [{ method: 'cash', paise: 10_800 }] });
+      await signInStaff();
+      expect((await snapshot())).toMatchObject({ canDiscount: false, isOwner: false });
+      expect(await send(made)).toMatchObject({ status: 409, refusal: { kind: 'discount' } });
+      await changeOrdering(cafe, { staffDiscounts: true });
+      expect((await snapshot())).toMatchObject({ canDiscount: true, isOwner: false });
+      const first = await send(made);
+      expect(first.status).toBe(200);
+      await changeOrdering(cafe, { staffDiscounts: false });
+      expect(await send(made)).toEqual(first);
+    });
+
+    it('taken in the evening and sent the next morning is on the evening’s day', async () => {
+      const { id } = await live('dosa');
+      setClock('2026-12-30T04:30:00.000Z'); // 10 am the next day
+      const made = payment([{ orderId: id }], 12_000, { minutesAgo: 20 * HOUR });
+      expect((await send(made)).status).toBe(200);
+      expect((await loadBills(cafe.restaurant, '2026-12-29', new Date())).bills).toMatchObject([{ slip: made.ref, createdAt: made.at }]);
+      expect(await stored(id)).toMatchObject({ state: 'completed', paidAt: made.at });
+    });
+
+    describe('for an order the clock closed while it waited', () => {
+      const closed = async (order: Order, sweep: boolean): Promise<void> => {
+        if (sweep) await getOrdersRepository().sweep(new Date());
+        expect((await stored(order.id)).state).toBe('closed');
+      };
+      it.each([true, false])('still counts, and nothing is owed back (swept: %s)', async (sweep) => {
+        const order = await live('dosa');
+        pass(7 * HOUR);
+        await closed(order, sweep);
+        expect(await send(payment([{ orderId: order.id }], 12_000, { minutesAgo: 6 * HOUR, told: false }))).toMatchObject({ status: 200, data: { servedUntold: [] } });
+        expect(await stored(order.id)).toMatchObject({ state: 'completed', reason: null });
+        expect((await today()).done).toMatchObject([{ orderId: order.id, paid: true, refundDue: false }]);
+      });
+
+      it('is refused when it was taken after that', async () => {
+        const order = await live('dosa');
+        pass(7 * HOUR);
+        await closed(order, false);
+        expect(await send(payment([{ orderId: order.id }], 12_000, { minutesAgo: 30 }))).toMatchObject({ status: 409, refusal: { kind: 'cancelled' } });
+      });
+
+      it.each([
+        { told: false, sentAfter: 30, state: 'placed', untold: false },
+        { told: true, sentAfter: 30, state: 'completed', untold: false },
+        { told: false, sentAfter: 3 * HOUR, state: 'completed', untold: true },
+      ])('a Pay first one is $state when told is $told and it is sent $sentAfter minutes later', async ({ told, sentAfter, state, untold }) => {
+        await changeOrdering(cafe, { payFirst: true });
+        const order = await live('dosa');
+        pass(5 + sentAfter);
+        await closed(order, true);
+        const made = payment([{ orderId: order.id }], 12_000, { minutesAgo: sentAfter, told });
+        const first = await send(made);
+        expect(first).toMatchObject({ status: 200, data: { servedUntold: untold ? [order.number] : [] } });
+        expect(await send(made)).toEqual(first);
+        expect(await stored(order.id)).toMatchObject({ state, paidAt: made.at, reason: null });
+        const { tickets } = await board();
+        expect(tickets).toHaveLength(state === 'placed' ? 1 : 0);
+        if (state === 'placed') expect(tickets[0].queuedAt).toBe(new Date().toISOString());
+        expect([...(await today()).open, ...(await today()).done]).toMatchObject([{ refundDue: false }]);
+      });
+    });
+
+    it('for a Pay first order that is still open reaches the kitchen, unless it was told', async () => {
+      await changeOrdering(cafe, { payFirst: true });
+      const [asked, told] = [await live('dosa'), await live('chai')];
+      expect((await snapshot()).unpaid.map((order) => order.awaitingPayment)).toEqual([true, true]);
+      pass(5);
+      await send(payment([{ orderId: asked.id }], 12_000, { told: false }));
+      await send(payment([{ orderId: told.id }], 3_000, { told: true }));
+      expect((await board()).tickets.map((ticket) => ticket.number)).toEqual([asked.number]);
+      expect((await stored(told.id)).state).toBe('completed');
+    });
+  });
+
+  describe('who may send', () => {
+    it('is refused signed out, from another site, and for another restaurant, and nothing is saved', async () => {
+      const made = { version: 1, restaurantId: cafe.id, sentAt: deviceTime(), sale: sale('dosa') };
+      for (const headers of [{}, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site', origin: 'http://localhost:3000' }, { origin: 'https://evil.example' }, { origin: 'null' }] as Record<string, string>[]) expect((await post(made, headers)).status, JSON.stringify(headers)).toBe(403);
+      const other = await openCafe();
+      session.token = other.token;
+      expect((await post(made)).status).toBe(403);
+      session.token = null;
+      const [posted, read] = [await post(made), await GET(new Request('http://internal/api'))];
+      expect([posted.status, read.status]).toEqual([401, 401]);
+      expect(await posted.json()).toEqual({ success: false, error: expect.stringContaining('Sign in again') });
+      expect(await today()).toMatchObject({ open: [], done: [] });
+    });
+
+    it('can’t find or pay another restaurant’s order', async () => {
+      const made = sale('dosa');
+      const { data } = await send(made);
+      const other = await openCafe();
+      session.token = other.token;
+      const change = { restaurantId: other.id };
+      expect(await send(made, change)).toMatchObject({ status: 409 });
+      expect(await send(payment([{ secret: made.secret }], 12_000), change)).toMatchObject({ status: 409, refusal: { kind: 'order-first' } });
+      expect(await send(payment([{ orderId: data.orderId }], 12_000), change)).toMatchObject({ status: 409 });
+      expect(await stored(data.orderId)).toMatchObject({ paidAt: null });
+    });
+
+    it('is asked to wait, and nothing is lost, when too much is going on', async () => {
+      vi.spyOn(Object.getPrototypeOf(getOrdersRepository()) as OrdersRepository, 'place').mockRejectedValueOnce(new BusyError());
+      const made = sale('dosa');
+      const response = await post({ version: 1, restaurantId: cafe.id, sentAt: deviceTime(), sale: made });
+      expect([response.status, response.headers.get('retry-after')]).toEqual([503, '2']);
+      expect((await send(made)).status).toBe(200);
+      let last = response;
+      for (let sent = 0; sent < 1_200; sent += 1) last = await post('nonsense');
+      expect([last.status, Number(last.headers.get('retry-after')) > 0]).toEqual([429, true]);
+    });
+
+    it('is told when a sale can’t be read or doesn’t add up', async () => {
+      expect((await post('nonsense')).status).toBe(422);
+      expect(await send(sale('dosa', { totalPaise: 1 }))).toMatchObject({ status: 422 });
+      expect(await send(sale('dosa'), { version: 2 })).toMatchObject({ status: 422 });
+    });
+  });
+
+  describe('what the device takes along', () => {
+    it('has the unpaid orders with no guest’s name or note, and doesn’t change until something does', async () => {
+      await placeCounterOrder(cafe.restaurant, cart(dishes('2 dosa: Meenakshi is allergic'), { service: 'takeaway', pickupName: 'Meenakshi' }), new Date());
+      const response = await GET(new Request('http://internal/api'));
+      const text = await response.text();
+      expect(text).not.toContain('Meenakshi');
+      expect(response.headers.get('cache-control')).toBe('private, no-cache');
+      expect(response.headers.get(SERVER_TIME_HEADER)).toBe(new Date().toISOString());
+      const known = offlineSnapshotSchema.parse(JSON.parse(text).data);
+      expect(known).toMatchObject({ restaurantId: cafe.id, timeZone: 'Asia/Kolkata', canDiscount: true, isOwner: true, savedAt: new Date().toISOString(), unpaid: [{ totalPaise: 24_000, awaitingPayment: false, lines: [{ name: 'Masala dosa', quantity: 2, paise: 12_000 }] }] });
+      expect(known.tables).toHaveLength(12);
+      pass(1);
+      const again = (): Promise<Response> => GET(new Request('http://internal/api', { headers: { 'if-none-match': response.headers.get('etag') ?? '' } }));
+      const same = await again();
+      expect([same.status, same.headers.get(SERVER_TIME_HEADER)]).toEqual([304, new Date().toISOString()]);
+      await setPrice(cafe, 'chai', 3_500);
+      expect((await again()).status).toBe(200);
+    });
+  });
+});

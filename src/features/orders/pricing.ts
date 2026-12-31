@@ -16,13 +16,15 @@ const refuse = (itemId: string, message: string): PricedCart => ({ ok: false, re
 
 /** The promos on the TV at this moment that have their own price, with each dish's size as an order names it. */
 export function dealsOnAir(promos: readonly Promo[], menu: Menu, clock: LocalClock): readonly Deal[] {
-  return promos.flatMap((promo): readonly Deal[] => {
-    if (promo.dealPaise === null || promoStatus(promo, menu, clock).state !== 'on-air') return [];
-    const found = promoDishes(promo, menu);
-    if (!found.ok) return [];
-    const dishes = found.dishes.map(({ item, size }) => ({ itemId: item.id, size: item.prices.length === 1 ? '' : size }));
-    return [{ id: promo.id, name: promo.headline, dishes, dealPaise: promo.dealPaise }];
-  });
+  return promos.filter((promo) => promoStatus(promo, menu, clock).state === 'on-air').flatMap((promo) => dealOf(promo, menu));
+}
+
+/** What a promo offers at its own price, whether or not it is on now. Empty when it has none, or its dishes left the menu. */
+function dealOf(promo: Promo, menu: Menu): readonly Deal[] {
+  const found = promoDishes(promo, menu);
+  if (promo.dealPaise === null || !found.ok) return [];
+  const dishes = found.dishes.map(({ item, size }) => ({ itemId: item.id, size: item.prices.length === 1 ? '' : size }));
+  return [{ id: promo.id, name: promo.headline, dishes, dealPaise: promo.dealPaise }];
 }
 
 /** A line's id starts with its order's, so a tap that names lines finds their orders. */
@@ -62,4 +64,17 @@ export function priceCart(menu: Menu, cart: PlaceOrderInput['lines'], clock: Loc
     .flatMap((line, index) => parts[index].map(({ paise, quantity, deal }) => ({ ...line, paise, quantity, ...(deal ? { deal: { id: deal.id, name: deal.name, menuPaise: line.paise } } : {}) })))
     .map((line, index): OrderLine => ({ id: `${orderId}:${group}${index + 1}`, ...line }));
   return { ok: true, lines: priced, totalPaise: priced.reduce((sum, line) => sum + line.paise * line.quantity, 0) };
+}
+
+/** Whether dishes sold earlier would cost anything else by the menu and the same deals as they are now (MT-115). */
+export function pricesDiffer(sold: readonly Pick<OrderLine, 'itemId' | 'size' | 'quantity' | 'paise' | 'deal'>[], menu: Menu, promos: readonly Promo[]): boolean {
+  const now = sold.map(({ itemId, size, quantity }) => {
+    const prices = findItem(menu, itemId)?.item.prices ?? [];
+    return { itemId, size, quantity, paise: (size === '' && prices.length === 1 ? prices[0] : prices.find((price) => price.label === size))?.paise ?? null };
+  });
+  const deals = promos.filter((promo) => sold.some((line) => line.deal?.id === promo.id)).flatMap((promo) => dealOf(promo, menu));
+  const total = applyDeals(now.map((line) => ({ ...line, paise: line.paise ?? 0 })), deals)
+    .flat()
+    .reduce((sum, part) => sum + part.paise * part.quantity, 0);
+  return sold.some((line, index) => (line.deal?.menuPaise ?? line.paise) !== now[index].paise) || sold.reduce((sum, line) => sum + line.paise * line.quantity, 0) !== total;
 }

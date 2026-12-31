@@ -43,6 +43,10 @@ export interface SettleParts {
   readonly restaurant: BillDetails & { readonly name: string };
   readonly businessDay: string;
   readonly now: Date;
+  /** When the money was taken, if that was before now: the payment was taken without internet (MT-115). */
+  readonly takenAt?: Date;
+  /** The reference on the paper the guest got for it. */
+  readonly slip?: string;
 }
 
 export interface Settlement {
@@ -56,9 +60,10 @@ function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[
   const orders = held.filter((order) => orderIds.includes(order.id)).sort((a, b) => a.placedAt.localeCompare(b.placedAt) || a.number - b.number);
   if (orders.length !== new Set(orderIds).size) throw new OrderingError(ALREADY_MOVED);
   const paid = orders.find((order) => order.paidAt !== null);
-  if (paid) throw new OrderingError(`Order ${paid.number} is already paid. Open Bills to see how.`);
+  if (paid) throw new OrderingError(`Order ${paid.number} is already paid. Open Bills to see how.`, { kind: 'paid', orderNumber: paid.number, billId: paid.payment?.billId ?? null, billNumber: null });
   const over = orders.find((order) => !isUnpaid(order));
-  if (over) throw new OrderingError(over.test ? 'A test order isn’t paid for.' : `Order ${over.number} was cancelled or closed, so there’s nothing to pay.`);
+  if (over?.test) throw new OrderingError('A test order isn’t paid for.');
+  if (over) throw new OrderingError(`Order ${over.number} was cancelled or closed, so there’s nothing to pay.`, { kind: 'cancelled', orderNumber: over.number });
   const [{ table }] = orders;
   if (orders.length > 1 && (!table || orders.some((order) => order.table?.id !== table.id))) throw new OrderingError('Only orders from one table can go on one bill.');
   const fresh = held.find((order) => !orderIds.includes(order.id) && !leftOutIds.includes(order.id) && isUnpaid(order) && order.table?.id === table?.id);
@@ -67,16 +72,16 @@ function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[
 }
 
 /** One bill for these orders, its payments, and the orders marked paid. Throws, changing nothing, when anything differs from what staff saw. */
-export function settle(request: PayRequest, held: readonly Order[], { billId, restaurantId, restaurant, businessDay, now }: SettleParts): Settlement {
+export function settle(request: PayRequest, held: readonly Order[], { billId, restaurantId, restaurant, businessDay, now, takenAt = now, slip }: SettleParts): Settlement {
   const orders = ordersToPay(request, held);
   const subtotalPaise = orders.reduce((sum, order) => sum + order.totalPaise, 0);
-  sameAmount(orders.length === 1 ? 'This order' : 'The total', request.seenTotalPaise, subtotalPaise);
+  sameAmount(orders.length === 1 ? 'This order' : 'The total', request.seenTotalPaise, subtotalPaise, { kind: 'amount', orderNumbers: orders.map((order) => order.number), totalPaise: subtotalPaise });
   const off = discountPaise(request.discount, subtotalPaise);
   const totalPaise = subtotalPaise - off;
   const givenPaise = request.payments.reduce((sum, payment) => sum + payment.paise, 0);
   if (givenPaise !== totalPaise) throw new OrderingError(`The payments come to ${rupeesText(givenPaise)}, and the total is ${rupeesText(totalPaise)}. Make them match.`);
 
-  const at = now.toISOString();
+  const at = takenAt.toISOString();
   const shares = shareOut(totalPaise, orders.map((order) => order.totalPaise));
   return {
     bill: {
@@ -91,14 +96,15 @@ export function settle(request: PayRequest, held: readonly Order[], { billId, re
       subtotalPaise,
       discount: request.discount ? { paise: off, percent: request.discount.kind === 'percent' ? request.discount.value : null, reason: request.discount.reason } : null,
       totalPaise,
+      ...(slip ? { slip } : {}),
     },
     payments: request.payments.map(({ method, paise }, index) => ({ id: `${billId}:${index + 1}`, restaurantId, billId, kind: 'payment', method, paise, businessDay, key: `${request.key}:${index + 1}`, at })),
     orders: orders.map((order, index) => ({
       ...order,
       paidAt: at,
       // With Pay first on, the kitchen's clock starts now.
-      queuedAt: order.queuedAt ?? at,
-      updatedAt: at,
+      queuedAt: order.queuedAt ?? now.toISOString(),
+      updatedAt: now.toISOString(),
       payment: { billId, billedPaise: order.totalPaise, paidPaise: shares[index], refundedPaise: 0 },
     })),
   };

@@ -1,13 +1,13 @@
 import 'server-only';
-import { bundleEtag, isFresh } from '@/features/screens/bundle';
 import { isTokenShaped, turnedAway } from '@/features/screens/live';
-import { busy, describeIssues, fail, ok, readJson, type ApiResponse } from '@/lib/api-response';
+import { busy, describeIssues, fail, ok, readJson } from '@/lib/api-response';
 import { BusyError } from '@/lib/lanes';
 import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
-import type { OrderRefusal, PlacedOrder } from './contract';
+import type { PlacedOrder } from './contract';
 import { guestAtKiosk, guestByLink, loadGuestMenu, placeGuestOrder, type Guest } from './guest';
 import { versionOf } from './guest-view';
+import { refused, versioned } from './order-api';
 import { placeOrderSchema } from './schema';
 
 /** The menu and order routes, the same for a QR code's link and a kiosk's token. */
@@ -41,21 +41,11 @@ export async function menuResponse(request: Request, { link, isShaped, find, gon
     const guest = await find(link);
     const menu = guest && (await loadGuestMenu(guest, new Date()));
     if (!menu) return fail(gone, 404);
-    const version = versionOf(menu);
-    const headers = { ETag: bundleEtag(version), 'Cache-Control': 'private, no-cache' };
-    if (isFresh(request.headers.get('if-none-match'), version)) return new Response(null, { status: 304, headers });
-    const response = ok(menu);
-    Object.entries(headers).forEach(([key, value]) => response.headers.set(key, value));
-    return response;
+    return versioned(request, versionOf(menu), menu);
   } catch (error) {
     logger.error('orders.menu_failed', error);
     return fail('We couldn’t load the menu. Try again in a moment.', 500);
   }
-}
-
-function refused(refusal: OrderRefusal): Response {
-  const body: ApiResponse<never> & { readonly refusal: OrderRefusal } = { success: false, error: refusal.message, refusal };
-  return Response.json(body, { status: 409 });
 }
 
 export async function orderResponse(request: Request, { link, isShaped, find, gone }: Entrance): Promise<Response> {
@@ -68,7 +58,7 @@ export async function orderResponse(request: Request, { link, isShaped, find, go
     const guest = await find(link);
     if (!guest) return fail(gone, 404);
     const outcome = await placeGuestOrder(guest, parsed.data, new Date());
-    if (!outcome.ok) return refused(outcome.refusal);
+    if (!outcome.ok) return refused(outcome.refusal.message, outcome.refusal);
     logger.info('orders.placed', { orderId: outcome.order.id, sourceId: outcome.order.sourceId, ms: Math.round(performance.now() - began) });
     return ok<PlacedOrder>({ number: outcome.order.number }, 201);
   } catch (error) {

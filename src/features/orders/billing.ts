@@ -4,8 +4,9 @@ import type { Restaurant } from '@/features/accounts/schema';
 import { logger } from '@/lib/logger';
 import { takingsOf, type Bill } from './bill';
 import type { AmountToPay, BillPage, BillsPage } from './billing-contract';
+import { onceEach } from './board';
 import { businessDay, payableSince } from './day';
-import { ALREADY_MOVED, OrderingError } from './lifecycle';
+import { ALREADY_MOVED, asPaidOffline, OrderingError } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
 import type { MoneyMove, Order } from './schema';
@@ -17,11 +18,18 @@ const NO_DISCOUNT = 'Only an owner can give a discount here. An owner can let st
 
 const zoneOf = (restaurant: Restaurant): string => restaurant.outlets[0].timeZone;
 
+/** A payment taken without internet that reaches us now (MT-115). */
+export interface TakenOffline {
+  readonly at: Date;
+  /** The reference on its paper. */
+  readonly slip: string;
+  /** The kitchen was told of the orders that had to be paid first. */
+  readonly told: boolean;
+}
+
 /** Makes one bill for these orders, or takes nothing. `isOwner` false needs the owner's permission for a discount. */
-export async function takePayment(restaurant: Restaurant, request: PayRequest, isOwner: boolean, now: Date): Promise<Bill> {
+export async function takePayment(restaurant: Restaurant, request: PayRequest, isOwner: boolean, now: Date, offline?: TakenOffline): Promise<Bill> {
   const { bill: details, staffDiscounts } = await getOrderingRepository().get(restaurant.id);
-  if (request.discount && !isOwner && !staffDiscounts) throw new OrderingError(NO_DISCOUNT);
-  const day = businessDay(now, zoneOf(restaurant));
   const billId = randomUUID();
   const bill = await getOrdersRepository().settle(
     {
@@ -29,7 +37,15 @@ export async function takePayment(restaurant: Restaurant, request: PayRequest, i
       key: request.key,
       orderIds: request.orderIds,
       since: payableSince(now, zoneOf(restaurant)),
-      settle: (held) => settle(request, held, { billId, restaurantId: restaurant.id, restaurant: { ...details, name: restaurant.name }, businessDay: day, now }),
+      settle: (held) => {
+        // Asked only for a new payment: one that is already in gives back its bill, whoever sends it again.
+        if (request.discount && !isOwner && !staffDiscounts) throw new OrderingError(NO_DISCOUNT, { kind: 'discount' });
+        const parts = { billId, restaurantId: restaurant.id, restaurant: { ...details, name: restaurant.name }, businessDay: businessDay(offline?.at ?? now, zoneOf(restaurant)), now };
+        if (!offline) return settle(request, held, parts);
+        const orders = held.map((order) => (request.orderIds.includes(order.id) ? asPaidOffline(order, { takenAt: offline.at, told: offline.told, now }) : order));
+        // Staff couldn't see what else came in for the table, so all of it is left out.
+        return settle({ ...request, leftOutIds: held.map((order) => order.id) }, orders, { ...parts, takenAt: offline.at, slip: offline.slip });
+      },
     },
     now,
   );
@@ -37,11 +53,11 @@ export async function takePayment(restaurant: Restaurant, request: PayRequest, i
   return bill;
 }
 
-/** Every order that isn't over, and the finished ones that can still be paid for. */
-async function payableOrders(restaurant: Restaurant, now: Date): Promise<readonly Order[]> {
+/** Every order still to pay: those that aren't over, and the finished ones that can still be paid for. */
+export async function unpaidOrders(restaurant: Restaurant, now: Date): Promise<readonly Order[]> {
   const orders = getOrdersRepository();
   const [open, completed] = await Promise.all([orders.open(restaurant.id, now), orders.finished(restaurant.id, payableSince(now, zoneOf(restaurant)), ['completed'], null, now)]);
-  return [...open, ...completed];
+  return onceEach([...open, ...completed]).filter(isUnpaid);
 }
 
 /** "Mark paid" for one order with one way of paying, or a refund that was given. */
@@ -49,7 +65,7 @@ export async function moveMoney(restaurant: Restaurant, move: MoneyMove, now: Da
   const { orderId, key, method, amountPaise } = move;
   if (move.type === 'paid') {
     // One order's own payment: the table's other rounds are none of its business.
-    const others = (await payableOrders(restaurant, now)).filter((order) => order.id !== orderId && isUnpaid(order)).map((order) => order.id);
+    const others = (await unpaidOrders(restaurant, now)).filter((order) => order.id !== orderId).map((order) => order.id);
     await takePayment(restaurant, { key, orderIds: [orderId], leftOutIds: others, seenTotalPaise: amountPaise, discount: null, payments: amountPaise > 0 ? [{ method, paise: amountPaise }] : [] }, false, now);
     return;
   }
@@ -89,7 +105,7 @@ export async function loadBill(restaurant: Restaurant, billId: string): Promise<
 
 /** What these unpaid orders come to, to show or print before the guest pays. Null when none of them is left to pay. */
 export async function loadAmount(restaurant: Restaurant, orderIds: readonly string[], now: Date): Promise<AmountToPay | null> {
-  const orders = (await payableOrders(restaurant, now)).filter((order) => orderIds.includes(order.id) && isUnpaid(order));
+  const orders = (await unpaidOrders(restaurant, now)).filter((order) => orderIds.includes(order.id));
   if (orders.length === 0) return null;
   const { bill } = await getOrderingRepository().get(restaurant.id);
   return {

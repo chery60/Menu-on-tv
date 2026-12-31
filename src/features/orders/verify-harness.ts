@@ -119,6 +119,8 @@ export interface Cafe {
   readonly id: string;
   readonly restaurant: Restaurant;
   readonly phone: string;
+  /** The owner's session. */
+  readonly token: string;
   readonly tables: Ordering['tables'];
   readonly reception: string;
   /** A display that shows everything. */
@@ -143,7 +145,7 @@ export async function openCafe(change: (ordering: Ordering) => Ordering = (order
   const kitchen = await addDisplay(restaurant.id, null);
   const kiosk = await getOrderingRepository().addDevice(restaurant.id, { kind: 'kiosk', name: 'Counter kiosk', stationIds: null }, now);
   await boardOf(kitchen);
-  return { id: restaurant.id, restaurant, phone, tables: settings.tables, reception: settings.reception.link, kitchen, kiosk };
+  return { id: restaurant.id, restaurant, phone, token: verified.token, tables: settings.tables, reception: settings.reception.link, kitchen, kiosk };
 }
 
 /** A new kitchen display for these stations by name, or for all of them. */

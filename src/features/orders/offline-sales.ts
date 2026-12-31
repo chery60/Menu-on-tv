@@ -1,0 +1,141 @@
+import 'server-only';
+import { randomUUID } from 'node:crypto';
+import type { Restaurant } from '@/features/accounts/schema';
+import { getMenusRepository } from '@/features/menu/repository';
+import { getPromosRepository } from '@/features/promos/repository';
+import { hashSecret } from '@/features/screens/tokens';
+import { logger } from '@/lib/logger';
+import type { Bill } from './bill';
+import { takePayment, unpaidOrders } from './billing';
+import { businessDay } from './day';
+import { draftOrder, timeZoneOf } from './guest';
+import { versionOf } from './guest-view';
+import { asServed, canStillCook, FORGET_MS, isAwaitingPayment, OrderingError, rupeesText } from './lifecycle';
+import type { OfflineOrder, OfflinePayment, OfflineSend, OfflineSnapshot, SentOrder, SentPayment, SentSale } from './offline-contract';
+import { getOrderingRepository } from './ordering-repository';
+import type { PlaceRequest } from './orders-repository';
+import { getOrdersRepository } from './orders-store';
+import { pricesDiffer } from './pricing';
+import type { Order } from './schema';
+import { billLines } from './settle';
+
+/** Selling without internet (MT-115, ADR-014): what a device takes along, and recording what it sold, as it was sold, once. */
+
+const OLDEST_SALE_MS = 7 * 24 * 60 * 60_000;
+const CANCELLED = 'Cancelled at the counter.';
+const ORDER_FIRST = 'The order this payment is for hasn’t been sent yet. Send the order first.';
+const NOT_YOURS = 'This order can’t be recorded here.';
+
+export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boolean, now: Date): Promise<OfflineSnapshot> {
+  const [ordering, menu, promos, unpaid] = await Promise.all([getOrderingRepository().get(restaurant.id), getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id), unpaidOrders(restaurant, now)]);
+  const content = {
+    restaurantId: restaurant.id,
+    name: restaurant.name,
+    timeZone: timeZoneOf(restaurant),
+    fssai: restaurant.fssai,
+    menu,
+    promos: [...promos],
+    tables: ordering.tables.map(({ id, name }) => ({ id, name })),
+    unpaid: [...unpaid]
+      .sort((a, b) => a.placedAt.localeCompare(b.placedAt) || a.number - b.number)
+      .map((order) => ({
+        orderId: order.id,
+        number: order.number,
+        service: order.service,
+        table: order.table,
+        placedAt: order.placedAt,
+        totalPaise: order.totalPaise,
+        awaitingPayment: isAwaitingPayment(order),
+        lines: [...billLines(order.lines)],
+      })),
+    bill: ordering.bill,
+    canDiscount: isOwner || ordering.staffDiscounts,
+    isOwner,
+  };
+  return { version: versionOf(content), savedAt: now.toISOString(), ...content };
+}
+
+/** When it was sold by our clock: as long ago as the device says, never in the future and at most 7 days back. */
+function saleTime(at: string, sentAt: string, now: Date): Date {
+  const age = Date.parse(sentAt) - Date.parse(at);
+  return new Date(now.getTime() - Math.min(Math.max(age, 0), OLDEST_SALE_MS));
+}
+
+/** Records a sale once: the same one again gives back what the first one made. An `OrderingError` is for staff to sort out. */
+export function recordSale(restaurant: Restaurant, { sale, sentAt }: Pick<OfflineSend, 'sale' | 'sentAt'>, isOwner: boolean, now: Date): Promise<SentSale> {
+  const soldAt = saleTime(sale.at, sentAt, now);
+  return sale.kind === 'order' ? recordOrder(restaurant, sale, soldAt, now) : recordPayment(restaurant, sale, isOwner, soldAt, now);
+}
+
+async function recordOrder(restaurant: Restaurant, sale: OfflineOrder, soldAt: Date, now: Date): Promise<SentOrder> {
+  const orders = getOrdersRepository();
+  const order = (await orders.bySecret(hashSecret(sale.secret), now)) ?? (await placeSold(restaurant, sale, soldAt, now));
+  if (order.restaurantId !== restaurant.id) throw new OrderingError(NOT_YOURS);
+  if (sale.cancelled && order.state !== 'cancelled' && order.state !== 'closed') throw new OrderingError(`Order ${order.number} was sent before it was cancelled here. Cancel it in Orders.`);
+  if (sale.told && order.state === 'placed') {
+    // The live page's order had reached us after all, and the kitchen was told by hand: it isn't cooked twice.
+    await orders.change(restaurant.id, [order.id], (current) => (current.state === 'placed' ? served(restaurant, current, soldAt, now) : current), now);
+  }
+  return { orderId: order.id, number: order.number, servedUntold: order.servedUntold === true };
+}
+
+async function placeSold(restaurant: Restaurant, sale: OfflineOrder, soldAt: Date, now: Date): Promise<Order> {
+  const [ordering, menu, promos] = await Promise.all([getOrderingRepository().get(restaurant.id), getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id)]);
+  const order = soldOrder(restaurant, sale, pricesDiffer(sale.lines, menu, promos), soldAt, now);
+  const outcome = await getOrdersRepository().place({ order, secretHash: hashSecret(sale.secret), startNumber: ordering.startNumber, maxWaiting: null }, now);
+  if (!outcome.ok) throw new OrderingError(outcome.refusal.message);
+  logger.info('orders.offline_placed', { orderId: outcome.order.id, lines: order.lines.length, minutesLate: Math.round((now.getTime() - soldAt.getTime()) / 60_000), again: outcome.order.id !== order.id });
+  return outcome.order;
+}
+
+/** The order with its prices as they were sold: never refused for what is sold out, hidden or changed since. */
+function soldOrder(restaurant: Restaurant, sale: OfflineOrder, differs: boolean, soldAt: Date, now: Date): PlaceRequest['order'] {
+  const id = randomUUID();
+  // Too old to keep a guest's words: they are never saved, rather than saved and cleared.
+  const keepsWords = now.getTime() - soldAt.getTime() < FORGET_MS;
+  const { service, table, totalPaise } = sale;
+  const lines = sale.lines.map((line, index) => ({ id: `${id}:${index + 1}`, ...line, note: keepsWords ? line.note : '', state: 'waiting' as const, startedAt: null, doneAt: null }));
+  const draft = {
+    ...draftOrder(id, restaurant, { source: 'counter', sourceId: 'counter', service, table, pickupName: keepsWords ? sale.pickupName : '', lines, totalPaise, payFirst: false, test: false }, soldAt),
+    offline: { ref: sale.ref, pricesDiffer: differs },
+  };
+  if (sale.cancelled) return { ...draft, state: 'cancelled', reason: CANCELLED, endedAt: draft.placedAt };
+  if (sale.told) return served(restaurant, draft, soldAt, now);
+  // The kitchen gets it now, so its clock starts now.
+  return canStillCook(soldAt, now) ? { ...draft, queuedAt: now.toISOString() } : { ...served(restaurant, draft, soldAt, now), servedUntold: true };
+}
+
+/** Served when it was sold. One from an earlier ordering day ends as it arrives, so it stays under what is still to pay. */
+function served<O extends Omit<Order, 'number'>>(restaurant: Restaurant, order: O, soldAt: Date, now: Date): O {
+  const dayOf = (at: Date): string => businessDay(at, timeZoneOf(restaurant));
+  return { ...asServed(order, soldAt.toISOString()), endedAt: (dayOf(soldAt) === dayOf(now) ? soldAt : now).toISOString() };
+}
+
+async function recordPayment(restaurant: Restaurant, sale: OfflinePayment, isOwner: boolean, takenAt: Date, now: Date): Promise<SentPayment> {
+  const { key, ref, seenTotalPaise, discount, payments, told } = sale;
+  const orderIds = [...new Set(await Promise.all(sale.orders.map((order) => ('orderId' in order ? order.orderId : orderIdBySecret(restaurant, order.secret, now)))))];
+  const bill = await takePayment(restaurant, { key, orderIds, leftOutIds: [], seenTotalPaise, discount, payments }, isOwner, now, { at: takenAt, slip: ref, told }).catch((error: unknown) => refusedPayment(restaurant, error));
+  // Read afterwards, so a payment that is sent again says the same.
+  const paid = told ? [] : await getOrdersRepository().change(restaurant.id, orderIds, (order) => order, now);
+  return { billId: bill.id, number: bill.number, servedUntold: paid.filter(({ after }) => after.servedUntold).map(({ after }) => after.number) };
+}
+
+async function orderIdBySecret(restaurant: Restaurant, secret: string, now: Date): Promise<string> {
+  const order = await getOrdersRepository().bySecret(hashSecret(secret), now);
+  if (!order || order.restaurantId !== restaurant.id) throw new OrderingError(ORDER_FIRST, { kind: 'order-first' });
+  return order.id;
+}
+
+/** The same refusal in words for a payment that is already taken: nobody can "tap again", so it says how things are now. */
+async function refusedPayment(restaurant: Restaurant, error: unknown): Promise<Bill> {
+  const refusal = error instanceof OrderingError ? error.refusal : undefined;
+  if (refusal?.kind === 'amount') {
+    const { orderNumbers, totalPaise } = refusal;
+    throw new OrderingError(orderNumbers.length === 1 ? `Order ${orderNumbers[0]} is now ${rupeesText(totalPaise)}.` : `Orders ${orderNumbers.join(', ')} now come to ${rupeesText(totalPaise)}.`, refusal);
+  }
+  if (refusal?.kind === 'paid' && refusal.billId) {
+    const billNumber = (await getOrdersRepository().bill(restaurant.id, refusal.billId))?.bill.number ?? null;
+    throw new OrderingError(`Order ${refusal.orderNumber} is already paid${billNumber ? `, bill ${billNumber}` : ''}.`, { ...refusal, billNumber });
+  }
+  throw error;
+}

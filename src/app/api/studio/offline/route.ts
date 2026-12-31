@@ -1,0 +1,43 @@
+import { EVERYONE, gate } from '@/app/studio/guard';
+import { offlineSendSchema, SERVER_TIME_HEADER } from '@/features/orders/offline-contract';
+import { loadOfflineSnapshot, recordSale } from '@/features/orders/offline-sales';
+import { failure, versioned } from '@/features/orders/order-api';
+import { rateLimited } from '@/features/screens/live';
+import { describeIssues, fail, ok, readJson } from '@/lib/api-response';
+import { isSameOrigin } from '@/lib/origin';
+import { RateLimiter } from '@/lib/rate-limit';
+
+/** Selling without internet (MT-115): what every answer means is in `offline-contract.ts`. */
+
+/** A day's sales can come from several devices at once, one after another. */
+const sales = new RateLimiter(1200, 60_000);
+
+export async function GET(request: Request): Promise<Response> {
+  const checked = await gate(EVERYONE);
+  if (!checked.ok) return fail(checked.message, 401);
+  const { restaurant, role } = checked.access;
+  const now = new Date();
+  try {
+    const snapshot = await loadOfflineSnapshot(restaurant, role === 'owner', now);
+    return versioned(request, snapshot.version, snapshot, { [SERVER_TIME_HEADER]: now.toISOString() });
+  } catch (error) {
+    return failure('orders.offline_snapshot_failed', error);
+  }
+}
+
+export async function POST(request: Request): Promise<Response> {
+  if (!(await isSameOrigin(request))) return fail('Send this from MenuOnTV itself.', 403);
+  const checked = await gate(EVERYONE);
+  if (!checked.ok) return fail(checked.message, 401);
+  const { restaurant, role } = checked.access;
+  const refusal = rateLimited(sales, request, 'offline-sale', restaurant.id);
+  if (refusal) return refusal;
+  const parsed = offlineSendSchema.safeParse(await readJson(request));
+  if (!parsed.success) return fail('We can’t read this sale.', 422, describeIssues(parsed.error));
+  if (parsed.data.restaurantId !== restaurant.id) return fail('This was sold at another restaurant. Sign in there to send it.', 403);
+  try {
+    return ok(await recordSale(restaurant, parsed.data, role === 'owner', new Date()));
+  } catch (error) {
+    return failure('orders.offline_failed', error);
+  }
+}
