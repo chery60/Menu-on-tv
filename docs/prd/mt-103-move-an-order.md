@@ -21,7 +21,24 @@ Owners and staff, signed in. Not a guest, and not a kitchen display.
 - **The guest's page** says "Table 5" within a few seconds, and "You're at Table 5 now. To order more, scan the code on that table." The card on Table 4 still orders for Table 4.
 
 ## Design
-Design writes this part.
+**Job:** say where they sit now, in five taps, without stopping service. **Direction:** no new page. The order's own sheet asks one more thing, and the button says exactly what will happen.
+
+**In the order's sheet on Orders** (`order-sheet` in `live-orders.tsx`), "Move to another table" is an outlined button between "Add or take off dishes" and "Cancel this order". It turns the sheet into the picker, the way Cancel does:
+1. **Which orders,** only when the table has more than one unpaid: two framed rows, "All 3 orders at Table 4, ₹840", picked already because guests moving is the usual reason, and "Only order 14, ₹280".
+2. **Which table:** a grid, three across at 360px, cells at least 56px high, in the setup's order. The table's name, and under it "₹300 to pay" when it has something. The table they are at isn't in it. The picked one is ink. A long name wraps inside its cell. Many tables scroll inside the sheet.
+3. **At the foot, always in view:** the one chilli button. It reads "Pick a table" and does nothing until one is picked, then "Move 3 orders to Table 5". When that table owes money, the line above it says "Table 5 already has ₹300 to pay. It will be one bill." There is no second "are you sure": the button said it, and moving back is the same five taps. "Keep it at Table 4" is a text link.
+
+Taps from Orders: the order, Move, the table, the button. Four, or five for only one of several.
+
+- **After:** the sheet closes, and "3 orders are now at Table 5." sits above the lists, where a saved order says so today. A screen reader hears it, and the keyboard goes there.
+- **Someone was quicker:** the reason stays in the sheet with "Show what changed", as everywhere on Orders (MT-115).
+- **A paid order** has no button. A plain line says "Paid, so it stays at Table 4. Tell the kitchen where to take it." An order waiting to be sent from this device has none either.
+
+**Kitchen display:** "Table 5" takes Table 4's place at the same size, with "Was Table 4" on its own line under it, in ink and semibold, readable from where the cook stands. No colour and no flash: it is a fact for whoever carries the plate.
+
+**Guest's page:** the place line changes to "Table 5" and the sentence under it says the rest, in a hairline box that stays. It is a polite announcement, with no sound: the sound means food is ready.
+
+**On a computer** the sheet is the same, with five tables across.
 
 ## Data it touches
 The order's table, and the table it was first placed at, for "Was Table 4". Moving it back clears that. Its number, prices, time and where it was ordered stay, so reports (MT-117) and stock (MT-116) don't change.
