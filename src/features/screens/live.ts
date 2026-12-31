@@ -22,6 +22,8 @@ export function isTokenShaped(token: string): boolean {
 
 export interface LiveScreen extends ResolvedScreen {
   readonly bundle: ScreenBundle;
+  /** The outlet's, which its hours and days go by. */
+  readonly timeZone: string;
 }
 
 /**
@@ -37,7 +39,7 @@ export async function loadLiveScreen(token: string, now = new Date()): Promise<L
   const [menu, promos] = await Promise.all([getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id)]);
   const timeZone = restaurant.outlets[0].timeZone;
   const playing = screenRestaurant(restaurant, menu, localClock(now, timeZone), { promos, timeZone });
-  return { ...resolved, bundle: buildBundle(resolved.screen, playing, await buildQrCodes(playing), now.getTime()) };
+  return { ...resolved, timeZone, bundle: buildBundle(resolved.screen, playing, await buildQrCodes(playing), now.getTime()) };
 }
 
 export interface LinkGate {
