@@ -116,16 +116,25 @@ function WideTable({ report: { rows, days }, onOpen }: RowsProps) {
   );
 }
 
-function TvHours({ tv }: { readonly tv: PlayedOnTv }) {
+/** The hour with the most plays, when there is one: a TV that plays the same loop all day has none. */
+function topHour({ hours }: PlayedOnTv): number | null {
+  const most = Math.max(...hours.map(({ plays }) => plays));
+  const top = hours.filter(({ plays }) => plays === most);
+  return hours.length > 1 && top.length === 1 ? top[0].hour : null;
+}
+
+export function TvHours({ tv }: { readonly tv: PlayedOnTv }) {
+  const top = topHour(tv);
   return (
     <li className="py-4">
       <div className="flex items-baseline justify-between gap-4">
         <h3 className="min-w-0 font-semibold break-words">{tv.name}</h3>
         <p className="tabular shrink-0 font-semibold">{playsText(tv.plays)}</p>
       </div>
+      {top === null ? null : <p className="text-sm text-night-soft">Most plays from {hourSpan(top)}.</p>}
       <ul className="mt-2.5 grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-1.5">
         {tv.hours.map(({ hour, plays }) => (
-          <li key={hour} className="tabular bg-telly-soft px-2.5 py-1.5 text-sm">
+          <li key={hour} className={`tabular px-2.5 py-1.5 text-sm ${hour === top ? 'bg-night text-page' : 'bg-telly-soft'}`}>
             <span aria-hidden="true" className="flex justify-between gap-2">
               {hourText(hour)} <span className="font-semibold">{countText(plays)}</span>
             </span>
@@ -148,7 +157,7 @@ export function PlaysList({ report }: { readonly report: PlaysReport }) {
       <WideTable report={report} onOpen={setOpen} />
       {open ? (
         <Sheet title={open.name} onClose={() => setOpen(null)}>
-          <p className="text-night-soft">{playsText(open.plays)} in the last 7 days. Each hour adds the 7 days together, the most plays first.</p>
+          <p className="text-night-soft">{playsText(open.plays)} in the last 7 days. Each hour adds the 7 days together.</p>
           <ul className="mt-2 divide-y divide-hairline">
             {open.tvs.map((tv) => (
               <TvHours key={tv.key} tv={tv} />

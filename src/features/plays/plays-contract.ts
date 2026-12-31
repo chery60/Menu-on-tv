@@ -14,7 +14,7 @@ export interface PlayedOnTv {
   readonly key: string;
   readonly name: string;
   readonly plays: number;
-  /** The 7 days added together, only hours that had plays, the busiest first. */
+  /** The 7 days added together, only hours that had plays, in the order of a day that starts at 4 am. */
   readonly hours: readonly PlayedHourOfDay[];
 }
 

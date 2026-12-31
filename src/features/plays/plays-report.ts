@@ -88,8 +88,11 @@ export function addUp(hours: readonly PlayedHour[], names: Names, days: readonly
 const byTv = (ofRow: readonly Played[]): readonly PlayedOnTv[] =>
   [...Map.groupBy(ofRow, ({ tv }) => tv)].map(([key, ofTv]) => ({ key, name: ofTv[0].tvName, plays: sum(ofTv), hours: byHour(ofTv) })).sort(byPlays);
 
+/** An ordering day starts at 4 am, so a late night's 12 am comes after its 11 pm. */
+const fromOpening = (hour: number): number => (hour + 20) % 24;
+
 const byHour = (ofTv: readonly Played[]): readonly PlayedHourOfDay[] =>
-  [...Map.groupBy(ofTv, ({ hour }) => hour)].map(([hour, inHour]) => ({ hour, plays: sum(inHour) })).sort((a, b) => byPlays(a, b) || a.hour - b.hour);
+  [...Map.groupBy(ofTv, ({ hour }) => hour)].map(([hour, inHour]) => ({ hour, plays: sum(inHour) })).sort((a, b) => fromOpening(a.hour) - fromOpening(b.hour));
 
 /** The ordering day and the hour of an hour's start. Working one out is slow, and many rows share it. */
 function placeIn(timeZone: string): (hour: string) => { readonly day: string; readonly hour: number } {

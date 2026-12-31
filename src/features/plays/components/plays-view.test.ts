@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { PlayedRow, PlaysReport } from '../plays-contract';
+import { TvHours } from './plays-list';
 import { PlaysView } from './plays-view';
 import { entryText, KIND_NOTES, playsText } from './words';
 
@@ -44,6 +45,13 @@ describe('what your TVs played', () => {
     expect(off).toContain('Nothing played in the last 7 days.');
     expect(off).toContain('Check your TVs');
     expect(off).toContain('CSV');
+  });
+
+  it('fills in the one hour with the most plays and names it, and none when hours tie', () => {
+    const hours = (...plays: number[]): string => renderToStaticMarkup(createElement('ul', null, createElement(TvHours, { tv: { key: 'tv', name: 'Counter TV', plays: 9, hours: plays.map((count, index) => ({ hour: 12 + index, plays: count })) } })));
+    expect(hours(3, 5, 1)).toContain('Most plays from 1 to 2 pm.');
+    expect(hours(3, 5, 1).match(/bg-night/g)).toHaveLength(1);
+    for (const html of [hours(4, 4, 1), hours(4)]) expect(html).not.toMatch(/Most plays|bg-night/);
   });
 
   it('never claims that anyone saw something', () => {

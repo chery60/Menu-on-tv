@@ -28,7 +28,7 @@ See what each TV actually played: how many times each promo, menu page and spotl
 - **The page** (`/studio/tvs/plays`): "What your TVs played." and "The last 7 days, all TVs together. We count what played, never who watched." One row per promo (its headline), then "Today's special", then "Menu" (all menu pages as one row). A removed promo reads "A removed promo", in the dim colour.
 - **On a computer:** a table with the row name, one column per day ("Sat 14") and a bold Total, with hairline rules and no zebra stripes. A zero shows as a dim "0".
 - **On a 375px phone:** no wide table and no sideways scroll. Each row is a block: the name, "412 plays" on the right, and under it seven small day cells ("Sat" to "Today", each with its count) in one line.
-- **Tap a row:** a `Sheet` with each TV's total and its hours that had plays, as wrapped chips ("1 pm · 48"), busiest first. No 24-column grid.
+- **Tap a row:** a `Sheet` with each TV's total and its hours that had plays, as wrapped chips ("1 pm 48") in the order of the day, opening to closing. The hour with the most plays is filled with ink and named above ("Most plays from 1 to 2 pm."); when hours tie, none is. No 24-column grid.
 - **Download:** a quiet "Download the last 30 days (CSV)" at the foot.
 - **Empty:** "Nothing played yet. Counts start when a TV is on air." with a link to connect a TV.
 
