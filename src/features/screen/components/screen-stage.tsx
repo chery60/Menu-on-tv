@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { inHindi, itemInHindi, languageAt, promoInHindi, rowWeightFor } from '../language';
-import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, sideLoop, slideLabel, type LoopTiming, type Slide, type SlideAt } from '../loop';
+import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt } from '../loop';
 import { themeStyle } from '../themes';
 import type { LayoutId, MenuItem, Restaurant, ScreenLanguage, ThemeId } from '../types';
 import { AdCard, BadgePill, LONG_NAME_CHARS, MenuColumns, Plate, Price, PromoCard, Sizes, TickerBand } from './parts';
+import { ClockOffsetContext } from './promo-countdown';
 import { useLoopPositions } from './use-loop-positions';
 
 export interface ScreenStageProps {
@@ -22,6 +23,8 @@ export interface ScreenStageProps {
   readonly showBadge?: boolean;
   /** Shift static content a few pixels each minute, for TVs that run all day. */
   readonly burnInShift?: boolean;
+  /** Holds the first page with nothing moving: a small TV in a picker, where only the chosen one plays (MT-34). */
+  readonly still?: boolean;
   readonly className?: string;
   readonly label?: string;
   /** Milliseconds to add to this device's clock, from the heartbeat. */
@@ -30,8 +33,11 @@ export interface ScreenStageProps {
   readonly onBoundary?: (slide: string) => void;
 }
 
+/** Nothing to follow while still, so the stage stays on its first slide. */
+const NO_LOOPS: readonly (readonly Slide[])[] = [];
+
 /** The first slide, used before the clock starts so server and client render the same thing. */
-function at(loop: readonly Slide[], position: SlideAt | null): SlideAt {
+function at(loop: readonly Slide[], position: SlideAt | null | undefined): SlideAt {
   return position ?? { index: 0, slide: loop[0], elapsedMs: 0, endsAt: loop[0].durationMs };
 }
 
@@ -96,6 +102,7 @@ export function ScreenStage({
   qrCodes = {},
   showBadge = true,
   burnInShift = false,
+  still = false,
   className = '',
   label,
   clockOffsetMs = 0,
@@ -108,14 +115,16 @@ export function ScreenStage({
   // The Hindi pass shows the same pages with Hindi names in place, so no dish moves between passes.
   const hindiPages = useMemo(() => (language === 'en-then-hi' ? paginateMenu(inHindi(restaurant).categories, frame, rowWeight) : pages), [language, restaurant, frame, rowWeight, pages]);
   const loops = useMemo(() => [mainSlides(layout, restaurant, rowWeight, timing), sideLoop(restaurant, timing)], [layout, restaurant, rowWeight, timing]);
-  const { positions, syncing } = useLoopPositions(loops, clockOffsetMs);
+  const starts = useMemo(() => [0, sideLoopStart(restaurant, timing)], [restaurant, timing]);
+  const { positions, syncing } = useLoopPositions(still ? NO_LOOPS : loops, clockOffsetMs, starts);
   const [mainPosition, sidePosition] = positions;
   const main = at(loops[0], mainPosition);
   const side = at(loops[1], sidePosition);
   // Which pass the current main slide belongs to; it flips only when the main loop comes round.
   const onHindi = languageAt(language, loops[0], main.endsAt - main.slide.durationMs) === 'hi';
   const mainLabel = slideLabel(main.slide);
-  const boundary = `${main.index}:${side.index}`;
+  // By when each slide ends, not its index: a loop of one slide still changes slides.
+  const boundary = `${main.endsAt}:${side.endsAt}`;
 
   useEffect(() => {
     onBoundary?.(mainLabel);
@@ -197,7 +206,7 @@ export function ScreenStage({
 
   return (
     <div
-      className={`scr scr-layout-${layout} ${burnInShift ? 'scr-burn-in' : ''} ${syncing ? 'scr-syncing' : ''} ${className}`}
+      className={`scr scr-layout-${layout} ${burnInShift ? 'scr-burn-in' : ''} ${syncing ? 'scr-syncing' : ''} ${still ? 'scr-still' : ''} ${className}`}
       style={themeStyle(theme)}
       lang={onHindi ? 'hi' : undefined}
       role="region"
@@ -205,7 +214,10 @@ export function ScreenStage({
       data-slide={mainLabel}
       data-side={slideLabel(side.slide)}
     >
-      <div className="scr-canvas">{body}</div>
+      {/* The countdown reads the loop's corrected clock, so it reaches zero as the promo leaves. */}
+      <ClockOffsetContext.Provider value={clockOffsetMs}>
+        <div className="scr-canvas">{body}</div>
+      </ClockOffsetContext.Provider>
       {showBadge ? <p className="scr-powered">
           Powered by <b>Menu<span>On</span>TV</b>
         </p> : null}

@@ -1,4 +1,4 @@
-import type { Allergen } from '@/features/menu/schema';
+import type { Allergen } from '@/features/menu/allergens';
 
 /** The screen domain: a menu stored as data, promos, ads, and how a screen lays them out. */
 
@@ -50,6 +50,10 @@ export interface Promo {
   readonly price?: number;
   /** The real separate-items price, struck through. Only set when it is the true menu total. */
   readonly wasPrice?: number;
+  /** Each dish's menu price, on a festival promo with two dishes, in place of `price`: labelled like a dish's sizes. */
+  readonly dishPrices?: readonly { readonly label: string; readonly price: number }[];
+  /** A happy hour's times, like "3 to 5 pm", shown as a tag. */
+  readonly hours?: string;
   readonly emoji: string;
   readonly photo?: string;
   /** Opens on a phone when scanned. */
@@ -78,6 +82,8 @@ export interface Restaurant {
   readonly ticker: readonly string[];
   /** Today's special while it plays (in stock, its daypart on). It is the first promo and the first Spotlight dish. */
   readonly specialId?: string;
+  /** When today's special was set, in epoch milliseconds, while it plays: the side zone counts from it (loop.ts, sideLoopStart). */
+  readonly specialSetAt?: number;
   /** Calories, allergens and FSSAI's reference line on every menu and Spotlight slide (MT-29). */
   readonly fssai?: boolean;
 }

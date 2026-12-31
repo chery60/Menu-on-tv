@@ -5,7 +5,7 @@ import { formatRupees } from '@/features/screen/loop';
 import type { Badge, MenuCategory, MenuItem, Promo, Restaurant } from '@/features/screen/types';
 import { emojiFor } from '@/features/screen/visitor-menu';
 import { instantAt, type LocalClock } from '@/lib/local-date';
-import { showsAt } from './dayparts';
+import { describeHours, showsAt } from './dayparts';
 import { isSoldOut, todaysSpecial } from './edit';
 import type { Menu, MenuCategoryData, MenuItemData } from './schema';
 
@@ -81,7 +81,7 @@ export function featuredPromos(categories: readonly MenuCategory[], skipId?: str
 }
 
 /** Today's special as a promo slide, while its dish is on screen now (its daypart on) and in stock. */
-function specialPromo(menu: Menu, categories: readonly MenuCategory[], today: string): { readonly promo: Promo; readonly itemId: string } | null {
+function specialPromo(menu: Menu, categories: readonly MenuCategory[], today: string): { readonly promo: Promo; readonly itemId: string; readonly setAt?: number } | null {
   const itemId = todaysSpecial(menu, today)?.item.id;
   const category = categories.find((entry) => entry.items.some((item) => item.id === itemId));
   const item = category?.items.find((entry) => entry.id === itemId);
@@ -97,7 +97,7 @@ function specialPromo(menu: Menu, categories: readonly MenuCategory[], today: st
     emoji: item.emoji,
     ...(item.photo ? { photo: item.photo } : {}),
   };
-  return { promo, itemId: item.id };
+  return { promo, itemId: item.id, ...(menu.special?.setAt ? { setAt: Date.parse(menu.special.setAt) } : {}) };
 }
 
 /** What the TVs play at `clock`: today's sold out marked, and only the categories whose daypart is on now. */
@@ -112,10 +112,14 @@ export function screenRestaurant(profile: ScreenProfile, menu: Menu, clock: Loca
   const rest = made.length > 0 ? made : featuredPromos(categories, special?.itemId);
   const promos = special ? [special.promo, ...rest] : rest;
   const ticker = promos.length > 0 ? promos.map(tickerLine) : [profile.name, profile.tagline].filter(Boolean);
-  return { name: profile.name, tagline: profile.tagline, categories, promos, ads: [], ticker, ...(special ? { specialId: special.itemId } : {}), ...(profile.fssai ? { fssai: true } : {}) };
+  return { name: profile.name, tagline: profile.tagline, categories, promos, ads: [], ticker, ...(special ? { specialId: special.itemId } : {}), ...(special?.setAt !== undefined ? { specialSetAt: special.setAt } : {}), ...(profile.fssai ? { fssai: true } : {}) };
 }
 
-const tickerLine = (promo: Promo): string => `${promo.label}: ${promo.headline}${promo.price !== undefined ? `, ₹${formatRupees(promo.price)}` : ''}`;
+/** "Combo: Chai and samosa, ₹45", or each dish's price on a festival with two: the ticker is the only place Ticker shows a promo. */
+function tickerLine({ label, headline, price, dishPrices = [] }: Promo): string {
+  const prices = price !== undefined ? [`₹${formatRupees(price)}`] : dishPrices.map((dish) => `${dish.label} ₹${formatRupees(dish.price)}`);
+  return [`${label}: ${headline}`, ...prices].join(', ');
+}
 
 /** The owner's promos from the promo studio (MT-26), with the outlet's time zone their times are in. */
 export interface StudioPromos {
@@ -140,6 +144,8 @@ function studioPromo(promo: StudioPromo, menu: Menu, categories: readonly MenuCa
   const first = dishes[0];
   const deal = promo.dealPaise;
   const price = deal !== null ? rupees(deal) : found.dishes.length === 1 ? rupees(found.dishes[0].paise) : undefined;
+  // A festival with two dishes shows each one's menu price, named with its size so a half isn't read as a full.
+  const dishPrices = promo.template === 'festival' && found.dishes.length > 1 ? found.dishes.map((dish) => ({ label: dish.size ? `${dish.item.name} (${dish.size})` : dish.item.name, price: rupees(dish.paise) })) : null;
   const until = playingUntil(promo, clock);
   return {
     id: `promo-${promo.id}`,
@@ -149,6 +155,8 @@ function studioPromo(promo: StudioPromo, menu: Menu, categories: readonly MenuCa
     line: promo.line,
     ...(price !== undefined ? { price } : {}),
     ...(deal !== null ? { wasPrice: rupees(found.menuPaise) } : {}),
+    ...(dishPrices ? { dishPrices } : {}),
+    ...(promo.template === 'happy-hour' && promo.daypart ? { hours: describeHours(promo.daypart) } : {}),
     emoji: first?.emoji ?? NO_DISH_EMOJI[promo.template],
     ...(first?.photo ? { photo: first.photo } : {}),
     ...(promo.link ? { qrUrl: promo.link } : {}),

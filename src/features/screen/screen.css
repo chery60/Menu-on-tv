@@ -43,6 +43,16 @@
   min-height: 0;
 }
 
+/* A small TV in a picker holds its first page: nothing moves, so only the big one asks for attention (and for the phone's battery). */
+.scr-still .scr-progress {
+  display: none;
+}
+
+.scr-still .scr-plate-lg span,
+.scr-still .scr-ticker-track {
+  animation: none;
+}
+
 /* The jump from the server's first slide to the live one doesn't animate. */
 .scr-syncing .scr-slide {
   animation: none;
@@ -88,6 +98,9 @@
 .scr-name {
   flex: 0 1 auto;
   min-width: 0;
+  /* Room for Hindi's vowel signs above and below the letters, taken back so the header stays the same height. */
+  margin-block: -0.35em;
+  padding-block: 0.35em;
   overflow: hidden;
   font-family: var(--scr-display);
   font-size: 6.4cqmin;

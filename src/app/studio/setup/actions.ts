@@ -11,7 +11,7 @@ import { logger } from '@/lib/logger';
 import type { ActionState } from '../action-state';
 import { failed, SIGN_IN_AGAIN, TRY_AGAIN } from '../guard';
 
-/** Makes the signed-in person's restaurant and first outlet, with an empty or sample menu, then opens the menu. */
+/** Makes the signed-in person's restaurant and first outlet, with an empty or sample menu, then opens Today on the path to a first screen (MT-34). */
 export async function createRestaurantAction(_previous: ActionState, form: FormData): Promise<ActionState> {
   const access = await currentAccess();
   if (!access) return failed(SIGN_IN_AGAIN);
@@ -28,5 +28,5 @@ export async function createRestaurantAction(_previous: ActionState, form: FormD
     logger.error('setup.create_failed', error);
     return failed(TRY_AGAIN);
   }
-  redirect('/studio/menu');
+  redirect('/studio');
 }

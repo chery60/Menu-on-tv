@@ -27,13 +27,19 @@ New, after setup, as one guided path on Today that the owner can leave and come 
 ## Design
 **Job:** a new owner gets their own menu onto their own TV from one phone, between orders, without getting lost. **Direction:** one step open at a time, its one chilli action in reach; done steps fold to a single line with a check.
 
-- **The look picker** (`look-picker.tsx`): six radio cards, two across at 375px and three on a computer. Each card is a 16:9 mini TV playing the owner's own menu (`MenuPreview`), with the layout's name and one line under it. Under the cards, two colour cards, Paper and Night.
-  - Only the selected card plays. The others hold their first page still, so a cheap phone stays smooth and reduced motion is respected.
+- **The look picker** (`look-picker.tsx`): one large TV playing the owner's own menu in the look that is picked, and six radio cards, two across on a phone and on a computer, each a small 16:9 TV with the layout's name and who it suits. Under them, two colour cards, Paper and Night.
+  - Only the large TV plays. The six small ones hold their first page still, so a cheap phone stays smooth and reduced motion is respected. **Changed while building (1 January 2027):** the plan had the selected card itself play. On a 375px phone a card is about 145px wide and no dish can be read on it, so the choice plays large and stays under the header while the cards scroll. The owner sees each tap change something she can read.
   - The selected card gets a 2px ink border and a check. Split on Paper starts selected. "Keep this look" sits in the sticky footer.
-  - The same picker replaces the layout dropdown in TVs, "Change how it looks" (walkthrough finding 5).
-- **The guided path on Today** replaces the checklist card: "Your first screen. About 10 minutes." Then three numbered rows: Add your menu, Pick the look, Connect your TV.
-  - The current step opens in place with its action. Paste or "Start from the sample" (and photo when it's on). The look picker. The connect steps with the code field and "Will my TV work?".
+  - The same picker replaces the layout and colour dropdowns in TVs, "Change how it looks" (walkthrough finding 5), and in "Other ways to connect a TV".
+- **The guided path on Today** replaces the checklist card: "Your first screen. Three steps, about 10 minutes." Then three numbered rows: Add your menu, Pick the look, Connect your TV.
+  - The current step opens in place with its action. Paste or "Start from the sample" (and photo when it's on), or type dishes one by one. The look picker. The connect steps with the code field and "Will my TV work?".
   - Done steps show a leaf check and one line ("12 dishes", "Split, Paper", "On air"). A step finished in another tab shows done here.
+  - **Setting up a restaurant lands on Today**, so the path is the first thing a new owner sees. A restaurant set up with the sample menu starts on step 2.
+- **Beside orders, money and sold out (1 January 2027).** Where the path sits depends on what the restaurant already does (`path.ts`):
+  - Nothing yet: the path is alone on Today. "No TV yet? Take orders first" is its way out.
+  - It takes orders and has no menu, or it has a screen that no TV has opened: the path comes first, after "Right now", with the rest of Today below.
+  - It takes orders, has a menu and has no TV: that place works, so Today leaves it alone. The path is one closed row at the foot, "Show your menu on a TV". It never opens by itself and never asks again.
+  - A TV has played the menu: no path, even when the TV is off today.
 - **When the TV is on air:** "Your menu is on your TV." Then, once, a card "Add today's special?" with "Pick today's special" (MT-25's picker) and "Not now". After that, Today as usual.
 - Owners only. Every step works at 375px with 44px targets, and nothing needs a laptop.
 

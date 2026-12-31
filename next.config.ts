@@ -27,6 +27,12 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  // The dev server's log keeps out what opens a screen, an order or an account. Links and pairing codes ride in these
+  // addresses. A Server Function's line prints its arguments: a form's last answer (a new TV link, a sign-in code) and what was typed.
+  logging: {
+    serverFunctions: false,
+    incomingRequests: { ignore: [/^\/(api\/)?(s|t|o|k|kitchen|kiosk|pairing)\//, /[?&]code=|code%3D/i] },
+  },
   turbopack: {
     rules: {
       '*.css': {
