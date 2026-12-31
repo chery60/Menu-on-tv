@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SalesComparison } from '../../sales-report-contract';
-import { comparisonText, dayNote, hourSpan, noSalesText, periodName, shortRupees } from './words';
+import { comparisonText, dayNote, endingText, hourSpan, noSalesText, periodName, shortRupees } from './words';
 
 const today = '2027-01-01';
 const day = (from: string) => ({ by: 'day' as const, from, to: from, today, isUnfinished: from === today });
@@ -63,4 +63,10 @@ it('says when nothing was sold', () => {
 it('notes money given back and late bills on a day, and nothing otherwise', () => {
   expect(dayNote({ refundedPaise: 10_000, lateBills: 2 })).toBe('₹100 given back, 2 bills reached us later');
   expect(dayNote({ refundedPaise: 0, lateBills: 0 })).toBeNull();
+});
+
+it('says why an order wasn’t made, also when it closed by itself', () => {
+  expect(endingText('cancelled', 'Guest left')).toBe('Cancelled: Guest left');
+  expect(endingText('closed', 'It wasn’t paid for in time.')).toBe('Closed: It wasn’t paid for in time.');
+  expect(endingText('closed', null)).toBe('Closed by itself after 6 hours: not finished and not paid.');
 });

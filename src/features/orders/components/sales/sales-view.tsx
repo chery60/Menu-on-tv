@@ -18,7 +18,7 @@ const best = <Row,>(rows: readonly Row[], paiseOf: (row: Row) => number): Row | 
 
 function Section({ id, title, says, children }: { readonly id: string; readonly title: string; readonly says?: ReactNode; readonly children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className={card}>
+    <section aria-labelledby={id} className={`${card} min-w-0`}>
       <h2 id={id} className={heading}>
         {title}
       </h2>
@@ -202,13 +202,16 @@ export function SalesView({ report }: { readonly report: SalesReport }) {
   return (
     <>
       <HowWeDid report={report} />
-      <div className="grid items-start gap-6 sm:gap-8 lg:grid-cols-2">
+      {/* On a computer the left column has what sells, then how it was paid; the order in the page stays the phone's. */}
+      <div className="grid items-start gap-6 sm:gap-8 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
         <WhatSells report={report} />
-        <div className="grid gap-6 sm:gap-8">
-          {billCount > 0 ? <WhenBusy report={report} /> : null}
-          {billCount > 0 ? <WhereOrdered places={report.places} /> : null}
-          <HowPaid report={report} />
-        </div>
+        {billCount > 0 ? (
+          <div className="grid gap-6 sm:gap-8 lg:col-start-2 lg:row-span-2">
+            <WhenBusy report={report} />
+            <WhereOrdered places={report.places} />
+          </div>
+        ) : null}
+        <HowPaid report={report} />
       </div>
       <div className="flex flex-col gap-4 border-t border-hairline pt-6 md:flex-row md:items-center md:justify-between md:gap-10">
         <p className="max-w-prose text-sm text-night-soft">These are your own numbers, from the payments you and your staff recorded. They are not a tax report.</p>

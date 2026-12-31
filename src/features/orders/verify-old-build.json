@@ -1,0 +1,600 @@
+{
+ "live": {
+  "toPay": [
+   {
+    "kind": "text",
+    "text": "Chai Point",
+    "size": "large",
+    "bold": true
+   },
+   {
+    "kind": "rule"
+   },
+   {
+    "kind": "pair",
+    "left": "Amount to pay",
+    "right": "Table 1",
+    "bold": true
+   },
+   {
+    "kind": "text",
+    "text": "29 Dec 2026, 1:05 pm",
+    "size": "small"
+   },
+   {
+    "kind": "text",
+    "text": "Orders 1, 2",
+    "size": "small"
+   },
+   {
+    "kind": "rule"
+   },
+   {
+    "kind": "pair",
+    "left": "3 × Masala dosa",
+    "right": "₹360"
+   },
+   {
+    "kind": "pair",
+    "left": "1 × Chai",
+    "right": "₹30"
+   },
+   {
+    "kind": "pair",
+    "left": "2 × Chef’s special",
+    "right": "₹200"
+   },
+   {
+    "kind": "pair",
+    "left": "1 × Lassi",
+    "right": "₹50"
+   },
+   {
+    "kind": "text",
+    "text": "Lassi hour, instead of ₹70",
+    "size": "small"
+   },
+   {
+    "kind": "pair",
+    "left": "1 × Thali (Half)",
+    "right": "₹90"
+   },
+   {
+    "kind": "rule"
+   },
+   {
+    "kind": "pair",
+    "left": "Total",
+    "right": "₹730",
+    "size": "large",
+    "bold": true
+   },
+   {
+    "kind": "rule"
+   },
+   {
+    "kind": "text",
+    "text": "This isn’t a bill. You get one when you pay."
+   }
+  ],
+  "bill": {
+   "number": 1,
+   "businessDay": "2026-12-29",
+   "createdAt": "2026-12-29T07:55:00.000Z",
+   "table": "Table 1",
+   "orderNumbers": [
+    1,
+    2
+   ],
+   "lines": [
+    {
+     "name": "Masala dosa",
+     "size": "",
+     "quantity": 3,
+     "paise": 12000
+    },
+    {
+     "name": "Chai",
+     "size": "",
+     "quantity": 1,
+     "paise": 3000
+    },
+    {
+     "name": "Chef’s special",
+     "size": "",
+     "quantity": 2,
+     "paise": 10000
+    },
+    {
+     "name": "Lassi",
+     "size": "",
+     "quantity": 1,
+     "paise": 5000,
+     "deal": {
+      "name": "Lassi hour",
+      "menuPaise": 7000
+     }
+    },
+    {
+     "name": "Thali",
+     "size": "Half",
+     "quantity": 1,
+     "paise": 9000
+    }
+   ],
+   "subtotalPaise": 73000,
+   "discount": {
+    "paise": 7300,
+    "percent": 10,
+    "reason": "Friend"
+   },
+   "totalPaise": 65700,
+   "restaurant": {
+    "address": "",
+    "phone": "",
+    "footer": "",
+    "name": "Chai Point"
+   }
+  },
+  "payments": [
+   {
+    "kind": "payment",
+    "method": "cash",
+    "paise": 30000,
+    "at": "2026-12-29T07:55:00.000Z"
+   },
+   {
+    "kind": "payment",
+    "method": "upi",
+    "paise": 35700,
+    "at": "2026-12-29T07:55:00.000Z"
+   }
+  ],
+  "printed": [
+   {
+    "kind": "text",
+    "text": "Chai Point",
+    "size": "large",
+    "bold": true
+   },
+   {
+    "kind": "rule"
+   },
+   {
+    "kind": "pair",
+    "left": "Bill 1",
+    "right": "Table 1",
+    "bold": true
+   },
+   {
+    "kind": "text",
+    "text": "29 Dec 2026, 1:25 pm",
+    "size": "small"
+   },
+   {
+    "kind": "text",
+    "text": "Orders 1, 2",
+    "size": "small"
+   },
+   {
+    "kind": "rule"
+   },
+   {
+    "kind": "pair",
+    "left": "3 × Masala dosa",
+    "right": "₹360"
+   },
+   {
+    "kind": "pair",
+    "left": "1 × Chai",
+    "right": "₹30"
+   },
+   {
+    "kind": "pair",
+    "left": "2 × Chef’s special",
+    "right": "₹200"
+   },
+   {
+    "kind": "pair",
+    "left": "1 × Lassi",
+    "right": "₹50"
+   },
+   {
+    "kind": "text",
+    "text": "Lassi hour, instead of ₹70",
+    "size": "small"
+   },
+   {
+    "kind": "pair",
+    "left": "1 × Thali (Half)",
+    "right": "₹90"
+   },
+   {
+    "kind": "rule"
+   },
+   {
+    "kind": "pair",
+    "left": "Dishes",
+    "right": "₹730"
+   },
+   {
+    "kind": "pair",
+    "left": "Discount 10%, Friend",
+    "right": "−₹73"
+   },
+   {
+    "kind": "pair",
+    "left": "Total",
+    "right": "₹657",
+    "size": "large",
+    "bold": true
+   },
+   {
+    "kind": "pair",
+    "left": "Paid, Cash",
+    "right": "₹300"
+   },
+   {
+    "kind": "pair",
+    "left": "Paid, UPI",
+    "right": "₹357"
+   }
+  ],
+  "row": {
+   "billId": "",
+   "number": 1,
+   "table": "Table 1",
+   "orderNumbers": [
+    1,
+    2
+   ],
+   "totalPaise": 65700,
+   "createdAt": "2026-12-29T07:55:00.000Z",
+   "methods": [
+    "cash",
+    "upi"
+   ],
+   "refundedPaise": 0
+  },
+  "takings": {
+   "byMethod": {
+    "cash": 30000,
+    "upi": 35700,
+    "card": 0
+   },
+   "takenPaise": 65700,
+   "refundedPaise": 0,
+   "keptPaise": 65700
+  },
+  "guest": {
+   "version": "cec87bdec5bc4042",
+   "restaurant": "Chai Point",
+   "number": 1,
+   "service": "dine-in",
+   "table": "Table 1",
+   "pickupName": "",
+   "state": "placed",
+   "awaitingPayment": false,
+   "paid": true,
+   "refundDue": false,
+   "reason": null,
+   "lines": [
+    {
+     "name": "Masala dosa",
+     "nameHi": "",
+     "size": "",
+     "quantity": 2,
+     "paise": 12000,
+     "note": "",
+     "state": "waiting"
+    },
+    {
+     "name": "Chai",
+     "nameHi": "",
+     "size": "",
+     "quantity": 1,
+     "paise": 3000,
+     "note": "less sugar",
+     "state": "waiting"
+    },
+    {
+     "name": "Chef’s special",
+     "nameHi": "",
+     "size": "",
+     "quantity": 1,
+     "paise": 10000,
+     "note": "",
+     "state": "waiting"
+    },
+    {
+     "name": "Lassi",
+     "nameHi": "",
+     "size": "",
+     "quantity": 1,
+     "paise": 5000,
+     "note": "",
+     "state": "waiting",
+     "deal": "Lassi hour"
+    }
+   ],
+   "totalPaise": 42000,
+   "ahead": 0,
+   "canCancel": true,
+   "placedAt": "2026-12-29T07:30:00.000Z",
+   "readyAt": null,
+   "pushKey": null
+  }
+ },
+ "kept": {
+  "menuontv.counter.snapshot": "{\"etag\":\"\\\"v1\\\"\",\"snapshot\":{\"version\":\"1bf3b9b239c689ce\",\"savedAt\":\"2026-12-29T07:30:00.000Z\",\"restaurantId\":\"<cafe>\",\"name\":\"Chai Point\",\"timeZone\":\"Asia/Kolkata\",\"fssai\":false,\"menu\":{\"updatedAt\":\"2026-12-29T07:30:00.000Z\",\"categories\":[{\"id\":\"mains\",\"name\":\"Mains\",\"nameHi\":\"\",\"items\":[{\"id\":\"dosa\",\"name\":\"Masala dosa\",\"nameHi\":\"\",\"description\":\"\",\"prices\":[{\"label\":\"\",\"paise\":12000}],\"diet\":\"veg\",\"badges\":[],\"kcal\":null,\"serving\":\"\",\"allergens\":[],\"photo\":null,\"emoji\":\"\",\"soldOutOn\":null,\"hidden\":false},{\"id\":\"idli\",\"name\":\"Idli\",\"nameHi\":\"\",\"description\":\"\",\"prices\":[{\"label\":\"\",\"paise\":6000}],\"diet\":\"veg\",\"badges\":[],\"kcal\":null,\"serving\":\"\",\"allergens\":[],\"photo\":null,\"emoji\":\"\",\"soldOutOn\":null,\"hidden\":false},{\"id\":\"thali\",\"name\":\"Thali\",\"nameHi\":\"\",\"description\":\"\",\"prices\":[{\"label\":\"Half\",\"paise\":9000},{\"label\":\"Full\",\"paise\":15000}],\"diet\":\"veg\",\"badges\":[],\"kcal\":null,\"serving\":\"\",\"allergens\":[],\"photo\":null,\"emoji\":\"\",\"soldOutOn\":null,\"hidden\":false},{\"id\":\"chefs-secret\",\"name\":\"Chefs secret\",\"nameHi\":\"\",\"description\":\"\",\"prices\":[{\"label\":\"\",\"paise\":1000}],\"diet\":\"veg\",\"badges\":[],\"kcal\":null,\"serving\":\"\",\"allergens\":[],\"photo\":null,\"emoji\":\"\",\"soldOutOn\":null,\"hidden\":true},{\"id\":\"twin-a\",\"name\":\"Chef’s special\",\"nameHi\":\"\",\"description\":\"\",\"prices\":[{\"label\":\"\",\"paise\":10000}],\"diet\":\"veg\",\"badges\":[],\"kcal\":null,\"serving\":\"\",\"allergens\":[],\"photo\":null,\"emoji\":\"\",\"soldOutOn\":null,\"hidden\":false}]},{\"id\":\"rice\",\"name\":\"Rice\",\"nameHi\":\"\",\"items\":[{\"id\":\"biryani\",\"name\":\"Biryani\",\"nameHi\":\"\",\"description\":\"\",\"prices\":[{\"label\":\"\",\"paise\":25000}],\"diet\":\"veg\",\"badges\":[],\"kcal\":null,\"serving\":\"\",\"allergens\":[],\"photo\":null,\"emoji\":\"\",\"soldOutOn\":null,\"hidden\":false}]},{\"id\":\"tandoor\",\"name\":\"Tandoor\",\"nameHi\":\"\",\"items\":[{\"id\":\"naan\",\"name\":\"Naan\",\"nameHi\":\"\",\"description\":\"\",\"prices\":[{\"label\":\"\",\"paise\":4000}],\"diet\":\"veg\",\"badges\":[],\"kcal\":null,\"serving\":\"\",\"allergens\":[],\"photo\":null,\"emoji\":\"\",\"soldOutOn\":null,\"hidden\":false},{\"id\":\"kebab\",\"name\":\"Kebab\",\"nameHi\":\"\",\"description\":\"\",\"prices\":[{\"label\":\"\",\"paise\":22000}],\"diet\":\"veg\",\"badges\":[],\"kcal\":null,\"serving\":\"\",\"allergens\":[],\"photo\":null,\"emoji\":\"\",\"soldOutOn\":null,\"hidden\":false}]},{\"id\":\"drinks\",\"name\":\"Drinks\",\"nameHi\":\"\",\"items\":[{\"id\":\"chai\",\"name\":\"Chai\",\"nameHi\":\"\",\"description\":\"\",\"prices\":[{\"label\":\"\",\"paise\":3000}],\"diet\":\"veg\",\"badges\":[],\"kcal\":null,\"serving\":\"\",\"allergens\":[],\"photo\":null,\"emoji\":\"\",\"soldOutOn\":null,\"hidden\":false},{\"id\":\"lassi\",\"name\":\"Lassi\",\"nameHi\":\"\",\"description\":\"\",\"prices\":[{\"label\":\"\",\"paise\":7000}],\"diet\":\"veg\",\"badges\":[],\"kcal\":null,\"serving\":\"\",\"allergens\":[],\"photo\":null,\"emoji\":\"\",\"soldOutOn\":null,\"hidden\":false},{\"id\":\"twin-b\",\"name\":\"Chef’s special\",\"nameHi\":\"\",\"description\":\"\",\"prices\":[{\"label\":\"\",\"paise\":10000}],\"diet\":\"veg\",\"badges\":[],\"kcal\":null,\"serving\":\"\",\"allergens\":[],\"photo\":null,\"emoji\":\"\",\"soldOutOn\":null,\"hidden\":false}]},{\"id\":\"breakfast\",\"name\":\"Breakfast\",\"nameHi\":\"\",\"daypart\":{\"from\":420,\"to\":660,\"days\":[0,1,2,3,4,5,6]},\"items\":[{\"id\":\"poha\",\"name\":\"Poha\",\"nameHi\":\"\",\"description\":\"\",\"prices\":[{\"label\":\"\",\"paise\":5000}],\"diet\":\"veg\",\"badges\":[],\"kcal\":null,\"serving\":\"\",\"allergens\":[],\"photo\":null,\"emoji\":\"\",\"soldOutOn\":null,\"hidden\":false}]}]},\"promos\":[{\"id\":\"<deal>\",\"template\":\"happy-hour\",\"dishes\":[{\"itemId\":\"lassi\",\"size\":\"\"}],\"dealPaise\":5000,\"headline\":\"Lassi hour\",\"line\":\"\",\"festival\":null,\"link\":null,\"startsAt\":null,\"endsAt\":null,\"daypart\":{\"from\":0,\"to\":1439,\"days\":[0,1,2,3,4,5,6]},\"countdown\":false,\"paused\":false,\"createdAt\":\"2026-12-29T07:30:00.000Z\",\"updatedAt\":\"2026-12-29T07:30:00.000Z\"}],\"tables\":[{\"id\":\"<table 1>\",\"name\":\"Table 1\"},{\"id\":\"<table 2>\",\"name\":\"Table 2\"},{\"id\":\"<table 3>\",\"name\":\"Table 3\"},{\"id\":\"<table 4>\",\"name\":\"Table 4\"},{\"id\":\"<table 5>\",\"name\":\"Table 5\"},{\"id\":\"<table 6>\",\"name\":\"Table 6\"},{\"id\":\"<table 7>\",\"name\":\"Table 7\"},{\"id\":\"<table 8>\",\"name\":\"Table 8\"},{\"id\":\"<table 9>\",\"name\":\"Table 9\"},{\"id\":\"<table 10>\",\"name\":\"Table 10\"},{\"id\":\"<table 11>\",\"name\":\"Table 11\"},{\"id\":\"<table 12>\",\"name\":\"Table 12\"}],\"unpaid\":[],\"bill\":{\"address\":\"\",\"phone\":\"\",\"footer\":\"\"},\"canDiscount\":true,\"isOwner\":true}}",
+  "menuontv.counter.clock": "{\"aheadMs\":0,\"savedAt\":\"2026-12-29T07:30:00.000Z\"}",
+  "menuontv.counter.ref": "TGD-3",
+  "menuontv.sale.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "{\"restaurantId\":\"<cafe>\",\"sale\":{\"kind\":\"order\",\"secret\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ref\":\"TGD-1\",\"at\":\"2026-12-29T07:40:00.000Z\",\"service\":\"dine-in\",\"table\":{\"id\":\"<table 3>\",\"name\":\"Table 3\"},\"pickupName\":\"\",\"lines\":[{\"diet\":\"veg\",\"quantity\":2,\"note\":\"\",\"itemId\":\"dosa\",\"categoryId\":\"mains\",\"name\":\"Masala dosa\",\"nameHi\":\"\",\"size\":\"\",\"paise\":12000},{\"diet\":\"veg\",\"quantity\":1,\"note\":\"\",\"itemId\":\"twin-a\",\"categoryId\":\"mains\",\"name\":\"Chef’s special\",\"nameHi\":\"\",\"size\":\"\",\"paise\":10000},{\"diet\":\"veg\",\"quantity\":1,\"note\":\"No ice\",\"itemId\":\"lassi\",\"categoryId\":\"drinks\",\"name\":\"Lassi\",\"nameHi\":\"\",\"size\":\"\",\"paise\":5000,\"deal\":{\"id\":\"<deal>\",\"name\":\"Lassi hour\",\"menuPaise\":7000}}],\"totalPaise\":39000,\"told\":false},\"tried\":false,\"takenBy\":\"owner\",\"secretHash\":\"66d34fba71f8f450f7e45598853e53bfc23bbd129027cbb131a2f4ffd7878cd0\",\"state\":{\"kind\":\"waiting\"}}",
+  "menuontv.sale.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "{\"restaurantId\":\"<cafe>\",\"sale\":{\"kind\":\"order\",\"secret\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"ref\":\"TGD-2\",\"at\":\"2026-12-29T07:55:00.000Z\",\"service\":\"dine-in\",\"table\":{\"id\":\"<table 3>\",\"name\":\"Table 3\"},\"pickupName\":\"\",\"lines\":[{\"diet\":\"veg\",\"quantity\":1,\"note\":\"\",\"itemId\":\"twin-b\",\"categoryId\":\"drinks\",\"name\":\"Chef’s special\",\"nameHi\":\"\",\"size\":\"\",\"paise\":10000},{\"diet\":\"veg\",\"quantity\":1,\"note\":\"\",\"itemId\":\"thali\",\"categoryId\":\"mains\",\"name\":\"Thali\",\"nameHi\":\"\",\"size\":\"Full\",\"paise\":15000}],\"totalPaise\":25000,\"told\":false},\"tried\":false,\"takenBy\":\"owner\",\"secretHash\":\"f01b57226261ae3756b93936e1c4e6b849f9a5b0933fa3b91843bf4195b9d964\",\"state\":{\"kind\":\"waiting\"}}",
+  "menuontv.sale.offline-1": "{\"restaurantId\":\"<cafe>\",\"sale\":{\"kind\":\"payment\",\"key\":\"offline-1\",\"ref\":\"TGD-3\",\"at\":\"2026-12-29T08:10:00.000Z\",\"orders\":[{\"secret\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"secret\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"seenTotalPaise\":64000,\"discount\":{\"kind\":\"percent\",\"value\":10,\"reason\":\"Friend\"},\"payments\":[{\"method\":\"card\",\"paise\":57600}],\"told\":true},\"tried\":false,\"takenBy\":\"owner\",\"state\":{\"kind\":\"waiting\"}}"
+ },
+ "paper": [
+  {
+   "kind": "text",
+   "text": "Chai Point",
+   "size": "large",
+   "bold": true
+  },
+  {
+   "kind": "rule"
+  },
+  {
+   "kind": "pair",
+   "left": "Paid, slip TGD-3",
+   "right": "Table 3",
+   "bold": true
+  },
+  {
+   "kind": "text",
+   "text": "29 Dec 2026, 1:40 pm",
+   "size": "small"
+  },
+  {
+   "kind": "text",
+   "text": "Orders TGD-1, TGD-2",
+   "size": "small"
+  },
+  {
+   "kind": "rule"
+  },
+  {
+   "kind": "pair",
+   "left": "2 × Masala dosa",
+   "right": "₹240"
+  },
+  {
+   "kind": "pair",
+   "left": "2 × Chef’s special",
+   "right": "₹200"
+  },
+  {
+   "kind": "pair",
+   "left": "1 × Lassi",
+   "right": "₹50"
+  },
+  {
+   "kind": "text",
+   "text": "Lassi hour, instead of ₹70",
+   "size": "small"
+  },
+  {
+   "kind": "pair",
+   "left": "1 × Thali (Full)",
+   "right": "₹150"
+  },
+  {
+   "kind": "rule"
+  },
+  {
+   "kind": "pair",
+   "left": "Dishes",
+   "right": "₹640"
+  },
+  {
+   "kind": "pair",
+   "left": "Discount 10%, Friend",
+   "right": "−₹64"
+  },
+  {
+   "kind": "pair",
+   "left": "Total",
+   "right": "₹576",
+   "size": "large",
+   "bold": true
+  },
+  {
+   "kind": "pair",
+   "left": "Paid, Card",
+   "right": "₹576"
+  },
+  {
+   "kind": "rule"
+  },
+  {
+   "kind": "text",
+   "text": "Made without internet. The bill number comes later. Keep this slip to find it."
+  }
+ ],
+ "sent": {
+  "bill": {
+   "number": 1,
+   "businessDay": "2026-12-29",
+   "createdAt": "2026-12-29T08:10:00.000Z",
+   "table": "Table 3",
+   "orderNumbers": [
+    1,
+    2
+   ],
+   "lines": [
+    {
+     "name": "Masala dosa",
+     "size": "",
+     "quantity": 2,
+     "paise": 12000
+    },
+    {
+     "name": "Chef’s special",
+     "size": "",
+     "quantity": 2,
+     "paise": 10000
+    },
+    {
+     "name": "Lassi",
+     "size": "",
+     "quantity": 1,
+     "paise": 5000,
+     "deal": {
+      "name": "Lassi hour",
+      "menuPaise": 7000
+     }
+    },
+    {
+     "name": "Thali",
+     "size": "Full",
+     "quantity": 1,
+     "paise": 15000
+    }
+   ],
+   "subtotalPaise": 64000,
+   "discount": {
+    "paise": 6400,
+    "percent": 10,
+    "reason": "Friend"
+   },
+   "totalPaise": 57600,
+   "slip": "TGD-3",
+   "receivedAt": "2026-12-29T09:00:00.000Z",
+   "restaurant": {
+    "address": "",
+    "phone": "",
+    "footer": "",
+    "name": "Chai Point"
+   }
+  },
+  "payments": [
+   {
+    "kind": "payment",
+    "method": "card",
+    "paise": 57600,
+    "at": "2026-12-29T08:10:00.000Z"
+   }
+  ],
+  "printed": [
+   {
+    "kind": "text",
+    "text": "Chai Point",
+    "size": "large",
+    "bold": true
+   },
+   {
+    "kind": "rule"
+   },
+   {
+    "kind": "pair",
+    "left": "Bill 1",
+    "right": "Table 3",
+    "bold": true
+   },
+   {
+    "kind": "text",
+    "text": "Slip TGD-3",
+    "size": "small"
+   },
+   {
+    "kind": "text",
+    "text": "29 Dec 2026, 1:40 pm",
+    "size": "small"
+   },
+   {
+    "kind": "text",
+    "text": "Orders 1, 2",
+    "size": "small"
+   },
+   {
+    "kind": "rule"
+   },
+   {
+    "kind": "pair",
+    "left": "2 × Masala dosa",
+    "right": "₹240"
+   },
+   {
+    "kind": "pair",
+    "left": "2 × Chef’s special",
+    "right": "₹200"
+   },
+   {
+    "kind": "pair",
+    "left": "1 × Lassi",
+    "right": "₹50"
+   },
+   {
+    "kind": "text",
+    "text": "Lassi hour, instead of ₹70",
+    "size": "small"
+   },
+   {
+    "kind": "pair",
+    "left": "1 × Thali (Full)",
+    "right": "₹150"
+   },
+   {
+    "kind": "rule"
+   },
+   {
+    "kind": "pair",
+    "left": "Dishes",
+    "right": "₹640"
+   },
+   {
+    "kind": "pair",
+    "left": "Discount 10%, Friend",
+    "right": "−₹64"
+   },
+   {
+    "kind": "pair",
+    "left": "Total",
+    "right": "₹576",
+    "size": "large",
+    "bold": true
+   },
+   {
+    "kind": "pair",
+    "left": "Paid, Card",
+    "right": "₹576"
+   }
+  ],
+  "row": {
+   "billId": "",
+   "number": 1,
+   "table": "Table 3",
+   "orderNumbers": [
+    1,
+    2
+   ],
+   "totalPaise": 57600,
+   "createdAt": "2026-12-29T08:10:00.000Z",
+   "slip": "TGD-3",
+   "receivedAt": "2026-12-29T09:00:00.000Z",
+   "methods": [
+    "card"
+   ],
+   "refundedPaise": 0
+  },
+  "takings": {
+   "byMethod": {
+    "cash": 0,
+    "upi": 0,
+    "card": 57600
+   },
+   "takenPaise": 57600,
+   "refundedPaise": 0,
+   "keptPaise": 57600
+  }
+ }
+}

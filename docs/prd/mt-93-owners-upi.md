@@ -54,7 +54,7 @@ From NPCI's "UPI Linking Specifications", version 1.6, November 2017, section 1.
 `upi://pay?pa=<UPI ID>&pn=<name>&tr=<reference>&tn=<note>&am=<340.00>&cu=INR&mode=<04 link, 01 QR>`
 
 - `pa`, `pn` and `mode` are mandatory. `am` and `tr` are too when the amount is set. The amount has two decimals, and without `mam` the app must not let the guest change it.
-- `tr` is the first order's number and its day, like `42-20270101`. Without internet it is the slip reference.
+- `tr` is the first order's number and its day, like `42-20270101`. Without internet the order has no number yet, so it is the order's own reference on its paper, like `KTP-1`.
 - A space is `%20`, never `+`. Every value is percent-encoded.
 - `sign` and `orgid` are left out. Signing needs keys that only the owner's bank can register. The spec says apps then warn that the source couldn't be verified and ask for the passcode; that is expected.
 
@@ -64,10 +64,11 @@ Two optional settings, with the ordering settings: the UPI ID and the name. Paym
 ## Rules and edge cases
 - **We never say a payment was checked,** on any page or slip. The guest's page says "Paid" only once staff recorded it.
 - **Only an owner** can see the setup or change the UPI ID, also by calling the action: whoever changes it gets the money.
-- **Not on the live site until sign-in codes are sent by email (MT-14).** The live site shows them on screen, so anyone who knows an owner’s email could put in their own UPI ID.
+- **Not on the live site until sign-in codes are sent by email (MT-14).** The live site shows them on screen, so anyone who knows an owner’s email could put in their own UPI ID. The app enforces this itself: while a hosted site shows codes on the screen, saving a UPI ID is refused, and setup says why.
 - **A UPI ID** is letters, numbers, dots, hyphens or underscores, then @, then letters and numbers. An email address is refused: "That's an email address. A UPI ID looks like name@bank."
 - **No UPI ID:** everything stays as it is now, and guests pay at the counter.
 - **The total changes** (a dish ran out, staff added one): the link and QR follow. If the guest already paid the old amount, staff settle the difference; we can't see it.
+- **A code on a screen never asks for an amount we know is old.** While the payment sheet shows one, it keeps checking the order. When the total changes, the code goes within about 10 seconds and the sheet says the new total, with "Show what changed" to bring the new code: it is never swapped without a word, since a guest may be scanning it. The same if the order was paid, cancelled or moved. The Amount to pay page follows by itself. If the internet drops, the last code stays. A printed one can't change, and has its amount beside it.
 - **Paying twice:** the page can't know the guest paid until staff record it, so "Paid? Show the staff" sits beside the button from the start.
 - **Without internet,** the counter's sheet and slips make the same QR on the device, from its saved copy. The guest's phone uses its own mobile data. Staff still need some phone or sound box that is online to see the money; if not, take cash. A device that saved its copy before the UPI ID was set shows no QR.
 - **UPI IDs never appear in our server logs,** and are sent to a guest's phone only with an order it can pay.
@@ -88,11 +89,12 @@ Knowing by itself that a guest paid, and refunds (MT-97). A guest's "I've paid" 
 5. The Amount to pay page and its printed slip have the same QR. It reads from paper 58 mm wide. A bill has none.
 6. A guest's order in the queue shows no UPI. When the kitchen starts it, the link shows within 10 seconds. A Pay first order shows it at once.
 7. The guest can copy the UPI ID and the amount, and the copied amount is only the number.
-8. When a dish runs out, the guest's link and the counter's QR have the new total.
+8. When a dish runs out, the guest's link and the counter's QR have the new total. A payment sheet that was already open takes its old code away and says the new total; an open Amount to pay page shows the new code.
 9. After the link is tapped, nothing on the guest's page says paid. Staff record it: it says paid and the link is gone.
 10. A name with a space, "&" or Hindi reads back exactly.
-11. With the internet off at the counter, the sheet and the slip still show a QR with the right amount and the slip's reference.
+11. With the internet off at the counter, the sheet and the slip still show a QR with the right amount and the order's own reference.
 12. With no UPI ID, the sheet, slip and guest's page are as they were.
 13. Staff can't change it, even by calling the action. A paid, cancelled, closed, free or test order never sends the ID to the guest's phone.
 14. Place, pay and change orders with a UPI ID set, then search the server's logs: it isn't there.
-15. **The founder, once (agents never spend money):** pay ₹1 from GPay, PhonePe and Paytm on Android, by the link and by the QR, to a business UPI ID. If an app refuses, note its words; `tr` is the first thing to leave out.
+15. On a hosted site with sign-in codes on the screen, saving or changing a UPI ID is refused with the reason, also by calling the action. Removing one works. On a computer at home it can be set.
+16. **The founder, once (agents never spend money):** pay ₹1 from GPay, PhonePe and Paytm on Android, by the link and by the QR, to a business UPI ID. If an app refuses, note its words; `tr` is the first thing to leave out. If it still refuses, send the ID with a plain `@` instead of `%40`.

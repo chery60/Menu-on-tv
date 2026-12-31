@@ -23,7 +23,7 @@ No new tab. **Sales** (`/studio/sales`) opens from a card on Orders, from Bills 
 **2. Compared with before:** money kept, in rupees and percent, in words: "₹1,200 more than last Friday by this time (18%)."
 - A day is compared with the same day last week, a week with the week before, a month with the month before.
 - **Unfinished** ones are compared up to the same point: the same time, weekday or date. If the month before is too short, with all of it.
-- No percentage when the earlier figure is zero or less. No comparison at all if the earlier period began before the restaurant's first bill: "Not enough days yet to compare."
+- No percentage when either figure is zero or less. No comparison at all if the earlier period began before the restaurant's first bill: "Not enough days yet to compare."
 
 **3. What sells.** Each dish with how many and how much, most money first, its sizes under it. The first 10, then "Show all". Then the same by category. Both are before discounts, and add up to dishes sold. Combo and happy-hour prices are what the guest was charged, so they are not discounts.
 
