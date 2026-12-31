@@ -57,9 +57,9 @@ describe.each(STORES)('Orders setup from a newer version, saved with this one’
     expect(await saved()).toMatchObject({ counters: [{ key: 'zz1' }], bill: { address: '12 MG Road', footer: 'Come again', gstin: 'zz2' }, upi: { checked: 'zz3' } });
   });
 
-  it('a new UPI ID, and none, keep everything beside them', async () => {
+  it('a new UPI ID keeps what this version doesn’t know in the old one, and taking it off keeps everything beside it', async () => {
     expect((await actions.saveUpiAction({ id: 'new@okaxis', name: 'Chai Point' })).status).toBe('ok');
-    expect(await saved()).toMatchObject({ counters: [{ key: 'zz1' }], bill: { gstin: 'zz2' }, upi: { id: 'new@okaxis' } });
+    expect(await saved()).toMatchObject({ counters: [{ key: 'zz1' }], bill: { gstin: 'zz2' }, upi: { id: 'new@okaxis', checked: 'zz3' } });
     expect((await actions.saveUpiAction(null)).status).toBe('ok');
     expect(await saved()).toMatchObject({ counters: [{ key: 'zz1' }], bill: { gstin: 'zz2' }, upi: null });
   });
