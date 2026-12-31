@@ -113,7 +113,7 @@ Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of e
 
 **Switch** (`switch-cell.tsx`) takes Sign out's place in the top bar on a counter: the person's name over "Switch", one cell, the bar's full height. It is there on every page and stays when the page scrolls. In a cut the bar's "No internet." row keeps it, next to "Keep selling". Then a name is enough: "No internet, so no PIN. The record says you were picked." On a device that can't sell without internet yet, only the person who was in can go on, because the page under the lock was made for them.
 
-**The lock** (`counter-lock.tsx`, `locked.ts`) is a modal over the page, so Esc, Tab, Back and an open sheet don't get past it. The same person finds everything as they left it. For someone else, open sheets close and the page is read again before it shows; until then the pad says "You're in. Opening the page." It never locks by itself while a payment is on its way. While nobody is in, the server has to say so too (`here` is null), or a reload would open the page.
+**The lock** (`counter-lock.tsx`, `locked.ts`) is a modal over the page, so Esc, Tab, Back and an open sheet don't get past it. The same person finds everything as they left it. For someone else, open sheets close and the page is read again before it shows; until then the pad says "You're in. Opening the page." It never locks by itself while a payment is on its way. It stays until the page belongs to the person who came in, also when Back brings one made for somebody else. Saying goodbye to the server must not set a cookie in a Server Action, because Next would then empty the page under the lock. While nobody is in, the server has to say so too (`here` is null), or a reload would open the page.
 
 **Your own first PIN** (`pick-pin.tsx`) is on the same pad: "Pick four digits only you know.", then "Type it once more." A refusal is a sentence: "1234 is too easy to guess."
 
@@ -138,7 +138,7 @@ Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of e
 **During a shift** (`start-shift.tsx`, `open-shift.tsx`, `cash-sheet.tsx`), from Bills
 - **Start:** "How much cash is in the drawer?" with "₹500, it's still there" as one tap. If cash was taken since the last shift the page says so, not how much, and the one tap goes: it has to be counted.
 - **Open:** "Put cash in" and "Take cash out", side by side, then what went in and out. The usual reasons are one tap each. Sales still on the device are said here, before anyone counts, in place of "End the shift".
-- **Someone else's shift, counted but not ended:** they see what was counted and say what stays. Nothing of the difference.
+- **Someone else's shift, counted but not ended:** they see what was counted, can count again once, and say what stays. Nothing of the difference.
 
 **Every shift** (`shift-list.tsx`, `shift-view.tsx`), for owners and managers: a row a day with the difference in ink, then one shift as the cashier saw it, with every count, their own words for why, cash by person, and each discount, refund and cancellation with a name.
 
@@ -146,6 +146,7 @@ Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of e
 1. **Count first.** One question, one large field: "Count the cash in the drawer." Under it: "All of it, with the ₹500 it started with. After you count, we show what was recorded." The button repeats the number: "I counted ₹4,270". Nothing on this page, or during the shift, shows a cashier how much cash was taken, and the component has no way to be told.
 2. **Then the result,** in ink, the same for short, extra and right: "₹50 short.", "₹30 extra.", "It matches." The sentence says both numbers, then the sum is written out like a bill, so the cashier can check it. No red, no warning mark, no "error". "Small differences happen on a busy day." is there for ₹100 or less, short or extra; above that nothing is said. "Count again" is there once and says both counts are kept.
 3. **What stays:** "How much stays in the drawer?", with "₹500, as at the start" as one tap. The line under it says what to take out. "End the shift" is the chilli button.
+- **A sale that needed a look** is a sentence between the difference and the sum: "1 sale needed a look when this was counted: ₹280 in cash. It isn't in this count."
 - **"Do you know why?"** is an optional line, only when it doesn't match, so the cashier's side is on the record beside the number. HQ said yes on 1 January 2027: up to 120 characters, kept with the count it was typed under, never in a log.
 
 **Who did it** (`billing/who-did-it.tsx`) is under the bill on a phone and beside it on a computer: "Took ₹305, cash. Ravi, 4:12 pm". Small, no colour, no pictures. It is in the part that never prints, and separate from the rows the printer gets. Only owners and managers have it; for the rest it isn't sent. An order's sheet ends with the same list, and Past orders has it as one small line, without what nobody recorded. Someone who left before they had a name reads "Someone who has left".

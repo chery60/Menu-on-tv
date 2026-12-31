@@ -44,7 +44,7 @@ export function ShiftResultView({ result, startPaise, countedPaise, says, onCoun
         ) : (
           <p className="mt-3">Someone else ran this shift. Say what stays in the drawer, and it’s done.</p>
         )}
-        {onCountAgain && !isRight ? (
+        {onCountAgain && (result === null || !isRight) ? (
           <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
             <button type="button" className={quiet} disabled={pending} onClick={() => onCountAgain(why.trim())}>
               Count again

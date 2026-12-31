@@ -7,6 +7,8 @@ export interface ShiftResult {
   readonly takenOut: readonly CashMove[];
   readonly expectedPaise: number;
   readonly countedPaise: number;
+  /** Sales on that device that waited for someone to look at them when it was counted. It says how things were then, and stays. */
+  readonly needsLook: { readonly sales: number; readonly cashPaise: number } | null;
 }
 export interface CashMove {
   readonly reason: string;
@@ -34,6 +36,12 @@ export function differenceText({ expectedPaise, countedPaise }: Pick<ShiftResult
   const difference = countedPaise - expectedPaise;
   if (difference === 0) return 'It matches.';
   return difference < 0 ? `${rupees(-difference)} short.` : `${rupees(difference)} extra.`;
+}
+
+/** The cash is left out when there is none, or it can't be read. */
+export function needsLookText({ sales, cashPaise }: NonNullable<ShiftResult['needsLook']>, rupees: (paise: number) => string): string {
+  const sale = sales === 1 ? '1 sale needed' : `${sales} sales needed`;
+  return `${sale} a look when this was counted${cashPaise > 0 ? `: ${rupees(cashPaise)} in cash` : ''}. ${sales === 1 ? 'It isn’t' : 'They aren’t'} in this count.`;
 }
 
 /** The longest answer to "Do you know why?". */
