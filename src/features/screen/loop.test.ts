@@ -19,9 +19,11 @@ import {
   menuRowSpacing,
   type MenuFrame,
   paginateMenu,
+  planColumns,
   PROMO_SLIDE_MS,
   sideLoop,
   sideLoopStart,
+  specialShowing,
   sideSlides,
   slideAt,
   slideLabel,
@@ -96,6 +98,31 @@ describe('paginateMenu', () => {
     expect(pages.map((page) => page.map(({ name, items }) => [name, items.length]))).toEqual([8, 7, 8, 7].map((count) => [[category('big', 1).name, count]]));
     // One that fits by running on into the next column stays on one page.
     expect(paginateMenu([category('wide', 15)], frame(2, 10))).toHaveLength(1);
+  });
+});
+
+describe('planColumns', () => {
+  it('starts a column at a category, as evenly as whole categories allow', () => {
+    expect(planColumns([category('a', 3), category('b', 4), category('c', 3)], frame(3, 12))).toMatchObject({ isRunning: false, starts: [1, 2] });
+    expect(planColumns([category('a', 3), category('b', 3), category('c', 3)], frame(2, 12)).starts).toHaveLength(1);
+    expect(planColumns([category('a', 3)], frame(3, 12)).starts).toEqual([]);
+  });
+
+  it('never leaves a heading over fewer dishes than the next column has, while they fit', () => {
+    // Ticker with both names: 5 dishes used to come out as 1, 2 and 2.
+    expect(planColumns([category('a', 5)], frame(3, 10), BILINGUAL_ROW_WEIGHT)).toMatchObject({ isRunning: true, starts: [2, 4] });
+    const tight = planColumns([category('a', 18)], frame(2, 10.8));
+    expect(tight.rows).toBeLessThanOrEqual(10.8);
+  });
+
+  it('starts a column at a dish when one category is taller than a column, in no more columns than there are', () => {
+    for (let count = 11; count <= 22; count += 1) {
+      const plan = planColumns([category('a', count)], frame(2, 12));
+      expect(plan.isRunning, String(count)).toBe(true);
+      expect(plan.starts, String(count)).toHaveLength(1);
+      expect(plan.rows).toBeLessThanOrEqual(12);
+      expect(Math.abs(count - 2 * plan.starts[0])).toBeLessThanOrEqual(3);
+    }
   });
 });
 
@@ -327,6 +354,36 @@ describe('the side zone’s clock with today’s special (MT-25)', () => {
     expect(sideLoopStart(repriced)).toBe(sideLoopStart(restaurant));
   });
 
+  describe('the first showing on a TV that has just heard of it', () => {
+    const cases = TIMING_CHOICES.promoSeconds.flatMap((promoSeconds) => across(promoSeconds * 1000).map((offset) => ({ timing: { ...DEFAULT_TIMING, promoSeconds }, beat: promoSeconds * 1000, restaurant: withSpecial(SET_AT + offset), setAt: SET_AT + offset })));
+
+    it('starts at once, lasts a promo’s length at least, and ends as a slide of the loop that isn’t the special starts', () => {
+      for (const { timing, beat, restaurant, setAt } of cases) {
+        for (const heardMs of [0, 400, 2_100, 5_000, 10_000, 39_600, 62_000]) {
+          const { from, until } = specialShowing(restaurant, setAt + heardMs, timing);
+          expect(from).toBe(setAt + heardMs);
+          expect(until - from).toBeGreaterThanOrEqual(beat);
+          expect(until - from).toBeLessThan(3 * beat);
+          expect(side(restaurant, until, timing).elapsedMs).toBe(0);
+          expect(shows(restaurant, until, timing)).not.toBe('promo:special-adrak-chai');
+        }
+      }
+    });
+
+    it('ends at the same moment on every TV that hears within the lead', () => {
+      for (const { timing, restaurant, setAt } of cases) {
+        const ends = [0, 400, 1_300, 2_100, SPECIAL_LEAD_MS].map((heardMs) => specialShowing(restaurant, setAt + heardMs, timing).until);
+        expect(new Set(ends).size).toBe(1);
+      }
+    });
+
+    it('ends when the loop has nothing but the special', () => {
+      const alone = withSpecial(SET_AT, { ...DEMO_RESTAURANT, promos: [], ads: [] });
+      const { from, until } = specialShowing(alone, SET_AT);
+      expect(until - from).toBeLessThan(3 * PROMO_SLIDE_MS);
+    });
+  });
+
   it('leaves Full board, Ticker and Spotlight on the clock’s zero', () => {
     for (const layout of ['board', 'ticker', 'spotlight'] as const) {
       expect(mainSlides(layout, withSpecial(SET_AT))).toEqual(mainSlides(layout, { ...withSpecial(SET_AT), specialSetAt: undefined }));
@@ -381,11 +438,11 @@ describe('items with sizes', () => {
     const plain = { id: 'a', name: 'Chai', price: 20, diet: 'veg' as const, emoji: '☕' };
     const sized = { ...plain, id: 'b', sizes: [{ label: 'Half', price: 70 }, { label: 'Full', price: 120 }] };
     expect(itemRows(plain)).toBe(1);
-    expect(itemRows(sized)).toBeCloseTo(1.8);
+    expect(itemRows(sized)).toBeCloseTo(1.88);
     expect(itemRows(sized, BILINGUAL_ROW_WEIGHT)).toBeCloseTo(BILINGUAL_ROW_WEIGHT);
     expect(itemRows(plain, BILINGUAL_ROW_WEIGHT)).toBe(BILINGUAL_ROW_WEIGHT);
     const page = [{ id: 'c', name: 'Rolls', items: [sized, sized] }];
-    expect(busiestColumn(page, 1)).toBeCloseTo(2 * 1.8 + HEADING_ROWS);
+    expect(busiestColumn(page, 1)).toBeCloseTo(2 * 1.88 + HEADING_ROWS);
   });
 });
 

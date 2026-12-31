@@ -13,6 +13,7 @@ import { changeCounterOrder, placeCounterOrder, wasPlaced } from '@/features/ord
 import { orderChangeSchema, type CounterState, type OrderChange } from '@/features/orders/counter-contract';
 import { cancelWaiting, moveOrders } from '@/features/orders/kitchen';
 import { OrderingError } from '@/features/orders/lifecycle';
+import { moveToTable, tableMoveSchema, type TableMove } from '@/features/orders/move-table';
 import { getOrderingRepository, mint } from '@/features/orders/ordering-repository';
 import { kitchenMoveSchema, placeOrderSchema, type KitchenMove, type Order, type PlaceOrderInput } from '@/features/orders/schema';
 import { payRequestSchema, type PayRequest } from '@/features/orders/settle';
@@ -212,6 +213,13 @@ export async function moveOrderAction(move: KitchenMove): Promise<ActionState> {
   });
 }
 
+export async function moveToTableAction(move: TableMove): Promise<ActionState> {
+  return guarded(EVERYONE, 'orders.move_table_failed', async ({ restaurant }) => {
+    const parsed = tableMoveSchema.safeParse(move);
+    return parsed.success ? done(await moveToTable(restaurant, parsed.data, new Date())) : problem(parsed.error);
+  });
+}
+
 const sentOrder = ({ id: orderId, number, totalPaise, table }: Order, madeAt: string, now: Date): CounterState => ({ status: 'ok', sent: { orderId, number, totalPaise, table: table?.name ?? null, again: madeAt !== now.toISOString() } });
 
 export async function placeCounterOrderAction(order: PlaceOrderInput): Promise<CounterState> {
@@ -260,7 +268,7 @@ export async function billSlipAction(billId: string): Promise<BillSlipState> {
 }
 
 export async function saveBillDetailsAction(details: BillDetails): Promise<ActionState> {
-  return changeSetup('bills.details_failed', billDetailsSchema, details, (ordering, bill) => ({ ...ordering, bill }), 'Saved. It shows on new bills.');
+  return changeSetup('bills.details_failed', billDetailsSchema, details, (ordering, bill) => ({ ...ordering, bill: { ...ordering.bill, ...bill } }), 'Saved. It shows on new bills.');
 }
 
 export async function setStaffDiscountsAction(allowed: boolean): Promise<ActionState> {

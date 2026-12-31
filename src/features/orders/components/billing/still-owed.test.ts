@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderRow } from '../../setup-contract';
+import { plainStyle } from '../plain-style';
 import { changeSince } from './still-owed';
 import { TakePayment } from './take-payment';
 
@@ -48,6 +49,7 @@ const wait = (ms: number): Promise<void> => act(async () => void (await vi.advan
 
 describe('a code on the screen', () => {
   beforeEach(() => {
+    vi.stubGlobal('getComputedStyle', plainStyle);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     vi.clearAllMocks();
     Object.assign(ours, { answer: 'current', unpaid: [owed(1, 34_000)], asked: 0 });

@@ -47,10 +47,14 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 | **Setup, owners only** | | | | | |
 | TVs: add, change, connect, new link, disconnect, remove, look, ready numbers (`src/app/studio/actions.ts`, 8 actions) | Yes | No | No | No | No |
 | See the TVs page | Yes | Yes | No | No | Yes |
+| What each TV played, and its file (MT-31) | Yes | No | No | No | No |
 | Orders setup and QR cards: all other actions in `orders/actions.ts` (turn on or off, settings, tables, links, stations, cooking times, devices, test order, bill details, who may discount), the UPI ID (MT-93), wait times (MT-40) | Yes | No | No | No | No |
 | Restaurant details, calories on TVs, people, roles, PINs, invites (`restaurant/actions.ts`) | Yes | No | No | No | No |
 | See the Restaurant page | Yes | Yes | Yes | Yes | Yes |
 
+- **"Ran out" on a paid order stays with the kitchen,** though it makes money due back: only the cook knows. Giving that money back is the manager's, and both say who.
+- **Someone refused is not someone signed out.** The offline route tells a device which of the two it is, so a person without the right never costs it a kept order or a sale.
+- **The server enforces "Sort out a sale" itself.** Hiding the button isn't enough.
 - **"If allowed"** is today's switch, now "Cashiers and staff can give discounts". Off to start.
 - **A page someone can't open** says so in one sentence, with a link to Orders. Tabs they can't use aren't shown.
 - **Not by role:** signing in and out, creating a restaurant, guests' pages, kiosks, TVs, dish photos, pairing, our public pages and our own tracker. **A kitchen display** has a link and no person. It keeps what it does today: it can cancel and take a payment, never give money back.
@@ -127,5 +131,5 @@ Each is safe alone. Platform's come first; Design never edits a file Platform ow
 16. A sale kept by the version before this is sent, and says "Not recorded".
 17. Ending a shift with a sale waiting on the device is refused with the reason. A cash sale from another device that arrives after the count is listed under the shift and changes nothing else.
 18. Two people end the same shift at once: one count is kept, and the other is told.
-19. After people have new jobs, the version before this still reads the accounts file and signs everyone in.
+19. After people have new jobs, the version before this still reads the accounts file and signs everyone in. It then saves something, and every job and name is still there when this version returns.
 20. A person of another restaurant can't be picked, named or sent as who did it.

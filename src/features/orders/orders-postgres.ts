@@ -26,7 +26,7 @@ const SWEEP_EVERY_MS = 60_000;
 const SWEEP_LANE = 'sweep';
 let sweptAt = 0;
 
-/** One at a time per restaurant, across server instances, until the transaction ends: placing an order, and taking payment. */
+/** One at a time per restaurant, across server instances, until the transaction ends: placing an order, taking payment, and moving one to another table. */
 const holdRestaurant = (client: DocumentClient, restaurantId: string): Promise<unknown> => client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`orders/${restaurantId}`]);
 
 const PAYMENT_COLUMNS = 'id, restaurant_id, bill_id, kind, method, paise, business_day::text AS business_day, key, at';
@@ -98,6 +98,11 @@ export class PostgresOrdersRepository implements OrdersRepository {
     return new Map(rows.map((row) => [String(row.id), String(row.secret_hash)]));
   }
 
+  async byIds(restaurantId: string, orderIds: readonly string[], now: Date): Promise<readonly Order[]> {
+    const { rows } = await this.pool.query('SELECT body FROM orders WHERE restaurant_id = $1 AND id = ANY($2)', [restaurantId, orderIds]);
+    return rows.map((row) => tick(toOrder(row), now));
+  }
+
   async open(restaurantId: string, now: Date): Promise<readonly Order[]> {
     const { rows } = await this.pool.query('SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at IS NULL ORDER BY placed_at, number', [restaurantId]);
     return rows.map((row) => tick(toOrder(row), now));
@@ -117,8 +122,9 @@ export class PostgresOrdersRepository implements OrdersRepository {
     return rows.map((row) => tick(toOrder(row), now)).filter((order) => refundPaise(order) > 0);
   }
 
-  async change(restaurantId: string, orderIds: readonly string[], change: (order: Order) => Order, now: Date): Promise<readonly Change[]> {
+  async change(restaurantId: string, orderIds: readonly string[], change: (order: Order) => Order, now: Date, during?: 'no-payments'): Promise<readonly Change[]> {
     const changes = await this.transaction(restaurantId, async (client) => {
+      if (during === 'no-payments') await holdRestaurant(client, restaurantId);
       // Always locked in the same order, so two displays moving the same orders wait for each other and never deadlock.
       const { rows } = await client.query('SELECT body, push FROM orders WHERE restaurant_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE', [restaurantId, orderIds]);
       const made = rows.map((row): Change => {

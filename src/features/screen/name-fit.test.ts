@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitsColumns, menuFrame, paginateMenu } from './loop';
+import { BILINGUAL_ROW_WEIGHT, fitsColumns, menuFrame, paginateMenu, planColumns } from './loop';
 import { fitNames, nameWidth } from './name-fit';
 import type { MenuCategory, MenuItem, RowFit } from './types';
 
@@ -39,6 +39,21 @@ describe('how a dish’s name fits its row', () => {
     // A cut name gets the badge's place.
     for (const row of all) expect(row.badge, JSON.stringify(row)).toBe('none');
     expect(fitsColumns(fitted, { ...split, rows: split.rows + 1 })).toBe(true);
+  });
+
+  it('never fills a column past what the TV really has, with sizes, Hindi, badges and allergens together', () => {
+    // A column has 0.7 of a row beyond its count on the fullest page. Past that the last dishes go to a column off the screen.
+    const names = [['Masala dosa', 'मसाला डोसा'], ['Paneer butter masala with naan', 'पनीर बटर मसाला और नान'], ['Idli', 'इडली'], ['Chicken biryani family pack', 'चिकन बिरयानी']] as const;
+    const sizes = [{ label: 'Half', price: 180 }, { label: 'Full', price: 320 }, { label: 'Family', price: 640 }];
+    for (let from = 0; from < 7; from += 1) {
+      const items = Array.from({ length: 25 }, (_, i) => i + from).map((n) => dish(names[n % 4][0], { id: `d${n}`, nameHi: names[n % 4][1], kcal: 200, badges: n % 5 === 2 ? ['spicy'] : [], ...(n % 7 === 3 || n % 7 === 6 ? { sizes: sizes.slice(0, n % 7 === 3 ? 2 : 3) } : {}) }));
+      const frame = menuFrame('split', true);
+      for (const page of paginateMenu(menu(items), frame, BILINGUAL_ROW_WEIGHT)) {
+        const plan = planColumns(fitNames(page, frame, BILINGUAL_ROW_WEIGHT, true), frame, BILINGUAL_ROW_WEIGHT);
+        expect(plan.rows, `from ${from}`).toBeLessThanOrEqual(frame.rows + 0.71);
+        expect(plan.starts.length).toBeLessThan(frame.columns);
+      }
+    }
   });
 
   it('leaves every dish on the page it was on', () => {

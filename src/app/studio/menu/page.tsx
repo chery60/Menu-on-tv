@@ -1,11 +1,14 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
+import { textLink } from '@/components/owner/ui';
 import { requireRestaurant } from '@/features/accounts/session';
 import { screenProfile } from '@/features/menu/to-screen';
 import { MenuEditor } from '@/features/menu/components/menu-editor';
 import { canReadMenuPhotos } from '@/features/menu/photo-reader';
 import { getMenusRepository } from '@/features/menu/repository';
+import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { getScreensRepository } from '@/features/screens/repository';
 import { localClock } from '@/lib/local-date';
 
@@ -21,7 +24,7 @@ async function MenuContent({ searchParams }: PageProps<'/studio/menu'>) {
   const { restaurant } = await requireRestaurant('/studio/menu');
   const { calories } = await searchParams;
   const now = new Date();
-  const [menu, screens] = await Promise.all([getMenusRepository().get(restaurant.id, now), getScreensRepository().listScreens(restaurant.id)]);
+  const [menu, screens, ordering] = await Promise.all([getMenusRepository().get(restaurant.id, now), getScreensRepository().listScreens(restaurant.id), getOrderingRepository().get(restaurant.id)]);
   const [first] = screens;
   return (
     <MenuEditor
@@ -31,6 +34,14 @@ async function MenuContent({ searchParams }: PageProps<'/studio/menu'>) {
       addingCalories={calories !== undefined}
       previewScreen={first ? { name: first.name, layout: first.layout, theme: first.theme, language: first.language, timing: first.timing, readyNumbers: first.readyNumbers } : DEFAULT_PREVIEW}
       canReadPhotos={canReadMenuPhotos()}
+      beside={
+        // Stock moves with orders, so it waits for them (MT-116).
+        ordering.mode === 'off' ? null : (
+          <Link href="/studio/stock" className={`${textLink} -mb-2.5 inline-flex min-h-11 items-center px-1`}>
+            Stock
+          </Link>
+        )
+      }
     />
   );
 }

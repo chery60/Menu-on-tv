@@ -7,16 +7,19 @@ import { Blocks, PageTop } from '@/features/orders/components/sales/page-parts';
 export function StockPage({ children }: { readonly children: ReactNode }) {
   return (
     <OwnerFrame current="menu">
-      <Suspense
-        fallback={
-          <>
-            <PageTop title="Stock." up={{ href: '/studio/menu', name: 'Menu' }} />
-            <Blocks heights={['h-12 max-w-md', 'h-[50vh]']} />
-          </>
-        }
-      >
-        {children}
-      </Suspense>
+      {/* Room for the bar that sticks at the foot, so a box reached with Tab is never under it. */}
+      <div className="[&_:is(input,select,button,a)]:scroll-my-48">
+        <Suspense
+          fallback={
+            <>
+              <PageTop title="Stock." up={{ href: '/studio/menu', name: 'Menu' }} />
+              <Blocks heights={['h-12 max-w-md', 'h-[50vh]']} />
+            </>
+          }
+        >
+          {children}
+        </Suspense>
+      </div>
     </OwnerFrame>
   );
 }

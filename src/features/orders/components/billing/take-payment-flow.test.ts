@@ -6,12 +6,14 @@ import { fakeLocks, keepSnapshot } from '../../offline/fixtures';
 import type { PayRequest } from '../../settle';
 import type { OrderRow } from '../../setup-contract';
 import { LATE_TAP_MS } from '../studio/show-changes';
+import { plainStyle } from '../plain-style';
 import { TakePayment } from './take-payment';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 beforeEach(() => {
+  vi.stubGlobal('getComputedStyle', plainStyle);
   localStorage.clear();
   fakeLocks();
   vi.clearAllMocks();

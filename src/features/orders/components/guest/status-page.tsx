@@ -59,7 +59,8 @@ export function StatusPage({ secret }: { readonly secret: string }) {
   if (gone) return <Message title="This order link no longer works." line="Ask the staff if you need help." />;
   if (!order || !words) return reconnecting ? <Message title="Your order didn’t load." line="Check your connection. We’ll keep trying." /> : <LoadingMenu />;
 
-  const menuLink = findOrder(secret)?.link;
+  // The card they scanned still orders for the table they left.
+  const menuLink = order.moved ? undefined : findOrder(secret)?.link;
   const ranOut = ranOutLine(order);
   return (
     <main className="od-status" data-tone={words.tone}>
@@ -89,6 +90,7 @@ export function StatusPage({ secret }: { readonly secret: string }) {
             {ranOut}
           </p>
         ) : null}
+        <div role="status">{order.moved && order.table ? <p className="od-moved">You’re at {order.table} now. To order more, scan the code on that table.</p> : null}</div>
         {order.refundDue ? (
           <p className="od-callout" role="status">
             You’re due some money back. Show this page at the counter.

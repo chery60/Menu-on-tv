@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { plainStyle } from '@/features/orders/components/plain-style';
 import { CallNumber } from './call-number';
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -16,6 +17,7 @@ const order12 = { number: 12, readyAt: NOW - 10_000, orderId: 'o12' };
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  vi.stubGlobal('getComputedStyle', plainStyle);
   vi.stubGlobal('fetch', vi.fn(async () => new Response()));
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };

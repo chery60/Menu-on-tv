@@ -29,6 +29,7 @@ import type { Ordering } from '@/features/orders/settings';
 import { loadOrdersToday } from '@/features/orders/studio';
 import { getScreensRepository } from '@/features/screens/repository';
 import { tvStatus } from '@/features/screens/status';
+import { LowStockToday } from '@/features/stock/components/low-stock-today';
 import { typedAddress } from '@/config/site';
 import { localClock } from '@/lib/local-date';
 import { requestOrigin } from '@/lib/origin';
@@ -43,9 +44,9 @@ interface StudioPageProps {
 }
 
 /** Only for a restaurant that takes orders; one that only shows its menu on a TV never sees it. */
-async function RightNowToday({ restaurant, ordering, now }: { readonly restaurant: Restaurant; readonly ordering: Ordering; readonly now: Date }) {
+async function RightNowToday({ restaurant, ordering, isOwner, now }: { readonly restaurant: Restaurant; readonly ordering: Ordering; readonly isOwner: boolean; readonly now: Date }) {
   const [orders, bills, checkIns] = await Promise.all([loadOrdersToday(restaurant, now), loadBills(restaurant, null, now), getOrdersRepository().checkIns(restaurant.id)]);
-  return <RightNowCard now={rightNow(orders)} takenPaise={bills.takings.keptPaise} paused={ordering.mode === 'paused'} kitchenOn={displaysOn(ordering, checkIns, now.getTime()).length > 0} />;
+  return <RightNowCard isOwner={isOwner} now={rightNow(orders)} takenPaise={bills.takings.keptPaise} paused={ordering.mode === 'paused'} kitchenOn={displaysOn(ordering, checkIns, now.getTime()).length > 0} />;
 }
 
 async function TodayContent() {
@@ -90,7 +91,12 @@ async function TodayContent() {
         {isOwner ? null : <p className="mt-2 text-night-soft">You’re signed in as staff: you can take orders and payments, mark dishes sold out and edit the menu.</p>}
       </div>
 
-      {takesOrders ? <RightNowToday restaurant={restaurant} ordering={ordering} now={now} /> : null}
+      {takesOrders ? (
+        <>
+          <RightNowToday restaurant={restaurant} ordering={ordering} isOwner={isOwner} now={now} />
+          <LowStockToday restaurant={restaurant} now={now} />
+        </>
+      ) : null}
 
       {asksForSpecial ? <SpecialNudge menu={menu} today={today} /> : null}
 

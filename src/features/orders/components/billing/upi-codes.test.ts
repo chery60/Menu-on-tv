@@ -7,6 +7,7 @@ import type { TabHere } from '../../offline';
 import { fakeLocks, keepSnapshot } from '../../offline/fixtures';
 import type { OrderRow } from '../../setup-contract';
 import { UPI_LOCKED } from '../../upi';
+import { plainStyle } from '../plain-style';
 import { PayHere } from '../offline/pay-here';
 import { Receipt } from './receipt';
 import { TakePayment } from './take-payment';
@@ -19,6 +20,7 @@ vi.mock('@/lib/qr-path', () => ({ qrPath: (text: string) => ({ size: 1, path: te
 let sees: (isIntersecting: boolean) => void = () => undefined;
 const bring = vi.fn();
 beforeEach(() => {
+  vi.stubGlobal('getComputedStyle', plainStyle);
   bring.mockClear();
   HTMLElement.prototype.scrollIntoView = bring;
   vi.stubGlobal(
