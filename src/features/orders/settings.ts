@@ -3,6 +3,7 @@ import { billDetailsSchema, NO_DETAILS } from './bill';
 import { OrderingError } from './lifecycle';
 import { DEFAULT_PREP_MINUTES } from './sequence';
 import { DEFAULT_WAITING, DEVICE_KINDS, MIN_WAITING, ORDERING_LIMITS, type OrderingMode } from './setup-contract';
+import { upiSchema } from './upi';
 
 /** A restaurant's ordering settings, places, stations and devices, and the changes an owner makes to them. All pure. */
 
@@ -52,6 +53,10 @@ export const orderingSchema = z.object({
   /** What the owner puts on every bill, and whether staff may give a discount. Settings saved before there were bills have neither. */
   bill: billDetailsSchema.default(NO_DETAILS),
   staffDiscounts: z.boolean().default(false),
+  /** Where guests can pay by UPI, or null when they pay at the counter (MT-93). Whoever changes it gets the money. Never logged. */
+  upi: upiSchema.nullable().default(null),
+  /** "Tell guests how long it takes": on their own order's page and on the TVs (MT-41). */
+  tellWait: z.boolean().default(true),
 });
 
 export const orderingFileSchema = z.object({ version: z.literal(1), restaurants: z.record(z.string(), orderingSchema) });
@@ -88,6 +93,8 @@ export function newOrdering(mint: Mint): Ordering {
     testOrderDone: false,
     bill: NO_DETAILS,
     staffDiscounts: false,
+    upi: null,
+    tellWait: true,
   };
 }
 

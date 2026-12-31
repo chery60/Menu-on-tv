@@ -11,6 +11,7 @@ import { orderSecretSchema } from '../schema';
 import { dealsServed, servedNow } from '../served';
 import { billLines, type PayRequest } from '../settle';
 import type { OrderRow } from '../setup-contract';
+import { upiLink } from '../upi';
 import type { KeptSale, SaleDraft } from './sales';
 
 /** Selling without internet, worked out on the device (MT-115). Pure: no storage, no clock of its own and no React. */
@@ -185,8 +186,8 @@ export interface SlipHere extends BillSlip {
   readonly orderRefs: readonly string[];
 }
 
-/** The amount to pay for these orders. */
-export const amountSlip = (snapshot: OfflineSnapshot, orders: readonly UnpaidHere[], now: Date): SlipHere => ({
+/** What a slip for these orders says before and after they are paid. */
+const slipOf = (snapshot: OfflineSnapshot, orders: readonly UnpaidHere[], now: Date): SlipHere => ({
   restaurant: { ...snapshot.bill, name: snapshot.name },
   table: orders[0]?.table ?? null,
   orderNumbers: orders.flatMap(({ number }) => number ?? []),
@@ -198,6 +199,13 @@ export const amountSlip = (snapshot: OfflineSnapshot, orders: readonly UnpaidHer
   totalPaise: orders.reduce((sum, { totalPaise }) => sum + totalPaise, 0),
 });
 
+/** The amount to pay for these orders, with the owner's UPI ID for its QR code when this device has it. */
+export function amountSlip(snapshot: OfflineSnapshot, orders: readonly UnpaidHere[], now: Date): SlipHere {
+  const slip = slipOf(snapshot, orders, now);
+  const payLink = snapshot.upi && upiLink({ upi: snapshot.upi, orders, table: slip.table, timeZone: slip.timeZone, paise: slip.totalPaise, mode: 'qr' });
+  return payLink ? { ...slip, payLink } : slip;
+}
+
 /** The bill for a payment taken here. Null when one of its orders isn't known here any more. */
 export function paidSlip(snapshot: OfflineSnapshot, sales: readonly KeptSale[], payment: Payment): SlipHere | null {
   const orders = ordersOf(payment, snapshot, sales).flatMap((order) => order ?? []);
@@ -205,7 +213,7 @@ export function paidSlip(snapshot: OfflineSnapshot, sales: readonly KeptSale[], 
   const { seenTotalPaise: subtotalPaise, discount } = payment;
   const off = discountPaise(discount, subtotalPaise);
   return {
-    ...amountSlip(snapshot, orders, new Date(payment.at)),
+    ...slipOf(snapshot, orders, new Date(payment.at)),
     slip: payment.ref,
     subtotalPaise,
     discount: discount && { paise: off, percent: discount.kind === 'percent' ? discount.value : null, reason: discount.reason },

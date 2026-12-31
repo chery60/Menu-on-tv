@@ -6,9 +6,10 @@ import { useActionState, useEffect, useState } from 'react';
 import { IDLE, type IssuedLink } from '@/app/studio/action-state';
 import { connectTvAction, createScreenAction, disconnectTvAction, removeScreenAction, rotateLinkAction, updateScreenAction } from '@/app/studio/actions';
 import { setSoldOutAction } from '@/app/studio/menu/actions';
-import { Busy, Feedback, field, hint, label, primary, quiet } from '@/components/owner/ui';
+import { Busy, Feedback, field, hint, label, primary, quiet, stickyActions } from '@/components/owner/ui';
+import { LookPicker, type PickerMenu } from '@/features/onboarding/components/look-picker';
 import { DEFAULT_TIMING, TIMING_CHOICES, type LoopTiming } from '@/features/screen/loop';
-import { LAYOUTS, THEMES, type LayoutId, type ScreenLanguage, type ThemeId } from '@/features/screen/types';
+import type { LayoutId, ScreenLanguage, ThemeId } from '@/features/screen/types';
 
 /** A link shown once, with a QR and a copy button. Only its hash is kept on our side. */
 function IssuedLinkCard({ issued }: { readonly issued: IssuedLink }) {
@@ -41,7 +42,9 @@ const languageCard = 'flex min-h-11 cursor-pointer gap-3 rounded-card border bor
 
 const seconds = (value: number, recommended: number): string => `${value} seconds${value === recommended ? ' (recommended)' : ''}`;
 
-function ScreenFields({ name = '', layout = 'split', theme = 'paper', language = 'en', missingHindi = 0, timing = DEFAULT_TIMING, idPrefix }: {
+function ScreenFields({ playing, name = '', layout = 'split', theme = 'paper', language = 'en', missingHindi = 0, timing = DEFAULT_TIMING, idPrefix }: {
+  /** The owner's own menu, so every look is shown with their dishes. */
+  readonly playing: PickerMenu;
   readonly name?: string;
   readonly layout?: LayoutId;
   readonly theme?: ThemeId;
@@ -51,43 +54,17 @@ function ScreenFields({ name = '', layout = 'split', theme = 'paper', language =
   readonly missingHindi?: number;
   readonly idPrefix: string;
 }) {
-  // The description under each choice follows what the owner picks, so "Split" or "Night" means something.
-  const [layoutChoice, setLayoutChoice] = useState(layout);
-  const [themeChoice, setThemeChoice] = useState(theme);
   const [languageChoice, setLanguageChoice] = useState(language);
   return (
-    <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr_1fr]">
+    <div className="grid gap-4 sm:grid-cols-3">
+      <div className="mb-2 sm:col-span-3">
+        <LookPicker playing={playing} layout={layout} theme={theme} language={languageChoice} />
+      </div>
       <div>
         <label htmlFor={`${idPrefix}-name`} className={label}>
           Name
         </label>
         <input id={`${idPrefix}-name`} name="name" required maxLength={60} defaultValue={name} placeholder="For example, Counter TV" className={field} />
-      </div>
-      <div>
-        <label htmlFor={`${idPrefix}-layout`} className={label}>
-          Layout
-        </label>
-        <select id={`${idPrefix}-layout`} name="layout" defaultValue={layout} onChange={(event) => setLayoutChoice(event.currentTarget.value as LayoutId)} className={field}>
-          {LAYOUTS.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.name}
-            </option>
-          ))}
-        </select>
-        <p className={hint}>{LAYOUTS.find((option) => option.id === layoutChoice)?.summary}</p>
-      </div>
-      <div>
-        <label htmlFor={`${idPrefix}-theme`} className={label}>
-          Colours
-        </label>
-        <select id={`${idPrefix}-theme`} name="theme" defaultValue={theme} onChange={(event) => setThemeChoice(event.currentTarget.value as ThemeId)} className={field}>
-          {THEMES.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.name}
-            </option>
-          ))}
-        </select>
-        <p className={hint}>{THEMES.find((option) => option.id === themeChoice)?.summary}</p>
       </div>
       <div>
         <label htmlFor={`${idPrefix}-menu-seconds`} className={label}>
@@ -101,7 +78,7 @@ function ScreenFields({ name = '', layout = 'split', theme = 'paper', language =
           ))}
         </select>
       </div>
-      <div className="sm:col-span-2">
+      <div>
         <label htmlFor={`${idPrefix}-promo-seconds`} className={label}>
           Each promo stays up
         </label>
@@ -139,11 +116,11 @@ function ScreenFields({ name = '', layout = 'split', theme = 'paper', language =
   );
 }
 
-export function CreateScreenForm() {
+export function CreateScreenForm({ playing }: { readonly playing: PickerMenu }) {
   const [state, action, pending] = useActionState(createScreenAction, IDLE);
   return (
     <form action={action}>
-      <ScreenFields idPrefix="new-screen" />
+      <ScreenFields idPrefix="new-screen" playing={playing} />
       <button type="submit" className={`${primary} mt-4`} disabled={pending}>
         <Busy pending={pending}>Add screen</Busy>
       </button>
@@ -154,6 +131,7 @@ export function CreateScreenForm() {
 }
 
 export function ScreenSettingsForm(props: {
+  readonly playing: PickerMenu;
   readonly screenId: string;
   readonly name: string;
   readonly layout: LayoutId;
@@ -166,17 +144,19 @@ export function ScreenSettingsForm(props: {
   return (
     <form action={action}>
       <input type="hidden" name="screenId" value={props.screenId} />
-      <ScreenFields idPrefix={`screen-${props.screenId}`} name={props.name} layout={props.layout} theme={props.theme} language={props.language} missingHindi={props.missingHindi} timing={props.timing} />
-      <button type="submit" className={`${quiet} mt-3`} disabled={pending}>
-        <Busy pending={pending}>Save changes</Busy>
-      </button>
-      <Feedback state={state} />
+      <ScreenFields idPrefix={`screen-${props.screenId}`} playing={props.playing} name={props.name} layout={props.layout} theme={props.theme} language={props.language} missingHindi={props.missingHindi} timing={props.timing} />
+      <div className={stickyActions}>
+        <button type="submit" className={`${primary} w-full sm:w-auto`} disabled={pending}>
+          <Busy pending={pending}>Save changes</Busy>
+        </button>
+        <Feedback state={state} />
+      </div>
     </form>
   );
 }
 
 /** When to look again after connecting a TV: the TV collects its link on its next check, every 2 s or so. */
-const CONNECT_REFRESH_MS = [3000, 7000, 15000] as const;
+const CONNECT_REFRESH_MS = [3000, 7000, 15000, 30000] as const;
 
 export function ConnectTvForm({ screens, initialCode }: { readonly screens: readonly { id: string; name: string; tvs: number }[]; readonly initialCode: string }) {
   const [state, action, pending] = useActionState(connectTvAction, IDLE);

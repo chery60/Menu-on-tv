@@ -43,6 +43,8 @@ export const screenSchema = z.preprocess(
     theme: z.preprocess(upgradeThemeId, z.enum(THEME_IDS)),
     language: z.enum(LANGUAGE_IDS),
     timing: timingSchema.optional(),
+    /** Keeps room for ready numbers (MT-40). Off unless an owner turns it on. */
+    readyNumbers: z.boolean().optional(),
     links: z.array(linkSchema),
     createdAt: z.string(),
     updatedAt: z.string(),
@@ -70,10 +72,14 @@ export const pairingSchema = z.object({
   device: pairedDeviceSchema.optional(),
 });
 
+/** A number staff typed to show on the TVs (MT-40). Deleted within an hour. */
+const calledNumberSchema = z.object({ restaurantId: z.string(), number: z.number(), at: z.string() });
+
 const currentFileSchema = z.object({
   version: z.literal(2),
   screens: z.array(screenSchema),
   pairings: z.array(pairingSchema),
+  called: z.array(calledNumberSchema).optional(),
 });
 
 /**
@@ -88,6 +94,7 @@ export type ScreenLink = z.infer<typeof linkSchema>;
 export type Screen = z.infer<typeof screenSchema>;
 export type Pairing = z.infer<typeof pairingSchema>;
 export type PairedDevice = z.infer<typeof pairedDeviceSchema>;
+export type CalledNumber = z.infer<typeof calledNumberSchema>;
 export type ScreensFile = z.infer<typeof currentFileSchema>;
 
 export const screenInputSchema = z.object({

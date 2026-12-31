@@ -12,7 +12,8 @@ export type SlipSize = 'small' | 'normal' | 'large' | 'huge';
 
 export type SlipRow =
   | { readonly kind: 'rule' }
-  | { readonly kind: 'text'; readonly text: string; readonly size?: SlipSize; readonly bold?: boolean }
+  /** With `qr`, a QR code of that under the text: draw it with `qrPath`. */
+  | { readonly kind: 'text'; readonly text: string; readonly size?: SlipSize; readonly bold?: boolean; readonly qr?: string }
   /** Two ends of one line. */
   | { readonly kind: 'pair'; readonly left: string; readonly right: string; readonly size?: SlipSize; readonly bold?: boolean }
   | { readonly kind: 'dish'; readonly quantity: number; readonly name: string; readonly under: string }
@@ -34,6 +35,8 @@ export interface BillSlip extends Pick<Bill, 'restaurant' | 'table' | 'orderNumb
   readonly orderRefs?: readonly string[];
   /** The reference of those that have a number too, by that number, so the bill matches the kitchen's ticket. */
   readonly refByNumber?: Readonly<Record<number, string>>;
+  /** What the QR code on an amount to pay opens (MT-93). A bill never prints one: it's paid. */
+  readonly payLink?: string;
 }
 
 export const billSlip = ({ bill, payments, timeZone }: BillPage): BillSlip => ({ ...bill, at: bill.createdAt, payments, timeZone });
@@ -47,7 +50,7 @@ const timeText = (at: string, timeZone: string | undefined, withDay: boolean): s
   new Intl.DateTimeFormat('en-IN', { timeZone, ...(withDay ? { day: 'numeric', month: 'short', year: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' }).format(new Date(at));
 
 /** A bill, or the amount to pay. It carries no tax details (D7), so it is never called a tax invoice. */
-export function billRows({ restaurant, table, orderNumbers, orderRefs = [], refByNumber = {}, lines, number, at, timeZone, totalPaise, subtotalPaise = totalPaise, discount = null, payments = [], slip }: BillSlip): readonly SlipRow[] {
+export function billRows({ restaurant, table, orderNumbers, orderRefs = [], refByNumber = {}, lines, number, at, timeZone, totalPaise, subtotalPaise = totalPaise, discount = null, payments = [], slip, payLink }: BillSlip): readonly SlipRow[] {
   // Paid without internet: the bill gets its number later, so the reference is what finds it.
   const isPaidHere = number === null && slip !== undefined;
   const orders = orderNames([...orderNumbers.map((value) => ({ number: value, ref: refByNumber[value] })), ...orderRefs.map((ref) => ({ number: null, ref }))]);
@@ -69,6 +72,7 @@ export function billRows({ restaurant, table, orderNumbers, orderRefs = [], refB
     ...(discount ? [pair('Dishes', rupees(subtotalPaise)), pair(`Discount${discount.percent === null ? '' : ` ${discount.percent}%`}, ${discount.reason}`, rupees(-discount.paise))] : []),
     pair('Total', rupees(totalPaise), { size: 'large', bold: true }),
     ...payments.map((payment) => pair(`${payment.kind === 'refund' ? 'Given back, ' : 'Paid, '}${METHOD_NAMES[payment.method]}`, rupees(payment.kind === 'refund' ? -payment.paise : payment.paise))),
+    ...(payLink && number === null && !isPaidHere ? [RULE, { kind: 'text' as const, text: `Scan to pay ${rupees(totalPaise)} by UPI`, bold: true, qr: payLink }] : []),
     ...(last.some(Boolean) ? [RULE, ...last.filter(Boolean).map((value) => text(value))] : []),
   ];
 }

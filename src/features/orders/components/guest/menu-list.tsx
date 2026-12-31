@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { REFERENCE_LINE } from '@/features/screen/fssai';
 import type { GuestCategory, GuestDish, GuestMenu } from '../../contract';
 import { DishRow } from './dish-row';
 import { Hindi } from './parts';
@@ -87,7 +88,7 @@ export function MenuFoot({ menu }: { readonly menu: GuestMenu }) {
     <footer className="od-foot">
       <p>Prices in ₹, taxes included.</p>
       {/* FSSAI's own words (MT-29). */}
-      {menu.fssai ? <p>An average active adult requires 2,000 kcal energy per day, however, calorie needs may vary.</p> : null}
+      {menu.fssai ? <p>{REFERENCE_LINE}</p> : null}
     </footer>
   );
 }

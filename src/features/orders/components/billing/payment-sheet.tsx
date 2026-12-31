@@ -7,12 +7,14 @@ import { Sheet } from '@/features/menu/components/sheet';
 import { BILL_LIMITS, discountPaise, METHOD_NAMES, PAY_METHODS, type Discount, type PayMethod } from '../../bill';
 import type { PayRequest } from '../../settle';
 import type { OrderRow } from '../../setup-contract';
+import { upiLink, type Upi } from '../../upi';
 import { rupees } from '../guest/cart';
 import { newOrderSecret } from '../guest/order-api';
 import { orderName } from '../order-name';
 import { Check } from '../studio/controls';
 import { ShowChanges, totalNews, type Changes } from '../studio/show-changes';
 import { useRun } from '../studio/use-run';
+import { UpiToScan } from './upi-to-scan';
 
 type Way = PayMethod | 'mix';
 type Amounts = Readonly<Record<PayMethod, string>>;
@@ -160,9 +162,14 @@ function PaymentFields({ way, onWay, amounts, onAmounts, given, onGiven, duePais
 }
 
 /** An order to pay for: a live one, or one on this device in a cut, which may have only a reference (MT-115). */
-export interface Payable extends Pick<OrderRow, 'orderId' | 'totalPaise' | 'dishes'> {
+export interface Payable extends Pick<OrderRow, 'orderId' | 'table' | 'placedAt' | 'totalPaise' | 'dishes'> {
   readonly number: number | null;
   readonly ref?: string | null;
+}
+
+export interface PayTo {
+  readonly upi: Upi;
+  readonly timeZone: string;
 }
 
 interface PaymentSheetProps<Taken extends ActionState> {
@@ -172,6 +179,8 @@ interface PaymentSheetProps<Taken extends ActionState> {
   /** What to know about the ones that aren't to pay any more. */
   readonly note?: string;
   readonly canDiscount: boolean;
+  /** The owner's UPI ID, for a code to scan. Without one, UPI is only recorded. */
+  readonly payTo?: PayTo | null;
   /** Where the page can be behind what we have, so a payment is refused. */
   readonly changes?: Changes;
   readonly take: (request: PayRequest, changePaise: number) => Promise<Taken>;
@@ -201,7 +210,7 @@ export function PaidHeading({ title, detail, changePaise, children }: { readonly
 }
 
 /** Takes the money for one order, or for a table's unpaid orders together. Who records it, and what comes after, is the page's. */
-export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, note: noteNow = '', canDiscount, changes, take, paid, foot, onClose }: PaymentSheetProps<Taken>) {
+export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, note: noteNow = '', canDiscount, payTo = null, changes, take, paid, foot, onClose }: PaymentSheetProps<Taken>) {
   const [left, setLeft] = useState<readonly string[]>([]);
   const [draft, setDraft] = useState<DiscountDraft | null>(null);
   const [way, setWay] = useState<Way | null>(null);
@@ -228,6 +237,10 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
   const isAsBefore = before.left === left && before.draft === draft;
   const isShown = changes?.stage === 'shown';
   const isBehind = changes?.stage === 'behind' || changes?.stage === 'failed';
+  // Always for what Record would record: never a mix half typed, a discount without its reason, or a total we just refused.
+  const upiPaise = problem === null && !isBehind ? (payments.find(({ method }) => method === 'upi')?.paise ?? 0) : 0;
+  const link = payTo && upiPaise > 0 ? upiLink({ ...payTo, orders: chosen, table: chosen[0]?.table ?? null, paise: upiPaise, mode: 'qr' }) : null;
+  const isByUpi = payTo !== null && duePaise > 0 && (way === 'upi' || (way === 'mix' && amounts.upi.trim() !== '' && paiseFrom(amounts.upi) !== 0));
   const refusal = state.status === 'error' && !pending ? (state.message ?? null) : null;
   const ask = (): void => {
     if (!isAsBefore) setBefore({ left, draft, duePaise });
@@ -308,20 +321,24 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
               </p>
             </div>
             {duePaise > 0 ? <PaymentFields way={way} onWay={setWay} amounts={amounts} onAmounts={setAmounts} given={given} onGiven={setGiven} duePaise={duePaise} /> : null}
+            {isByUpi ? <UpiToScan link={link} paise={upiPaise} isAskedFor={way === 'upi'} /> : null}
           </div>
-          <div>
-            {changes && refusal && (isBehind || (isShown && isAsBefore)) ? <ShowChanges changes={{ ...changes, show: ask }} message={refusal} news={isShown ? totalNews(refusal, before.duePaise, duePaise) : null} /> : null}
-            <button type="submit" className={`${isBehind ? `${quiet} h-12!` : primary} w-full disabled:cursor-not-allowed`} disabled={pending || problem !== null}>
-              <Busy pending={pending}>{duePaise === 0 ? 'Make the bill' : `Record ${rupees(duePaise)}`}</Busy>
-            </button>
-            {problem ? (
-              <p role="status" className="mt-2 text-sm font-semibold">
-                {problem}
-              </p>
-            ) : null}
-            <Feedback state={refusal && !isBehind && !isShown ? state : { status: 'idle' }} />
+          {/* With a code above it, Record stays at the foot of the sheet, where it was. */}
+          <div className={`space-y-5 ${isByUpi && !isBehind ? 'sticky bottom-0 -mx-5 -mb-6 border-t border-hairline bg-page px-5 pt-3 pb-6' : ''}`}>
+            <div>
+              {changes && refusal && (isBehind || (isShown && isAsBefore)) ? <ShowChanges changes={{ ...changes, show: ask }} message={refusal} news={isShown ? totalNews(refusal, before.duePaise, duePaise) : null} /> : null}
+              <button type="submit" className={`${isBehind ? `${quiet} h-12!` : primary} w-full disabled:cursor-not-allowed`} disabled={pending || problem !== null}>
+                <Busy pending={pending}>{duePaise === 0 ? 'Make the bill' : `Record ${rupees(duePaise)}`}</Busy>
+              </button>
+              {problem ? (
+                <p role="status" className="mt-2 text-sm font-semibold">
+                  {problem}
+                </p>
+              ) : null}
+              <Feedback state={refusal && !isBehind && !isShown ? state : { status: 'idle' }} />
+            </div>
+            {foot(chosen.length > 0 && draft === null ? chosen.map((order) => order.orderId) : null, pending)}
           </div>
-          {foot(chosen.length > 0 && draft === null ? chosen.map((order) => order.orderId) : null, pending)}
         </form>
       )}
     </Sheet>

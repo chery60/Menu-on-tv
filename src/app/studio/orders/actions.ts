@@ -1,6 +1,7 @@
 'use server';
 
 import { z } from 'zod';
+import { anyoneCanSignIn } from '@/features/accounts/send-code';
 import { revokeSession, sessionHash, type RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
 import { MENU_LIMITS } from '@/features/menu/schema';
@@ -16,6 +17,7 @@ import { getOrderingRepository, mint } from '@/features/orders/ordering-reposito
 import { kitchenMoveSchema, placeOrderSchema, type KitchenMove, type Order, type PlaceOrderInput } from '@/features/orders/schema';
 import { payRequestSchema, type PayRequest } from '@/features/orders/settle';
 import { addTypedTables, checkDeviceRoom, GONE, pausePlace, readStations, removeDevice, removeStation, removeTable, renameTable, replaceLink, saveStation, setMode, setPrepMinutes, turnOn, updateDevice, type Ordering } from '@/features/orders/settings';
+import { UPI_LOCKED, upiSchema, type Upi } from '@/features/orders/upi';
 import { DEVICE_KINDS, MIN_WAITING, ORDERING_LIMITS, type DeviceActionState, type DeviceKind, type OrderingMode } from '@/features/orders/setup-contract';
 import { sendTestOrder } from '@/features/orders/studio';
 import { getScreensRepository, type ClaimResult } from '@/features/screens/repository';
@@ -34,6 +36,7 @@ const optionsSchema = z.object({
   dineIn: z.boolean().optional(),
   takeaway: z.boolean().optional(),
   payFirst: z.boolean().optional(),
+  tellWait: z.boolean().optional(),
   startNumber: z.number({ error: 'Use a whole number.' }).int({ error: 'Use a whole number.' }).min(1, { error: 'Start from 1 or more.' }).max(ORDERING_LIMITS.startNumber, { error: `Start from ${ORDERING_LIMITS.startNumber} or less.` }).optional(),
   maxWaiting: z.number({ error: 'Use a whole number.' }).int({ error: 'Use a whole number.' }).min(MIN_WAITING, { error: waitingMessage }).max(ORDERING_LIMITS.maxWaiting, { error: waitingMessage }).optional(),
 });
@@ -85,7 +88,7 @@ export async function setOrderingModeAction(mode: OrderingMode): Promise<ActionS
   });
 }
 
-export async function updateOrderingAction(changes: { dineIn?: boolean; takeaway?: boolean; payFirst?: boolean; startNumber?: number; maxWaiting?: number }): Promise<ActionState> {
+export async function updateOrderingAction(changes: { dineIn?: boolean; takeaway?: boolean; payFirst?: boolean; startNumber?: number; maxWaiting?: number; tellWait?: boolean }): Promise<ActionState> {
   return changeSetup('orders.options_failed', optionsSchema, changes, (ordering, options) => ({ ...ordering, ...options }), 'Saved.');
 }
 
@@ -262,4 +265,9 @@ export async function saveBillDetailsAction(details: BillDetails): Promise<Actio
 
 export async function setStaffDiscountsAction(allowed: boolean): Promise<ActionState> {
   return changeSetup('bills.staff_discounts_failed', z.boolean(), allowed, (ordering, staffDiscounts) => ({ ...ordering, staffDiscounts }), 'Saved.');
+}
+
+export async function saveUpiAction(upi: Upi | null): Promise<ActionState> {
+  if (upi !== null && anyoneCanSignIn()) return guarded(OWNER_ONLY, 'orders.upi_failed', async () => failed(UPI_LOCKED));
+  return changeSetup('orders.upi_failed', upiSchema.nullable(), upi, (ordering, saved) => ({ ...ordering, upi: saved }), upi === null ? 'Removed. Guests pay at the counter.' : 'Saved. Scan the QR code to check whose account it is.');
 }

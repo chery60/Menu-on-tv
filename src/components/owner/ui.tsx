@@ -24,6 +24,9 @@ export const kicker = 'font-brand-mono text-[0.78rem] text-night-dim';
  */
 export const aboveTabBar = 'bottom-[calc(4rem+1px+env(safe-area-inset-bottom))] md:bottom-0';
 
+/** A long form's one action, kept in reach at the foot of the page, or of the card it is in, as the form scrolls. */
+export const stickyActions = `sticky ${aboveTabBar} z-10 -mx-1 mt-5 border-t border-hairline bg-page px-1 py-3`;
+
 export interface Notice {
   readonly status: 'idle' | 'ok' | 'error';
   readonly message?: string;

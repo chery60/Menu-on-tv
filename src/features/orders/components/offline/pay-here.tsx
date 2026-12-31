@@ -19,6 +19,7 @@ export function PayHere({ tab }: { readonly tab: TabHere }) {
       title={`Payment, ${tab.title}`}
       orders={tab.orders}
       canDiscount={snapshot?.canDiscount ?? false}
+      payTo={snapshot?.upi ? { upi: snapshot.upi, timeZone: snapshot.timeZone } : null}
       take={async (request, changePaise): Promise<ActionState> => {
         const saved = await saveSale(paymentSale(request, tab.orders, counterNow()));
         if (!saved.ok) return { status: 'error', message: unsavedText(saved.message) };

@@ -1,3 +1,4 @@
+import { qrPath } from '@/lib/qr-path';
 import { toRaster, type Raster } from './escpos';
 import type { SlipRow, SlipSize } from './slip';
 
@@ -12,6 +13,8 @@ const DISH_FONT = 38;
 const NOTE_FONT = 30;
 const QUANTITY_COLUMN = 64;
 const NOTE_PADDING = 10;
+/** The widest a QR code gets: all of a 58 mm printer's paper. */
+const QR_WIDTH = 384;
 
 /** The lines a text takes. Breaks at spaces; a word too long for the paper is cut between whole letters. */
 export function wrap(text: string, width: number, measure: (text: string) => number): readonly string[] {
@@ -67,6 +70,20 @@ function layOut(rows: readonly SlipRow[], width: number, family: string, context
       const size = FONT[row.size ?? 'normal'];
       const font = fontOf(size, row.bold ?? false);
       y += write(wrap(row.text, width, measureIn(font)), 0, y, size, font);
+      if (row.qr) {
+        const { size: side, path } = qrPath(row.qr);
+        // Whole dots only: a square that covers part of a dot prints blurred, and doesn't scan.
+        const scale = Math.max(1, Math.floor(Math.min(width, QR_WIDTH) / side));
+        const [left, top] = [Math.floor((width - side * scale) / 2), Math.ceil(y)];
+        paint.push((target) => {
+          target.save();
+          target.translate(left, top);
+          target.scale(scale, scale);
+          target.fill(new Path2D(path));
+          target.restore();
+        });
+        y = top + side * scale;
+      }
     } else if (row.kind === 'pair') {
       const size = FONT[row.size ?? 'normal'];
       const font = fontOf(size, row.bold ?? false);

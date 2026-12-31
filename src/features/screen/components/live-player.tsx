@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePickup } from '@/features/pickup/use-pickup';
 import type { ScreenBundle } from '@/features/screens/bundle';
 import { nextClockOffset } from '../clock';
 import { openLiveStream } from '../live-stream';
@@ -34,6 +35,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const [offline, setOffline] = useState(false);
   const [gone, setGone] = useState(false);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
+  const [pickup, onPickup] = usePickup();
   const versionRef = useRef(initialBundle.version);
   const servedAtRef = useRef(initialBundle.servedAt);
   const pendingRef = useRef<ScreenBundle | null>(null);
@@ -79,9 +81,10 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
       onVersion: (version) => {
         if (version !== versionRef.current) void fetchBundle();
       },
+      onPickup,
       onGone: () => setGone(true),
     });
-  }, [base, fetchBundle]);
+  }, [base, fetchBundle, onPickup]);
 
   // Heartbeat: the safety net for dropped streams, plus screen health and clock correction.
   useEffect(() => {
@@ -156,8 +159,8 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   }
 
   return (
-    // The version a TV is playing, for support and checks: compare it with the console's latest.
-    <div data-version={bundle.version} style={{ display: 'contents' }}>
+    // The version a TV is playing and the numbers it has up, for support and checks.
+    <div data-version={bundle.version} data-ready={bundle.readyNumbers ? pickup.numbers.map(({ number }) => number).join(' ') : undefined} style={{ display: 'contents' }}>
       <ScreenPlayer
         restaurant={bundle.restaurant}
         layout={bundle.layout}

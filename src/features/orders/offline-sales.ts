@@ -57,6 +57,7 @@ export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boole
         lines: [...(isAwaitingPayment(order) ? ticketLines(order) : billLines(order.lines))],
       })),
     bill: ordering.bill,
+    ...(ordering.upi ? { upi: ordering.upi } : {}),
     canDiscount: isOwner || ordering.staffDiscounts,
     isOwner,
   };

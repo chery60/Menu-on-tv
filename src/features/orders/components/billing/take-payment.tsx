@@ -15,7 +15,7 @@ import { paidHereText } from '../offline/words';
 import { tabIdOf } from '../studio/order-groups';
 import { useChanges } from '../studio/show-changes';
 import { reachable } from '../studio/use-fresh';
-import { PaidHeading, PaymentSheet } from './payment-sheet';
+import { PaidHeading, PaymentSheet, type PayTo } from './payment-sheet';
 import { useSlip } from './print';
 
 function Paid({ bill, changePaise, loadSlip, onLeave }: { readonly bill: NonNullable<PaymentState['bill']>; readonly changePaise: number; readonly loadSlip: BillingActions['billSlipAction']; readonly onLeave: () => void }) {
@@ -94,6 +94,7 @@ interface TakePaymentProps {
   /** Those paid on this device and not recorded yet, with their slip. They aren't taken twice. */
   readonly slips: ReadonlyMap<string, string>;
   readonly canDiscount: boolean;
+  readonly payTo?: PayTo | null;
   readonly take: BillingActions['takePaymentAction'];
   readonly loadSlip: BillingActions['billSlipAction'];
   readonly onClose: () => void;
@@ -102,7 +103,7 @@ interface TakePaymentProps {
 }
 
 /** Takes a payment on the live pages and makes the bill (MT-103, MT-113). One that gets no answer in a cut is kept on this device (MT-115). */
-export function TakePayment({ title, orders, slips, canDiscount, take, loadSlip, onClose, onLeave }: TakePaymentProps) {
+export function TakePayment({ title, orders, slips, canDiscount, payTo, take, loadSlip, onClose, onLeave }: TakePaymentProps) {
   const router = useRouter();
   const { isCut, canCarryOn } = useCut();
   const changes = useChanges();
@@ -114,6 +115,7 @@ export function TakePayment({ title, orders, slips, canDiscount, take, loadSlip,
       orders={owing.map((order) => ({ ...order, ref: order.offline?.ref }))}
       note={paidHereText(orders, slips)}
       canDiscount={canDiscount}
+      payTo={payTo}
       changes={changes}
       take={async (asked, changePaise): Promise<PaymentState & { readonly slip?: string }> => {
         changes.clear();

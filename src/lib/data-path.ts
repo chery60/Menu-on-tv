@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /** Serverless hosts (Vercel, Netlify on AWS Lambda) only let the app write to the temp dir. */
-const onServerlessHost = (): boolean => Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+export const onServerlessHost = (): boolean => Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
 
 /**
  * Where a JSON data file (or the photo folder) lives when there is no database or blob store.
