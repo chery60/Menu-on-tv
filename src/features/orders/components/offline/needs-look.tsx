@@ -61,12 +61,13 @@ export function LookCard({ kept, sales, time, isOwner }: { readonly kept: KeptSa
   );
 }
 
-/** It has no button: it goes from here by itself, as soon as there is room. */
-export function UnkeptCard({ payment, snapshot }: { readonly payment: Sales['paying'][number]; readonly snapshot: NonNullable<ReturnType<typeof useSnapshot>> }) {
+/** It has no button: we are asked by ourselves, and then it goes or says why not. */
+export function UnkeptCard({ payment, snapshot, all }: { readonly payment: Sales['paying'][number]; readonly snapshot: NonNullable<ReturnType<typeof useSnapshot>>; readonly all: Sales['all'] }) {
+  const online = useInternet();
   return (
     <li className={box}>
-      <p className="text-lg leading-snug font-bold">{unkeptText(payment, snapshot)}</p>
-      <p className="mt-1">We got no answer, and this browser’s storage is full or blocked. Write it on paper now, and don’t ask the guest to pay again. It’s saved and sent by itself once there’s room.</p>
+      <p className="text-lg leading-snug font-bold">{unkeptText(payment, snapshot, all)}</p>
+      <p className="mt-1">This browser’s storage is full or blocked. Write it on paper now, and don’t ask the guest to pay again. {online ? 'We’ll keep checking by ourselves.' : 'We’ll check by ourselves once the internet is back.'}</p>
     </li>
   );
 }

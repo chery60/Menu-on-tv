@@ -36,8 +36,9 @@ export const unkeptOf = (paying: Sales['paying'], { unkept }: Sending): Sales['p
 /** The one thing to say about sales on this device, what stops the counter first. Null when there is nothing. */
 export function bannerOf({ online, sending, sales: { all, waiting, needsLook, paying, elsewhere, unreadable }, hasMenu, arrivedSeen }: BannerFacts): Banner | null {
   if (online === false) return { kind: 'cut' };
-  if (sending.isSignedOut && waiting.length > 0) return { kind: 'sign-in', text: `Sign in to send ${sales(waiting.length)}.` };
-  const looks = needsLook.length + unreadable.length + unkeptOf(paying, sending).length;
+  const unkept = unkeptOf(paying, sending).length;
+  if (sending.isSignedOut && waiting.length + unkept > 0) return { kind: 'sign-in', text: `Sign in to send ${sales(waiting.length + unkept)}.` };
+  const looks = needsLook.length + unreadable.length + unkept;
   if (looks > 0) return { kind: 'look', text: `${sales(looks)} ${looks === 1 ? 'needs' : 'need'} a look.` };
   const untold = untoldOf(all).flatMap(({ numbers }) => numbers);
   if (untold.length > 0) return { kind: 'untold', text: untoldText(untold) };
@@ -174,10 +175,15 @@ export function readableOf(text: string): string | null {
   return [ref ? `slip ${ref}` : '', paise ? rupees(Number(paise)) : ''].filter(Boolean).join(', ') || null;
 }
 
-/** A payment that isn't safe here yet: enough to find it by on paper. */
-export function unkeptText({ sale }: Sales['paying'][number], { unpaid }: Pick<NonNullable<ReturnType<typeof useSnapshot>>, 'unpaid'>): string {
-  const orders = unpaid.filter(({ orderId }) => sale.orders.some((order) => 'orderId' in order && order.orderId === orderId));
-  return `A payment isn’t saved: ${waysOf(sale)}${orders.length > 0 ? ` for ${orderNames(orders).replace(/^O/, 'o')}` : ''}.`;
+/** A payment we gave no answer about yet and that this device can't keep: enough to find it by on paper. */
+export function unkeptText({ sale }: Sales['paying'][number], { unpaid }: Pick<NonNullable<ReturnType<typeof useSnapshot>>, 'unpaid'>, all: Sales['all']): string {
+  const orders = sale.orders.flatMap((order): Parameters<typeof orderNames>[0] => {
+    const listed = 'orderId' in order ? unpaid.find(({ orderId }) => orderId === order.orderId) : undefined;
+    if (listed) return [listed];
+    const sold = all.find(({ id, serverId }) => ('secret' in order ? id === order.secret : serverId === order.orderId));
+    return sold ? [{ number: sold.state.kind === 'sent' ? sold.state.number : null, ref: sold.sale.ref }] : [];
+  });
+  return `We don’t know if this payment reached us: ${waysOf(sale)}${orders.length > 0 ? ` for ${orderNames(orders).replace(/^O/, 'o')}` : ''}.`;
 }
 
 /** Taken on this device and still to be recorded. One that waits for an owner's OK goes in as it was taken; any other refused payment may have to be taken again. */

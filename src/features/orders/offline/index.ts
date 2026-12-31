@@ -20,7 +20,8 @@
  *   const { isSending, total, arrived, isSignedOut, unkept } = useSending();
  *                                            "Sending {total} sales", "{arrived.length} sales sent", "Sign in to send {waiting.length} sales".
  *                                            `unkept`: the ids in `paying` whose page is gone and that there is no room to keep as a sale.
- *                                            Someone has to write them down; they are kept by themselves once there is room.
+ *                                            Someone has to write them down. They are sent from their note, and one we
+ *                                            refuse is in `needsLook` like any other.
  *   const behind = paymentsBehind(id, sales);   the payments that wait until this order is sorted out: say so on its card ("The payment
  *                                            of {amount}, slip {ref}, waits for it"), refused or unreadable. Once an owner has
  *                                            sorted the order out they go, and each is recorded or gets a card of its own. Empty for

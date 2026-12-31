@@ -190,12 +190,12 @@ describe('when its page is gone and there is no room to keep it', () => {
     expect(screen.queryByText('1 sale needs a look.')).toBeNull();
     await act(() => catchUp());
     await screen.findByText('1 sale needs a look.');
-    expect(screen.getByText('A payment isn’t saved: ₹120 by cash for order 12.')).toBeTruthy();
+    expect(screen.getByText('We don’t know if this payment reached us: ₹120 by cash for order 12.')).toBeTruthy();
     expect(screen.getByText(/Write it on paper now, and don’t ask the guest to pay again\./)).toBeTruthy();
     expect(offers()).toBe(0);
     full.mockRestore();
     await act(() => catchUp());
-    await waitFor(() => expect(screen.queryByText(/A payment isn’t saved/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/We don’t know if this payment/)).toBeNull());
     expect(offers()).toBe(0);
   });
 });

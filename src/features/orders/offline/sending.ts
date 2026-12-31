@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
-import { keepLostPayments } from './noted';
-import { changeSale, forgetSent, isStuck, markSent, readSales, type KeptSale, type Sales } from './sales';
+import { keepLostPayments, noteRecorded } from './noted';
+import { changeSale, forgetSent, isStuck, markSent, NOTE_PREFIX, readSales, rememberNoted, saleFromNote, type KeptSale, type SaleDraft, type Sales } from './sales';
 import { counterNow, forgetOldNotes, keepOnlyMenu, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
 import { StorageError } from './storage';
 
@@ -33,7 +33,7 @@ export interface Sending {
   readonly arrived: readonly Arrival[];
   /** We were reached, but nobody is signed in here: ask someone to, and it goes on by itself. */
   readonly isSignedOut: boolean;
-  /** The keys of payments in `useSales().paying` that nobody waits for any more and there is no room to keep: say so. */
+  /** The keys of payments in `useSales().paying` that nobody waits for any more and there is no room to keep: say so. They are sent all the same. */
   readonly unkept: readonly string[];
 }
 
@@ -106,8 +106,13 @@ async function post({ restaurantId, sale, takenBy, isAllowed }: KeptSale): Promi
   }
 }
 
+interface Unsent {
+  readonly id: string;
+  readonly sale: SaleDraft;
+}
+
 /** The orders of a payment that haven't arrived. It waits for each to arrive, or for an owner to sort it out. */
-function missingOrders({ sale }: KeptSale, sales: Sales): readonly ('waiting' | 'stuck')[] {
+function missingOrders({ sale }: Unsent, sales: Sales): readonly ('waiting' | 'stuck')[] {
   if (sale.kind === 'order') return [];
   return sale.orders.flatMap((order): readonly ('waiting' | 'stuck')[] => {
     if (!('secret' in order)) return [];
@@ -116,11 +121,11 @@ function missingOrders({ sale }: KeptSale, sales: Sales): readonly ('waiting' | 
   });
 }
 
-/** What can go in one go: not a payment whose order is stuck. */
-const canGo = (sales: Sales): readonly KeptSale[] => sales.waiting.filter((kept) => !missingOrders(kept, sales).includes('stuck'));
+/** What can go in one go: also a payment without room to be kept, but not one whose order is stuck. */
+const canGo = (sales: Sales): readonly Unsent[] => [...sales.waiting, ...sales.paying.filter(({ id }) => sending.unkept.includes(id))].filter((unsent) => !missingOrders(unsent, sales).includes('stuck'));
 /** The next to go. Orders first; a payment follows once its orders have arrived. */
-const nextToGo = (sales: Sales, gone: ReadonlySet<string>): KeptSale | undefined => {
-  const left = canGo(sales).filter((kept) => !gone.has(kept.id) && missingOrders(kept, sales).length === 0);
+const nextToGo = (sales: Sales, gone: ReadonlySet<string>): Unsent | undefined => {
+  const left = canGo(sales).filter((unsent) => !gone.has(unsent.id) && missingOrders(unsent, sales).length === 0);
   return left.find(({ sale }) => sale.kind === 'order') ?? left[0];
 };
 
@@ -138,18 +143,50 @@ function waitAfterFault(): void {
   faults += 1;
 }
 
-/** Sends one and notes what became of it. `fault`: this one may be the trouble, so the others still get their turn. `stop`: they have to wait too. */
-async function sendOne(id: string): Promise<'done' | 'fault' | 'stop'> {
+/** `fault`: this one may be the trouble, so the others still get their turn. `stop`: they have to wait too. */
+type Outcome = 'done' | 'fault' | 'stop';
+type Sent = Extract<Answer, { readonly kind: 'sent' }>;
+type Look = Extract<Answer, { readonly kind: 'look' }>;
+
+const arrived = ({ id, sale }: KeptSale, { number }: Sent): void => report({ arrived: [...sending.arrived, { id, kind: sale.kind, ref: sale.ref, number }] });
+
+/** Sends one that is kept, and notes what became of it. */
+async function sendKept(id: string): Promise<Outcome> {
   // Noted down before it leaves: from here on it may have reached us.
-  const sale = await changeSale(id, (kept) => (kept.state.kind === 'waiting' ? { ...kept, tried: true } : null));
-  if (!sale) return 'done';
-  const answer = await post(sale);
+  const kept = await changeSale(id, (before) => (before.state.kind === 'waiting' ? { ...before, tried: true } : null));
+  if (!kept) return 'done';
+  return sendAs(kept, {
+    onSent: async (answer) => {
+      if (await markSent(kept, answer.serverId, answer.number, answer.untold, answer.at)) arrived(kept, answer);
+    },
+    onLook: async (state) => void (await changeSale(id, (now) => ({ ...now, state }))),
+  });
+}
+
+/** Sends a payment from its note. The note is held meanwhile: no page of this browser takes it up again and no tab keeps it as a sale. */
+const sendNoted = async (id: string): Promise<Outcome> =>
+  navigator.locks.request(NOTE_PREFIX + id, { ifAvailable: true }, async (lock): Promise<Outcome> => {
+    const kept = lock && saleFromNote(id);
+    if (!kept) return 'done';
+    return sendAs(kept, {
+      // shortcut: `untold` has nowhere to go without room, so nobody is asked to check that order. Room for it needs a place outside the note.
+      onSent: (answer) => {
+        noteRecorded(NOTE_PREFIX + id, answer.at);
+        arrived(kept, answer);
+      },
+      onLook: (state) => rememberNoted({ ...kept, state }),
+    });
+  });
+
+/** Posts one and does what its answer asks for. */
+async function sendAs(kept: KeptSale, { onSent, onLook }: { readonly onSent: (answer: Sent) => void | Promise<void>; readonly onLook: (state: Look) => void | Promise<void> }): Promise<Outcome> {
+  const answer = await post(kept);
   switch (answer.kind) {
     case 'sent':
-      if (await markSent(sale, answer.serverId, answer.number, answer.untold, answer.at)) report({ arrived: [...sending.arrived, { id, kind: sale.sale.kind, ref: sale.sale.ref, number: answer.number }] });
+      await onSent(answer);
       return 'done';
     case 'look':
-      await changeSale(id, (kept) => ({ ...kept, state: { kind: 'look', message: answer.message, refusal: answer.refusal } }));
+      await onLook(answer);
       return 'done';
     case 'fault':
       return 'fault';
@@ -181,9 +218,15 @@ async function sendAll(): Promise<boolean> {
   report({ isSending: true, total: 0, arrived: [] });
   try {
     while (sale) {
-      report({ total: gone.size + canGo(sales).filter(({ id }) => !gone.has(id)).length });
+      report({ total: gone.size + canGo(sales).filter((unsent) => !gone.has(unsent.id)).length });
       gone.add(sale.id);
-      const outcome = await sendOne(sale.id);
+      const { id } = sale;
+      const isKept = sales.waiting.some((kept) => kept.id === id);
+      const outcome = await (isKept ? sendKept(id) : sendNoted(id)).catch((error: unknown): Outcome => {
+        if (!(error instanceof StorageError)) throw error;
+        // No room to note what became of this one. It is still here as it was, and goes again later.
+        return 'fault';
+      });
       if (outcome === 'stop') return sending.arrived.length > 0;
       if (outcome === 'fault') hadFault = true;
       sales = readSales();
@@ -191,11 +234,6 @@ async function sendAll(): Promise<boolean> {
     }
     if (hadFault) waitAfterFault();
     else faults = 0;
-    return sending.arrived.length > 0;
-  } catch (error) {
-    if (!(error instanceof StorageError)) throw error;
-    // No room to note what became of one. It is still here as it was, and goes again later.
-    waitAfterFault();
     return sending.arrived.length > 0;
   } finally {
     report({ isSending: false });

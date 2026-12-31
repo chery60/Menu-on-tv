@@ -24,12 +24,14 @@ function note(sale: Omit<OfflinePayment, 'ref'>): void {
   }
 }
 
-/** We have it. The orders on other pages, and in the snapshot, are older than that: until they are newer it still counts as paid. */
-function noteRecorded(key: string): void {
+/** We have it, since `recordedAt` by our clock. The orders on other pages, and in the snapshot, are older than that: until they are newer it still counts as paid. */
+export function noteRecorded(key: string, recordedAt = counterNow().toISOString()): void {
   const noted = parsed(noteSchema, read(key));
   if (!noted) return;
+  // Only its orders matter now. Without the rest it fits where the note did, however full the storage is.
+  const sale = { ...noted.sale, key: '-', discount: null, payments: [] };
   try {
-    write(key, JSON.stringify({ ...noted, recordedAt: counterNow().toISOString() } satisfies Note));
+    write(key, JSON.stringify({ ...noted, sale, recordedAt } satisfies Note));
   } catch {
     // No room. We have it, so it can go.
     remove(key);

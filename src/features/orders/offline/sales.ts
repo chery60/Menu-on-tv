@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { slipRefSchema } from '../bill';
 import { offlinePaymentSchema, offlineSaleSchema, saleRefusalSchema, type OfflineOrder, type OfflinePayment, type OfflineSale } from '../offline-contract';
 import { counterNow, readSnapshot } from './snapshot';
-import { alone, keysFrom, read, remembering, remove, StorageError, write } from './storage';
+import { alone, announce, keysFrom, parsed, read, remembering, remove, StorageError, write } from './storage';
 
 /** The sales this device made without internet, each under its own key until it is sent or an owner sorts it out (MT-115). */
 
@@ -92,8 +92,32 @@ const json = (text: string): unknown => {
 
 const restaurantOf = (value: unknown): unknown => (typeof value === 'object' && value !== null && 'restaurantId' in value ? value.restaurantId : null);
 
-/** All of them as one text, so a page can tell whether anything changed. */
-export const salesText = (): string => JSON.stringify([...keysFrom(SALE_PREFIX), ...keysFrom(NOTE_PREFIX)].toSorted().map((key) => [key, read(key)]));
+/** Payments sent from their note, by key, with what the note said then: there is no room to keep them, or what became of them. Only this tab knows, and after a reload we are asked once more. */
+const fromNotes = new Map<string, { readonly noted: string; readonly kept: KeptSale }>();
+
+/** Not once the note is another one, settled or gone, or there was room after all. */
+function fromNote(id: string): KeptSale | null {
+  const known = fromNotes.get(id);
+  return known && known.noted === read(NOTE_PREFIX + id) && read(keyOf(id)) === null ? known.kept : null;
+}
+
+/** Holds on to what became of a payment that there is only a note of. */
+export function rememberNoted(kept: KeptSale): void {
+  const noted = read(NOTE_PREFIX + kept.id);
+  if (noted === null) return;
+  fromNotes.set(kept.id, { noted, kept });
+  announce();
+}
+
+/** All of them as one text, so a page can tell whether anything changed. One refused from its note counts as kept. */
+export const salesText = (): string =>
+  JSON.stringify([
+    ...[...keysFrom(SALE_PREFIX), ...keysFrom(NOTE_PREFIX)].toSorted().map((key) => [key, read(key)]),
+    ...[...fromNotes.keys()].flatMap((id) => {
+      const kept = fromNote(id);
+      return kept?.state.kind === 'look' ? [[keyOf(id), JSON.stringify(kept)]] : [];
+    }),
+  ]);
 
 const entriesFrom = remembering((text: string) =>
   (JSON.parse(text) as readonly (readonly [string, string | null])[]).flatMap(([key, saved]) => {
@@ -141,6 +165,19 @@ function nextRef(): string {
   const ref = slipRefSchema.safeParse(following).success ? following : `${newLetters()}-1`;
   write(REF_KEY, ref);
   return ref;
+}
+
+/** A reference without room to note the last one: by chance, and far above any number `nextRef` gets to. */
+const looseRef = (): string => `${newLetters()}-${1_000_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9_000_000)}`;
+
+/** The payment in a note, ready to be sent without being kept. Null when it is settled, refused, or kept after all. */
+export function saleFromNote(id: string): KeptSale | null {
+  const noted = parsed(noteSchema, read(NOTE_PREFIX + id));
+  if (!noted || noted.recordedAt || read(keyOf(id)) !== null) return null;
+  const known = fromNote(id);
+  if (known) return known.state.kind === 'waiting' ? known : null;
+  const { restaurantId, takenBy, sale } = noted;
+  return { id, restaurantId, takenBy, tried: true, sale: { ...sale, ref: looseRef() }, state: { kind: 'waiting' } };
 }
 
 const put = (id: string, { restaurantId, sale, tried, takenBy, isAllowed, serverId, secretHash, state }: Omit<KeptSale, 'id'>): KeptSale => {
@@ -252,7 +289,12 @@ export async function cancelSale(id: string): Promise<boolean> {
 /** Sends one that needs a look again. When it was for a discount staff gave, an owner who does this allows it, for this once. */
 export async function trySaleAgain(id: string): Promise<void> {
   const isAllowed = (kept: KeptSale): boolean => kept.state.kind === 'look' && kept.state.refusal?.kind === 'discount' && readSnapshot()?.isOwner === true;
-  if (await changeSale(id, (kept) => (kept.state.kind === 'look' ? { ...kept, isAllowed: isAllowed(kept), state: { kind: 'waiting' } } : null))) sendSoon();
+  const again = (kept: KeptSale): KeptSale | null => (kept.state.kind === 'look' ? { ...kept, isAllowed: isAllowed(kept), state: { kind: 'waiting' } } : null);
+  const noted = fromNote(id);
+  const next = noted ? again(noted) : await changeSale(id, again);
+  if (!next) return;
+  if (noted) rememberNoted(next);
+  sendSoon();
 }
 
 /** The only way a sale leaves without being recorded: an owner says it is sorted out. Ask twice first. False: not an owner, or it doesn't need a look. */
@@ -260,9 +302,9 @@ export const sortOutSale = (id: string): Promise<boolean> =>
   alone(() => {
     const { needsLook, unreadable } = readSales();
     if (!readSnapshot()?.isOwner || ![...needsLook, ...unreadable].some((entry) => entry.id === id)) return false;
-    remove(keyOf(id));
     // One that only ever was a note, and that there was no room to copy.
-    if (unreadable.some((entry) => entry.id === id)) remove(NOTE_PREFIX + id);
+    if (fromNote(id) || unreadable.some((entry) => entry.id === id)) remove(NOTE_PREFIX + id);
+    remove(keyOf(id));
     return true;
   });
 

@@ -86,7 +86,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
 
   const lookGroup =
     looks > 0 && snapshot ? (
-      <Group key="look" id={LOOK} title="Needs a look" count={looks} note="Not in your orders or takings yet.">
+      <Group key="look" id={LOOK} title="Needs a look" count={looks} note="Not confirmed in your orders or takings yet.">
         <ul className="space-y-3">
           {needsLook.map((entry) => (
             <LookCard key={entry.id} kept={entry} sales={sales} time={time(entry.sale.at)} isOwner={isOwner} />
@@ -95,7 +95,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
             <UnreadableCard key={entry.id} {...entry} sales={sales} isOwner={isOwner} />
           ))}
           {unkept.map((entry) => (
-            <UnkeptCard key={entry.id} payment={entry} snapshot={snapshot} />
+            <UnkeptCard key={entry.id} payment={entry} snapshot={snapshot} all={all} />
           ))}
         </ul>
       </Group>

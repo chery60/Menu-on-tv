@@ -5,7 +5,7 @@ import { line, order, payment, secret, snapshot } from '../../offline/fixtures';
 import { amountSlip, tabsHere } from '../../offline';
 import { billRows } from '../../print/slip';
 import { hashOf, placeFrom, type Place } from './place';
-import { asksKitchen, bannerOf, canCancel, kitchenQueue, lookOf, paidFor, paidHere, readableOf, timeOf, unsentCount, withRefs, type BannerFacts } from './words';
+import { asksKitchen, bannerOf, canCancel, kitchenQueue, lookOf, paidFor, paidHere, readableOf, timeOf, unkeptText, unsentCount, withRefs, type BannerFacts } from './words';
 
 const kept = (sale: ReturnType<typeof order> | ReturnType<typeof payment>, changes: Partial<KeptSale> = {}): KeptSale =>
   ({ id: sale.kind === 'order' ? sale.secret : sale.key, restaurantId: 'r1', sale: { ...sale, ref: 'KTP-2' }, tried: false, state: { kind: 'waiting' }, ...changes }) as KeptSale;
@@ -163,4 +163,24 @@ it('prints the number and the reference of an order whose reply was lost, as the
   // Sold in a cut on another device, or sent from here and forgotten since.
   const sent = snapshot({ unpaid: [{ ...listed, ref: 'ABC-7' }] });
   expect(JSON.stringify(billRows(withRefs(slip, sent, [])))).toContain('Order 47, ABC-7');
+});
+
+describe('a payment without an answer that this device can’t keep', () => {
+  const noted = { ...payment('p2', [{ orderId: 'o12' }]), ref: undefined };
+  const entry = { id: 'p2', restaurantId: 'r1', takenBy: 'owner' as const, sale: noted };
+  const { unpaid } = snapshot({ unpaid: [{ orderId: 'o12', secretHash: '', number: 12, service: 'takeaway', table: null, placedAt: '', totalPaise: 12_000, awaitingPayment: false, lines: [] }] });
+
+  it('says only what we know, and names the order as long as this device does', () => {
+    expect(unkeptText(entry, { unpaid }, [])).toBe('We don’t know if this payment reached us: ₹120 by cash for order 12.');
+    const sold = kept(order('a'), { serverId: 'o12', state: { kind: 'sent', number: 12, untold: [], sentAt: '' } });
+    expect(unkeptText(entry, { unpaid: [] }, [sold])).toBe('We don’t know if this payment reached us: ₹120 by cash for order 12, KTP-2.');
+    expect(unkeptText({ ...entry, sale: { ...noted, orders: [{ secret: secret('a') }] } }, { unpaid }, [chai])).toBe('We don’t know if this payment reached us: ₹120 by cash for order KTP-2.');
+    expect(unkeptText(entry, { unpaid: [] }, [])).toBe('We don’t know if this payment reached us: ₹120 by cash.');
+  });
+
+  it('is among the sales someone has to sign in for', () => {
+    const facts: BannerFacts = { online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: true, unkept: ['p2'] }, sales: salesOf([], { paying: [entry] }), hasMenu: true, arrivedSeen: false };
+    expect(bannerOf(facts)).toEqual({ kind: 'sign-in', text: 'Sign in to send 1 sale.' });
+    expect(bannerOf({ ...facts, sending: { ...facts.sending, isSignedOut: false } })).toEqual({ kind: 'look', text: '1 sale needs a look.' });
+  });
 });

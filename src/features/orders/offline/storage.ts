@@ -4,6 +4,9 @@ import type { z } from 'zod';
 
 const CHANGED = 'menuontv-counter';
 
+/** Something a page shows has changed: here, or only in this tab's memory. */
+export const announce = (): boolean => window.dispatchEvent(new Event(CHANGED));
+
 export class StorageError extends Error {}
 
 export function read(key: string): string | null {
@@ -39,7 +42,7 @@ export function write(key: string, text: string): void {
     // The check below says what happened.
   }
   if (read(key) !== text) throw new StorageError('This browser couldn’t keep it. Its storage is full or blocked.');
-  window.dispatchEvent(new Event(CHANGED));
+  announce();
 }
 
 export function remove(key: string): void {
@@ -48,7 +51,7 @@ export function remove(key: string): void {
   } catch {
     // Blocked storage holds nothing to remove.
   }
-  window.dispatchEvent(new Event(CHANGED));
+  announce();
 }
 
 export function keysFrom(prefix: string): readonly string[] {
