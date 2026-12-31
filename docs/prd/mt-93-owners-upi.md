@@ -20,7 +20,31 @@ The owner sets it up once. Staff show the QR and mark orders paid. The guest pay
 - **What the owner sees in their UPI app:** the note "Order 42", or "Table 4, orders 41, 42" for a bill of several.
 
 ## Design
-Design writes this part.
+**The job.** A guest pays the right amount to the right account without anyone typing it, and staff record it with the tap they already know.
+
+**Direction.** The code is a tool on the counter, not a payment screen: black on white, as large as the space allows, with one plain line under it. Nothing here is green or ticked, because nothing here knows that the money came. No new colours. The one new piece is a QR code (`billing/qr-code.tsx`), drawn the same way in all three places.
+
+**Setup (`billing/upi-settings.tsx`), a card just above Bills.** Two fields and Save, and one line that says leaving it empty changes nothing. No checklist step, badge or reminder anywhere else.
+- *Empty:* the name is filled in with the restaurant's.
+- *Saved:* the check code sits beside the form on a computer and under it on a phone, with the ID it is for. It is always drawn from what is saved, never from what is being typed. An owner setting up on the phone they would scan with is told to use a second phone or a screenshot. Remove asks first.
+- *Refused:* the reason under Save. *Can't be set yet:* the reason in place of the fields; an ID that is already saved still shows, with Remove.
+
+**The payment sheet (`payment-sheet.tsx`).** The code comes between the ways to pay and Record.
+- *Size:* the sheet's full width on a phone (320px on a 360px one, about 5 cm), less only if the phone is too short to show the code, its line and Record together. On a computer it is 256px with the words beside it.
+- *Record stays under the same thumb.* While there is a code, Record and the row under it stick to the foot of the sheet, where they were. Tapping UPI brings the code into view; typing never scrolls.
+- *The code is always for what Record will record.* It shows only when Record can be tapped. With a discount that has no reason yet, a mix that doesn't add up, or an amount we just refused as out of date, an empty frame of the same size says "The QR code shows when the amount is right." So nobody scans ₹2 on the way to ₹206, and nothing jumps.
+- *A mix:* the code comes once a UPI amount is typed, and its line names that part: "Scan to pay ₹206 by UPI".
+- *Without internet:* the same.
+
+**On paper and Amount to pay (`receipt.tsx`, `bill.css`).** The code sits under "Scan to pay ₹340 by UPI", as wide as a 58 mm roll prints (48 mm), and never splits across pages. On the screen it fills the slip, so a guest can scan it there.
+
+**The guest's page (`guest/pay-by-upi.tsx`).** "Pay ₹340 by UPI", then "Or copy these into your UPI app." with the UPI ID and the amount in large text, each beside its own Copy button, then "Paid? Show the staff. They'll mark it here."
+- *Where:* on the slip under the total, where the page already says where to pay. With Pay first, paying is all there is to do, so it comes right under the headline, which says "Pay ₹340 now." instead of sending the guest to the counter.
+- *One chilli button:* while it can be paid, "Notify me" and "Turn on sound" are outlined.
+- *Copy:* the button says "Copied" for a moment, in ink. If the phone refuses, it says to press and hold, and the text is selectable.
+- *After tapping the link:* nothing changes until staff record it.
+- *Long names and IDs* wrap anywhere; Copy keeps its size.
+- *No UPI ID, paid, cancelled, closed or free:* the page as it is today.
 
 ## The link
 From NPCI's "UPI Linking Specifications", version 1.6, November 2017, section 1.2 and note 4 ([copy](https://www.labnol.org/files/linking.pdf); NPCI's own site refused our request, the copy is marked draft, and we found no newer version).
