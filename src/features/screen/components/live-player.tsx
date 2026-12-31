@@ -105,6 +105,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
       url: `${base}/events`,
       onVersion: (version) => {
         if (version !== versionRef.current) void fetchBundle();
+        else catchingUpRef.current = false;
       },
       onGone: () => setGone(true),
     });

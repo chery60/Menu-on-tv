@@ -181,6 +181,33 @@ describe('a new special on a TV', () => {
     expect(side()).toBe('special-coffee');
   });
 
+  it('comes up at once after one failed heartbeat, once the live stream says the TV has the latest menu', async () => {
+    let announce: (version: string) => void = () => undefined;
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        readonly readyState = 1;
+        addEventListener(type: string, listener: (event: Event) => void): void {
+          if (type === 'version') announce = (data) => listener(new MessageEvent('version', { data }));
+        }
+        close(): void {}
+      },
+    );
+    await open(bundle());
+    await until(2);
+    isCut = true;
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    isCut = false;
+    await act(async () => announce(served.version));
+    await until(3);
+    served = bundle(special('lassi', at(2)));
+    await act(async () => {
+      announce(served.version);
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(side()).toBe('special-lassi');
+  });
+
   it.each<LayoutId>(['board', 'ticker', 'spotlight'])('changes nothing in the middle of a slide on %s', async (layout) => {
     await open(bundle({}, { layout }));
     await until(3);
