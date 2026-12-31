@@ -4,6 +4,7 @@ import { getAccountsRepository } from '@/features/accounts/repository';
 import type { Restaurant } from '@/features/accounts/schema';
 import { applyEdit, MenuEditError } from '@/features/menu/edit';
 import { getMenusRepository } from '@/features/menu/repository';
+import { stockFollows } from '@/features/stock/after-order';
 import { localDate } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
 import { moveMoney } from './billing';
@@ -76,6 +77,7 @@ export async function moveOrders(restaurant: Restaurant, move: KitchenMove, now:
   // "We're out" may be sent again after a lost reply: the order is done with it, but the menu may not be.
   if (move.type !== 'unavailable' && !changes.some(({ before, after }) => after !== before)) throw new OrderingError(ALREADY_MOVED);
   if (changes.length === 0) throw new OrderingError(ALREADY_MOVED);
+  stockFollows(restaurant, changes.map(({ after }) => after.id));
 
   if (move.type === 'unavailable') {
     const line = changes[0].after.lines.find((entry) => entry.id === move.lineId);
@@ -92,6 +94,7 @@ export async function cancelWaiting(restaurant: Restaurant, placeId: string, now
   // Asked again under the lock: one the kitchen starts in between stays.
   const changes = await orders.change(restaurant.id, waiting.map((order) => order.id), (order) => (isUnclaimed(order) ? applyMove(order, { type: 'cancel', orderId: order.id, reason: COULD_NOT_TAKE }, now) : order), now);
   const cancelled = changes.filter(({ before, after }) => after !== before).length;
+  stockFollows(restaurant, changes.map(({ after }) => after.id));
   logger.info('orders.waiting_cancelled', { orders: cancelled });
   return cancelled;
 }
