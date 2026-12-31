@@ -5,7 +5,9 @@ import type { BillingActions } from './billing-contract';
 import { unpaidTabs } from './components/studio/order-groups';
 import type { CounterActions } from './counter-contract';
 import { offlineSnapshotSchema, SERVER_TIME_HEADER, type OfflineSnapshot, type SaleRefusal, type SentOrder, type SentPayment } from './offline-contract';
+import { loadBills } from './billing';
 import { getOrdersRepository } from './orders-store';
+import { billRows } from './print/slip';
 import type { Order } from './schema';
 import type { OrderingActions } from './setup-contract';
 import { loadOrdersToday } from './studio';
@@ -390,6 +392,74 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
     });
   });
 
+  describe('an order the live page saved, whose reply was lost, so it is on the device and in what we told it (6, 10)', () => {
+    const TABLE = () => ({ id: cafe.tables[0].id, name: 'Table 1' });
+    /** Two rounds at Table 1: one from before the cut, and one the device has kept too. */
+    const two = async () => {
+      const round = await placed(cafe.tables[0].link, cart(dishes('chai')));
+      const lost = await live(undefined, cafe.tables[0].id);
+      const { unpaid } = (await snapshot()).data;
+      const [first, second] = unpaid;
+      expect([unpaid.length, second.secretHash, second.orderId]).toEqual([2, hashSecret(lost.secret), lost.orderId]);
+      return { round, lost, first, sale: taking(sold('dosa'), START, { secret: lost.secret, service: 'dine-in', table: TABLE() }) };
+    };
+    const once = async (numbers: readonly number[]) => {
+      const { bills, takings } = await loadBills(cafe.restaurant, '2026-12-29', new Date());
+      expect(await storedOrders()).toHaveLength(2);
+      expect(bills.map((bill) => [[...bill.orderNumbers].sort(), bill.totalPaise])).toEqual([[numbers, 15_000]]);
+      expect(takings).toMatchObject({ takenPaise: 15_000, refundedPaise: 0 });
+      expect(await toPay()).toEqual([]);
+      expect((await rows()).map((row) => [row.paid, row.refundDue])).toEqual([[true, false], [true, false]]);
+      expect((await snapshot()).data.unpaid).toEqual([]);
+    };
+
+    it.each([
+      ['by its secret', 'after', true],
+      ['by our id', 'after', false],
+      ['by its secret', 'before', true],
+      ['by our id', 'before', false],
+      ['by its secret', 'at the same moment as', true],
+      ['by our id', 'at the same moment as', false],
+    ])('paid %s, %s it is sent again: one order, one bill, both rounds', async (_name, when, bySecret) => {
+      const { round, lost, first, sale } = await two();
+      pass(5);
+      const payment = paying([{ orderId: first.orderId }, bySecret ? { secret: lost.secret } : { orderId: lost.orderId }], 15_000, START + MINUTE);
+      const both = [() => record(sale), () => record(payment)];
+      if (when === 'before') both.reverse();
+      if (when === 'at the same moment as') await Promise.all(both.map((go) => go()));
+      else for (const go of both) await go();
+      await once([round.number, lost.number]);
+      const before = await books();
+      for (const again of [sale, payment, { ...payment, orders: [{ orderId: first.orderId }, bySecret ? { orderId: lost.orderId } : { secret: lost.secret }] }]) await record(again);
+      expect(await books()).toBe(before);
+    });
+
+    it.each([['the device that kept it first', false], ['the other one first', true], ['both at once', null]])('paid on two devices, by its secret on one and by our id on the other, %s: one bill, and the other is told which', async (_name, turned) => {
+      const { round, lost, first, sale } = await two();
+      pass(5);
+      await record(sale);
+      const payments = [{ secret: lost.secret }, { orderId: lost.orderId }].map((name) => paying([{ orderId: first.orderId }, name], 15_000, START + MINUTE));
+      if (turned) payments.reverse();
+      const replies = turned === null ? await Promise.all(payments.map((payment) => send(payment))) : [await send(payments[0]), await send(payments[1])];
+      expect(replies.map((reply) => reply.status).sort()).toEqual([200, 409]);
+      const [won, refused] = [...replies].sort((a, b) => a.status - b.status);
+      expect(refused.refusal).toMatchObject({ kind: 'paid', billNumber: won.data.number });
+      await once([round.number, lost.number]);
+    });
+
+    it('named twice in one payment, by its secret and by our id, it is never paid or billed twice', async () => {
+      const { lost, sale } = await two();
+      await record(sale);
+      for (const total of [24_000, 12_000]) {
+        const reply = await send(paying([{ secret: lost.secret }, { orderId: lost.orderId }], total, START));
+        expect(reply.status === 200 || isClientError(reply.status)).toBe(true);
+        const { bills, takings } = await loadBills(cafe.restaurant, '2026-12-29', new Date());
+        if (reply.status === 200) expect([total, bills.map((bill) => [bill.orderNumbers, bill.totalPaise])]).toEqual([12_000, [[[lost.number], 12_000]]]);
+        else expect([bills, takings.takenPaise]).toEqual([[], 0]);
+      }
+    });
+  });
+
   it.each([['not told', false], ['told', true]])('an order cancelled on the device, %s, arrives cancelled, never rings and can’t be paid (21)', async (_name, told) => {
     const order = taking(sold('dosa'), START, { cancelled: true, told });
     pass(5);
@@ -528,13 +598,92 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         expect((await rows())[0]).toMatchObject({ state: 'cancelled', refundDue: true, refundPaise: 12_000 });
       });
 
-      // Finding 5: the bill was made by the live page, without the reference, and a bill can't be changed. The paper the guest
-      // got says "Keep this slip to find it", but Bills doesn't show it. PRD: "Orders, Bills and the kitchen display show the reference".
-      it.fails('has the reference on its paper beside the bill’s number (Back, The number comes now)', async () => {
-        const payment = paying([{ orderId }], 12_000, START);
+      // The bill itself never changes, so the reference is kept with its orders' payment and Bills reads it from there.
+      it('has the reference on its paper beside the bill’s number, and nothing else about the bill changes, whoever sends it again (Back, The number comes now)', async () => {
+        const other = await live(undefined, cafe.tables[0].id);
+        const payment = paying([{ orderId }, { orderId: other.orderId }], 24_000, START);
+        const { billId, number } = await payLive(payment.key, [orderId, other.orderId]);
+        const day = () => loadBills(cafe.restaurant, '2026-12-29', new Date());
+        const page = async () => (await getOrdersRepository().bill(cafe.id, billId))?.bill;
+        const before = [await day(), await page()];
+        expect(before).toMatchObject([{ bills: [{ billId, number }] }, { number }]);
+        expect(JSON.stringify(before)).not.toContain('slip');
+
+        const sent = await record(payment);
+        expect(sent).toMatchObject({ billId, number });
+        expect((await day()).bills).toMatchObject([{ slip: payment.ref }]);
+        expect(JSON.parse(JSON.stringify([await day(), await page()], (name, value) => (name === 'slip' ? undefined : value)))).toEqual(JSON.parse(JSON.stringify(before)));
+        const { slip } = await actions.billSlipAction(billId);
+        expect(slip ? billRows(slip) : []).toContainEqual(expect.objectContaining({ text: expect.stringMatching(new RegExp(`\\b${payment.ref}$`)) }));
+
+        const after = JSON.parse(await books());
+        await record(payment);
+        for (const change of [{ ref: 'QRS-9' }, { ref: 'QRS-10', orders: [{ secret: order.secret }, { orderId: other.orderId }], told: false }]) expect(await record({ ...payment, ...change })).toMatchObject({ billId, number });
+        expect(JSON.parse(await books())).toEqual(after);
+      });
+
+      it('sent by two devices at once with different references, both orders and the bill keep one of them', async () => {
+        const other = await live(undefined, cafe.tables[0].id);
+        const payment = paying([{ orderId }, { orderId: other.orderId }], 24_000, START);
+        await payLive(payment.key, [orderId, other.orderId]);
+        await Promise.all([record(payment), record({ ...payment, ref: 'QRS-9' })]);
+        const [bill] = (await getOrdersRepository().billDay(cafe.id, '2026-12-29')).bills;
+        expect([payment.ref, 'QRS-9']).toContain(bill.slip);
+        expect([(await saved(order.secret)).payment?.slip, (await saved(other.secret)).payment?.slip]).toEqual([bill.slip, bill.slip]);
+      });
+
+      it('refunded since, it keeps the reference and the refund', async () => {
+        const payment = paying([{ orderId }], 12_000, START, { told: false });
         await payLive(payment.key, [orderId]);
         await record(payment);
+        await actions.moveOrderAction({ type: 'cancel', orderId, reason: 'Too busy' });
+        expect(await actions.moveOrderAction({ type: 'refunded', orderId, amountPaise: 12_000, method: 'cash', key: 'back' })).toMatchObject({ status: 'ok' });
+        await record(payment);
+        expect(await loadBills(cafe.restaurant, '2026-12-29', new Date())).toMatchObject({ bills: [{ slip: payment.ref, refundedPaise: 12_000 }], takings: { takenPaise: 12_000, refundedPaise: 12_000 } });
+      });
+
+      it('taken at 3:50 am and sent again after the day has turned, once the order is served: that day’s bill has the reference', async () => {
+        setClock(ist(30, '03:40'));
+        const late = await live();
+        setClock(ist(30, '03:50'));
+        const payment = paying([{ orderId: late.orderId }], 12_000, ist(30, '03:50'), { told: false });
+        await payLive(payment.key, [late.orderId]);
+        await start(late.number);
+        await tap(cafe.kitchen, { type: 'done', lineIds: linesOf(ticketOf(await board(), late.number)) });
+        setClock(ist(30, '05:00'));
+        await getOrdersRepository().sweep(new Date());
+        expect((await saved(late.secret)).state).toBe('completed');
+        await record(payment);
         expect((await getOrdersRepository().billDay(cafe.id, '2026-12-29')).bills).toMatchObject([{ slip: payment.ref }]);
+      });
+
+      it('for an order sold 7 days ago, paid the day it reached us or on a page left open into the next', async () => {
+        for (const days of [0, 1]) {
+          setClock(START);
+          const old = taking(sold('dosa'), START - 7 * 24 * HOUR + MINUTE, { told: true });
+          await record(old);
+          const { id } = await saved(old.secret);
+          setClock(START + days * 24 * HOUR);
+          const payment = paying([{ orderId: id }], 12_000, Date.now(), { told: true });
+          const bill = await payLive(payment.key, [id]);
+          await record(payment);
+          expect((await getOrdersRepository().bill(cafe.id, bill.billId))?.bill.slip).toBe(payment.ref);
+        }
+      });
+
+      it('after 30 days the reference goes with the order; the bill stays, and is still the answer to the same payment', async () => {
+        const payment = paying([{ orderId }], 12_000, START);
+        const { billId } = await payLive(payment.key, [orderId]);
+        await record(payment);
+        setClock(START + 31 * 24 * HOUR);
+        await getOrdersRepository().sweep(new Date());
+        expect(await storedOrders()).toEqual([]);
+        const [bill, ...more] = (await getOrdersRepository().billDay(cafe.id, '2026-12-29')).bills;
+        expect([bill.id, bill.slip, more]).toEqual([billId, undefined, []]);
+        session.token = null;
+        await signIn(cafe.phone);
+        expect(await record(payment)).toMatchObject({ billId });
+        expect((await getOrdersRepository().billDay(cafe.id, '2026-12-29')).bills).toHaveLength(1);
       });
 
       it('not told and over 2 hours later, it stays as it is on the display, where the live page put it', async () => {
@@ -859,11 +1008,12 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
     const order = taking(sold('dosa: ring the back door'), START, { pickupName: 'Asha Rao' });
     const payment = paying([{ secret: order.secret }], 12_000, START);
     await record(order);
+    await snapshot();
     await record(payment);
     await send(paying([{ secret: order.secret }], 12_000, START));
     await send({ ...order, totalPaise: 1 });
     const logged = JSON.stringify([console.info, console.warn, console.error].flatMap((log) => vi.mocked(log).mock.calls));
-    for (const secret of [order.secret, payment.key, 'Asha', 'back door']) expect(logged).not.toContain(secret);
+    for (const secret of [order.secret, hashSecret(order.secret), payment.key, 'Asha', 'back door']) expect(logged).not.toContain(secret);
   });
 
   describe('what the device is told', () => {
@@ -880,13 +1030,15 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         [guest.number + 1, 'Table 1', 'dine-in', 3_000, false, [[1, 'Chai', 3_000]]],
         [guest.number + 2, null, 'takeaway', 12_000, false, [[1, 'Masala dosa', 12_000]]],
       ]);
-      for (const secret of ['Asha', 'Ravi', 'Meena', '98765 43210', 'example.com', 'birthday', cafe.phone, cafe.phone.slice(3), '9811111111', guest.secret, offline.secret, hashSecret(offline.secret), cafe.reception, cafe.kitchen, cafe.kiosk, ...cafe.tables.map((table) => table.link)]) expect(text).not.toContain(secret);
+      for (const secret of ['Asha', 'Ravi', 'Meena', '98765 43210', 'example.com', 'birthday', cafe.phone, cafe.phone.slice(3), '9811111111', guest.secret, offline.secret, cafe.reception, cafe.kitchen, cafe.kiosk, ...cafe.tables.map((table) => table.link)]) expect(text).not.toContain(secret);
+      // The hash tells a device which of these it has kept itself. Only for these, and not one that opens anything.
+      expect(data.unpaid.map((order) => order.secretHash)).toEqual([hashSecret(guest.secret), expect.stringMatching(/^[a-f0-9]{64}$/), hashSecret(offline.secret)]);
+      expect((await statusOf(hashSecret(guest.secret))).status).toBe(404);
       expect(data.bill).toEqual({ address: '12 100 Feet Road', phone: '080 4123 4567', footer: 'Come again' });
     });
 
     // For the kitchen ticket printed in the cut (Data it touches): it can be an allergy.
-    // Platform is building this: take `.fails` off when it is in.
-    it.fails('has a guest’s note only on its own dish in a Pay first order the kitchen hasn’t had, and not once it is paid or closed', async () => {
+    it('has a guest’s note only on its own dish in a Pay first order the kitchen hasn’t had, and not once it is paid or closed', async () => {
       await placed(cafe.tables[1].link, cart(dishes('chai: ordinary note'), { pickupName: 'Asha Rao' }));
       await changeOrdering(cafe, { payFirst: true });
       const waiting = await placed(cafe.tables[0].link, cart(dishes('dosa: no peanuts', 'dosa', 'chai'), { pickupName: 'Ravi Kumar' }));
