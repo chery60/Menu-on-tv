@@ -4,6 +4,8 @@ import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSale } from '../../offline';
 import { fakeLocks, keepSnapshot, order, payment } from '../../offline/fixtures';
+import type { ActionState } from '@/app/studio/action-state';
+import type { TableMove } from '../../move-table';
 import type { PayRequest } from '../../settle';
 import type { OrderRow, OrdersToday } from '../../setup-contract';
 import { LiveOrders } from './live-orders';
@@ -36,7 +38,9 @@ const row = (number: number, more: Partial<OrderRow> = {}): OrderRow => ({
 const atTable = { service: 'dine-in', table: 'Table 4', tableId: 't4', source: 'table' } as const;
 const today = (open: readonly OrderRow[], done: readonly OrderRow[] = []): OrdersToday => ({ open, done, completedCount: done.length, completedPaise: 0, waiting: open.length });
 const move = vi.fn(async () => ({ status: 'ok' as const }));
-const view = (orders: OrdersToday) => createElement(LiveOrders, { orders, now: Date.parse(NOW), timeZone: 'Asia/Kolkata', move, take: vi.fn(), loadSlip: vi.fn(), canDiscount: true, payFor: null });
+const moveToTable = vi.fn<(next: TableMove) => Promise<ActionState>>(async () => ({ status: 'ok', message: '2 orders are now at Table 5.' }));
+const places = ['Table 4', 'Table 5', 'Terrace by the big window'].map((name, index) => ({ id: `t${index + 4}`, name }));
+const view = (orders: OrdersToday) => createElement(LiveOrders, { orders, now: Date.parse(NOW), timeZone: 'Asia/Kolkata', move, moveToTable, places, take: vi.fn(), loadSlip: vi.fn(), canDiscount: true, payFor: null });
 const button = (name: string | RegExp): HTMLElement => screen.getByRole('button', { name });
 const isMain = (element: HTMLElement): boolean => element.className.split(' ').includes('bg-chilli');
 
@@ -115,7 +119,7 @@ describe('after an order was changed at the counter', () => {
 describe('an order paid on this device and not recorded yet', () => {
   const take = vi.fn();
   /** Read by us at `readAt`. */
-  const live = (orders: OrdersToday, payFor: string | null = null, readAt = NOW) => createElement(LiveOrders, { orders, now: Date.parse(readAt), timeZone: 'Asia/Kolkata', move, take, loadSlip: vi.fn(), canDiscount: true, payFor });
+  const live = (orders: OrdersToday, payFor: string | null = null, readAt = NOW) => createElement(LiveOrders, { orders, now: Date.parse(readAt), timeZone: 'Asia/Kolkata', move, moveToTable, places, take, loadSlip: vi.fn(), canDiscount: true, payFor });
   const paidHere = async (...orderIds: readonly string[]): Promise<string> => {
     const saved = await saveSale(payment('p1', orderIds.map((orderId) => ({ orderId }))));
     return saved.ok ? saved.sale.sale.ref : '';
@@ -307,5 +311,64 @@ describe('an order paid on this device and not recorded yet', () => {
     await act(() => paidHere('o31'));
     expect(inSheet().getByRole('button', { name: 'Record ₹45', hidden: true })).toBeTruthy();
     expect(inSheet().queryByText(/paid here/)).toBeNull();
+  });
+});
+
+describe('moving to another table', () => {
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+  });
+  const round = (number: number, more: Partial<OrderRow> = {}) => row(number, { ...atTable, state: 'preparing', ...more });
+  const openPicker = (number: number): void => {
+    fireEvent.click(button(`Change order ${number}`));
+    fireEvent.click(button('Move to another table'));
+  };
+
+  it('moves everything unpaid at the table, says when it joins a bill, and says where they are', async () => {
+    render(view(today([round(14), round(15), round(20, { table: 'Table 5', tableId: 't5', totalPaise: 30_000 })])));
+    openPicker(14);
+    expect(screen.queryByRole('radio', { name: 'Table 4' })).toBeNull();
+    fireEvent.click(button('Pick a table'));
+    expect(moveToTable).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Table 5 ₹300 to pay' }));
+    expect(screen.getByText('Table 5 already has ₹300 to pay. It will be one bill.')).toBeTruthy();
+    fireEvent.click(button('Move 2 orders to Table 5'));
+    expect(moveToTable).toHaveBeenCalledWith({ orderIds: ['o14', 'o15'], fromTableId: 't4', toTableId: 't5' });
+    const said = await screen.findByText('2 orders are now at Table 5.');
+    await waitFor(() => expect(document.activeElement?.contains(said)).toBe(true));
+  });
+
+  it('moves only one when asked', () => {
+    render(view(today([round(14), round(15)])));
+    openPicker(14);
+    fireEvent.click(screen.getByRole('radio', { name: 'Only order 14 ₹45' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Table 5' }));
+    fireEvent.click(button('Move order 14 to Table 5'));
+    expect(moveToTable).toHaveBeenCalledWith({ orderIds: ['o14'], fromTableId: 't4', toTableId: 't5' });
+  });
+
+  it('keeps the reason in the sheet and gets the page as it is now when someone was quicker', async () => {
+    moveToTable.mockResolvedValueOnce({ status: 'error', message: 'Order 14 is at Table 6 now, so nothing was moved.' });
+    render(view(today([round(14)])));
+    openPicker(14);
+    fireEvent.click(screen.getByRole('radio', { name: 'Table 5' }));
+    fireEvent.click(button('Move order 14 to Table 5'));
+    await screen.findByText('Order 14 is at Table 6 now, so nothing was moved.');
+    expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it('isn’t offered for takeaway or a paid order, which says why', () => {
+    render(view(today([row(16, { state: 'preparing' }), round(17, { paid: true })])));
+    fireEvent.click(button('Change order 16'));
+    expect(screen.queryByText('Move to another table')).toBeNull();
+    fireEvent.click(button('Close'));
+    fireEvent.click(button('Cancel order 17'));
+    expect(screen.queryByText('Move to another table')).toBeNull();
+    expect(screen.getByText('Paid, so it stays at Table 4. If they moved, tell the kitchen where to take it.')).toBeTruthy();
   });
 });

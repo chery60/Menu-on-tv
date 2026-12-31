@@ -41,6 +41,8 @@ function words(order: GuestOrder, broughtBack: boolean): Omit<OrderWords, 'title
     case 'ready':
       return { tone: 'ready', headline: 'Ready.', line: order.service === 'takeaway' ? 'Collect it at the counter.' : `It’s on its way to ${order.table ?? 'your table'}.` };
     case 'completed':
+      // The clock finished it (after 6 hours), and nobody said it was made.
+      if (order.lines.some(({ state }) => state === 'waiting' || state === 'cooking')) return { tone: 'over', headline: 'This order is finished.', line: 'Ask the staff if something is missing.' };
       return { tone: 'over', headline: 'Enjoy your meal.', line: order.service === 'takeaway' ? 'You’ve collected this order.' : 'This order has been served.' };
     case 'cancelled':
       return { tone: 'over', headline: 'Order cancelled.', line: order.reason ?? 'The kitchen won’t make this order.' };
