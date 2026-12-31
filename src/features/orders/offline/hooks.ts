@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { CounterMenu } from '../counter-contract';
 import type { OfflineSnapshot } from '../offline-contract';
+import { SNAPSHOT_KEY } from './forget';
 import { checkInternet, followInternet, hasInternet } from './internet';
 import { keepOfflinePage } from './page-cache';
 import { SEND_SOON, salesFrom, salesText, type Sales } from './sales';
 import { menuAt } from './selling';
 import { catchUp, followSending, nextIn, NOTHING_SENT, readSending, type Sending } from './sending';
-import { CLOCK_KEY, counterNow, SNAPSHOT_KEY, snapshotFrom } from './snapshot';
+import { CLOCK_KEY, counterNow, snapshotFrom } from './snapshot';
 import { follow, read } from './storage';
 
 const REFRESH_MS = 20_000;

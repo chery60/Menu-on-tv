@@ -1,7 +1,8 @@
 import { vi } from 'vitest';
 import type { OfflineSnapshot } from '../offline-contract';
+import { SNAPSHOT_KEY } from './forget';
 import type { SaleDraft } from './sales';
-import { CLOCK_KEY, SNAPSHOT_KEY } from './snapshot';
+import { CLOCK_KEY } from './snapshot';
 
 /** A small café, a browser's locks and a server that says what a test wants, for this folder's tests. */
 

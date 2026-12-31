@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
+import { forgetSnapshot } from '@/features/orders/offline/forget';
 
 const STORAGE_KEY = 'menutelly.pairing';
 const POLL_MS = 3_000;
@@ -16,23 +17,14 @@ interface Pending {
 
 /** Loaded only where there are sales: this page also runs on cheap TVs. */
 const PairWarning = dynamic(() => import('@/features/orders/components/offline/pair-warning'), { ssr: false });
-/** As `sales.ts` and `snapshot.ts` in orders/offline name them. */
-export const COUNTER_KEYS = { sale: 'menuontv.sale.', menu: 'menuontv.counter.snapshot' } as const;
+/** As `sales.ts` in orders/offline names them. */
+export const SALE_KEYS = 'menuontv.sale.';
 
 function hasSales(): boolean {
   try {
-    return Object.keys(window.localStorage).some((key) => key.startsWith(COUNTER_KEYS.sale));
+    return Object.keys(window.localStorage).some((key) => key.startsWith(SALE_KEYS));
   } catch {
     return false;
-  }
-}
-
-/** A kitchen display or a kiosk isn't signed in any more, so the menu and unpaid orders kept for selling without internet go too (MT-115). */
-function forgetMenu(path: string): void {
-  try {
-    if (!path.startsWith('/s/')) window.localStorage.removeItem(COUNTER_KEYS.menu);
-  } catch {
-    // Blocked storage holds nothing.
   }
 }
 
@@ -122,7 +114,8 @@ export function PairScreen() {
         const paired = status === 'paired' ? pairedPath(body.data) : null;
         if (paired) {
           savePending(null);
-          forgetMenu(paired);
+          // A kitchen display or a kiosk isn't signed in any more, so what only the counter may see goes too (MT-115).
+          if (!paired.startsWith('/s/')) forgetSnapshot();
           window.location.replace(paired);
           return;
         }

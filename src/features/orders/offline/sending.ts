@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { saleRefusalSchema, sentOrderSchema, sentPaymentSchema, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
 import { changeSale, forgetSent, markSent, readSales, type KeptSale } from './sales';
-import { counterNow, forgetOldNotes, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
+import { counterNow, forgetOldNotes, keepOnlyMenu, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
 import { StorageError } from './storage';
 
 /** Sends what this device sold without internet, one tab at a time and each sale once (MT-115). What an answer means is in `offline-contract.ts`. */
@@ -72,8 +72,8 @@ function waitFrom(retryAfter: string | null): number {
   return Math.min(Math.max(ms || FIRST_WAIT_MS, 1_000), LONGEST_WAIT_MS);
 }
 
-async function post({ restaurantId, sale }: KeptSale): Promise<Answer> {
-  const send: OfflineSend = { version: 1, restaurantId, sentAt: counterNow().toISOString(), sale };
+async function post({ restaurantId, sale, takenBy, isAllowed }: KeptSale): Promise<Answer> {
+  const send: OfflineSend = { version: 1, restaurantId, sentAt: counterNow().toISOString(), discountByStaff: takenBy === 'staff' && !isAllowed, sale };
   let response: Response;
   let body: unknown;
   try {
@@ -155,6 +155,7 @@ async function sendOne(id: string): Promise<'done' | 'fault' | 'stop'> {
       wait(answer.waitMs * (1 + Math.random() / 2));
       return 'stop';
     case 'signed-out':
+      keepOnlyMenu();
       report({ isSignedOut: true });
       return 'stop';
     case 'elsewhere':

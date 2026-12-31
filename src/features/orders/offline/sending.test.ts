@@ -32,6 +32,7 @@ const keep = async (...sales: Parameters<Tab['saveSale']>[0][]): Promise<void> =
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date', 'performance'], now: new Date(NOW) });
   localStorage.clear();
+  sessionStorage.clear();
   fakeLocks();
   keepSnapshot();
   posts = [];
@@ -285,6 +286,120 @@ describe('sending', () => {
     later(other.nextIn(20_000));
     await other.catchUp();
     expect(posts).toHaveLength(1);
+  });
+});
+
+describe('a discount', () => {
+  const discounted = payment('k', [{ orderId: 'o1' }], { discount: { kind: 'percent', value: 10, reason: 'Friend' }, payments: [{ method: 'cash', paise: 10_800 }] });
+  const asStaff = (): unknown => posts.map(({ discountByStaff }) => discountByStaff === true);
+
+  it('staff gave waits under what needs a look when an owner signs in, and goes once the owner taps Try again', async () => {
+    keepSnapshot({ isOwner: false });
+    await keep(discounted);
+    reply = ({ discountByStaff }) => (discountByStaff ? refused(409, 'Only an owner can give a discount here.', { kind: 'discount' }) : sentBill(1));
+    await tab.trySaleAgain('k');
+    await tab.catchUp();
+    expect(tab.readSales().needsLook).toMatchObject([{ id: 'k', takenBy: 'staff' }]);
+    // Staff tapping it allows nothing, also when an owner signs in before it goes.
+    await tab.trySaleAgain('k');
+    menu = () => whole();
+    await tab.catchUp();
+    expect(tab.readSales().needsLook).toHaveLength(1);
+    expect(tab.readSnapshot()?.isOwner).toBe(true);
+    await tab.trySaleAgain('k');
+    await tab.catchUp();
+    expect(asStaff()).toEqual([true, true, false]);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('an owner allowed, but that wasn’t taken then, has to be allowed again', async () => {
+    keepSnapshot({ isOwner: false });
+    await keep(discounted);
+    reply = () => refused(409, 'Only an owner can give a discount here.', { kind: 'discount' });
+    await tab.catchUp();
+    keepSnapshot();
+    await tab.trySaleAgain('k');
+    await tab.catchUp();
+    keepSnapshot({ isOwner: false });
+    await tab.trySaleAgain('k');
+    await tab.catchUp();
+    expect(asStaff()).toEqual([true, false, true]);
+  });
+
+  it('an owner gave goes by itself, and so does one kept before we noted who took it', async () => {
+    await keep(discounted);
+    expect(tab.readSales().waiting[0].takenBy).toBe('owner');
+    const [kept] = tab.readSales().waiting;
+    localStorage.setItem('menuontv.sale.old', JSON.stringify({ ...kept, takenBy: undefined, sale: { ...kept.sale, key: 'old' } }));
+    await tab.catchUp();
+    expect(asStaff()).toEqual([false, false]);
+    expect(waiting()).toEqual([]);
+  });
+});
+
+describe('signing out', () => {
+  const kept = (): string | null => localStorage.getItem('menuontv.counter.snapshot');
+  const drafted = { cart: [], service: 'takeaway' as const, tableId: '', pickupName: 'Asha', secret: secret('d') };
+
+  it.each(['the menu', 'a sale'])('keeps the menu but not the unpaid orders or what an owner may do when %s is answered with a 401, until someone signs in', async (which) => {
+    keepSnapshot({ unpaid: [listed('a')] });
+    await keep(order('b'));
+    const signedOut = (): Reply => refused(401, 'Sign in.');
+    if (which === 'the menu') menu = signedOut;
+    else reply = signedOut;
+    await tab.catchUp();
+    expect(tab.readSnapshot()).toMatchObject({ restaurantId: 'r1', menu: { categories: [{ id: 'chai' }, { id: 'snacks' }] }, unpaid: [], isOwner: false, canDiscount: false });
+    expect(waiting()).toHaveLength(1);
+    // The same person again: unchanged for us, but this device has to get all of it.
+    const plain = fetch;
+    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+      menu = () => (new Headers(init.headers).get('if-none-match') ? { status: 304, headers: { 'x-server-time': new Date().toISOString() } } : whole([listed('a')], 'v1'));
+      return plain(url, init);
+    });
+    reply = () => sentOrder(48);
+    await tab.catchUp();
+    expect(tab.readSnapshot()).toMatchObject({ unpaid: [{ orderId: 'o47' }], isOwner: true });
+  });
+
+  it('isn’t undone by another tab, whether that asked before or just after', async () => {
+    const other = await newTab();
+    menu = () => whole();
+    const plain = fetch;
+    let asked = 0;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      const answer = await plain(url, init);
+      asked += 1;
+      if (asked === 1) tab.forgetSnapshot();
+      return answer;
+    });
+    await other.catchUp();
+    expect(kept()).toBeNull();
+    await other.catchUp();
+    expect([kept(), asked]).toEqual([null, 1]);
+    // A device that had no menu yet, too.
+    later(11_000);
+    asked = 0;
+    await other.catchUp();
+    expect(kept()).toBeNull();
+    later(11_000);
+    await other.catchUp();
+    expect(kept()).not.toBeNull();
+  });
+
+  it('takes the half-taken order along, in every tab, and leaves the sales', async () => {
+    await keep(order('a'));
+    tab.saveDraft(drafted);
+    const inOtherTab = sessionStorage.getItem('menuontv.counter.draft') ?? '';
+    later(1_000);
+    tab.forgetSnapshot();
+    expect(sessionStorage.length).toBe(0);
+    sessionStorage.setItem('menuontv.counter.draft', inOtherTab);
+    expect(tab.readDraft()).toBeNull();
+    later(1_000);
+    tab.saveDraft(drafted);
+    expect(tab.readDraft()).toEqual(drafted);
+    keepSnapshot();
+    expect(waiting()).toEqual([secret('a')]);
   });
 });
 

@@ -5,10 +5,14 @@
  *                                            ready, and sends what is waiting. Without it nothing is sent.
  *   const online = useInternet();            false: no internet. null: not known yet, for the first seconds.
  *   const snapshot = useSnapshot();          null: this device hasn't got the menu. Else `savedAt`, `tables`, `canDiscount`, `isOwner`.
+ *                                            Once we said nobody is signed in, the menu and tables stay, `unpaid` is empty and
+ *                                            `canDiscount` and `isOwner` are false, until someone signs in with internet.
  *   const menu = useCounterMenu();           what is served at this minute, for `DishPicker` and `priceCart`.
  *   const { waiting, needsLook, elsewhere, unreadable, all } = useSales();
  *       kept.sale.ref, kept.sale.told        "KTP-2"; false: ask about the kitchen (not for a cancelled one).
- *       kept.state.kind === 'look'           then `state.message` and `state.refusal`.
+ *       kept.takenBy                         'owner' or 'staff', never a name. Undefined for a sale kept before we noted it.
+ *       kept.state.kind === 'look'           then `state.message` and `state.refusal`. With `refusal.kind` 'discount', `takenBy` 'staff'
+ *                                            and `snapshot.isOwner`, staff gave the discount and this owner allows it with "Try again".
  *       kept.state.kind === 'sent'           `state.untold` are order numbers to check on; `seenUntold(kept.id)` puts it away.
  *   const { isSending, total, arrived, isSignedOut } = useSending();
  *                                            "Sending {total} sales", "{arrived.length} sales sent", "Sign in to send {waiting.length} sales".
@@ -39,13 +43,25 @@
  *   `ticketsOf(snapshot, all, kept).map(({ ticket, lines }) => ticketRows(ticket, lines))`.
  * Afterwards: `markTold(id)`, `cancelSale(id)`, `trySaleAgain(id)`, `sortOutSale(id)` (owners only; ask twice first).
  * The order being typed: `saveDraft(draft)` on each change, `readDraft()` once the page is there, `clearDraft()`.
- * Signing out: `forgetSnapshot()` just before, and only with internet: without the menu this device can't sell in a cut.
+ * "Try again" allows a discount only when an owner taps it, and only for that try. Until then an owner's sign-in doesn't send it.
+ * Signing out: `forgetSnapshot()` just before, and only with internet: without the menu this device can't sell in a cut. The
+ *   half-taken order goes too, in every tab; unsent sales stay. A page that needs only this imports `offline/forget`, which is small.
+ *
+ * On the live pages, for the owner to notice (all optional, and only on sales made without internet):
+ *
+ *   OrderRow.offline.pricesDiffer            a dish's name or price wasn't the menu's, or its deal wasn't on then. In `open` and
+ *                                            `done`, so also in `unpaidTabs(orders)`.
+ *   OrderRow.offline.receivedAt              when it reached us; `placedAt` is when the device says it was sold.
+ *   OrderRow.offline.told                    only on a cancelled one: true when the kitchen had been told, so it may have been made.
+ *   BillRow.pricesDiffer, .receivedAt        the same for a bill, and on `BillPage.bill`; `createdAt` is when the device says it was
+ *                                            paid. Never on the guest's paper.
  */
-export { clearDraft, readDraft, saveDraft, type OrderDraft } from './draft';
+export { readDraft, saveDraft, type OrderDraft } from './draft';
+export { clearDraft, forgetSnapshot } from './forget';
 export { CounterKeeper, useCounterMenu, useInternet, useSales, useSending, useSnapshot } from './hooks';
 export { orKeep, type OrKept } from './or-keep';
 export { OFFLINE_PAGE } from './page-cache';
 export { cancelSale, markTold, saveSale, seenUntold, sortOutSale, trySaleAgain, type KeptSale, type SaleDraft, type Sales, type Saved } from './sales';
 export { amountSlip, menuAt, nameOf, orderSale, paidSlip, paymentSale, tabsHere, ticketsOf, type SlipHere, type TabHere, type TicketHere, type UnpaidHere } from './selling';
 export type { Arrival, Sending } from './sending';
-export { counterNow, forgetSnapshot } from './snapshot';
+export { counterNow } from './snapshot';

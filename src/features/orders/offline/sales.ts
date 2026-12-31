@@ -31,6 +31,10 @@ const keptSchema = z.object({
   sale: offlineSaleSchema,
   /** It may have reached us, so it can't be cancelled here any more. */
   tried: z.boolean(),
+  /** Who was signed in when it was taken. Not set for one kept before we noted it. */
+  takenBy: z.enum(['owner', 'staff']).optional(),
+  /** An owner tapped "Try again" on the discount staff gave. */
+  isAllowed: z.boolean().optional(),
   /** Our id for the order or the bill, once we have it. */
   serverId: z.string().optional(),
   /** For an order: its secret's hash, which the snapshot's unpaid orders carry too. That is how one we have already is told from a new one. */
@@ -108,8 +112,8 @@ function nextRef(): string {
   return ref;
 }
 
-const put = (id: string, { restaurantId, sale, tried, serverId, secretHash, state }: Omit<KeptSale, 'id'>): KeptSale => {
-  const kept = { restaurantId, sale, tried, serverId, secretHash, state };
+const put = (id: string, { restaurantId, sale, tried, takenBy, isAllowed, serverId, secretHash, state }: Omit<KeptSale, 'id'>): KeptSale => {
+  const kept = { restaurantId, sale, tried, takenBy, isAllowed, serverId, secretHash, state };
   write(keyOf(id), JSON.stringify(kept));
   return { id, ...kept };
 };
@@ -147,8 +151,8 @@ export type Saved = { readonly ok: true; readonly sale: KeptSale } | { readonly 
 /** Keeps a sale. `ok` only once the device really has it. Keeping the same sale again gives back the first. */
 export async function saveSale(draft: SaleDraft, { tried = false }: { readonly tried?: boolean } = {}): Promise<Saved> {
   const failed = (message: string): Saved => ({ ok: false, message: `This ${draft.kind} isn’t saved. ${message}` });
-  const restaurantId = readSnapshot()?.restaurantId;
-  if (!restaurantId) return failed('This device hasn’t got the menu. Open Orders once with internet.');
+  const snapshot = readSnapshot();
+  if (!snapshot) return failed('This device hasn’t got the menu. Open Orders once with internet.');
   if (!offlineSaleSchema.safeParse({ ...draft, ref: 'AAA-1' }).success) return failed('Something in it doesn’t add up. Check it and try again.');
   const secretHash = draft.kind === 'order' ? await hashOf(draft.secret) : undefined;
   try {
@@ -160,7 +164,7 @@ export async function saveSale(draft: SaleDraft, { tried = false }: { readonly t
         return { ok: true, sale: tried && !before.tried ? put(id, { ...before, tried }) : before };
       }
       const sale: OfflineSale = offlineSaleSchema.parse({ ...draft, ref: nextRef() });
-      return { ok: true, sale: put(id, { restaurantId, sale, tried, secretHash, state: { kind: 'waiting' } }) };
+      return { ok: true, sale: put(id, { restaurantId: snapshot.restaurantId, sale, tried, takenBy: snapshot.isOwner ? 'owner' : 'staff', secretHash, state: { kind: 'waiting' } }) };
     });
     askToPersist();
     sendSoon();
@@ -198,9 +202,10 @@ export async function cancelSale(id: string): Promise<boolean> {
   return changed !== null;
 }
 
-/** Sends one that needs a look again. */
+/** Sends one that needs a look again. When it was for a discount staff gave, an owner who does this allows it, for this once. */
 export async function trySaleAgain(id: string): Promise<void> {
-  if (await changeSale(id, (kept) => (kept.state.kind === 'look' ? { ...kept, state: { kind: 'waiting' } } : null))) sendSoon();
+  const isAllowed = (kept: KeptSale): boolean => kept.state.kind === 'look' && kept.state.refusal?.kind === 'discount' && readSnapshot()?.isOwner === true;
+  if (await changeSale(id, (kept) => (kept.state.kind === 'look' ? { ...kept, isAllowed: isAllowed(kept), state: { kind: 'waiting' } } : null))) sendSoon();
 }
 
 /** The only way a sale leaves without being recorded: an owner says it is sorted out. Ask twice first. False: not an owner, or it doesn't need a look. */

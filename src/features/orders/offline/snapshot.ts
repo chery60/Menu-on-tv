@@ -2,22 +2,19 @@ import { z } from 'zod';
 import type { ApiResponse } from '@/lib/api-response';
 import { FORGET_MS } from '../lifecycle';
 import { offlineSnapshotSchema, SERVER_TIME_HEADER, type OfflineSnapshot } from '../offline-contract';
-import { parsed, read, remove, StorageError, write } from './storage';
+import { forgottenMark, isForgetting, SNAPSHOT_KEY } from './forget';
+import { parsed, read, StorageError, write } from './storage';
 
 /** The menu, tables and unpaid orders this device takes along, and how far its clock is from ours (MT-115). */
 
 export const SALES_API = '/api/studio/offline';
-export const SNAPSHOT_KEY = 'menuontv.counter.snapshot';
 export const CLOCK_KEY = 'menuontv.counter.clock';
 const TIMEOUT_MS = 15_000;
-/** Longer than signing out takes, so a refresh in the middle of it doesn't bring the menu back. */
-const FORGOTTEN_MS = 10_000;
 
 const keptSchema = z.object({ etag: z.string().nullable(), snapshot: offlineSnapshotSchema });
+type Kept = z.infer<typeof keptSchema>;
 /** `aheadMs`: what to add to this device's clock to get ours. `savedAt`: when the snapshot was last known to be current, by ours. */
 const clockSchema = z.object({ aheadMs: z.number(), savedAt: z.string() });
-
-let forgottenAt = -Infinity;
 
 /** Without the guests' notes that are as old as the server keeps them (D3). */
 const withoutOldNotes = (unpaid: OfflineSnapshot['unpaid'], now: number): OfflineSnapshot['unpaid'] =>
@@ -36,35 +33,35 @@ export const readSnapshot = (): OfflineSnapshot | null => snapshotFrom(read(SNAP
 /** Our clock, by the last time we were reached. Prices and sale times go by this, never by the device's own. */
 export const counterNow = (): Date => new Date(Date.now() + (parsed(clockSchema, read(CLOCK_KEY))?.aheadMs ?? 0));
 
-/** Takes the old notes out of the storage too, not only out of what is read from it. */
-export function forgetOldNotes(): void {
+/** Takes something out of the copy on this device. */
+function trim(change: (kept: Kept) => Kept): void {
   const kept = parsed(keptSchema, read(SNAPSHOT_KEY));
   if (!kept) return;
-  const unpaid = withoutOldNotes(kept.snapshot.unpaid, counterNow().getTime());
-  if (JSON.stringify(unpaid) === JSON.stringify(kept.snapshot.unpaid)) return;
+  const next = JSON.stringify(change(kept));
+  if (next === JSON.stringify(kept)) return;
   try {
-    write(SNAPSHOT_KEY, JSON.stringify({ ...kept, snapshot: { ...kept.snapshot, unpaid } }));
+    write(SNAPSHOT_KEY, next);
   } catch (error) {
     // A shorter text fits wherever the longer one did, so the storage is blocked. Asked again soon.
     if (!(error instanceof StorageError)) throw error;
   }
 }
 
-/** For signing out. Unsent sales stay. */
-export function forgetSnapshot(): void {
-  forgottenAt = performance.now();
-  remove(SNAPSHOT_KEY);
-}
+/** Takes the old notes out of the storage too, not only out of what is read from it. */
+export const forgetOldNotes = (): void => trim((kept) => ({ ...kept, snapshot: { ...kept.snapshot, unpaid: withoutOldNotes(kept.snapshot.unpaid, counterNow().getTime()) } }));
+
+/** We said nobody is signed in: the menu stays, to sell from in a cut, but not what only someone signed in may see or do. Without its tag, so the next sign-in gets all of it again. */
+export const keepOnlyMenu = (): void => trim(({ snapshot }) => ({ etag: null, snapshot: { ...snapshot, unpaid: [], canDiscount: false, isOwner: false } }));
 
 /** `current`: this device has what we have now. `kept`: we were reached, but there was no room for it, so the old copy stays. */
 export type Refreshed = 'current' | 'kept' | 'signed-out' | 'fault' | 'no-answer';
 
 /** Asks for the snapshot again and learns the time. */
 export async function refreshSnapshot(): Promise<Refreshed> {
-  if (performance.now() - forgottenAt < FORGOTTEN_MS) return 'signed-out';
-  const before = read(SNAPSHOT_KEY);
+  if (isForgetting()) return 'signed-out';
+  const mark = forgottenMark();
   // A copy this version can't read is asked for whole, or "unchanged" would leave it like that.
-  const etag = parsed(keptSchema, before)?.etag;
+  const etag = parsed(keptSchema, read(SNAPSHOT_KEY))?.etag;
   const askedAt = performance.now();
   let response: Response;
   let body: ApiResponse<unknown> | null;
@@ -74,12 +71,15 @@ export async function refreshSnapshot(): Promise<Refreshed> {
   } catch {
     return 'no-answer';
   }
-  if (response.status === 401) return 'signed-out';
+  if (response.status === 401) {
+    keepOnlyMenu();
+    return 'signed-out';
+  }
   const time = Date.parse(response.headers.get(SERVER_TIME_HEADER) ?? '');
   const fresh = offlineSnapshotSchema.safeParse(body?.data).data;
   if (Number.isNaN(time) || (response.status !== 304 && !fresh)) return 'fault';
-  // Signed out while this was on its way.
-  if (before !== null && read(SNAPSHOT_KEY) === null) return 'signed-out';
+  // Signed out while this was on its way, here or in another tab.
+  if (forgottenMark() !== mark) return 'signed-out';
 
   const aheadMs = Math.round(time - (Date.now() - (performance.now() - askedAt) / 2));
   try {

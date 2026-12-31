@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashSecret } from '@/features/screens/tokens';
 import { fakeLocks, keepSnapshot, newTab, order, payment, secret } from './fixtures';
+import { forgetSnapshot, SNAPSHOT_KEY } from './forget';
 import { forgetSent, markSent, REF_KEY, SALE_PREFIX, saveSale, readSales, cancelSale, markTold, seenUntold, sortOutSale, trySaleAgain, changeSale, type KeptSale, type SaleDraft } from './sales';
-import { forgetSnapshot, SNAPSHOT_KEY } from './snapshot';
 
 beforeEach(() => {
   localStorage.clear();

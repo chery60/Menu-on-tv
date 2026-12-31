@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SALE_PREFIX } from '@/features/orders/offline/sales';
-import { SNAPSHOT_KEY } from '@/features/orders/offline/snapshot';
-import { COUNTER_KEYS, pairedPath } from './pair-screen';
+import { pairedPath, SALE_KEYS } from './pair-screen';
 
 describe('where a paired screen goes', () => {
   it('follows the server’s path, and falls back to a TV’s own page', () => {
@@ -16,6 +15,6 @@ describe('where a paired screen goes', () => {
   });
 });
 
-it('looks for unsent sales and the menu where the counter keeps them', () => {
-  expect(COUNTER_KEYS).toEqual({ sale: SALE_PREFIX, menu: SNAPSHOT_KEY });
+it('looks for unsent sales where the counter keeps them', () => {
+  expect(SALE_KEYS).toBe(SALE_PREFIX);
 });
