@@ -34,7 +34,34 @@ The same recipe can be changed from its dish on Stock, with "Copy from" another 
 An ingredient at or below its mark: "Paneer is low: 400 g left. Used in Paneer roll, Paneer tikka and 1 more." One tap, **"Mark 3 dishes sold out"**, then Undo. It is the same sold out as everywhere: every size, on TVs, phones and the kiosk, until tomorrow. Dishes already sold out aren't counted, and Undo leaves them as they were. Nothing is ever marked by itself. Several low ones are one card, most urgent first.
 
 ## Design
-Design writes this part.
+**Job:** set up one ingredient in under a minute, then never think about it until it's low. **Direction:** the shelf list taped inside a store cupboard: a name, a number, a tick. One question a screen, and only numbers to type.
+
+**How people get here:** a quiet "Stock" link beside the title on Menu, once ordering is on, with Menu lit in the tabs. The card on Today shows only when something is low. Someone who tracks nothing sees one link and nothing else.
+
+### The first five
+A page of its own (`/studio/stock/add`), not a sheet: the number keyboard takes half a 360px phone. Three screens an ingredient, each with its question as the headline.
+1. **"What do you run out of?"** Eight framed cells, two across and 56px high, each with its name and unit ("Paneer, kg"). A tap goes straight on. One already tracked is ticked and says "Added". "Something else" opens a name box and three cells: kg, litre, piece.
+2. **"How much paneer is there now?"** One large box with the number keyboard up, and beside it a two-cell switch, **kg** or **g**, so nobody types a unit. "Warn me at" is under it, same shape. "Next" is the chilli button; "I'll count later" is a text link.
+3. **"Which dishes use paneer?"** Dishes with the name in theirs come first, with one button, "Tick these 3". The rest follow by category, with a search box from 12 dishes. A dish with sizes shows a row for each. Once one is ticked, a bar rises at the foot, above the tabs: "How much in one?", a box in **g**, and the chilli "Save". It fills every ticked row, and each shows its amount at the right. Tapping that amount opens a box for that row alone, and the row keeps its own from then on.
+- **A check that catches the usual slip.** Under the amount: "1.2 kg makes about 12." Someone who typed 100 kg sees it before saving. It needs a count and leaves the line out without one.
+- **After Save** the first question is back with "Paneer is set: 1.2 kg left, in 3 dishes." above it. "Done" is outlined. Each step is saved when it's left, so closing the page loses nothing, and an ingredient without dishes says "Say which dishes use it" on the list.
+- Counted: 7 taps and 3 numbers an ingredient, so five fit in under four minutes.
+
+### Stock
+- **Three framed cells at the top,** 48px high: Bought, Wasted, Count. No chilli: none is more likely than another.
+- **The list:** name, and at the right what's left in Archivo. Under the name, "Warns at 500 g, in 3 dishes." A low one comes first, with a chilli square and the word "Low". "Not counted yet" stands where the number would be, in text, never a 0. A row opens the ingredient. "Add an ingredient" is outlined, at the foot, for owners.
+- **Bought, Wasted or Count** turns the same list into boxes, in the same order, each with its unit switch. The other rows stay put, so a finger finds what the eye saw. "Save 4" in chilli sticks above the tabs and counts what is filled. Back leaves. In Count, each row says "We think 3.2 kg". Someone else's newer count is a chilli-edged line on that row, with "Use mine" and "Keep theirs".
+- **An ingredient:** what's left as the one big figure, the three cells for it alone, the dishes with their amounts, then the last 30 days as plain rows: what, how much with a plus or minus, when, who. Name, warning, price and "Stop tracking" are at the foot, for owners. Stop tracking asks first and names the dishes.
+- **A dish:** a line for each ingredient with its amount, "₹28 for what's in its recipe", the menu price beside it, and "Only what you've added here is counted."
+
+### Low stock on Today
+One card under Right now, headed "Running low.", a row for each. The sentence in ink, then "Mark 3 dishes sold out", outlined, because New order is Today's chilli button. After the tap the button's place says "3 dishes are sold out until tomorrow." with Undo, and nothing else moves. More than three rows: "See all in Stock". `LowStockCard` takes its data as props, so Today adds one line.
+
+**On a computer:** the list and the opened ingredient sit side by side; the first five keep one narrow column.
+
+**States.** Nothing yet: the first question itself, with "Pick five or fewer. You can stop any time." Staff before an owner starts: "An owner sets up stock." Below zero: the figure with its minus and the sentence under it, no red. Long and Hindi names wrap, and the figure and box keep their column. Loading: grey blocks the shape of rows. Didn't save: the sentence by the button, and every box as it was typed.
+
+**Reuses** `card`, `field`, `label`, `primary`, `quiet`, `textLink`, `Feedback`, `aboveTabBar`, `AskFirst`, and the searchable dish list's pattern from sold out. **New:** the amount box with its unit switch (`amount-box.tsx`), used by all five places a weight is typed.
 
 ## What takes stock (ADR-016)
 | What happens | Stock |
