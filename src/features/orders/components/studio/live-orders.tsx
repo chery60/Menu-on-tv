@@ -355,6 +355,7 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
           title={`Payment, ${paying.title}`}
           orders={tabs.find((tab) => tab.id === paying.id)?.orders ?? []}
           slips={slips}
+          find={find}
           canDiscount={canDiscount}
           payTo={upi ? { upi, timeZone } : null}
           take={(request) => {

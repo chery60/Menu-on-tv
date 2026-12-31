@@ -33,6 +33,8 @@ The owner sets it up once. Staff show the QR and mark orders paid. The guest pay
 - *Size:* the sheet's full width on a phone (320px on a 360px one, about 5 cm), less only if the phone is too short to show the code, its line and Record together. On a computer it is 256px with the words beside it.
 - *Record stays under the same thumb.* While there is a code, Record and the row under it stick to the foot of the sheet, where they were. Tapping UPI brings the code into view; typing never scrolls.
 - *The code is always for what Record will record.* It shows only when Record can be tapped. With a discount that has no reason yet, a mix that doesn't add up, or an amount we just refused as out of date, an empty frame of the same size says "The QR code shows when the amount is right." So nobody scans ₹2 on the way to ₹206, and nothing jumps.
+- *When the order changes under it:* the sheet looks every 5 seconds while a code shows. The code goes at once and its place says "The total changed. It's now ₹300." with "Show what changed", which brings the new total and a new code, with "Now ₹300. It was ₹340." under it. Paid, cancelled, moved or a new round for the table: the same, and it says which. No answer from us: the code stays. What staff typed never moves.
+- *Out of sight:* with a mix, the code can be under the fold. "Show the QR code" then sits above Record.
 - *A mix:* the code comes once a UPI amount is typed, and its line names that part: "Scan to pay ₹206 by UPI".
 - *Without internet:* the same.
 
