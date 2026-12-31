@@ -15,12 +15,12 @@ Owners and staff at the counter, on a device that has opened an owner page with 
 
 | Where staff are | What they see |
 | --- | --- |
-| Taking an order | "No internet" and **Carry on without internet**. The dishes, notes and table come along, even after a reload. |
+| Taking an order | "No internet" and **Carry on without internet**. The dishes, notes and table come along, even after a reload. Once an order may have been sent, it can't be changed until it is answered or kept. |
 | An order was sent and got no answer | It is kept as it was sent. "The kitchen may already have it. Check before you tell them." |
 | Taking a payment | **Carry on without internet**, with the same orders ready to pay. |
 | A payment was sent and got no answer | It is kept as it was sent. "Don't take it again. It will be recorded once." |
 | Adding dishes to an order already sent | They stay on the page to save later. For food now, take a new order for the same table. |
-| Any other owner page | A "No internet" banner that opens the page for a cut. A page that gets no answer in 10 seconds goes there by itself. |
+| Any other owner page | A "No internet" banner that opens the page for a cut. A page that is opened or reloaded and gets no answer in 10 seconds goes there by itself. After a tap on a tab, the banner is the way there. |
 
 **The page for a cut** says this at the top, with the time its menu and orders are from:
 - **Works:** new orders, takeaway or for a table, at the right price for the hour; payment for them and for unpaid orders from before the cut; one bill for a whole table; cash, UPI, card or a mix; discounts for those allowed; printing the amount to pay, the bill and the kitchen ticket.
