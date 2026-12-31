@@ -64,6 +64,7 @@ describe('the promo list', () => {
     expect(promoSummary(combo, MENU)).toBe('Combo: Samosa and Masala chai');
     expect(priceText(combo, MENU)).toBe('₹45, menu ₹50');
     expect(promoSummary(promo({ template: 'festival', festival: 'diwali' }), MENU)).toBe('Festival: Diwali');
+    expect(priceText(promo({ template: 'festival', festival: 'diwali', dishes: [{ itemId: 'id-2', size: '' }, { itemId: 'id-3', size: '' }] }), MENU)).toBe('₹20 and ₹30');
     expect(priceText(promo({ template: 'new', dishes: [{ itemId: 'id-4', size: 'Half' }] }), MENU)).toBe('₹180');
     expect(priceText(promo({ template: 'scan', link: 'https://example.com/menu' }), MENU)).toBe('');
   });

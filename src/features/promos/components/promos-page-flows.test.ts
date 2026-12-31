@@ -149,7 +149,7 @@ describe('making a combo (checks 2, 3 and 4)', () => {
     expect(within(editor).getByText('Show the time left near the end')).toBeTruthy();
   });
 
-  it.fails('PRODUCT GAP: puts the owner’s New promo after the list, as Design orders the page', () => {
+  it('puts the owner’s New promo after the list, as Design orders the page', () => {
     page([COMBO], true);
     const list = screen.getByRole('list');
     const button = screen.getByRole('button', { name: /New promo/ });

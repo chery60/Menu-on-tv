@@ -14,19 +14,19 @@ function labelOf(item: MenuItem, bilingual = false): string {
 }
 
 describe('dish names on the TV', () => {
-  it('sets names over 24 characters in the narrow face, as DESIGN.md says', () => {
+  it('sets a name too wide for its row in the narrow face, as DESIGN.md says', () => {
     expect(labelOf(dish('Cold coffee with vanilla ice cream'))).toContain('is-long');
     expect(labelOf(dish('Masala chai'))).not.toContain('is-long');
   });
 
   it('lets a dish with half and full prices use two lines, since its stacked prices already take two', () => {
-    expect(labelOf(dish('Paneer tikka sandwich', halfFull))).toContain('is-wrap');
-    expect(labelOf(dish('Paneer tikka sandwich'))).not.toContain('is-wrap');
+    expect(labelOf(dish('Chicken dum biryani with raita', halfFull))).toContain('is-wrap');
+    expect(labelOf(dish('Tandoori chicken', halfFull))).not.toContain('is-wrap');
   });
 
-  it('keeps the name to one line when a badge or a Hindi line already uses the second', () => {
-    expect(labelOf(dish('Paneer tikka sandwich', { ...halfFull, badges: ['bestseller'] }))).not.toContain('is-wrap');
-    expect(labelOf(dish('Paneer tikka sandwich', { ...halfFull, nameHi: 'पनीर टिक्का सैंडविच' }), true)).not.toContain('is-wrap');
+  it('gives a long name its second line with a badge or a Hindi line too, where the page has room', () => {
+    expect(labelOf(dish('Paneer tikka sandwich with chutney', { ...halfFull, badges: ['bestseller'] }))).toContain('is-wrap');
+    expect(labelOf(dish('Paneer tikka sandwich with chutney', { nameHi: 'पनीर टिक्का सैंडविच' }), true)).toContain('is-wrap');
   });
 });
 

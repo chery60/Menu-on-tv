@@ -18,6 +18,9 @@ export interface ScreenProfile {
   readonly fssai?: boolean;
 }
 
+/** What a restaurant tells its screens. Previews and TVs both use it, so a preview splits its pages where the TV does. */
+export const screenProfile = ({ name, tagline, fssai }: Required<ScreenProfile>): Required<ScreenProfile> => ({ name, tagline, fssai });
+
 /** Most featured dishes a screen rotates when the owner hasn't made promos yet. */
 const MAX_FEATURED = 4;
 const FEATURE_LABELS: Partial<Record<Badge, string>> = { bestseller: 'Bestseller', new: 'New', chef: 'Chef’s pick' };

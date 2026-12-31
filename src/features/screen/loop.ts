@@ -1,3 +1,4 @@
+import { factsLines } from './fssai';
 import type { LayoutId, LocalAd, MenuCategory, MenuItem, Promo, Restaurant } from './types';
 
 /**
@@ -53,8 +54,8 @@ export interface SlideAt {
 export const BILINGUAL_ROW_WEIGHT = 1.9;
 /** The calorie and allergen line under a dish (MT-29): 2.1cqmin type on a 5.2cqmin row, about half a row. */
 export const FSSAI_LINE_ROWS = 0.5;
-/** The FSSAI footer band: one line of 1.9cqmin mono, two on Portrait, where the reference line wraps. */
-export const FSSAI_FOOTER_ROWS = { landscape: 1, portrait: 1.5 } as const;
+/** The FSSAI footer band, with its gap under the time bar: the allergen key over the reference line, which takes two lines on Portrait. */
+export const FSSAI_FOOTER_ROWS = { landscape: 1.5, portrait: 2 } as const;
 /** A category heading is taller than an item row: the title plus its gap. */
 export const HEADING_ROWS = 1.7;
 /** The most a row may grow when a page has room to spare. */
@@ -67,6 +68,8 @@ export const MAX_ROW_SPACING = 1.6;
 export interface MenuFrame {
   readonly columns: number;
   readonly rows: number;
+  /** How wide a column is, in cqmin, where it's wider than Split's (name-fit.ts). */
+  readonly width?: number;
 }
 
 export const MENU_FRAMES: Readonly<Record<LayoutId, MenuFrame>> = {
@@ -75,7 +78,7 @@ export const MENU_FRAMES: Readonly<Record<LayoutId, MenuFrame>> = {
   spotlight: { columns: 1, rows: 14 },
   lbar: { columns: 2, rows: 12 },
   ticker: { columns: 3, rows: 12 },
-  portrait: { columns: 1, rows: 13.5 },
+  portrait: { columns: 1, rows: 13.5, width: 91 },
 };
 
 /** Each extra size (half and full) adds most of a row: sizes stack in the price slot so the name keeps its width. */
@@ -84,9 +87,9 @@ export const SIZE_ROW_WEIGHT = 0.8;
 /** Standard rows one item takes: a two-line bilingual name, or stacked sizes, whichever is taller. */
 export function itemRows(item: MenuItem, rowWeight = 1): number {
   const sizes = item.sizes?.length ?? 1;
-  // The calorie and allergen line sits under the name, so it adds to the name's side, not to stacked prices.
-  const label = item.kcal !== undefined || (item.allergens?.length ?? 0) > 0 ? FSSAI_LINE_ROWS : 0;
-  return Math.max(rowWeight + label, 1 + SIZE_ROW_WEIGHT * (sizes - 1));
+  // The calorie and allergen line runs under the name and the prices, so it adds to whichever is taller.
+  const label = FSSAI_LINE_ROWS * factsLines(item);
+  return Math.max(rowWeight + (item.fit?.rows ?? 0), 1 + SIZE_ROW_WEIGHT * (sizes - 1)) + label;
 }
 
 /**
@@ -150,13 +153,45 @@ function fillPages(categories: readonly MenuCategory[], frame: MenuFrame, rowWei
   return pages;
 }
 
+/** Whether dishes under one heading fit a page, running from one column into the next as the TV lays them out. */
+function fitsPage(items: readonly MenuItem[], frame: MenuFrame, rowWeight: number): boolean {
+  let columns = 1;
+  let used = HEADING_ROWS;
+  for (const item of items) {
+    const rows = itemRows(item, rowWeight);
+    if (used + rows > frame.rows) {
+      columns += 1;
+      used = 0;
+    }
+    used += rows;
+  }
+  return columns <= frame.columns;
+}
+
+/** A category too long for a page of its own, in as few even parts as fit, each under the same heading. Any other stays whole. */
+function splitCategory(category: MenuCategory, frame: MenuFrame, rowWeight: number): readonly MenuCategory[] {
+  const { items } = category;
+  for (let parts = 1; ; parts += 1) {
+    const from = (part: number): number => Math.ceil((part * items.length) / parts);
+    const split = Array.from({ length: parts }, (_, part) => items.slice(from(part), from(part + 1)));
+    if (parts < items.length && !split.every((part) => fitsPage(part, frame, rowWeight))) continue;
+    return split.map((part, index) => ({ ...category, id: index === 0 ? category.id : `${category.id}-${index + 1}`, items: part }));
+  }
+}
+
+/** Whether a page's dishes all stay on it: whole categories in each column, or one long category running over them. */
+export function fitsColumns(page: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): boolean {
+  return busiestColumn(page, frame.columns, rowWeight) <= frame.rows || (page.length === 1 && fitsPage(page[0].items, frame, rowWeight));
+}
+
 const LIMIT_STEP = 0.5;
 
 /**
  * Splits categories into pages of whole categories so that no column on any page holds more rows
- * than the frame allows. Uses as few pages as possible, then evens them out so no page is nearly empty.
+ * than the frame allows; a category longer than a page runs over several. Uses as few pages as possible, then evens them out so no page is nearly empty.
  */
-export function paginateMenu(categories: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): readonly (readonly MenuCategory[])[] {
+export function paginateMenu(menu: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): readonly (readonly MenuCategory[])[] {
+  const categories = menu.flatMap((category) => splitCategory(category, frame, rowWeight));
   let best = fillPages(categories, frame, rowWeight, frame.rows);
   if (best.length <= 1) return best.length > 0 ? best : [[]];
   for (let limit = frame.rows - LIMIT_STEP; limit >= LIMIT_STEP; limit -= LIMIT_STEP) {

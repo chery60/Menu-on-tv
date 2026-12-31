@@ -19,6 +19,8 @@ export interface MenuItem {
   readonly sizes?: readonly { readonly label: string; readonly price: number }[];
   readonly diet: Diet;
   readonly badges?: readonly Badge[];
+  /** "Try it" on the home page only: the price isn't typed yet, so the row has none. Never ₹0 (MT-98). */
+  readonly unpriced?: true;
   /** Calories per serving, with `serving` and `allergens`: only while the restaurant shows them (MT-29, FSSAI). */
   readonly kcal?: number;
   readonly serving?: string;
@@ -28,6 +30,18 @@ export interface MenuItem {
   readonly emoji: string;
   /** The owner's photo of the dish, as a URL on this site. */
   readonly photo?: string;
+  /** Only on a menu page being drawn: how the name fits its row there (name-fit.ts). */
+  readonly fit?: RowFit;
+}
+
+/** How a dish's name fits its row on one page, and the extra rows that takes. */
+export interface RowFit {
+  readonly narrow: boolean;
+  readonly twoLines: boolean;
+  readonly hindiTwoLines: boolean;
+  /** Beside the name, on a line of its own, or left off a full page. */
+  readonly badge: 'beside' | 'below' | 'none';
+  readonly rows: number;
 }
 
 export interface MenuCategory {

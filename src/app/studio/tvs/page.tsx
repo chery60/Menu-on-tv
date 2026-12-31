@@ -3,7 +3,9 @@ import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { OpenLater } from '@/components/owner/open-later';
 import { card, heading, kicker } from '@/components/owner/ui';
+import { newScreenLook } from '@/features/accounts/schema';
 import { requireRestaurant } from '@/features/accounts/session';
+import { screenProfile } from '@/features/menu/to-screen';
 import { MenuPreview } from '@/features/menu/components/menu-preview';
 import { getMenusRepository } from '@/features/menu/repository';
 import type { Menu } from '@/features/menu/schema';
@@ -103,7 +105,7 @@ async function TvsContent({ searchParams }: TvsPageProps) {
   const now = new Date();
   const [screens, menu, origin] = await Promise.all([getScreensRepository().listScreens(restaurant.id), getMenusRepository().get(restaurant.id, now), requestOrigin()]);
   const isOwner = role === 'owner';
-  const playing: PickerMenu = { menu, clock: localClock(now, restaurant.outlets[0].timeZone), profile: { name: restaurant.name, tagline: restaurant.tagline } };
+  const playing: PickerMenu = { menu, clock: localClock(now, restaurant.outlets[0].timeZone), profile: screenProfile(restaurant) };
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -147,7 +149,7 @@ async function TvsContent({ searchParams }: TvsPageProps) {
         <OpenLater className={card} summary={<summary className="flex h-11 cursor-pointer items-center font-semibold underline underline-offset-4">Other ways to connect a TV</summary>}>
           <p className="mt-3 max-w-[44rem] text-night-soft">Make a screen and get its link, for a TV where typing a long link is easier than a code, or for a computer driving a TV.</p>
           <div className="mt-5">
-            <CreateScreenForm playing={playing} />
+            <CreateScreenForm playing={playing} look={newScreenLook(restaurant.look, screens.length)} />
           </div>
         </OpenLater>
       ) : null}

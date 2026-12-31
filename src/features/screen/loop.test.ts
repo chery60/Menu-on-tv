@@ -91,8 +91,11 @@ describe('paginateMenu', () => {
     expect(paginateMenu([], frame(2, 12))).toEqual([[]]);
   });
 
-  it('lets a single oversized category have a page of its own', () => {
-    expect(paginateMenu([category('big', 30)], frame(1, 10))).toHaveLength(1);
+  it('runs a category longer than a page over several, even, under the same heading', () => {
+    const pages = paginateMenu([category('big', 30)], frame(1, 10));
+    expect(pages.map((page) => page.map(({ name, items }) => [name, items.length]))).toEqual([8, 7, 8, 7].map((count) => [[category('big', 1).name, count]]));
+    // One that fits by running on into the next column stays on one page.
+    expect(paginateMenu([category('wide', 15)], frame(2, 10))).toHaveLength(1);
   });
 });
 
@@ -396,9 +399,9 @@ describe('calories and allergens on the TV (MT-29)', () => {
     expect(itemRows(plain)).toBe(1);
   });
 
-  it('let stacked sizes stand beside the calorie line rather than add to it', () => {
+  it('go under stacked sizes too, so a long name keeps its second line beside the prices', () => {
     const sized = { ...plain, kcal: 300, sizes: [{ label: 'Half', price: 70 }, { label: 'Full', price: 120 }, { label: 'Family', price: 200 }] };
-    expect(itemRows(sized)).toBeCloseTo(Math.max(1 + FSSAI_LINE_ROWS, 1 + 2 * (itemRows({ ...plain, sizes: sized.sizes }) - 1) / 2));
+    expect(itemRows(sized)).toBeCloseTo(itemRows({ ...plain, sizes: sized.sizes }) + FSSAI_LINE_ROWS);
   });
 
   it('take the footer band out of the menu zone, more on Portrait where the reference line wraps', () => {

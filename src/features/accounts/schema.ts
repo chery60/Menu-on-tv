@@ -52,6 +52,9 @@ export type Look = z.infer<typeof lookSchema>;
 /** What the look picker starts on, and what a TV plays when no look was picked: Split on Paper. */
 export const DEFAULT_LOOK: Look = { layout: 'split', theme: 'paper' };
 
+/** How a new screen starts: the first plays the look kept while getting started (MT-34), later ones Split on Paper. */
+export const newScreenLook = (kept: Look | null, screens: number): Look => (screens === 0 && kept) || DEFAULT_LOOK;
+
 export const restaurantSchema = z.object({
   id,
   name: z.string().min(1).max(60),

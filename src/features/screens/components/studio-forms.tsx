@@ -8,6 +8,7 @@ import { connectTvAction, createScreenAction, disconnectTvAction, removeScreenAc
 import { setSoldOutAction } from '@/app/studio/menu/actions';
 import { Busy, Feedback, field, hint, label, primary, quiet, stickyActions } from '@/components/owner/ui';
 import { LookPicker, type PickerMenu } from '@/features/onboarding/components/look-picker';
+import type { Look } from '@/features/accounts/schema';
 import { DEFAULT_TIMING, TIMING_CHOICES, type LoopTiming } from '@/features/screen/loop';
 import type { LayoutId, ScreenLanguage, ThemeId } from '@/features/screen/types';
 
@@ -116,11 +117,11 @@ function ScreenFields({ playing, name = '', layout = 'split', theme = 'paper', l
   );
 }
 
-export function CreateScreenForm({ playing }: { readonly playing: PickerMenu }) {
+export function CreateScreenForm({ playing, look }: { readonly playing: PickerMenu; readonly look: Look }) {
   const [state, action, pending] = useActionState(createScreenAction, IDLE);
   return (
     <form action={action}>
-      <ScreenFields idPrefix="new-screen" playing={playing} />
+      <ScreenFields idPrefix="new-screen" playing={playing} layout={look.layout} theme={look.theme} />
       <button type="submit" className={`${primary} mt-4`} disabled={pending}>
         <Busy pending={pending}>Add screen</Busy>
       </button>
