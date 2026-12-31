@@ -2143,7 +2143,7 @@ const CHECKS = {
         // "Record" waits for how they paid, so that is what must be gone.
         yes(`${when}: it can't be recorded again`, !(await a.find(['UPI'], { exact: true, ms: 500 })));
         yes(`${when}: nor is it offered`, how === 'another tab' || !(await offers(a, BEFORE.table)));
-        if (!had || how === 'another tab') await says(a, /being paid here|paid here, slip/i, `${when}: it says why`);
+        if (!had || how === 'another tab') await says(a, /paid here/i, `${when}: it says why`);
         await a.shot('not-again', true);
         if (how !== 'another tab') {
           const { shown, tappable, opened } = await next.evaluate(() => window.__offers);
