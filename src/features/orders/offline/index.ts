@@ -57,6 +57,7 @@
  *                                            in between, or `orKeep` throws without an answer (it does while there is internet), it turns up in
  *                                            `useSales()` within seconds as a waiting payment that was tried, with a slip, and is sent by
  *                                            itself. So after such a throw don't ask for it again: say it is saved here and being sent.
+ *                                            `isAnswer(error)`: we did answer, with a fault of ours. Then it isn't kept.
  *   await hasOfflinePage()                   false: this device can't open the page for a cut.
  *
  * Printing: `billRows(amountSlip(snapshot, tab.orders, counterNow()))`, `paidSlip(snapshot, all, payment)`, and
@@ -79,6 +80,7 @@
 export { readDraft, saveDraft, sendDraft, type DraftHere, type OrderDraft } from './draft';
 export { clearDraft, forgetSnapshot } from './forget';
 export { CounterKeeper, useCounterMenu, useInternet, useSales, useSending, useSnapshot } from './hooks';
+export { isAnswer } from './noted';
 export { orKeep, type OrKept } from './or-keep';
 export { hasOfflinePage, OFFLINE_PAGE } from './page-cache';
 export { cancelSale, markTold, paymentsBehind, saveSale, seenUntold, sortOutSale, trySaleAgain, type KeptSale, type SaleDraft, type Sales, type Saved } from './sales';
