@@ -1,5 +1,6 @@
 import 'server-only';
 import { siteConfig } from '@/config/site';
+import { onServerlessHost } from '@/lib/data-path';
 import { CODE_TTL_MS } from './repository';
 import type { Identifier } from './identifier';
 
@@ -65,10 +66,18 @@ async function sendSms(to: string, code: string, fetcher: typeof fetch): Promise
   return true;
 }
 
+const codesAreOnScreen = (): boolean => process.env.SIGN_IN_CODES_ON_SCREEN === 'true';
+
+/**
+ * On a hosted site that shows sign-in codes on the screen, anyone can sign in as any owner. What moves money must refuse
+ * to be set there (MT-93, MT-35). A copy on somebody's own computer is open, a production build too: that is how we test.
+ */
+export const anyoneCanSignIn = (): boolean => onServerlessHost() && codesAreOnScreen();
+
 export async function sendSignInCode(identifier: Identifier, code: string, fetcher: typeof fetch = fetch): Promise<Delivery> {
   const sent = identifier.channel === 'email' ? await sendEmail(identifier.value, code, fetcher) : await sendSms(identifier.value, code, fetcher);
   if (sent) return { via: identifier.channel === 'email' ? 'email' : 'sms' };
   // A test site may opt in with SIGN_IN_CODES_ON_SCREEN=true: then anyone can sign in as anyone, so never on the real site.
-  if (process.env.NODE_ENV !== 'production' || process.env.SIGN_IN_CODES_ON_SCREEN === 'true') return { via: 'screen', code };
+  if (process.env.NODE_ENV !== 'production' || codesAreOnScreen()) return { via: 'screen', code };
   throw new DeliveryError(`No ${identifier.channel} provider is set up`, 'not-configured');
 }

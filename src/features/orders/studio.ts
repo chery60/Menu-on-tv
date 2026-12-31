@@ -2,6 +2,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import type { Restaurant } from '@/features/accounts/schema';
+import { anyoneCanSignIn } from '@/features/accounts/send-code';
 import { getMenusRepository } from '@/features/menu/repository';
 import { generateToken, hashSecret } from '@/features/screens/tokens';
 import { tvStatus } from '@/features/screens/status';
@@ -64,6 +65,7 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
     bill,
     staffDiscounts,
     upi,
+    canSetUpi: !anyoneCanSignIn(),
     defaultPrepMinutes: DEFAULT_PREP_MINUTES,
     hasMenu: menu.categories.some((category) => category.items.some((item) => !item.hidden)),
     kitchenOn: on.length > 0,

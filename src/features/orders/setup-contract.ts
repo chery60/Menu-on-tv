@@ -82,6 +82,8 @@ export interface OrderingSetup {
   readonly staffDiscounts: boolean;
   /** Null until an owner sets it. The setup form is for owners; the payment sheet needs it for staff too, for `upiLink`. */
   readonly upi: Upi | null;
+  /** False: `saveUpiAction` only removes one, so the form says `UPI_LOCKED` instead of showing its fields. */
+  readonly canSetUpi: boolean;
 }
 
 export interface OrderRow {

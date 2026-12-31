@@ -8,6 +8,9 @@ import { businessDay } from './day';
 /** Long enough for any bank's ID and for the restaurant's own name; much longer and the QR code gets too fine for a receipt printer. */
 export const UPI_LIMITS = { id: 100, name: 60, note: 60 } as const;
 
+/** Whoever can sign in can change where the money goes, so not while a hosted site shows sign-in codes to anyone. */
+export const UPI_LOCKED = 'You can add a UPI ID once sign-in codes are sent to you instead of shown on the screen.';
+
 const ID = /^[A-Za-z0-9._-]+@[A-Za-z0-9]+$/;
 const isEmail = (typed: string): boolean => /^\S+@\S+\.\S+$/.test(typed);
 

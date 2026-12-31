@@ -88,6 +88,40 @@ describe.each(STORES)('paying by UPI, on %s', (store) => {
     expect(await saved()).toBeNull();
   });
 
+  it('can’t be set on a hosted site that shows sign-in codes on the screen, only removed', async () => {
+    const setup = () => loadOrderingSetup(cafe.restaurant, new Date());
+    const mine = { id: 'mine@ybl', name: 'Mine' };
+    const open = [
+      { host: '', codes: 'true' },
+      { host: 'web', codes: '' },
+      { host: '', codes: '' },
+    ];
+    try {
+      for (const { host, codes } of open) {
+        vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME', host);
+        vi.stubEnv('SIGN_IN_CODES_ON_SCREEN', codes);
+        expect(await actions.saveUpiAction(UPI)).toMatchObject({ status: 'ok' });
+        expect((await setup()).canSetUpi).toBe(true);
+      }
+      // As the founder tests: a production build on their own computer.
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME', '');
+      vi.stubEnv('SIGN_IN_CODES_ON_SCREEN', 'true');
+      expect(await actions.saveUpiAction(UPI)).toMatchObject({ status: 'ok' });
+
+      vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME', 'web');
+      expect(await actions.saveUpiAction(mine)).toEqual({ status: 'error', message: 'You can add a UPI ID once sign-in codes are sent to you instead of shown on the screen.' });
+      expect(await setup()).toMatchObject({ upi: UPI, canSetUpi: false });
+      expect(await actions.saveUpiAction(null)).toMatchObject({ status: 'ok' });
+      expect((await actions.saveUpiAction(UPI)).status).toBe('error');
+      expect(await setup()).toMatchObject({ upi: null, canSetUpi: false });
+      session.token = null;
+      expect((await actions.saveUpiAction(mine)).message).not.toMatch(/UPI/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('is on a guest’s order once the kitchen starts it, follows the total, and goes when it is paid', async () => {
     const mine = await order();
     expect(await guestSees(mine.secret)).not.toHaveProperty('upi');

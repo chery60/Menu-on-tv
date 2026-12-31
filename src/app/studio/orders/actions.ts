@@ -1,6 +1,7 @@
 'use server';
 
 import { z } from 'zod';
+import { anyoneCanSignIn } from '@/features/accounts/send-code';
 import { revokeSession, sessionHash, type RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
 import { MENU_LIMITS } from '@/features/menu/schema';
@@ -16,7 +17,7 @@ import { getOrderingRepository, mint } from '@/features/orders/ordering-reposito
 import { kitchenMoveSchema, placeOrderSchema, type KitchenMove, type Order, type PlaceOrderInput } from '@/features/orders/schema';
 import { payRequestSchema, type PayRequest } from '@/features/orders/settle';
 import { addTypedTables, checkDeviceRoom, GONE, pausePlace, readStations, removeDevice, removeStation, removeTable, renameTable, replaceLink, saveStation, setMode, setPrepMinutes, turnOn, updateDevice, type Ordering } from '@/features/orders/settings';
-import { upiSchema, type Upi } from '@/features/orders/upi';
+import { UPI_LOCKED, upiSchema, type Upi } from '@/features/orders/upi';
 import { DEVICE_KINDS, MIN_WAITING, ORDERING_LIMITS, type DeviceActionState, type DeviceKind, type OrderingMode } from '@/features/orders/setup-contract';
 import { sendTestOrder } from '@/features/orders/studio';
 import { getScreensRepository, type ClaimResult } from '@/features/screens/repository';
@@ -266,5 +267,6 @@ export async function setStaffDiscountsAction(allowed: boolean): Promise<ActionS
 }
 
 export async function saveUpiAction(upi: Upi | null): Promise<ActionState> {
+  if (upi !== null && anyoneCanSignIn()) return guarded(OWNER_ONLY, 'orders.upi_failed', async () => failed(UPI_LOCKED));
   return changeSetup('orders.upi_failed', upiSchema.nullable(), upi, (ordering, saved) => ({ ...ordering, upi: saved }), upi === null ? 'Removed. Guests pay at the counter.' : 'Saved. Scan the QR code to check whose account it is.');
 }
