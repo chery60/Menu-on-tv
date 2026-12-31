@@ -18,6 +18,8 @@ beforeEach(() => {
     this.open = false;
   };
   window.scrollTo = () => undefined;
+  // There is internet; only the payment's own answer gets lost.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response()));
 });
 afterEach(cleanup);
 

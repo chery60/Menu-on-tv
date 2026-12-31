@@ -11,9 +11,13 @@ import { METHOD_NAMES, PAY_METHODS } from '../../bill';
 import type { BillingActions } from '../../billing-contract';
 import type { KitchenMove } from '../../schema';
 import type { OrderingActions, OrderRow, OrdersToday } from '../../setup-contract';
+import { useSales } from '../../offline';
+import { TabsToPay } from '../billing/tabs-to-pay';
 import { TakePayment } from '../billing/take-payment';
 import { newOrderSecret } from '../guest/order-api';
 import { CANCEL_REASONS, agoText, where } from '../kitchen/board-view';
+import { paidHere } from '../offline/words';
+import { orderName, orderNames } from '../order-name';
 import { groupOrders, isFinished, isOwed, isUrgent, stateText, tabIdOf, unpaidTabs, type OrderGroup, type Tab } from './order-groups';
 import { saySaved, useSaved } from './saved-order';
 import { useFresh } from './use-fresh';
@@ -26,6 +30,8 @@ type Move = OrderingActions['moveOrderAction'];
 const rupees = (paise: number): string => `₹${formatRupees(paise / 100)}`;
 const owedPaise = (order: OrderRow): number => order.refundPaise ?? order.totalPaise;
 const refund = (order: OrderRow): string => rupees(owedPaise(order));
+/** With the reference on its paper, when it was taken without internet. */
+const named = ({ number, offline }: OrderRow) => ({ number, ref: offline?.ref });
 
 function Dishes({ order }: { readonly order: OrderRow }) {
   return (
@@ -56,7 +62,7 @@ function OrderSheet({ order, startWithCancel, move, onPay, onClose }: { readonly
       return result;
     }, onClose);
   return (
-    <Sheet title={`Order ${order.number}, ${where(order)}`} held={pending} onClose={onClose}>
+    <Sheet title={`${orderName(named(order))}, ${where(order)}`} held={pending} onClose={onClose}>
       <p className="font-semibold">
         {stateText(order)}, {rupees(order.totalPaise)}
         {order.paid ? ', paid' : ''}
@@ -112,20 +118,23 @@ function OrderSheet({ order, startWithCancel, move, onPay, onClose }: { readonly
   );
 }
 
-function OrderCard({ order, now, move, onOpen, onPay, onMoved }: { readonly order: OrderRow; readonly now: number; readonly move: Move; readonly onOpen: (cancel: boolean) => void; readonly onPay: () => void; readonly onMoved: (order: OrderRow) => void }) {
+function OrderCard({ order, paidSlip, now, move, onOpen, onPay, onMoved }: { readonly order: OrderRow; readonly paidSlip: string | undefined; readonly now: number; readonly move: Move; readonly onOpen: (cancel: boolean) => void; readonly onPay: () => void; readonly onMoved: (order: OrderRow) => void }) {
   const { pending, state, run } = useRun();
   const { orderId } = order;
   // One tap for handing over, since it has an Undo. Money and cancelling open the order and ask.
   const handOver = order.state === 'ready' && !order.refundDue;
   // A table pays from "Tables to pay", all its rounds together.
-  const canPay = !order.paid && !order.test && !isFinished(order) && !order.awaitingPayment && order.tableId === null;
+  const canPay = !order.paid && !paidSlip && !order.test && !isFinished(order) && !order.awaitingPayment && order.tableId === null;
   // It leaves with the guest, so the money comes first.
   const payFirst = handOver && canPay;
-  const opens = order.refundDue ? { text: `Refund ${refund(order)}`, act: () => onOpen(false) } : order.awaitingPayment ? { text: 'Take payment', act: onPay } : null;
+  const opens = order.refundDue ? { text: `Refund ${refund(order)}`, act: () => onOpen(false) } : order.awaitingPayment && !paidSlip ? { text: 'Take payment', act: onPay } : null;
   return (
     <li className="flex flex-col border border-hairline bg-page p-4">
       <div className="flex items-start gap-3">
-        <span className="tabular font-display text-[2.4rem] leading-none">{order.number}</span>
+        <span className="tabular font-display text-[2.4rem] leading-none">
+          {order.number}
+          {order.offline ? <span className="mt-1.5 block font-brand-mono text-[0.85rem] font-semibold">{order.offline.ref}</span> : null}
+        </span>
         <div className="min-w-0 flex-1">
           <p className="font-semibold break-words">
             {where(order)}
@@ -137,12 +146,13 @@ function OrderCard({ order, now, move, onOpen, onPay, onMoved }: { readonly orde
         </div>
         <div className="shrink-0 text-right">
           <p className="tabular font-semibold">{rupees(order.totalPaise)}</p>
-          <p className={`text-sm ${order.paid ? 'text-chutney-deep' : payFirst ? 'font-bold text-night' : 'text-night-soft'}`}>{order.paid ? 'Paid' : 'Not paid'}</p>
+          <p className={`text-sm ${order.paid || paidSlip ? 'text-chutney-deep' : payFirst ? 'font-bold text-night' : 'text-night-soft'}`}>{order.paid ? 'Paid' : paidSlip ? `Paid here, ${paidSlip}` : 'Not paid'}</p>
         </div>
       </div>
       {order.test ? <p className={`${kicker} mt-2`}>Test order, not counted in today’s total</p> : null}
       {order.reason ? <p className="mt-2 text-sm text-night-soft">Guest was told: {order.reason}</p> : null}
       <Dishes order={order} />
+      {order.offline?.pricesDiffer ? <p className="mt-2 text-sm font-semibold">Sold without internet. Your menu’s price was different when it arrived.</p> : null}
       <div className="mt-auto flex flex-wrap gap-2 pt-4">
         {payFirst ? (
           <button type="button" className={`${primary} flex-1 basis-full`} onClick={onPay} aria-label={`Take payment for order ${order.number}`}>
@@ -174,36 +184,6 @@ function OrderCard({ order, now, move, onOpen, onPay, onMoved }: { readonly orde
   );
 }
 
-/** Tables that ate first and pay after, each with its rounds and one total. */
-function TablesToPay({ tabs, onPay }: { readonly tabs: readonly Tab[]; readonly onPay: (tab: Tab) => void }) {
-  if (tabs.length === 0) return null;
-  return (
-    <div>
-      <h3 className="mb-2 font-semibold">
-        Tables to pay <span className="tabular text-night-dim">{tabs.length}</span>
-      </h3>
-      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {tabs.map((tab) => (
-          <li key={tab.id}>
-            <button type="button" className="flex min-h-16 w-full items-center justify-between gap-3 border border-hairline bg-page px-4 py-2 text-left hover:border-night" onClick={() => onPay(tab)} aria-label={`Take payment, ${tab.title}, ${rupees(tab.totalPaise)}`}>
-              <span className="min-w-0">
-                <span className="block font-semibold break-words">{tab.title}</span>
-                <span className="block text-sm text-night-soft">
-                  {tab.orders.length === 1 ? 'Order' : 'Orders'} {tab.orders.map((order) => order.number).join(', ')}
-                </span>
-              </span>
-              <span className="shrink-0 text-right">
-                <span className="tabular block font-bold">{rupees(tab.totalPaise)}</span>
-                <span className="block text-sm font-semibold underline underline-offset-4">Take payment</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 interface LiveOrdersProps {
   readonly orders: OrdersToday;
   readonly now: number;
@@ -230,6 +210,10 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
   const [showAll, setShowAll] = useState(false);
   const back = useRun();
   useFresh(open !== null || paying !== null || back.pending);
+  // Taken on this device in a cut and still on its way to us: nobody should take it twice.
+  const slips = paidHere(useSales().all);
+  const slipOf = (tab: Pick<Tab, 'orders'>): string | undefined => tab.orders.map(({ orderId }) => slips.get(orderId)).find(Boolean);
+  const tables = tabs.filter((tab) => tab.orders[0].tableId !== null);
   const groups = groupOrders(orders);
   const owed = orders.done.filter(isOwed).length;
   const find = (orderId: string | undefined): OrderRow | undefined => [...orders.open, ...orders.done].find((entry) => entry.orderId === orderId);
@@ -247,7 +231,7 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
       </h3>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {group.orders.map((entry) => (
-          <OrderCard key={entry.orderId} order={entry} now={now} move={move} onOpen={(cancel) => setOpen({ orderId: entry.orderId, cancel })} onPay={() => pay(entry)} onMoved={handedOver} />
+          <OrderCard key={entry.orderId} order={entry} paidSlip={slips.get(entry.orderId)} now={now} move={move} onOpen={(cancel) => setOpen({ orderId: entry.orderId, cancel })} onPay={() => pay(entry)} onMoved={handedOver} />
         ))}
       </ul>
     </div>
@@ -279,7 +263,14 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
       <Feedback state={back.state.status === 'error' ? back.state : { status: 'idle' }} />
       {groups.length === 0 ? <p className={`${card} text-night-soft`}>No orders right now. New ones show here by themselves.</p> : null}
       {groups.filter(isUrgent).map(section)}
-      <TablesToPay tabs={tabs.filter((tab) => tab.orders[0].tableId !== null)} onPay={setPaying} />
+      {tables.length > 0 ? (
+        <div>
+          <h3 className="mb-2 font-semibold">
+            Tables to pay <span className="tabular text-night-dim">{tables.length}</span>
+          </h3>
+          <TabsToPay tabs={tables.map((tab) => ({ ...tab, detail: orderNames(tab.orders.map(named)), paidSlip: slipOf(tab) }))} onPay={(id) => setPaying(tabs.find((tab) => tab.id === id) ?? null)} />
+        </div>
+      ) : null}
       {groups.filter((group) => !isUrgent(group)).map(section)}
       <details className={`${card} group`}>
         <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 font-semibold">
@@ -298,17 +289,17 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
               <li key={entry.orderId} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <p className="font-semibold">
-                    {entry.number}, {where(entry)}
+                    {entry.offline ? `${entry.number}, ${entry.offline.ref}` : entry.number}, {where(entry)}
                     {entry.test ? ', test' : ''}
                   </p>
                   <p className="text-sm text-night-soft">
                     {stateText(entry)}, {rupees(entry.totalPaise)}
-                    {isOwed(entry) ? <strong className="text-night">, not paid</strong> : null}
+                    {isOwed(entry) ? slips.has(entry.orderId) ? <span className="text-chutney-deep">, paid here, {slips.get(entry.orderId)}</span> : <strong className="text-night">, not paid</strong> : null}
                     {entry.reason ? `. ${entry.reason}` : ''}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                {isOwed(entry) ? (
+                {isOwed(entry) && !slips.has(entry.orderId) ? (
                   <button type="button" className={quiet} onClick={() => pay(entry)} aria-label={`Take payment for order ${entry.number}`}>
                     Take payment
                   </button>

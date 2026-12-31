@@ -19,6 +19,9 @@ beforeEach(() => {
     this.open = false;
   };
   window.scrollTo = () => undefined;
+  sessionStorage.clear();
+  // There is internet; only the order's own answer gets lost.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response()));
 });
 afterEach(cleanup);
 

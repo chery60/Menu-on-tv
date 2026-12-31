@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));
-const { paiseFrom, readDiscount, readPayments } = await import('./take-payment');
+const { paiseFrom, readDiscount, readPayments } = await import('./payment-sheet');
 const { rupees } = await import('../guest/cart');
 const amounts = (change = {}) => ({ cash: '', upi: '', card: '', ...change });
 

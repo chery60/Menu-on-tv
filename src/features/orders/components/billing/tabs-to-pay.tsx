@@ -1,0 +1,34 @@
+import { rupees } from '../guest/cart';
+
+/** A table with its rounds, or one order without a table. */
+export interface TabToPay {
+  readonly id: string;
+  readonly title: string;
+  /** Its orders and what else tells it apart. */
+  readonly detail: string;
+  readonly totalPaise: number;
+  /** Paid on this device and not sent yet: its slip. It can't be paid a second time. */
+  readonly paidSlip?: string;
+}
+
+/** Everything someone still has to pay for, one tap from the payment (MT-103, MT-115). */
+export function TabsToPay({ tabs, onPay }: { readonly tabs: readonly TabToPay[]; readonly onPay: (id: string) => void }) {
+  return (
+    <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {tabs.map(({ id, title, detail, totalPaise, paidSlip }) => (
+        <li key={id}>
+          <button type="button" disabled={paidSlip !== undefined} className="flex min-h-16 w-full items-center justify-between gap-3 border border-hairline bg-page px-4 py-2 text-left enabled:hover:border-night" onClick={() => onPay(id)} aria-label={paidSlip ? `${title}, ${rupees(totalPaise)}, paid here, slip ${paidSlip}` : `Take payment, ${title}, ${rupees(totalPaise)}`}>
+            <span className="min-w-0">
+              <span className="block font-semibold break-words">{title}</span>
+              <span className="line-clamp-2 text-sm break-words text-night-soft">{detail}</span>
+            </span>
+            <span className="shrink-0 text-right">
+              <span className="tabular block font-bold">{rupees(totalPaise)}</span>
+              {paidSlip ? <span className="block text-sm font-semibold text-chutney-deep">Paid here, {paidSlip}</span> : <span className="block text-sm font-semibold underline underline-offset-4">Take payment</span>}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
