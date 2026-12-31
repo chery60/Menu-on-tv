@@ -13,7 +13,7 @@ import { takePayment, unpaidOrders } from './billing';
 import { businessDay } from './day';
 import { draftOrder, timeZoneOf } from './guest';
 import { versionOf } from './guest-view';
-import { asServed, canStillCook, FORGET_MS, isAwaitingPayment, OrderingError, rupeesText } from './lifecycle';
+import { asServed, canStillCook, FORGET_MS, isAwaitingPayment, OrderingError, refOf, rupeesText } from './lifecycle';
 import type { OfflineOrder, OfflinePayment, OfflineSend, OfflineSnapshot, SentOrder, SentPayment, SentSale, UnpaidOrder } from './offline-contract';
 import { getOrderingRepository } from './ordering-repository';
 import type { PlaceRequest } from './orders-repository';
@@ -48,7 +48,7 @@ export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boole
         orderId: order.id,
         secretHash: hashOf(order, hashes),
         number: order.number,
-        ...(order.offline ? { ref: order.offline.ref } : {}),
+        ref: refOf(order),
         service: order.service,
         table: order.table,
         placedAt: order.placedAt,
@@ -104,11 +104,11 @@ const isOutOfSight = (order: Order): boolean => isUntouched(order) && order.paid
 /**
  * An order we already had, as the device's word changes it. The live page's order had reached us after all: staff told
  * the kitchen by hand, so it isn't cooked twice, or it is still out of the kitchen's sight, and Pay first is off for an
- * order taken without internet. Anything else stays as it is, so sending it again changes nothing.
+ * order taken without internet. Anything else only gets the reference on its paper, and sending it again changes nothing.
  */
 function asSentAgain(restaurant: Restaurant, order: Order, sale: OfflineOrder, soldAt: Date, now: Date): Order {
-  if (sale.cancelled || !(sale.told ? isUntouched(order) : isOutOfSight(order))) return order;
-  return arriving(restaurant, { ...order, payFirst: false, offline: order.offline ?? { ref: sale.ref, pricesDiffer: false } }, sale.told, soldAt, now);
+  if (sale.cancelled || !(sale.told ? isUntouched(order) : isOutOfSight(order))) return refOf(order) ? order : { ...order, paperRef: sale.ref };
+  return arriving(restaurant, { ...order, payFirst: false, offline: order.offline ?? { ref: order.paperRef ?? sale.ref, pricesDiffer: false } }, sale.told, soldAt, now);
 }
 
 async function placeSold(restaurant: Restaurant, sale: OfflineOrder, soldAt: Date, now: Date): Promise<Order> {

@@ -254,7 +254,73 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       await again(unsaid, 'idli', false);
       expect((await stored(orders[0].id)).state).toBe('completed');
       expect((await stored(orders[1].id)).state).toBe('preparing');
-      expect(await stored(orders[2].id)).toEqual(orders[2]);
+      expect(await stored(orders[2].id)).toEqual({ ...orders[2], paperRef: expect.any(String) });
+    });
+
+    describe('the live page had sent, whose reply was lost, has the reference on its paper beside the number', () => {
+      type Lines = readonly string[];
+      const cook = (type: 'start' | 'done') => (_order: Order, lineIds: Lines) => tap(cafe.kitchen, { type, lineIds: [...lineIds] });
+      const pay = ({ id }: Order) => takePayment(cafe.restaurant, { key: generateToken(), orderIds: [id], leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'cash', paise: 12_000 }] }, true, new Date());
+      const serve = async (order: Order, lineIds: Lines) => {
+        await cook('done')(order, lineIds);
+        await tap(cafe.kitchen, { type: 'complete', orderId: order.id });
+      };
+
+      it.each([
+        ['waiting', false, false, async () => undefined],
+        ['started', false, true, cook('start')],
+        ['ready', false, true, cook('done')],
+        ['served', false, true, serve],
+        ['paid and waiting', false, false, pay],
+        ['paid and served', false, true, async (order: Order, lineIds: Lines) => (await serve(order, lineIds), await pay(order))],
+        ['Pay first, paid and waiting', true, false, pay],
+      ])('%s: nothing else about it changes, and the first one stays', async (_name, payFirst, told, happens) => {
+        await changeOrdering(cafe, { payFirst });
+        const input = cart(dishes('dosa'), { service: 'takeaway' });
+        const order = await placeCounterOrder(cafe.restaurant, input, new Date());
+        pass(1);
+        await happens(order, order.lines.map(({ id }) => id));
+        const before = await stored(order.id);
+        const [totals, shown] = [await today(), await board()];
+        pass(20);
+        const made = sale('dosa', { secret: input.secret, told, minutesAgo: 21 });
+        const first = await send(made);
+        expect(first.data).toEqual({ orderId: order.id, number: order.number, servedUntold: false });
+        const after = await stored(order.id);
+        expect(after).toEqual({ ...before, paperRef: made.ref });
+
+        const { open, done, completedCount, completedPaise } = await today();
+        expect([...open, ...done]).toMatchObject([{ number: order.number, offline: { ref: made.ref, pricesDiffer: false } }]);
+        expect([completedCount, completedPaise]).toEqual([totals.completedCount, totals.completedPaise]);
+        const { tickets, ready, recent } = await board();
+        expect([tickets.length, ready.length, recent.length]).toEqual([shown.tickets.length, shown.ready.length, shown.recent.length]);
+        expect([...tickets, ...ready, ...recent].map(({ ref: beside }) => beside)).toEqual([made.ref]);
+        expect((await snapshot()).unpaid.map(({ ref: beside }) => beside)).toEqual(before.paidAt ? [] : [made.ref]);
+
+        expect(await send(made)).toEqual(first);
+        expect(await send({ ...made, ref: 'QRS-9' })).toEqual(first);
+        expect(await stored(order.id)).toEqual(after);
+      });
+
+      it('keeps it when the kitchen’s word comes later', async () => {
+        const input = cart(dishes('dosa'), { service: 'takeaway' });
+        const { id } = await placeCounterOrder(cafe.restaurant, input, new Date());
+        const made = sale('dosa', { secret: input.secret, told: false });
+        await send(made);
+        await send({ ...made, ref: 'QRS-9', told: true });
+        expect(await stored(id)).toMatchObject({ state: 'completed', offline: { ref: made.ref } });
+      });
+
+      it('counts in the day it was finished, like any order from the live page', async () => {
+        setClock(Date.parse('2026-12-30T22:20:00.000Z')); // 3:50 am in India
+        const input = cart(dishes('dosa'), { service: 'takeaway' });
+        const order = await placeCounterOrder(cafe.restaurant, input, new Date());
+        await tap(cafe.kitchen, { type: 'start', lineIds: order.lines.map(({ id }) => id) });
+        await send(sale('dosa', { secret: input.secret }));
+        pass(20);
+        await serve(order, order.lines.map(({ id }) => id));
+        expect(await today()).toMatchObject({ completedCount: 1, completedPaise: 12_000 });
+      });
     });
 
     it('the live page had sent with Pay first on is served and still to pay, though the clock closed it before the kitchen’s word came', async () => {
@@ -304,14 +370,14 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         expect(await stored(order.id)).toEqual(arrived);
       });
 
-      it('stays as it is once it was cancelled, or paid', async () => {
+      it('only gets its reference once it was cancelled, or paid', async () => {
         const [cancelled, paid] = [await lost(), await lost()];
         await tap(cafe.kitchen, { type: 'cancel', orderId: cancelled.order.id, reason: 'Guest left' });
         await takePayment(cafe.restaurant, { key: 'live', orderIds: [paid.order.id], leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'upi', paise: 12_000 }] }, true, new Date());
         const before = [await stored(cancelled.order.id), await stored(paid.order.id)];
         pass(1);
         for (const { secret } of [cancelled, paid]) expect((await send(sale('dosa', { secret, told: false, minutesAgo: 1 }))).status).toBe(200);
-        expect([await stored(cancelled.order.id), await stored(paid.order.id)]).toEqual(before);
+        expect([await stored(cancelled.order.id), await stored(paid.order.id)]).toEqual(before.map((order) => ({ ...order, paperRef: expect.any(String) })));
       });
     });
 

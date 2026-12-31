@@ -1,6 +1,6 @@
 import type { BoardOrder, BoardTicket, BoardTotal, KitchenBoard } from './contract';
 import { versionOf } from './guest-view';
-import { isAwaitingPayment } from './lifecycle';
+import { isAwaitingPayment, refOf } from './lifecycle';
 import type { Order, OrderLine } from './schema';
 import { cookingOrder, type SequencedTicket, type SequenceTicket } from './sequence';
 import { prepFor, stationFor, type Device, type Ordering, type Station } from './settings';
@@ -92,7 +92,7 @@ function toBoardTicket({ order, station, lines, id }: Ticket, { dueAt, reason }:
     id,
     orderId: order.id,
     number: order.number,
-    ref: order.offline?.ref,
+    ref: refOf(order),
     service: order.service,
     source: order.source,
     table: order.table?.name ?? null,
@@ -138,7 +138,7 @@ export function kitchenBoard({ restaurant, ordering, device, checkIns, orders, n
       .map((order) => ({
         orderId: order.id,
         number: order.number,
-        ref: order.offline?.ref,
+        ref: refOf(order),
         service: order.service,
         table: order.table?.name ?? null,
         pickupName: order.pickupName,

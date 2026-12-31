@@ -98,7 +98,7 @@ function toRow(order: Order, since: Date): OrderRow {
     placedAt: order.placedAt,
     totalPaise: order.totalPaise,
     canReopen: order.state === 'completed' && (order.endedAt ?? '') >= since.toISOString(),
-    offline: order.offline,
+    offline: order.offline ?? (order.paperRef ? { ref: order.paperRef, pricesDiffer: false } : undefined),
     dishes: sameDishTogether(order.lines).map(({ quantity, name, size, note, state }) => ({ text: `${quantity} × ${name}${size ? ` (${size})` : ''}`, note, unavailable: state === 'unavailable' })),
   };
 }

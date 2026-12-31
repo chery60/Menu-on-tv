@@ -58,6 +58,9 @@ function owedOf(order: Order, { billedPaise, paidPaise, refundedPaise }: NonNull
   return Math.max(0, paidPaise - kept - refundedPaise);
 }
 
+/** What it is called on paper printed without internet. */
+export const refOf = (order: Order): string | undefined => order.offline?.ref ?? order.paperRef;
+
 export const totalOf = (lines: readonly OrderLine[]): number => lines.reduce((sum, line) => sum + line.paise * line.quantity, 0);
 
 /** The order's state, total and times after its lines changed. A line that ran out counts for nothing. */

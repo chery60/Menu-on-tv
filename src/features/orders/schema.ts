@@ -99,6 +99,8 @@ export const orderSchema = z.object({
   changeKeys: z.array(z.string()).optional(),
   /** What was ordered when it was placed, as `placedAs` hashes it: the lines change later. */
   placedAs: z.string().optional(),
+  /** Placed on the live page, but its reply was lost: what its paper calls it. It is a live order in every other way (MT-115). */
+  paperRef: slipRefSchema.optional(),
   /** Taken without internet (MT-115). */
   offline: z
     .object({
