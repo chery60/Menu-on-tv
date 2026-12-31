@@ -83,6 +83,7 @@ it('offers no way off the page while the payment is on its way, and asks before 
   tap('Record ₹100');
   await screen.findByText('Recording. Keep this page open.');
   expect(screen.queryAllByRole('link', { hidden: true })).toEqual([]);
+  expect(screen.getByRole('button', { name: 'UPI', hidden: true }).closest('[inert]')).toBeTruthy();
   expect(leaves()).toBe(true);
   answer({ status: 'error', message: 'No.' });
   await screen.findByText('Show or print the amount first');

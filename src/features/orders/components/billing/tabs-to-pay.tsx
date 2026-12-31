@@ -13,6 +13,18 @@ export interface TabToPay {
   readonly paidSlip?: string;
 }
 
+/** A slip's number on two lines reads as another one. */
+const unbroken = (text: string) =>
+  text.split(/([A-Z]{3}-\d+\.?)/).map((part, index) =>
+    index % 2 === 1 ? (
+      <span key={index} className="whitespace-nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+
 /** Everything someone still has to pay for, one tap from the payment (MT-103, MT-115). */
 export function TabsToPay({ tabs, isNarrow = false, onPay }: { readonly tabs: readonly TabToPay[]; /** Something is beside it. */ readonly isNarrow?: boolean; readonly onPay: (id: string) => void }) {
   const row = 'flex min-h-16 w-full items-center justify-between gap-3 border border-hairline bg-page px-4 py-2 text-left';
@@ -25,7 +37,7 @@ export function TabsToPay({ tabs, isNarrow = false, onPay }: { readonly tabs: re
             <span className="min-w-0">
               <span className="block font-semibold break-words">{title}</span>{' '}
               <span className="line-clamp-2 text-sm break-words text-night-soft">{detail}</span>{' '}
-              {note ? <span className="mt-0.5 block text-sm break-words">{note}</span> : null}
+              {note ? <span className="mt-0.5 block text-sm break-words">{unbroken(note)}</span> : null}
             </span>{' '}
             <span className="shrink-0 text-right">
               <span className="tabular block font-bold">{rupees(totalPaise)}</span>{' '}

@@ -257,39 +257,42 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
             if (!pending && !problem) send();
           }}
         >
-          {note ? <p className="font-semibold">{note}</p> : null}
-          <ul className="divide-y divide-hairline border-y border-hairline">
-            {orders.map((order) => (
-              <li key={order.orderId} className="py-1">
-                {orders.length > 1 ? (
-                  <Check name={orderName(order)} detail={<span className="tabular text-night">{rupees(order.totalPaise)}</span>} checked={!left.includes(order.orderId)} onChange={(on) => setLeft(on ? left.filter((id) => id !== order.orderId) : [...left, order.orderId])} />
-                ) : (
-                  <p className="flex min-h-12 items-center justify-between gap-3 font-semibold">
-                    {orderName(order)} <span className="tabular">{rupees(order.totalPaise)}</span>
+          {/* It is being recorded as it was typed. */}
+          <div inert={pending} className="space-y-5">
+            {note ? <p className="font-semibold">{note}</p> : null}
+            <ul className="divide-y divide-hairline border-y border-hairline">
+              {orders.map((order) => (
+                <li key={order.orderId} className="py-1">
+                  {orders.length > 1 ? (
+                    <Check name={orderName(order)} detail={<span className="tabular text-night">{rupees(order.totalPaise)}</span>} checked={!left.includes(order.orderId)} onChange={(on) => setLeft(on ? left.filter((id) => id !== order.orderId) : [...left, order.orderId])} />
+                  ) : (
+                    <p className="flex min-h-12 items-center justify-between gap-3 font-semibold">
+                      {orderName(order)} <span className="tabular">{rupees(order.totalPaise)}</span>
+                    </p>
+                  )}
+                  <p className="pb-2 text-sm break-words text-night-soft">
+                    {order.dishes
+                      .filter((dish) => !dish.unavailable)
+                      .map((dish) => dish.text)
+                      .join(', ')}
                   </p>
-                )}
-                <p className="pb-2 text-sm break-words text-night-soft">
-                  {order.dishes
-                    .filter((dish) => !dish.unavailable)
-                    .map((dish) => dish.text)
-                    .join(', ')}
+                </li>
+              ))}
+            </ul>
+            {canDiscount ? <DiscountFields draft={draft} onChange={setDraft} /> : null}
+            <div>
+              {discount ? (
+                <p className="tabular flex justify-between gap-3 text-night-soft">
+                  Discount <span>−{rupees(subtotalPaise - duePaise)}</span>
                 </p>
-              </li>
-            ))}
-          </ul>
-          {canDiscount ? <DiscountFields draft={draft} onChange={setDraft} /> : null}
-          <div>
-            {discount ? (
-              <p className="tabular flex justify-between gap-3 text-night-soft">
-                Discount <span>−{rupees(subtotalPaise - duePaise)}</span>
+              ) : null}
+              <p className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold">To pay</span>
+                <span className="tabular font-display text-[2.2rem] leading-none">{rupees(duePaise)}</span>
               </p>
-            ) : null}
-            <p className="flex items-baseline justify-between gap-3">
-              <span className="font-semibold">To pay</span>
-              <span className="tabular font-display text-[2.2rem] leading-none">{rupees(duePaise)}</span>
-            </p>
+            </div>
+            {duePaise > 0 ? <PaymentFields way={way} onWay={setWay} amounts={amounts} onAmounts={setAmounts} given={given} onGiven={setGiven} duePaise={duePaise} /> : null}
           </div>
-          {duePaise > 0 ? <PaymentFields way={way} onWay={setWay} amounts={amounts} onAmounts={setAmounts} given={given} onGiven={setGiven} duePaise={duePaise} /> : null}
           <div>
             <button type="submit" className={`${primary} w-full disabled:cursor-not-allowed`} disabled={pending || problem !== null}>
               <Busy pending={pending}>{duePaise === 0 ? 'Make the bill' : `Record ${rupees(duePaise)}`}</Busy>
