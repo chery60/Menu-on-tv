@@ -17,16 +17,17 @@ export const reachable = (): Promise<boolean> =>
 
 /**
  * Keeps the page current while someone is looking at it and no sheet is open on it. `paused` for as long as something is
- * typed: `reachable` only makes it unlikely that the refresh after it fails.
+ * typed: `reachable` only makes it unlikely that the refresh after it fails. `inSheet`: for the open sheet itself, at once too.
  */
-export function useFresh(paused: boolean, everyMs = REFRESH_MS): void {
+export function useFresh(paused: boolean, everyMs = REFRESH_MS, inSheet = false): void {
   const router = useRouter();
   useEffect(() => {
     if (paused) return;
     let isOn = true;
     const look = async (): Promise<void> => {
-      if (!document.hidden && (await reachable()) && isOn && !document.querySelector('dialog[open]')) router.refresh();
+      if (!document.hidden && (await reachable()) && isOn && (inSheet || !document.querySelector('dialog[open]'))) router.refresh();
     };
+    if (inSheet) void look();
     const timer = setInterval(look, everyMs);
     document.addEventListener('visibilitychange', look);
     return () => {
@@ -34,5 +35,5 @@ export function useFresh(paused: boolean, everyMs = REFRESH_MS): void {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', look);
     };
-  }, [paused, router, everyMs]);
+  }, [paused, router, everyMs, inSheet]);
 }

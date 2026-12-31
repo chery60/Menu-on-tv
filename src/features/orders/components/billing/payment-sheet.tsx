@@ -14,7 +14,8 @@ import { orderName } from '../order-name';
 import { Check } from '../studio/controls';
 import { ShowChanges, totalNews, type Changes } from '../studio/show-changes';
 import { useRun } from '../studio/use-run';
-import { UpiToScan, useCodeInView } from './upi-to-scan';
+import { changeSince, useStillOwed, type Asked, type Change } from './still-owed';
+import { CODE_PLACE, UpiToScan, useCodeInView } from './upi-to-scan';
 
 type Way = PayMethod | 'mix';
 type Amounts = Readonly<Record<PayMethod, string>>;
@@ -183,6 +184,10 @@ interface PaymentSheetProps<Taken extends ActionState> {
   readonly payTo?: PayTo | null;
   /** Where the page can be behind what we have, so a payment is refused. */
   readonly changes?: Changes;
+  /** The tab these orders are from, to keep a UPI code true while it is on the screen. */
+  readonly tab?: Pick<Asked, 'knownIds' | 'tableId'>;
+  /** What became of orders that were here and aren't to pay any more. */
+  readonly gone?: string;
   readonly take: (request: PayRequest, changePaise: number) => Promise<Taken>;
   /** Shown instead of the form once it is taken. */
   readonly paid: (taken: Taken, changePaise: number) => ReactNode;
@@ -210,7 +215,7 @@ export function PaidHeading({ title, detail, changePaise, children }: { readonly
 }
 
 /** Takes the money for one order, or for a table's unpaid orders together. Who records it, and what comes after, is the page's. */
-export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, note: noteNow = '', canDiscount, payTo = null, changes, take, paid, foot, onClose }: PaymentSheetProps<Taken>) {
+export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, note: noteNow = '', canDiscount, payTo = null, changes, tab, gone = '', take, paid, foot, onClose }: PaymentSheetProps<Taken>) {
   const [left, setLeft] = useState<readonly string[]>([]);
   const [draft, setDraft] = useState<DiscountDraft | null>(null);
   const [way, setWay] = useState<Way | null>(null);
@@ -224,6 +229,8 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
   // What becomes of these orders meanwhile doesn't change what is being recorded.
   const code = useCodeInView();
   const recordButton = useRef<HTMLButtonElement>(null);
+  /** Seen by looking, before anyone tapped Record. */
+  const [found, setFound] = useState<Change | null>(null);
   const [sent, setSent] = useState<{ readonly orders: readonly Payable[]; readonly note: string } | null>(null);
   const { orders, note } = pending && sent ? sent : { orders: toPay, note: noteNow };
 
@@ -243,7 +250,18 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
   const upiPaise = problem === null && !isBehind ? (payments.find(({ method }) => method === 'upi')?.paise ?? 0) : 0;
   const link = payTo && upiPaise > 0 ? upiLink({ ...payTo, orders: chosen, table: chosen[0]?.table ?? null, paise: upiPaise, mode: 'qr' }) : null;
   const isByUpi = payTo !== null && duePaise > 0 && (way === 'upi' || (way === 'mix' && amounts.upi.trim() !== '' && paiseFrom(amounts.upi) !== 0));
-  const refusal = state.status === 'error' && !pending ? (state.message ?? null) : null;
+  const refusal = pending ? null : (found?.message ?? (state.status === 'error' ? (state.message ?? null) : null));
+  const isNews = changes !== undefined && refusal !== null && isShown && isAsBefore;
+  /** The way to see what changed: in the code's place, or by Record. */
+  const isInPlace = isByUpi && way === 'upi' && isBehind && refusal !== null;
+  const watched = link && changes && tab && !pending && !taken ? JSON.stringify([chosen.map(({ orderId, totalPaise, table }) => [orderId, totalPaise, table]), tab, duePaise]) : null;
+  useStillOwed(watched, (unpaid) => {
+    const change = tab ? changeSince({ ...tab, orders: chosen }, unpaid, (paise) => paise - discountPaise(discount, paise)) : null;
+    if (!change) return;
+    setBefore({ left, draft, duePaise });
+    setFound(change);
+    changes?.refused();
+  });
   const ask = (): void => {
     if (!isAsBefore) setBefore({ left, draft, duePaise });
     changes?.show();
@@ -254,8 +272,11 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
     if (next === 'upi') code.bring();
   };
 
+  const whatChanged = changes && refusal ? <ShowChanges changes={{ ...changes, show: ask }} message={refusal} news={isShown ? totalNews(found ? gone || found.news : refusal, before.duePaise, duePaise) : null} /> : null;
+
   const send = (): void => {
     if (changes?.isLateTap()) return;
+    setFound(null);
     setBefore({ left, draft, duePaise });
     const request = {
       orderIds: chosen.map((order) => order.orderId),
@@ -283,7 +304,7 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
         <>
           {note ? <p className="mb-2 font-semibold">{note}</p> : null}
           <p className="mb-3 text-night-soft">Nothing is left to pay here.</p>
-          {changes && isShown && refusal ? <ShowChanges changes={changes} message={refusal} news={refusal} /> : <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />}
+          {changes && isShown && refusal ? <ShowChanges changes={changes} message={refusal} news={(found && gone) || refusal} /> : <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />}
         </>
       ) : (
         <form
@@ -335,12 +356,17 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
               </p>
             </div>
             {duePaise > 0 ? <PaymentFields way={way} onWay={pick} amounts={amounts} onAmounts={setAmounts} given={given} onGiven={setGiven} duePaise={duePaise} /> : null}
-            {isByUpi ? <UpiToScan link={link} paise={upiPaise} isPart={way === 'mix'} view={code} /> : null}
+            {isByUpi ? (
+              <>
+                {isNews || isInPlace ? <div className={isInPlace ? CODE_PLACE : ''}>{whatChanged}</div> : null}
+                {isInPlace ? null : <UpiToScan link={link} paise={upiPaise} isPart={way === 'mix'} wasPaise={isNews && before.duePaise !== duePaise ? before.duePaise : null} view={code} />}
+              </>
+            ) : null}
           </div>
           {/* With a code above it, Record stays at the foot of the sheet, where it was. */}
-          <div className={`space-y-5 ${isByUpi && !isBehind ? 'sticky bottom-0 [@media(max-height:32rem)]:static -mx-5 -mb-6 border-t border-hairline bg-page px-5 pt-3 pb-6' : ''}`}>
+          <div className={`space-y-5 ${isByUpi ? 'sticky bottom-0 [@media(max-height:32rem)]:static -mx-5 -mb-6 border-t border-hairline bg-page px-5 pt-3 pb-6' : ''}`}>
             <div>
-              {changes && refusal && (isBehind || (isShown && isAsBefore)) ? <ShowChanges changes={{ ...changes, show: ask }} message={refusal} news={isShown ? totalNews(refusal, before.duePaise, duePaise) : null} /> : null}
+              {(isBehind && !isInPlace) || (isNews && !isByUpi) ? whatChanged : null}
               {link && code.isHidden ? (
                 <button type="button" className={`${quiet} mb-2 w-full`} onClick={code.bring}>
                   Show the QR code

@@ -16,6 +16,8 @@ export interface LiveOrder {
   readonly broughtBack: boolean;
   readonly gone: boolean;
   readonly reconnecting: boolean;
+  /** How far this phone's clock is behind ours, in ms: some are minutes off, and the wait is counted from our time. */
+  readonly behindMs: number;
   /** Shows an order the page got another way, like the reply to Cancel. */
   readonly show: (order: GuestOrder) => void;
 }
@@ -24,6 +26,7 @@ export interface LiveOrder {
 export function useLiveOrder(secret: string, onReady: (order: GuestOrder) => void): LiveOrder {
   const [view, setView] = useState<{ readonly order: GuestOrder | null; readonly broughtBack: boolean; readonly gone: boolean }>({ order: null, broughtBack: false, gone: false });
   const [reconnecting, setReconnecting] = useState(false);
+  const [behindMs, setBehindMs] = useState(0);
   const shown = useRef<GuestOrder | null>(null);
   const broughtBack = useRef(false);
   const asked = useRef(0);
@@ -53,7 +56,10 @@ export function useLiveOrder(secret: string, onReady: (order: GuestOrder) => voi
       // Two loads can answer out of order; an older one must not take the page back.
       if (stopped || ask < answered.current) return;
       answered.current = ask;
-      if (reply.kind === 'ok') show(reply.data);
+      if (reply.kind === 'ok') {
+        setBehindMs((reply.at || Date.now()) - Date.now());
+        show(reply.data);
+      }
       else if (reply.kind === 'gone') setView((before) => ({ ...before, gone: true }));
       else retry = setTimeout(() => void load(), RETRY_MS);
     };
@@ -94,5 +100,5 @@ export function useLiveOrder(secret: string, onReady: (order: GuestOrder) => voi
     };
   }, [secret, show]);
 
-  return { ...view, reconnecting, show };
+  return { ...view, reconnecting, behindMs, show };
 }

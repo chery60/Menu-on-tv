@@ -13,7 +13,10 @@ import { LiveOrders } from '@/features/orders/components/studio/live-orders';
 import { Checklist, OrderingOff, TurnOnOrdering } from '@/features/orders/components/studio/start';
 import { OrderingStatus } from '@/features/orders/components/studio/status';
 import { loadOrderingSetup, loadOrdersToday } from '@/features/orders/studio';
+import { CallNumber } from '@/features/pickup/components/call-number';
+import { loadPickupDesk } from '@/features/pickup/desk';
 import { requestOrigin } from '@/lib/origin';
+import { callNumberAction, collectNumberAction } from '../pickup/actions';
 import { billSlipAction, cancelWaitingAction, moveOrderAction, moveToTableAction, pairDeviceAction, sendTestOrderAction, setOrderingModeAction, takePaymentAction, turnOnOrderingAction, useThisDeviceAction } from './actions';
 
 export const metadata: Metadata = {
@@ -72,7 +75,9 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   const payFor = typeof pay === 'string' ? pay : null;
   const { restaurant, role } = await requirePermission('/studio/orders', 'orders.see');
   const now = new Date();
-  const [setup, origin] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin()]);
+  const [setup, origin, desk] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin(), loadPickupDesk(restaurant.id, now)]);
+  const showsNumbers = desk.screens.some(({ readyNumbers }) => readyNumbers);
+  const callActions = { callNumberAction, collectNumberAction, moveOrderAction };
   const isOwner = may(role, 'orders.set-up');
   const hasDisplay = setup.devices.some((device) => device.kind === 'kitchen');
 
@@ -80,7 +85,7 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
     const everSetUp = setup.tables.length > 0 || setup.devices.length > 0;
     return (
       <>
-        <Title />
+        <Title>{showsNumbers ? <CallNumber isMain showing={desk.showing} owed={{}} now={now.getTime()} actions={callActions} /> : null}</Title>
         {!isOwner ? (
           <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p>
         ) : everSetUp ? (
@@ -110,9 +115,12 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   return (
     <>
       <Title>
-        <Link href="/studio/orders/new" className={primary}>
-          New order
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/studio/orders/new" className={primary}>
+            New order
+          </Link>
+          {showsNumbers ? <CallNumber showing={desk.showing} owed={Object.fromEntries(orders.open.filter((order) => !order.paid).map(({ orderId, totalPaise }) => [orderId, totalPaise]))} now={now.getTime()} actions={callActions} /> : null}
+        </div>
       </Title>
       <div className="space-y-6 sm:space-y-8">
         <OrderingStatus restaurantId={restaurant.id} isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} waiting={orders.waiting} maxWaiting={setup.maxWaiting} actions={{ setOrderingModeAction, useThisDeviceAction }} />

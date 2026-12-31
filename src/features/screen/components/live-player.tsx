@@ -178,6 +178,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
         timing={bundle.timing}
         qrCodes={bundle.qrCodes}
         clockOffsetMs={clockOffsetMs}
+        pickup={bundle.readyNumbers ? pickup : undefined}
         onBoundary={onBoundary}
         label={`${bundle.name}: ${bundle.restaurant.name} menu screen`}
       >

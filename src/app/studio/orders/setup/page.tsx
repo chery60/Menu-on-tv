@@ -12,7 +12,10 @@ import { Devices } from '@/features/orders/components/studio/devices';
 import { CookingTimes, Options, Stations } from '@/features/orders/components/studio/kitchen-setup';
 import { Places } from '@/features/orders/components/studio/places';
 import { loadOrderingSetup } from '@/features/orders/studio';
+import { PickupSettings } from '@/features/pickup/components/ready-switches';
+import { loadPickupDesk } from '@/features/pickup/desk';
 import { requestOrigin } from '@/lib/origin';
+import { setReadyNumbersAction } from '../../pickup/actions';
 import * as actions from '../actions';
 
 export const metadata: Metadata = {
@@ -25,7 +28,8 @@ async function SetupContent({ searchParams }: PageProps<'/studio/orders/setup'>)
   const code = typeof query.code === 'string' ? query.code.replace(/[^A-Za-z0-9]/g, '').slice(0, 8) : '';
   const kind = query.kind === 'kiosk' ? 'kiosk' : 'kitchen';
   const { restaurant } = await requirePermission(code ? `/studio/orders/setup?kind=${kind}&code=${code}` : '/studio/orders/setup', 'orders.set-up');
-  const [setup, origin] = await Promise.all([loadOrderingSetup(restaurant, new Date()), requestOrigin()]);
+  const now = new Date();
+  const [setup, origin, desk] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin(), loadPickupDesk(restaurant.id, now)]);
   return (
     <div className="space-y-6 sm:space-y-8">
       <Devices
@@ -42,6 +46,7 @@ async function SetupContent({ searchParams }: PageProps<'/studio/orders/setup'>)
         actions={{ addTablesAction: actions.addTablesAction, renameTableAction: actions.renameTableAction, removeTableAction: actions.removeTableAction, replaceLinkAction: actions.replaceLinkAction, pausePlaceAction: actions.pausePlaceAction, cancelWaitingAction: actions.cancelWaitingAction }}
       />
       <Options setup={{ dineIn: setup.dineIn, takeaway: setup.takeaway, payFirst: setup.payFirst, startNumber: setup.startNumber, maxWaiting: setup.maxWaiting, mode: setup.mode }} actions={{ updateOrderingAction: actions.updateOrderingAction, setOrderingModeAction: actions.setOrderingModeAction }} />
+      <PickupSettings screens={desk.screens} tellWait={setup.tellWait} setReadyNumbers={setReadyNumbersAction} updateOrdering={actions.updateOrderingAction} />
       <UpiSettings upi={setup.upi} restaurantName={restaurant.name} canSet={setup.canSetUpi} save={actions.saveUpiAction} />
       <BillSettings details={setup.bill} staffDiscounts={setup.staffDiscounts} actions={{ saveBillDetailsAction: actions.saveBillDetailsAction, setStaffDiscountsAction: actions.setStaffDiscountsAction }} />
       <CookingTimes categories={setup.categories} usual={setup.defaultPrepMinutes} save={actions.setPrepMinutesAction} />

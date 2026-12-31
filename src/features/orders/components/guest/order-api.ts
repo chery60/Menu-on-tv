@@ -20,6 +20,8 @@ export function newOrderSecret(): string {
 interface Reply<T> {
   readonly status: number;
   readonly body: (ApiResponse<T> & { readonly refusal?: OrderRefusal }) | null;
+  /** Our clock when we answered; NaN without an answer. */
+  readonly at?: number;
 }
 
 /** Status 0 means no answer: offline, too slow, or the connection dropped. */
@@ -29,7 +31,7 @@ async function ask<T>(url: string, init: RequestInit = {}): Promise<Reply<T>> {
   try {
     const response = await fetch(url, { cache: 'no-cache', ...init, signal: controller.signal });
     const body = (await response.json().catch(() => null)) as Reply<T>['body'];
-    return { status: response.status, body };
+    return { status: response.status, body, at: Date.parse(response.headers.get('Date') ?? '') };
   } catch {
     return { status: 0, body: null };
   } finally {
@@ -40,9 +42,9 @@ async function ask<T>(url: string, init: RequestInit = {}): Promise<Reply<T>> {
 const post = <T>(url: string, body?: unknown): Promise<Reply<T>> => ask<T>(url, { method: 'POST', headers: JSON_HEADERS, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 
 /** `gone`: the link no longer works. `failed`: no useful answer this time. */
-export type Loaded<T> = { readonly kind: 'ok'; readonly data: T } | { readonly kind: 'gone' } | { readonly kind: 'failed' };
+export type Loaded<T> = { readonly kind: 'ok'; readonly data: T; readonly at?: number } | { readonly kind: 'gone' } | { readonly kind: 'failed' };
 
-const loaded = <T>({ status, body }: Reply<T>): Loaded<T> => (body?.success && body.data ? { kind: 'ok', data: body.data } : { kind: status === 404 ? 'gone' : 'failed' });
+const loaded = <T>({ status, body, at }: Reply<T>): Loaded<T> => (body?.success && body.data ? { kind: 'ok', data: body.data, at } : { kind: status === 404 ? 'gone' : 'failed' });
 
 /** The browser revalidates by ETag, so an unchanged menu costs a few bytes. */
 export const loadMenu = async (base: string): Promise<Loaded<GuestMenu>> => loaded(await ask<GuestMenu>(`${base}/menu`));
