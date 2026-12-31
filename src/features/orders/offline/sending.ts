@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
+import { NOT_ALLOWED, saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
 import { keepLostPayments, noteRecorded } from './noted';
 import { changeSale, forgetSent, isStuck, markSent, NOTE_PREFIX, readSales, rememberNoted, saleFromNote, type KeptSale, type SaleDraft, type Sales } from './sales';
-import { counterNow, forgetOldNotes, keepOnlyMenu, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
+import { counterNow, forgetOldNotes, keepOnlyMenu, keepWithoutRights, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
 import { StorageError } from './storage';
 
 /** Sends what this device sold without internet, one tab at a time and each sale once (MT-115). What an answer means is in `offline-contract.ts`. */
@@ -58,10 +58,10 @@ type Answer =
   /** `at`: when, by the server's clock. */
   | { readonly kind: 'sent'; readonly serverId: string; readonly number: number; readonly untold: readonly number[]; readonly at: string }
   | { readonly kind: 'look'; readonly message: string; readonly refusal: z.infer<typeof saleRefusalSchema> | null }
-  | { readonly kind: 'signed-out' | 'elsewhere' | 'fault' | 'no-answer' }
+  | { readonly kind: 'signed-out' | 'not-allowed' | 'elsewhere' | 'fault' | 'no-answer' }
   | { readonly kind: 'busy'; readonly waitMs: number };
 
-const envelopeSchema = z.object({ success: z.boolean(), data: z.unknown().optional(), error: z.string().optional(), refusal: z.unknown().optional() });
+const envelopeSchema = z.object({ success: z.boolean(), data: z.unknown().optional(), error: z.string().optional(), refusal: z.unknown().optional(), code: z.unknown().optional() });
 
 function sentAnswer(sale: KeptSale['sale'], data: unknown, at: string): Answer {
   if (sale.kind === 'order') {
@@ -99,7 +99,7 @@ async function post({ restaurantId, sale, takenBy, madeById, cancelledById, isAl
     case 401:
       return { kind: 'signed-out' };
     case 403:
-      return { kind: 'elsewhere' };
+      return { kind: envelope?.code === NOT_ALLOWED ? 'not-allowed' : 'elsewhere' };
     case 429:
     case 503:
       return { kind: 'busy', waitMs: waitFrom(response.headers.get('retry-after')) };
@@ -198,6 +198,10 @@ async function sendAs(kept: KeptSale, { onSent, onLook }: { readonly onSent: (an
     case 'signed-out':
       keepOnlyMenu();
       report({ isSignedOut: true });
+      return 'stop';
+    case 'not-allowed':
+      keepWithoutRights();
+      report({ isNotAllowed: true });
       return 'stop';
     case 'elsewhere':
       waitAfterFault();

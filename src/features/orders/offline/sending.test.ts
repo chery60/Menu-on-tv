@@ -190,6 +190,22 @@ describe('sending', () => {
     expect(tab.readSnapshot()).toMatchObject({ isOwner: true });
   });
 
+  it('says the job may not sell when a sale is refused for it, and keeps all it has: never as signed out or another restaurant’s', async () => {
+    keepSnapshot({ unpaid: [listed('z')], personId: 'asha' });
+    await keep(order('a'), payment('k', [{ orderId: 'o47' }]));
+    reply = () => ({ status: 403, body: { success: false, error: 'You can’t do that.', code: 'not-allowed' } });
+    await tab.catchUp();
+    expect(posts).toHaveLength(1);
+    expect(waiting()).toHaveLength(2);
+    expect(tab.readSending()).toMatchObject({ isNotAllowed: true, isSignedOut: false });
+    expect(tab.readSnapshot()).toMatchObject({ unpaid: [{ orderId: 'o47' }], isOwner: false, canDiscount: false });
+    expect(tab.nextIn(20_000)).toBe(20_000);
+    reply = ({ sale }) => (sale.kind === 'order' ? sentOrder(48) : sentBill(1));
+    await tab.catchUp();
+    expect(waiting()).toEqual([]);
+    expect(tab.readSending().isNotAllowed).toBe(false);
+  });
+
   it('keeps a sale of another restaurant, and never sends it from here', async () => {
     await keep(order('a'), order('b'));
     reply = () => refused(403, 'This was sold at another restaurant.');

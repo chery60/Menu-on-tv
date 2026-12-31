@@ -1,10 +1,10 @@
 import { gate } from '@/app/studio/guard';
 import { may } from '@/features/accounts/permissions';
-import { offlineSendSchema, SERVER_TIME_HEADER } from '@/features/orders/offline-contract';
+import { NOT_ALLOWED, offlineSendSchema, SERVER_TIME_HEADER } from '@/features/orders/offline-contract';
 import { loadOfflineSnapshot, recordSale } from '@/features/orders/offline-sales';
 import { failure, versioned } from '@/features/orders/order-api';
 import { rateLimited } from '@/features/screens/live';
-import { describeIssues, fail, ok, readJson } from '@/lib/api-response';
+import { describeIssues, fail, ok, readJson, type ApiResponse } from '@/lib/api-response';
 import { isSameOrigin } from '@/lib/origin';
 import { RateLimiter } from '@/lib/rate-limit';
 
@@ -13,9 +13,16 @@ import { RateLimiter } from '@/lib/rate-limit';
 /** A day's sales can come from several devices at once, one after another. */
 const sales = new RateLimiter(1200, 60_000);
 
+/** Nobody is signed in, or their job doesn't sell: the device must never take one for the other. */
+function turnedAway({ message, status }: { readonly message: string; readonly status: number }): Response {
+  if (status !== 403) return fail(message, status);
+  const body: ApiResponse<never> & { readonly code: string } = { success: false, error: message, code: NOT_ALLOWED };
+  return Response.json(body, { status });
+}
+
 export async function GET(request: Request): Promise<Response> {
   const checked = await gate('offline.sell');
-  if (!checked.ok) return fail(checked.message, checked.status);
+  if (!checked.ok) return turnedAway(checked);
   const { restaurant, role, user } = checked.access;
   const now = new Date();
   try {
@@ -29,7 +36,7 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   if (!(await isSameOrigin(request))) return fail('Send this from MenuOnTV itself.', 403);
   const checked = await gate('offline.sell');
-  if (!checked.ok) return fail(checked.message, checked.status);
+  if (!checked.ok) return turnedAway(checked);
   const { restaurant, role } = checked.access;
   const refusal = rateLimited(sales, request, 'offline-sale', restaurant.id);
   if (refusal) return refusal;

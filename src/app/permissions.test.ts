@@ -388,6 +388,20 @@ describe('what an action asks once someone is in', () => {
     expect(await pay()).toMatchObject({ status: 'ok' });
   });
 
+  it('tells a device apart a job that may not sell and a sale of another restaurant', async () => {
+    const { GET, POST } = await import('./api/studio/offline/route');
+    const sent = { version: 1, restaurantId: 'another', sentAt: new Date().toISOString(), sale: { kind: 'order', secret: 'a'.repeat(43), ref: 'KTP-1', at: new Date().toISOString(), service: 'takeaway', table: null, pickupName: '', lines: [{ itemId: 'dosa', categoryId: 'mains', name: 'Masala dosa', nameHi: '', diet: 'veg', size: '', quantity: 1, note: '', paise: 12_000 }], totalPaise: 12_000, told: true } };
+    const request = (method: string) => new Request('http://localhost:3000/', { method, headers: { origin: 'http://localhost:3000', 'content-type': 'application/json' }, body: method === 'POST' ? JSON.stringify(sent) : undefined });
+    for (const response of [await GET(request('GET')), await POST(request('POST'))]) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ success: false, code: 'not-allowed' });
+    }
+    table.allows = ['offline.sell'];
+    const response = await POST(request('POST'));
+    expect(response.status).toBe(403);
+    expect(await response.json()).not.toHaveProperty('code');
+  });
+
   it('asks who may sort out a sale, for the device’s copy', async () => {
     const copy = async (): Promise<{ readonly isOwner: boolean; readonly canDiscount: boolean }> => {
       const { GET } = await import('./api/studio/offline/route');
