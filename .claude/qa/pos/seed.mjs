@@ -84,8 +84,10 @@ if (!isQuiet) {
   bill([order('2026-12-31', '00:30', 'counter', linesOf([['lava-cake', 2]]))], ['cash']);
   order('2026-12-31', '18:00', 'table', linesOf([['bhel', 1]]));
   order('2026-12-31', '18:30', 'counter', linesOf([['samosa', 1]]), { state: 'cancelled', reason: 'The guest left before it was made.' });
-  const closed = order('2026-12-31', '19:00', 'table', linesOf([['vada-pav', 1]]), { state: 'closed', startedAt: undefined, readyAt: null });
+  const closed = order('2026-12-31', '19:00', 'table', linesOf([['vada-pav', 1]]), { state: 'closed', readyAt: null, endedAt: at('2027-01-01', '01:00') });
   closed.lines.forEach((line) => Object.assign(line, { state: 'waiting', startedAt: null, doneAt: null }));
+  // Pay first, never paid: closed after 15 minutes, with the reason the clock gives.
+  order('2026-12-31', '19:20', 'reception', linesOf([['samosa', 1]]), { state: 'closed', reason: 'It wasn’t paid for in time.', payFirst: true, readyAt: null, endedAt: at('2026-12-31', '19:35') }).lines.forEach((line) => Object.assign(line, { state: 'waiting', startedAt: null, doneAt: null }));
   order('2026-12-31', '19:30', 'reception', linesOf([['samosa', 1]]), { test: true });
   order('2027-01-01', '14:40', 'counter', linesOf([['samosa', 1]]), { state: 'placed', readyAt: null, endedAt: null }).lines.forEach((line) => Object.assign(line, { state: 'waiting', startedAt: null, doneAt: null }));
 }
