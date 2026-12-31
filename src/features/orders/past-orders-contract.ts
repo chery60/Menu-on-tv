@@ -6,7 +6,7 @@ import type { OrderService } from './schema';
  * who the guest was.
  *
  *   /studio/orders/past                 `loadPastDays`
- *   /studio/orders/past?on=2026-12-29   `loadPastDay`, null when that isn't one of the last 30 days
+ *   /studio/orders/past?on=2026-12-29   `loadPastDay`: today when that isn't a day or hasn't come, null when it is more than 29 days back
  *
  * Both are null for anyone but an owner.
  */

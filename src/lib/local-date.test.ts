@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { instantAt, localClock, localDate } from './local-date';
+import { instantAt, localClock, localDate, timeReader } from './local-date';
 
 describe('localDate', () => {
   it('uses the outlet’s day, not the server’s', () => {
@@ -24,6 +24,11 @@ describe('localClock', () => {
     expect(localClock(new Date('2026-10-18T18:30:00.000Z'), 'Asia/Kolkata')).toEqual({ today: '2026-10-19', weekday: 1, minute: 0 });
     expect(localClock(new Date('2026-10-18T18:30:00.000Z'), 'Mars/Olympus').minute).toBe(0);
   });
+});
+
+it('reads the time of day by the outlet’s clock, and falls back to India time', () => {
+  expect(['2026-10-18T18:30:00.000Z', '2026-10-18T08:05:00.000Z'].map((at) => timeReader('Asia/Kolkata')(new Date(at)))).toEqual(['00:00', '13:35']);
+  expect(timeReader('Mars/Olympus')(new Date('2026-10-18T18:30:00.000Z'))).toBe('00:00');
 });
 
 describe('instantAt', () => {

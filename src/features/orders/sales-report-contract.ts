@@ -13,11 +13,8 @@ import type { OrderSource, Takings } from './bill';
 export const SALES_PERIODS = ['day', 'week', 'month'] as const;
 export type SalesPeriod = (typeof SALES_PERIODS)[number];
 
-/**
- * `dishesPaise` less `discountPaise` is `billedPaise`, and that less `takings.refundedPaise` is `takings.keptPaise`.
- * Dishes and categories each add up to `dishesPaise`. Hours, days and places each add up to `billedPaise`.
- */
-export interface SalesReport {
+/** The part of a report that needs no bills: `readAsked` in `sales-report.ts` gives it at once. */
+export interface AskedPeriod {
   readonly by: SalesPeriod;
   /** The day asked for, as it was read. */
   readonly on: string;
@@ -30,6 +27,13 @@ export interface SalesReport {
   /** `on` for the period before, and for the one after: null when this one has today in it. */
   readonly previous: string;
   readonly next: string | null;
+}
+
+/**
+ * `dishesPaise` less `discountPaise` is `billedPaise`, and that less `takings.refundedPaise` is `takings.keptPaise`.
+ * Dishes and categories each add up to `dishesPaise`. Hours, days and places each add up to `billedPaise`.
+ */
+export interface SalesReport extends AskedPeriod {
   /** What dishes came to at the prices charged, before discounts. */
   readonly dishesPaise: number;
   readonly discountPaise: number;
