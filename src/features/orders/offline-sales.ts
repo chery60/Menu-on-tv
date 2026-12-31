@@ -3,7 +3,10 @@ import { randomUUID } from 'node:crypto';
 import type { Restaurant } from '@/features/accounts/schema';
 import { getMenusRepository } from '@/features/menu/repository';
 import { getPromosRepository } from '@/features/promos/repository';
+import { scheduleState } from '@/features/promos/schedule';
+import type { Promo } from '@/features/promos/schema';
 import { hashSecret } from '@/features/screens/tokens';
+import { localClock } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
 import type { Bill } from './bill';
 import { takePayment, unpaidOrders } from './billing';
@@ -21,6 +24,7 @@ import { billLines } from './settle';
 
 /** Selling without internet (MT-115, ADR-014): what a device takes along, and recording what it sold, as it was sold, once. */
 
+const MINUTE_MS = 60_000;
 const OLDEST_SALE_MS = 7 * 24 * 60 * 60_000;
 const CANCELLED = 'Cancelled at the counter.';
 const ORDER_FIRST = 'The order this payment is for hasn’t been sent yet. Send the order first.';
@@ -73,9 +77,9 @@ function saleTime(at: string, sentAt: string, now: Date): Date {
 }
 
 /** Records a sale once: the same one again gives back what the first one made. An `OrderingError` is for staff to sort out. */
-export function recordSale(restaurant: Restaurant, { sale, sentAt }: Pick<OfflineSend, 'sale' | 'sentAt'>, isOwner: boolean, now: Date): Promise<SentSale> {
+export function recordSale(restaurant: Restaurant, { sale, sentAt, discountByStaff }: Pick<OfflineSend, 'sale' | 'sentAt' | 'discountByStaff'>, isOwner: boolean, now: Date): Promise<SentSale> {
   const soldAt = saleTime(sale.at, sentAt, now);
-  return sale.kind === 'order' ? recordOrder(restaurant, sale, soldAt, now) : recordPayment(restaurant, sale, isOwner, soldAt, now);
+  return sale.kind === 'order' ? recordOrder(restaurant, sale, soldAt, now) : recordPayment(restaurant, sale, isOwner && !discountByStaff, soldAt, now);
 }
 
 async function recordOrder(restaurant: Restaurant, sale: OfflineOrder, soldAt: Date, now: Date): Promise<SentOrder> {
@@ -106,11 +110,22 @@ function asSentAgain(restaurant: Restaurant, order: Order, sale: OfflineOrder, s
 
 async function placeSold(restaurant: Restaurant, sale: OfflineOrder, soldAt: Date, now: Date): Promise<Order> {
   const [ordering, menu, promos] = await Promise.all([getOrderingRepository().get(restaurant.id), getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id)]);
-  const order = soldOrder(restaurant, sale, pricesDiffer(sale.lines, menu, promos), soldAt, now);
+  const differs = pricesDiffer(sale.lines, menu, promos.filter((promo) => wasOn(promo, soldAt, timeZoneOf(restaurant))));
+  const order = soldOrder(restaurant, sale, differs, soldAt, now);
   const outcome = await getOrdersRepository().place({ order, secretHash: hashSecret(sale.secret), startNumber: ordering.startNumber, maxWaiting: null }, now);
   if (!outcome.ok) throw new OrderingError(outcome.refusal.message);
   logger.info('orders.offline_placed', { orderId: outcome.order.id, lines: order.lines.length, minutesLate: Math.round((now.getTime() - soldAt.getTime()) / 60_000), again: outcome.order.id !== order.id });
   return outcome.order;
+}
+
+/**
+ * Whether a promo was on when a sale was made, by the restaurant's clock. The device's menu may be a few seconds behind,
+ * so a minute earlier will do. One that was paused since then counts: we can't tell when it was.
+ */
+function wasOn(promo: Promo, soldAt: Date, timeZone: string): boolean {
+  const at = soldAt.toISOString();
+  if (promo.createdAt > at || (promo.paused && promo.updatedAt <= at)) return false;
+  return [0, MINUTE_MS].some((earlier) => scheduleState(promo, localClock(new Date(soldAt.getTime() - earlier), timeZone)).state === 'playing');
 }
 
 /** The order with its prices as they were sold: never refused for what is sold out, hidden or changed since. */
@@ -122,9 +137,9 @@ function soldOrder(restaurant: Restaurant, sale: OfflineOrder, differs: boolean,
   const lines = sale.lines.map((line, index) => ({ id: `${id}:${index + 1}`, ...line, note: keepsWords ? line.note : '', state: 'waiting' as const, startedAt: null, doneAt: null }));
   const draft = {
     ...draftOrder(id, restaurant, { source: 'counter', sourceId: 'counter', service, table, pickupName: keepsWords ? sale.pickupName : '', lines, totalPaise, payFirst: false, test: false }, soldAt),
-    offline: { ref: sale.ref, pricesDiffer: differs },
+    offline: { ref: sale.ref, pricesDiffer: differs, receivedAt: now.toISOString(), ...(sale.cancelled ? { told: sale.told } : {}) },
   };
-  if (sale.cancelled) return { ...draft, state: 'cancelled', reason: CANCELLED, endedAt: draft.placedAt };
+  if (sale.cancelled) return { ...draft, state: 'cancelled', reason: CANCELLED, endedAt: endOf(restaurant, soldAt, now) };
   return arriving(restaurant, draft, sale.told, soldAt, now);
 }
 
@@ -135,11 +150,13 @@ function arriving<O extends Omit<Order, 'number'>>(restaurant: Restaurant, order
   return canStillCook(soldAt, now) ? { ...order, state: 'placed', reason: null, endedAt: null, queuedAt: at, updatedAt: at } : { ...served(restaurant, order, soldAt, now), servedUntold: true };
 }
 
-/** Served when it was sold. One from an earlier ordering day ends as it arrives, so it stays under what is still to pay. */
-function served<O extends Omit<Order, 'number'>>(restaurant: Restaurant, order: O, soldAt: Date, now: Date): O {
+/** It ended when it was sold. One from an earlier ordering day ends as it arrives, so the owner sees it and it can still be paid. */
+function endOf(restaurant: Restaurant, soldAt: Date, now: Date): string {
   const dayOf = (at: Date): string => businessDay(at, timeZoneOf(restaurant));
-  return { ...asServed(order, soldAt.toISOString()), endedAt: (dayOf(soldAt) === dayOf(now) ? soldAt : now).toISOString() };
+  return (dayOf(soldAt) === dayOf(now) ? soldAt : now).toISOString();
 }
+
+const served = <O extends Omit<Order, 'number'>>(restaurant: Restaurant, order: O, soldAt: Date, now: Date): O => ({ ...asServed(order, soldAt.toISOString()), endedAt: endOf(restaurant, soldAt, now) });
 
 async function recordPayment(restaurant: Restaurant, sale: OfflinePayment, isOwner: boolean, takenAt: Date, now: Date): Promise<SentPayment> {
   const { key, ref, seenTotalPaise, discount, payments, told } = sale;
@@ -147,7 +164,7 @@ async function recordPayment(restaurant: Restaurant, sale: OfflinePayment, isOwn
   const bill = await takePayment(restaurant, { key, orderIds, leftOutIds: [], seenTotalPaise, discount, payments }, isOwner, now, { at: takenAt, slip: ref, told }).catch((error: unknown) => refusedPayment(restaurant, error));
   // The live page may have taken this payment already, and sent the order to the kitchen: staff told them by hand since, so it isn't cooked twice.
   const isCookedAlready = (order: Order): boolean => told && order.payFirst && order.state === 'placed' && order.payment?.billId === bill.id;
-  const asPaid = (order: Order): Order => withReference(isCookedAlready(order) ? asServed(order, takenAt.toISOString()) : order, bill, ref);
+  const asPaid = (order: Order): Order => withReference(isCookedAlready(order) ? asServed(order, bill.createdAt) : order, bill, ref);
   // Read afterwards, so a payment that is sent again says the same.
   const paid = await getOrdersRepository().change(restaurant.id, orderIds, asPaid, now);
   return { billId: bill.id, number: bill.number, servedUntold: told ? [] : paid.filter(({ after }) => after.servedUntold).map(({ after }) => after.number) };

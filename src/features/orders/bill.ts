@@ -55,6 +55,10 @@ export const billSchema = z.object({
   totalPaise: paise,
   /** The payment was taken without internet: the reference on the paper the guest got. */
   slip: slipRefSchema.optional(),
+  /** When that payment reached us: `createdAt` is when the device says it was taken. */
+  receivedAt: z.string().optional(),
+  /** One of its orders was sold without internet with a name or price that wasn't the menu's then. */
+  pricesDiffer: z.boolean().optional(),
 });
 export type Bill = z.infer<typeof billSchema>;
 

@@ -40,11 +40,14 @@ export async function takePayment(restaurant: Restaurant, request: PayRequest, i
       settle: (held) => {
         // Asked only for a new payment: one that is already in gives back its bill, whoever sends it again.
         if (request.discount && !isOwner && !staffDiscounts) throw new OrderingError(NO_DISCOUNT, { kind: 'discount' });
-        const parts = { billId, restaurantId: restaurant.id, restaurant: { ...details, name: restaurant.name }, businessDay: businessDay(offline?.at ?? now, zoneOf(restaurant)), now };
+        const isPaidFor = (order: Order): boolean => request.orderIds.includes(order.id);
+        // A payment is never dated before its orders were placed, whatever the device says.
+        const takenAt = offline ? new Date(Math.max(offline.at.getTime(), ...held.filter(isPaidFor).map((order) => Date.parse(order.placedAt)))) : now;
+        const parts = { billId, restaurantId: restaurant.id, restaurant: { ...details, name: restaurant.name }, businessDay: businessDay(takenAt, zoneOf(restaurant)), now };
         if (!offline) return settle(request, held, parts);
-        const orders = held.map((order) => (request.orderIds.includes(order.id) ? asPaidOffline(order, { takenAt: offline.at, told: offline.told, now }) : order));
+        const orders = held.map((order) => (isPaidFor(order) ? asPaidOffline(order, { takenAt, told: offline.told, now }) : order));
         // Staff couldn't see what else came in for the table, so all of it is left out.
-        return settle({ ...request, leftOutIds: held.map((order) => order.id) }, orders, { ...parts, takenAt: offline.at, slip: offline.slip });
+        return settle({ ...request, leftOutIds: held.map((order) => order.id) }, orders, { ...parts, takenAt, slip: offline.slip });
       },
     },
     now,
@@ -84,7 +87,7 @@ export async function loadBills(restaurant: Restaurant, asked: string | null, no
     day,
     today,
     takings: takingsOf(payments),
-    bills: bills.map(({ id, number, table, totalPaise, createdAt, orderNumbers, slip }) => ({
+    bills: bills.map(({ id, number, table, totalPaise, createdAt, orderNumbers, slip, receivedAt, pricesDiffer }) => ({
       billId: id,
       number,
       table,
@@ -92,6 +95,8 @@ export async function loadBills(restaurant: Restaurant, asked: string | null, no
       totalPaise,
       createdAt,
       slip,
+      receivedAt,
+      pricesDiffer,
       methods: [...new Set(payments.filter((payment) => payment.billId === id && payment.kind === 'payment').map((payment) => payment.method))],
       refundedPaise: payments.filter((payment) => payment.billId === id && payment.kind === 'refund').reduce((sum, payment) => sum + payment.paise, 0),
     })),

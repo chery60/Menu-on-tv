@@ -98,6 +98,8 @@ export const offlineSendSchema = z.object({
   restaurantId: id,
   /** The time as it sends this, by the same clock as the sale's `at`, set anew for each try. */
   sentAt: deviceTime,
+  /** Staff gave this payment's discount, and no owner has tapped "Try again" for it here. It is refused as theirs, also while an owner is signed in. */
+  discountByStaff: z.boolean().optional(),
   sale: offlineSaleSchema,
 });
 export type OfflineSend = z.infer<typeof offlineSendSchema>;

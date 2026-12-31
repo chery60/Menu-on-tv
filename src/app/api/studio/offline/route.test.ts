@@ -5,6 +5,7 @@ import { placeCounterOrder } from '@/features/orders/counter';
 import { offlineSnapshotSchema, SERVER_TIME_HEADER, type OfflineOrder, type OfflinePayment, type OfflineSale, type OfflineSnapshot, type SaleRefusal, type SentOrder, type SentPayment } from '@/features/orders/offline-contract';
 import type { OrdersRepository } from '@/features/orders/orders-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
+import { unpaidTabs } from '@/features/orders/components/studio/order-groups';
 import { billRows, billSlip } from '@/features/orders/print/slip';
 import type { Order } from '@/features/orders/schema';
 import { loadOrdersToday } from '@/features/orders/studio';
@@ -29,6 +30,7 @@ const { GET, POST } = await import('./route');
 
 const HOUR = 60;
 const DAY = 24 * HOUR;
+const NAMES: Readonly<Record<string, string>> = { dosa: 'Masala dosa', idli: 'Idli', biryani: 'Biryani', chai: 'Chai', lassi: 'Lassi' };
 const FROM_OUR_PAGE = { 'sec-fetch-site': 'same-origin', origin: 'http://localhost:3000' };
 
 interface Answer<T> {
@@ -50,7 +52,7 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
   const ref = (): string => `KTP-${(refs += 1)}`;
 
   const sale = (wanted: string, { minutesAgo = 0, table = null, ...change }: { minutesAgo?: number; table?: number | null } & Partial<Omit<OfflineOrder, 'table'>> = {}): OfflineOrder => {
-    const lines = dishes(...wanted.split(', ')).map((line) => ({ ...line, categoryId: 'mains', name: `The ${line.itemId}`, nameHi: '', diet: 'veg' as const, paise: PRICES[line.itemId] }));
+    const lines = dishes(...wanted.split(', ')).map((line) => ({ ...line, categoryId: 'mains', name: NAMES[line.itemId], nameHi: '', diet: 'veg' as const, paise: PRICES[line.itemId] }));
     const place = table === null ? { service: 'takeaway' as const, table: null } : { service: 'dine-in' as const, table: { id: cafe.tables[table].id, name: cafe.tables[table].name } };
     return { kind: 'order', secret: generateToken(), ref: ref(), at: deviceTime(minutesAgo), ...place, pickupName: '', lines, totalPaise: lines.reduce((sum, line) => sum + line.paise * line.quantity, 0), told: true, ...change };
   };
@@ -140,6 +142,63 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(await differs()).toBe(false);
       await setPrice(cafe, 'chai', 3_500);
       expect(await differs()).toBe(true);
+    });
+
+    it('is marked for the owner when a cheap dish’s line carries another dish’s name', async () => {
+      const [chai] = sale('chai').lines;
+      const { data } = await send(sale('chai', { lines: [{ ...chai, name: 'Biryani' }] }));
+      expect(await stored(data.orderId)).toMatchObject({ totalPaise: 3_000, offline: { pricesDiffer: true } });
+    });
+
+    describe('sold at a deal’s price', () => {
+      const lunch = { template: 'combo', dishes: [{ itemId: 'dosa', size: '' }, { itemId: 'chai', size: '' }], dealPaise: 13_000, headline: 'Lunch combo', daypart: { from: 12 * 60, to: 14 * 60, days: [0, 1, 2, 3, 4, 5, 6] } };
+      const deal = async (minutesAgo: number): Promise<boolean | undefined> => {
+        const [promo] = await getPromosRepository().list(cafe.id);
+        const [dosa, chai] = sale('dosa, chai').lines;
+        const at = (line: typeof dosa, paise: number) => ({ ...line, paise, deal: { id: promo.id, name: promo.headline, menuPaise: line.paise } });
+        return (await stored((await send(sale('dosa', { lines: [at(dosa, 10_400), at(chai, 2_600)], totalPaise: 13_000, minutesAgo }))).data.orderId)).offline?.pricesDiffer;
+      };
+      beforeEach(async () => {
+        await getPromosRepository().create(cafe.id, promoInputSchema.parse(lunch), new Date());
+      });
+
+      it('is marked when the deal wasn’t on at the time of the sale, by the restaurant’s clock', async () => {
+        // Made at 1 pm. Now 3:30 pm.
+        pass(150);
+        expect(await deal(120)).toBe(false);
+        expect(await deal(60)).toBe(true);
+        // The counter's menu may be a few seconds behind the clock when the deal ends.
+        expect(await deal(90)).toBe(false);
+      });
+
+      it('is marked when the deal was made after the sale, or paused before it', async () => {
+        pass(30);
+        expect(await deal(45)).toBe(true);
+        const [promo] = await getPromosRepository().list(cafe.id);
+        await getPromosRepository().setPaused(cafe.id, promo.id, true, new Date());
+        expect(await deal(10)).toBe(false);
+        pass(10);
+        expect(await deal(5)).toBe(true);
+      });
+    });
+
+    it('says when it reached us, and a second try doesn’t move that', async () => {
+      const made = sale('dosa', { minutesAgo: 3 * HOUR });
+      const { data } = await send(made);
+      const receivedAt = new Date().toISOString();
+      pass(10);
+      await send(made);
+      expect(await stored(data.orderId)).toMatchObject({ placedAt: made.at, offline: { receivedAt } });
+      expect((await today()).done).toMatchObject([{ offline: { ref: made.ref, receivedAt } }]);
+    });
+
+    it('shows its price notice in every list: open, still to pay, and finished today', async () => {
+      const marked = async (told: boolean): Promise<string> => (await send(sale('dosa', { told, lines: sale('dosa').lines.map((line) => ({ ...line, paise: 1_000 })), totalPaise: 1_000 }))).data.orderId;
+      const [open, served] = [await marked(false), await marked(true)];
+      const orders = await today();
+      expect(orders.open).toMatchObject([{ orderId: open, offline: { pricesDiffer: true } }]);
+      expect(orders.done).toMatchObject([{ orderId: served, offline: { pricesDiffer: true } }]);
+      expect(unpaidTabs(orders).flatMap((tab) => tab.orders.map((order) => order.offline?.pricesDiffer))).toEqual([true, true]);
     });
 
     it('rings in the kitchen as new when nobody told it, and it was sold at most 2 hours ago', async () => {
@@ -253,6 +312,16 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(await send(payment([{ secret: made.secret }], 12_000))).toMatchObject({ status: 409, refusal: { kind: 'cancelled', orderNumber: sent.data.number } });
     });
 
+    it.each([true, false])('cancelled on the device on an earlier day is among today’s, and says whether the kitchen had been told (%s)', async (told) => {
+      setClock('2026-12-30T04:30:00.000Z'); // 10 am the next day
+      const made = sale('dosa', { told, cancelled: true, minutesAgo: 20 * HOUR });
+      const { data } = await send(made);
+      pass(1);
+      await send(made);
+      expect((await today()).done).toMatchObject([{ orderId: data.orderId, state: 'cancelled', placedAt: made.at, offline: { told, receivedAt: '2026-12-30T04:30:00.000Z' } }]);
+      expect(await today()).toMatchObject({ completedCount: 0, completedPaise: 0 });
+    });
+
     it('sold at 3:55 am and sent at 4:10 counts in the day before, and can still be paid at 11 am', async () => {
       setClock('2026-12-29T22:40:00.000Z'); // 4:10 am in Bengaluru on the 30th
       const made = sale('dosa', { minutesAgo: 15 });
@@ -314,6 +383,39 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect((await snapshot()).unpaid).toMatchObject([{ totalPaise: 6_000 }]);
     });
 
+    it('keeps the price notice and when it reached us on its bill, however late it is sent', async () => {
+      const made = sale('dosa', { minutesAgo: 3 * HOUR, lines: sale('dosa').lines.map((line) => ({ ...line, paise: 1_000 })), totalPaise: 1_000 });
+      await send(made);
+      const paid = payment([{ secret: made.secret }], 1_000, { minutesAgo: 170 });
+      const { data } = await send(paid);
+      const receivedAt = new Date().toISOString();
+      pass(10);
+      await send(paid);
+      expect(await bills()).toMatchObject([{ createdAt: paid.at, receivedAt, pricesDiffer: true }]);
+      expect((await loadBill(cafe.restaurant, data.billId))?.bill).toMatchObject({ receivedAt, pricesDiffer: true });
+    });
+
+    it('taken on the live page for an order sold in a cut keeps the price notice, and a live order’s bill has neither', async () => {
+      const cheap = await send(sale('dosa', { lines: sale('dosa').lines.map((line) => ({ ...line, paise: 1_000 })), totalPaise: 1_000 }));
+      const pay = (orderId: string, paise: number) => takePayment(cafe.restaurant, { key: orderId, orderIds: [orderId], leftOutIds: [], seenTotalPaise: paise, discount: null, payments: [{ method: 'cash', paise }] }, true, new Date());
+      const marked = await pay(cheap.data.orderId, 1_000);
+      const plain = await pay((await live('dosa')).id, 12_000);
+      expect(marked).toMatchObject({ pricesDiffer: true });
+      expect(marked).not.toHaveProperty('receivedAt');
+      for (const field of ['pricesDiffer', 'receivedAt']) expect(plain).not.toHaveProperty(field);
+    });
+
+    it('is never dated before its orders were placed, nor on an earlier day', async () => {
+      setClock('2026-12-29T22:45:00.000Z'); // 4:15 am in Bengaluru on the 30th
+      const order = await live('dosa');
+      const later = sale('chai');
+      await send(later);
+      pass(5);
+      for (const [named, paise] of [[{ orderId: order.id }, 12_000], [{ secret: later.secret }, 3_000]] as const) expect((await send(payment([named], paise, { minutesAgo: 60 }))).status).toBe(200);
+      expect((await bills()).map((bill) => bill.createdAt)).toEqual([order.placedAt, later.at]);
+      expect((await stored(order.id)).paidAt).toBe(order.placedAt);
+    });
+
     it('can’t come before its order', async () => {
       expect(await send(payment([{ secret: generateToken() }], 12_000))).toMatchObject({ status: 409, error: expect.stringContaining('Send the order first'), refusal: { kind: 'order-first' } });
       expect(await bills()).toEqual([]);
@@ -349,6 +451,19 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(first.status).toBe(200);
       await changeOrdering(cafe, { staffDiscounts: false });
       expect(await send(made)).toEqual(first);
+    });
+
+    it('with a discount staff gave waits for an owner to allow it, though an owner is signed in, unless staff may', async () => {
+      const [one, two] = [await live('dosa'), await live('dosa')];
+      const discounted = ({ id }: Order) => payment([{ orderId: id }], 12_000, { discount: { kind: 'percent', value: 10, reason: 'Friend' }, payments: [{ method: 'cash', paise: 10_800 }] });
+      const [held, allowed] = [discounted(one), discounted(two)];
+      expect(await send(held, { discountByStaff: true })).toMatchObject({ status: 409, refusal: { kind: 'discount' } });
+      expect(await bills()).toEqual([]);
+      const first = await send(held, { discountByStaff: false });
+      expect(first.status).toBe(200);
+      expect(await send(held, { discountByStaff: true })).toEqual(first);
+      await changeOrdering(cafe, { staffDiscounts: true });
+      expect((await send(allowed, { discountByStaff: true })).status).toBe(200);
     });
 
     it('taken in the evening and sent the next morning is on the evening’s day', async () => {

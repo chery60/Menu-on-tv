@@ -69,15 +69,16 @@ export function priceCart(menu: Menu, cart: PlaceOrderInput['lines'], clock: Loc
   return { ok: true, lines: priced, totalPaise };
 }
 
-/** Whether dishes sold earlier would cost anything else by the menu and the same deals as they are now (MT-115). */
-export function pricesDiffer(sold: readonly Pick<OrderLine, 'itemId' | 'size' | 'quantity' | 'paise' | 'deal'>[], menu: Menu, promos: readonly Promo[]): boolean {
+/** Whether dishes sold earlier have another name on the menu as it is now, or would cost anything else by it and the same deals (MT-115). `promos` are the ones that count. */
+export function pricesDiffer(sold: readonly Pick<OrderLine, 'itemId' | 'name' | 'size' | 'quantity' | 'paise' | 'deal'>[], menu: Menu, promos: readonly Promo[]): boolean {
   const now = sold.map(({ itemId, size, quantity }) => {
-    const prices = findItem(menu, itemId)?.item.prices ?? [];
-    return { itemId, size, quantity, paise: (size === '' && prices.length === 1 ? prices[0] : prices.find((price) => price.label === size))?.paise ?? null };
+    const item = findItem(menu, itemId)?.item;
+    const prices = item?.prices ?? [];
+    return { itemId, name: item?.name, size, quantity, paise: (size === '' && prices.length === 1 ? prices[0] : prices.find((price) => price.label === size))?.paise ?? null };
   });
   const deals = promos.filter((promo) => sold.some((line) => line.deal?.id === promo.id)).flatMap((promo) => dealOf(promo, menu));
   const total = applyDeals(now.map((line) => ({ ...line, paise: line.paise ?? 0 })), deals)
     .flat()
     .reduce((sum, part) => sum + part.paise * part.quantity, 0);
-  return sold.some((line, index) => (line.deal?.menuPaise ?? line.paise) !== now[index].paise) || sold.reduce((sum, line) => sum + line.paise * line.quantity, 0) !== total;
+  return sold.some((line, index) => line.name !== now[index].name || (line.deal?.menuPaise ?? line.paise) !== now[index].paise) || sold.reduce((sum, line) => sum + line.paise * line.quantity, 0) !== total;
 }

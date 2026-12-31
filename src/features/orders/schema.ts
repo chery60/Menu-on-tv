@@ -97,8 +97,19 @@ export const orderSchema = z.object({
   updatedAt: time,
   /** The last few changes staff sent to it, so one that is sent again is made once. */
   changeKeys: z.array(z.string()).optional(),
-  /** Taken without internet (MT-115): its reference on paper, and whether a price differed from the menu's when it reached us. */
-  offline: z.object({ ref: slipRefSchema, pricesDiffer: z.boolean() }).optional(),
+  /** Taken without internet (MT-115). */
+  offline: z
+    .object({
+      /** Its reference on paper. */
+      ref: slipRefSchema,
+      /** A dish's name or price wasn't the menu's, or its deal wasn't on when it was sold. */
+      pricesDiffer: z.boolean(),
+      /** When it reached us: the device says when it was sold. Not set for one the live page had sent before. */
+      receivedAt: time.optional(),
+      /** Only for one that was cancelled on the device: whether the kitchen had been told by then. */
+      told: z.boolean().optional(),
+    })
+    .optional(),
   /** Sold or paid for without internet too long ago for the kitchen to start on it, and nobody said the kitchen was told. */
   servedUntold: z.boolean().optional(),
 });

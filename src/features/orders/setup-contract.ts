@@ -1,6 +1,6 @@
 import type { BillDetails } from './bill';
 import type { ActionState } from '@/app/studio/action-state';
-import type { KitchenMove, OrderService, OrderSource, OrderState } from './schema';
+import type { KitchenMove, Order, OrderService, OrderSource, OrderState } from './schema';
 
 /**
  * What the owner app's Orders page reads and calls (MT-110). Types only.
@@ -101,8 +101,8 @@ export interface OrderRow {
   readonly totalPaise: number;
   /** Completed today. An older one would count as today's sale when it was completed again. */
   readonly canReopen: boolean;
-  /** Taken without internet: its reference on paper, like KTP-2, and whether a price differed from the menu's when it reached us. */
-  readonly offline?: { readonly ref: string; readonly pricesDiffer: boolean };
+  /** Taken without internet: its reference on paper is like KTP-2. The rest is explained in `orderSchema`. */
+  readonly offline?: Order['offline'];
   /** "2 × Masala dosa (Large)", with the note when there is one. */
   readonly dishes: readonly { readonly text: string; readonly note: string; readonly unavailable: boolean }[];
 }

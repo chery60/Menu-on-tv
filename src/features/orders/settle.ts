@@ -97,7 +97,8 @@ export function settle(request: PayRequest, held: readonly Order[], { billId, re
       subtotalPaise,
       discount: request.discount ? { paise: off, percent: request.discount.kind === 'percent' ? request.discount.value : null, reason: request.discount.reason } : null,
       totalPaise,
-      ...(slip ? { slip } : {}),
+      ...(slip ? { slip, receivedAt: now.toISOString() } : {}),
+      ...(orders.some((order) => order.offline?.pricesDiffer) ? { pricesDiffer: true } : {}),
     },
     payments: request.payments.map(({ method, paise }, index) => ({ id: `${billId}:${index + 1}`, restaurantId, billId, kind: 'payment', method, paise, businessDay, key: `${request.key}:${index + 1}`, at })),
     orders: orders.map((order, index) => ({

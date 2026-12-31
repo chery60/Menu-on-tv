@@ -17,6 +17,10 @@ export interface BillRow {
   readonly refundedPaise: number;
   /** Taken without internet: its reference on paper, like KTP-2. */
   readonly slip?: string;
+  /** When a payment taken without internet reached us. `createdAt` is when it was taken. */
+  readonly receivedAt?: string;
+  /** A dish on it was sold without internet with a name or price that wasn't the menu's then. */
+  readonly pricesDiffer?: boolean;
 }
 
 export interface BillsPage {
