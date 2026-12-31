@@ -162,8 +162,22 @@ export interface ShiftRow {
   readonly startedBy: Who;
   /** A later shift has started, so nothing more is added to this one. With `counted` null, nobody ever counted it. */
   readonly isOver: boolean;
+  /** Set when nobody counted it and a later one started over it. */
+  readonly passedOver: PassedOver | null;
   /** Null until it is counted: there is nothing to say about its cash before that. */
   readonly counted: { readonly endedAt: string; readonly by: Who; readonly expectedPaise: number; readonly countedPaise: number; readonly latePaise: number } | null;
+}
+
+/** A fact, never a result: nobody counted, so nothing here is short or extra. */
+export interface PassedOver {
+  /** When the next shift started, by whom, and with how much in the drawer. */
+  readonly at: string;
+  readonly by: Who;
+  readonly nextStartPaise: number;
+  /** What this drawer should have held at that moment, frozen then. Null when it couldn't be worked out. */
+  readonly expectedPaise: number | null;
+  /** As in `ShiftResult`: cash from this shift that reached us later. It isn't in `expectedPaise`. */
+  readonly latePaise: number;
 }
 
 /* ---- Actions ---- */

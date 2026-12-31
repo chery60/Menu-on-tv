@@ -1,5 +1,5 @@
 import type { DoneBy } from '@/features/orders/done-by';
-import type { NewEntry, Shift } from './schema';
+import type { FrozenRecord, NewEntry, Shift } from './schema';
 
 /** Storage boundary for shifts and the cash in the drawer (MT-118, ADR-017). Both are only ever added to. */
 
@@ -10,6 +10,8 @@ export interface NewShift {
   readonly at: string;
   readonly key: string;
   readonly by: DoneBy;
+  /** What the shift it starts over should have held. */
+  readonly passedOver: FrozenRecord | null;
 }
 
 export type Addition = NewShift | (NewEntry & { readonly shiftId: string });
