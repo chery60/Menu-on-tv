@@ -23,11 +23,10 @@ const widthOf = ({ number }: ReadyNumber): number => String(number).length * DIG
 const widthOfAll = (numbers: readonly ReadyNumber[]): number => numbers.reduce((sum, number) => sum + widthOf(number), 0);
 const isNew = ({ readyAt }: ReadyNumber, now: number): boolean => now - readyAt < NEW_MS;
 
-/** In as few groups as fit, in order. A new number is in every group while it stands out, so nobody misses it. */
-export function groupsOf(numbers: readonly ReadyNumber[], room: number, now: number): readonly (readonly ReadyNumber[])[] {
-  if (widthOfAll(numbers) <= room) return [numbers];
-  const widest = Math.max(...numbers.map(widthOf));
-  const pinned = numbers.filter((number, index) => isNew(number, now) && widthOfAll(numbers.slice(0, index + 1)) + widest <= room);
+const turnOf = (round: number, groups: number): number => Math.max(SHORTEST_TURN_MS, Math.min(LONGEST_TURN_MS, Math.floor(round / groups)));
+
+/** `pinned` in every group, then as many of the others as fit. */
+function pack(numbers: readonly ReadyNumber[], pinned: readonly ReadyNumber[], room: number): readonly (readonly ReadyNumber[])[] {
   const left = room - widthOfAll(pinned);
   const groups: ReadyNumber[][] = [];
   let used = Infinity;
@@ -40,6 +39,20 @@ export function groupsOf(numbers: readonly ReadyNumber[], room: number, now: num
     used += widthOf(number);
   }
   return groups;
+}
+
+/**
+ * In as few groups as fit, in order. A new number is in every group while it stands out, so nobody misses it,
+ * when the others can all come round beside it before it stops. When too many are up for that, all take turns alike.
+ */
+export function groupsOf(numbers: readonly ReadyNumber[], room: number, now: number): { readonly groups: readonly (readonly ReadyNumber[])[]; readonly turn: number } {
+  if (widthOfAll(numbers) <= room) return { groups: [numbers], turn: LONGEST_TURN_MS };
+  const widest = Math.max(...numbers.map(widthOf));
+  const pinned = numbers.filter((number, index) => isNew(number, now) && widthOfAll(numbers.slice(0, index + 1)) + widest <= room);
+  const beside = pack(numbers, pinned, room);
+  if (pinned.length > 0 && beside.length * SHORTEST_TURN_MS <= NEW_MS) return { groups: beside, turn: turnOf(NEW_MS, beside.length) };
+  const groups = pack(numbers, [], room);
+  return { groups, turn: turnOf(ROUND_MS, groups.length) };
 }
 
 export interface Strip {
@@ -55,8 +68,7 @@ export interface Strip {
 
 /** `now` is this TV's own clock; `sharedNow` is the corrected one, so TVs side by side take turns together. */
 export function stripAt({ numbers, waitMinutes }: Pick<Pickup, 'numbers' | 'waitMinutes'>, room: number, waitWidth: number, now: number, sharedNow = now): Strip {
-  const groups = groupsOf(numbers, room, now);
-  const turn = Math.max(SHORTEST_TURN_MS, Math.min(LONGEST_TURN_MS, Math.floor(ROUND_MS / groups.length)));
+  const { groups, turn } = groupsOf(numbers, room, now);
   const index = Math.floor(sharedNow / turn) % groups.length;
   const ends = [...numbers.filter((number) => isNew(number, now)).map(({ readyAt }) => readyAt + NEW_MS), ...(groups.length > 1 ? [now + turn - (sharedNow % turn)] : [])];
   return {
