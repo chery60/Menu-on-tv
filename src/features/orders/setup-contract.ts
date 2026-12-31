@@ -1,6 +1,7 @@
 import type { BillDetails } from './bill';
 import type { ActionState } from '@/app/studio/action-state';
 import type { KitchenMove, Order, OrderService, OrderSource, OrderState } from './schema';
+import type { Upi } from './upi';
 
 /**
  * What the owner app's Orders page reads and calls (MT-110). Types only.
@@ -79,6 +80,8 @@ export interface OrderingSetup {
   readonly testOrderDone: boolean;
   readonly bill: BillDetails;
   readonly staffDiscounts: boolean;
+  /** Null until an owner sets it. The setup form is for owners; the payment sheet needs it for staff too, for `upiLink`. */
+  readonly upi: Upi | null;
 }
 
 export interface OrderRow {

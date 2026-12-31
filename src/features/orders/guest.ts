@@ -10,7 +10,7 @@ import { sharedRead } from '@/lib/shared-read';
 import { displaysOn } from './board';
 import type { GuestMenu, GuestOrder } from './contract';
 import { businessDay } from './day';
-import { closedMessage, guestMenu, guestOrder, readService, sourceIdOf, type GuestSource } from './guest-view';
+import { canPayByUpi, closedMessage, guestMenu, guestOrder, readService, sourceIdOf, type GuestSource } from './guest-view';
 import { cancelByGuest } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
 import type { PlaceOutcome, PlaceRequest } from './orders-repository';
@@ -120,6 +120,7 @@ interface OwnOrder {
 
 type ReadRestaurant = (restaurantId: string) => Promise<Restaurant | null>;
 type ReadOpen = (restaurantId: string) => Promise<readonly Order[]>;
+type ReadOrdering = (restaurantId: string) => Promise<Ordering>;
 
 const readRestaurant: ReadRestaurant = (restaurantId) => getAccountsRepository().restaurant(restaurantId);
 
@@ -136,10 +137,12 @@ async function findOwnOrder(secret: string, now: Date, restaurantOf = readRestau
 }
 
 const readOpen = (now: Date): ReadOpen => (restaurantId) => getOrdersRepository().open(restaurantId, now);
+const readOrdering: ReadOrdering = (restaurantId) => getOrderingRepository().get(restaurantId);
 
-async function toGuestOrder({ order, restaurant }: Pick<OwnOrder, 'order' | 'restaurant'>, openOf: ReadOpen): Promise<GuestOrder> {
-  const open = order.state === 'placed' ? await openOf(restaurant.id) : [];
-  return guestOrder(restaurant.name, order, open, pushPublicKey());
+/** Asks only for what this order's page shows. */
+async function toGuestOrder({ order, restaurant }: Pick<OwnOrder, 'order' | 'restaurant'>, openOf: ReadOpen, orderingOf = readOrdering): Promise<GuestOrder> {
+  const [open, ordering] = await Promise.all([order.state === 'placed' ? openOf(restaurant.id) : [], canPayByUpi(order) ? orderingOf(restaurant.id) : null]);
+  return guestOrder(restaurant.name, order, open, pushPublicKey(), ordering && { upi: ordering.upi, timeZone: timeZoneOf(restaurant) });
 }
 
 export async function loadGuestOrder(secret: string, now: Date): Promise<GuestOrder | null> {
@@ -154,7 +157,9 @@ const SHARE_MS = 1_000;
 export async function guestOrderVersion(secret: string, now: Date): Promise<string | null> {
   const own = await findOwnOrder(secret, now, (id) => sharedRead(`restaurant/${id}`, SHARE_MS, () => readRestaurant(id)));
   if (!own) return null;
-  return (await toGuestOrder(own, (id) => sharedRead(`open-orders/${id}`, SHARE_MS, () => readOpen(now)(id)))).version;
+  const openOf: ReadOpen = (id) => sharedRead(`open-orders/${id}`, SHARE_MS, () => readOpen(now)(id));
+  const orderingOf: ReadOrdering = (id) => sharedRead(`ordering/${id}`, SHARE_MS, () => readOrdering(id));
+  return (await toGuestOrder(own, openOf, orderingOf)).version;
 }
 
 export async function cancelGuestOrder(secret: string, now: Date): Promise<GuestOrder | null> {

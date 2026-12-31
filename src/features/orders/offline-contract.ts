@@ -180,6 +180,11 @@ export const offlineSnapshotSchema = z.object({
   unpaid: z.array(unpaidOrderSchema),
   /** What the owner puts on every bill. */
   bill: billDetailsSchema,
+  /**
+   * The owner's UPI ID, for the QR code on the sheet and on slips (MT-93). Not set when there is none, or in a copy from
+   * before 2027. One this version can't read is as good as none: it never costs the device its menu.
+   */
+  upi: z.object({ id: z.string(), name: z.string() }).optional().catch(undefined),
   /** This person may give a discount. */
   canDiscount: z.boolean(),
   isOwner: z.boolean(),

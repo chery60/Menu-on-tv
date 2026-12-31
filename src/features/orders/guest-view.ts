@@ -4,12 +4,14 @@ import { todaysSpecial } from '@/features/menu/edit';
 import type { Menu } from '@/features/menu/schema';
 import type { LocalClock } from '@/lib/local-date';
 import type { Deal } from './deals';
-import type { GuestMenu, GuestOrder, GuestTable, OrderRefusal } from './contract';
+import type { GuestMenu, GuestOrder, GuestTable, GuestUpi, OrderRefusal } from './contract';
 import { capRefusal, waitingFor } from './day';
 import { isAwaitingPayment, refundPaise } from './lifecycle';
 import { isOver, type Order, type OrderService, type PlaceOrderInput } from './schema';
 import { dealsServed, servedNow } from './served';
+import { isUnpaid } from './settle';
 import type { Device, Ordering, Place } from './settings';
+import { upiAmount, upiLink, type Upi } from './upi';
 
 /** What a guest's phone and a kiosk see: the menu they can order from, and their own order. Pure. */
 
@@ -110,7 +112,21 @@ function ordersAhead(order: Order, open: readonly Order[]): number | null {
   return open.filter((other) => isInKitchen(other) && isBefore(other)).length;
 }
 
-export function guestOrder(restaurant: string, order: Order, open: readonly Order[], pushKey: string | null): GuestOrder {
+/** Asked for money once the kitchen has started it, or at once when it is paid for first. Before that the guest can still cancel. */
+export const canPayByUpi = (order: Order): boolean => isUnpaid(order) && order.totalPaise > 0 && (isAwaitingPayment(order) || order.state !== 'placed');
+
+function guestUpi(order: Order, { upi, timeZone }: PayTo): GuestUpi | null {
+  const link = upi && canPayByUpi(order) ? upiLink({ upi, orders: [order], table: null, timeZone, paise: order.totalPaise, mode: 'link' }) : null;
+  return upi && link ? { id: upi.id, amount: upiAmount(order.totalPaise), link } : null;
+}
+
+export interface PayTo {
+  readonly upi: Upi | null;
+  readonly timeZone: string;
+}
+
+export function guestOrder(restaurant: string, order: Order, open: readonly Order[], pushKey: string | null, payTo: PayTo | null = null): GuestOrder {
+  const upi = payTo && guestUpi(order, payTo);
   const content = {
     restaurant,
     number: order.number,
@@ -129,6 +145,7 @@ export function guestOrder(restaurant: string, order: Order, open: readonly Orde
     placedAt: order.placedAt,
     readyAt: order.readyAt,
     pushKey: isOver(order.state) ? null : pushKey,
+    ...(upi ? { upi } : {}),
   };
   return { version: versionOf(content), ...content };
 }

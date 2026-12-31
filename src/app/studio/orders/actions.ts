@@ -16,6 +16,7 @@ import { getOrderingRepository, mint } from '@/features/orders/ordering-reposito
 import { kitchenMoveSchema, placeOrderSchema, type KitchenMove, type Order, type PlaceOrderInput } from '@/features/orders/schema';
 import { payRequestSchema, type PayRequest } from '@/features/orders/settle';
 import { addTypedTables, checkDeviceRoom, GONE, pausePlace, readStations, removeDevice, removeStation, removeTable, renameTable, replaceLink, saveStation, setMode, setPrepMinutes, turnOn, updateDevice, type Ordering } from '@/features/orders/settings';
+import { upiSchema, type Upi } from '@/features/orders/upi';
 import { DEVICE_KINDS, MIN_WAITING, ORDERING_LIMITS, type DeviceActionState, type DeviceKind, type OrderingMode } from '@/features/orders/setup-contract';
 import { sendTestOrder } from '@/features/orders/studio';
 import { getScreensRepository, type ClaimResult } from '@/features/screens/repository';
@@ -262,4 +263,8 @@ export async function saveBillDetailsAction(details: BillDetails): Promise<Actio
 
 export async function setStaffDiscountsAction(allowed: boolean): Promise<ActionState> {
   return changeSetup('bills.staff_discounts_failed', z.boolean(), allowed, (ordering, staffDiscounts) => ({ ...ordering, staffDiscounts }), 'Saved.');
+}
+
+export async function saveUpiAction(upi: Upi | null): Promise<ActionState> {
+  return changeSetup('orders.upi_failed', upiSchema.nullable(), upi, (ordering, saved) => ({ ...ordering, upi: saved }), upi === null ? 'Removed. Guests pay at the counter.' : 'Saved. Scan the QR code to check whose account it is.');
 }
