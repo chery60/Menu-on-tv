@@ -66,7 +66,7 @@ Timing comes from the wall clock, not from when the TV was switched on. Two TVs 
 - **Price anchoring, honestly.** A combo shows what the items would cost separately, struck through, only when that's the real menu price.
 - **Real scarcity only.** "Only 6 left today" appears only when the owner sets a count. No fake timers.
 - **Hand-picked moments.** Happy-hour countdown, "today's special", festival themes (Diwali, Eid, Christmas, IPL nights), and "order 42 is ready" over the menu when the POS supports it.
-- **A QR on promo slides**, sized at least 12% of screen height, for "scan to order" or "scan for the full menu".
+- **A QR on promo slides**, sized at least 12% of screen height with four modules of white on every side (phones miss a code without it), for "scan to order" or "scan for the full menu".
 
 ## Themes
 

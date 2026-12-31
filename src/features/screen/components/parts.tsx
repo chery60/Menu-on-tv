@@ -126,6 +126,15 @@ export function Plate({ emoji, photo, size = 'md' }: { readonly emoji: string; r
   );
 }
 
+/** A promo headline longer than this is set smaller and narrow, so 30 characters stay on two lines on every layout. */
+const LONG_HEADLINE_CHARS = 20;
+
+/** Hindi needs taller lines than English, whoever typed it and wherever: its vowel signs sit above and below the letters. */
+const DEVANAGARI = /[\u0900-\u097F]/;
+
+/** From this old price up, it goes on its own line above the new one: side by side they are wider than the card. */
+const OLD_PRICE_ABOVE_FROM = { takeover: Infinity, side: 10_000, hero: 1_000 } as const;
+
 export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readonly promo: Promo; readonly qrSvg?: string; readonly variant: 'takeover' | 'side' | 'hero'; readonly bilingual?: boolean }) {
   // MT-28: with both names on, a dish promo shows its Hindi name under the headline at the same size.
   const hindi = bilingual && promo.headlineHi ? promo.headlineHi : null;
@@ -144,15 +153,30 @@ export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readon
         )}
       </div>
       <div className="scr-promo-copy">
-        {label ? <span className="scr-promo-label">{label}</span> : null}
-        <h2 className="scr-promo-headline">{promo.headline}</h2>
+        {label || promo.hours ? (
+          <p className="scr-promo-tags">
+            {label ? <span className="scr-promo-label">{label}</span> : null}
+            {promo.hours ? <span className="scr-promo-hours">{promo.hours}</span> : null}
+          </p>
+        ) : null}
+        <h2 className={`scr-promo-headline${promo.headline.length > LONG_HEADLINE_CHARS ? ' is-long' : ''}`} lang={DEVANAGARI.test(promo.headline) ? 'hi' : undefined}>{promo.headline}</h2>
         {hindi ? (
           <p className="scr-promo-hi" lang="hi">
             {hindi}
           </p>
         ) : null}
         {promo.line ? <p className="scr-promo-line">{promo.line}</p> : null}
-        {promo.price ? <Price amount={promo.price} was={promo.wasPrice} className="scr-promo-price" /> : null}
+        {promo.price ? <Price amount={promo.price} was={promo.wasPrice} className={`scr-promo-price${(promo.wasPrice ?? 0) >= OLD_PRICE_ABOVE_FROM[variant] ? ' has-was-above' : ''}`} /> : null}
+        {promo.dishPrices ? (
+          <ul className="scr-promo-dishes">
+            {promo.dishPrices.map((dish) => (
+              <li key={dish.label}>
+                <span>{dish.label}</span>
+                <Price amount={dish.price} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {promo.countdown && promo.endsAt !== undefined ? <PromoCountdown endsAt={promo.endsAt} /> : null}
       </div>
     </article>
