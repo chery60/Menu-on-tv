@@ -26,7 +26,7 @@ const fileFromLater = () => ({
   codes: [],
   sends: [],
   restaurants: [
-    { id: 'r1', name: 'Chai Point', tagline: '', city: 'Indiranagar', outlets: [{ id: 'o1', name: 'Chai Point', city: 'Indiranagar', timeZone: 'Asia/Kolkata', extra: 'x-outlet' }], fssai: false, look: null, specialNudgeAnswered: false, createdAt: AT, updatedAt: AT, extra: 'x-restaurant' },
+    { id: 'r1', name: 'Chai Point', tagline: '', city: 'Indiranagar', outlets: [{ id: 'o1', name: 'Chai Point', city: 'Indiranagar', timeZone: 'Asia/Kolkata', extra: 'x-outlet' }], fssai: false, look: { layout: 'split', theme: 'paper', extra: 'x-look' }, specialNudgeAnswered: false, createdAt: AT, updatedAt: AT, extra: 'x-restaurant' },
   ],
   members: [
     { restaurantId: 'r1', userId: 'u1', role: 'owner', addedAt: AT, name: 'x-owner-name', pin: { hash: 'x-owner-pin' } },
