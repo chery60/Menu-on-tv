@@ -1,0 +1,307 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OfflineSend } from '../offline-contract';
+import { fakeLocks, keepSnapshot, newTab, order, payment, secret, snapshot } from './fixtures';
+
+type Tab = Awaited<ReturnType<typeof newTab>>;
+type Reply = { readonly status: number; readonly body?: unknown; readonly headers?: Record<string, string> } | 'lost';
+
+const NOW = '2026-12-30T06:40:00.000Z';
+const sentOrder = (number: number, servedUntold = false): Reply => ({ status: 200, body: { success: true, data: { orderId: `o${number}`, number, servedUntold } } });
+const sentBill = (number: number, servedUntold: number[] = []): Reply => ({ status: 200, body: { success: true, data: { billId: `b${number}`, number, servedUntold } } });
+const refused = (status: number, error: string, refusal?: object): Reply => ({ status, body: { success: false, error, refusal } });
+
+let tab: Tab;
+let posts: OfflineSend[];
+let reply: (send: OfflineSend) => Reply | Promise<Reply>;
+let menu: () => Reply;
+let hasLine: boolean;
+
+const respond = (answer: Reply): Response => {
+  if (answer === 'lost') throw new TypeError('Failed to fetch');
+  return new Response(answer.status === 304 ? null : typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body ?? null), { status: answer.status, headers: answer.headers });
+};
+const whole = (unpaid = snapshot().unpaid, version = 'v2'): Reply => ({ status: 200, body: { success: true, data: snapshot({ version, unpaid, savedAt: new Date().toISOString() }) }, headers: { 'x-server-time': new Date().toISOString(), etag: `"${version}"` } });
+const keep = async (...sales: Parameters<Tab['saveSale']>[0][]): Promise<void> => {
+  for (const sale of sales) expect(await tab.saveSale(sale)).toMatchObject({ ok: true });
+};
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'performance'], now: new Date(NOW) });
+  localStorage.clear();
+  fakeLocks();
+  keepSnapshot();
+  posts = [];
+  hasLine = true;
+  menu = () => ({ status: 304, headers: { 'x-server-time': new Date().toISOString() } });
+  let number = 46;
+  reply = ({ sale }) => (sale.kind === 'order' ? sentOrder((number += 1)) : sentBill(1));
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    if (!hasLine) throw new TypeError('Failed to fetch');
+    if (url === '/order-sw.js') return new Response('');
+    if (init.method !== 'POST') return respond(menu());
+    const send = JSON.parse(String(init.body)) as OfflineSend;
+    posts.push(send);
+    return respond(await reply(send));
+  });
+  tab = await newTab();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const later = (ms: number): void => void vi.advanceTimersByTime(ms);
+const waiting = (): readonly string[] => tab.readSales().waiting.map(({ id }) => id);
+
+describe('sending', () => {
+  it('sends orders before the payments that name them, each once, with the time it goes', async () => {
+    await keep(payment('k', [{ secret: secret('b') }]), order('b'), order('a'));
+    await tab.catchUp();
+    expect(posts.map(({ sale }) => (sale.kind === 'order' ? sale.secret[0] : sale.key))).toEqual(['a', 'b', 'k']);
+    expect(posts.every(({ sentAt, version, restaurantId }) => sentAt === NOW && version === 1 && restaurantId === 'r1')).toBe(true);
+    expect(tab.readSending()).toMatchObject({ isSending: false, total: 3, isSignedOut: false, arrived: [{ number: 47 }, { number: 48 }, { number: 1, kind: 'payment' }] });
+    await tab.catchUp();
+    expect(posts).toHaveLength(3);
+    expect(tab.readSales().all).toEqual([]);
+  });
+
+  it('sends each once from two tabs at the same moment', async () => {
+    const other = await newTab();
+    await keep(order('a'), order('b'));
+    await Promise.all([tab.catchUp(), other.catchUp()]);
+    expect(posts).toHaveLength(2);
+  });
+
+  it('sends the same order with the same secret after a lost reply, and it can’t be cancelled in between', async () => {
+    await keep(order('a'));
+    reply = () => 'lost';
+    await tab.catchUp();
+    expect(waiting()).toEqual([secret('a')]);
+    expect(await tab.cancelSale(secret('a'))).toBe(false);
+    reply = () => sentOrder(47);
+    await tab.catchUp();
+    expect(posts).toHaveLength(1);
+    later(10_000);
+    await tab.catchUp();
+    expect(posts.map(({ sale }) => sale)).toEqual([posts[0].sale, posts[0].sale]);
+    expect(posts[1].sentAt).not.toBe(posts[0].sentAt);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('forgets nothing for a 200 that isn’t ours to read', async () => {
+    await keep(order('a'));
+    for (const body of ['<html>Sign in to the Wi-Fi</html>', { success: true, data: { number: 47 } }, { success: false }, { success: true, data: { billId: 'b1', number: 1, servedUntold: [] } }]) {
+      reply = () => ({ status: 200, body });
+      later(10 * 60_000);
+      await tab.catchUp();
+      expect(waiting()).toEqual([secret('a')]);
+    }
+    expect(posts).toHaveLength(4);
+  });
+
+  it('puts a 409 and a 422 under what needs a look, with why, and never sends them again by itself', async () => {
+    await keep(payment('k', [{ orderId: 'o12' }]), order('a'));
+    reply = ({ sale }) => (sale.kind === 'order' ? refused(422, 'We can’t read this sale.') : refused(409, 'Order 12 is already paid, bill 31.', { kind: 'paid', orderNumber: 12, billId: 'b31', billNumber: 31 }));
+    await tab.catchUp();
+    later(10 * 60_000);
+    await tab.catchUp();
+    expect(posts).toHaveLength(2);
+    const states = tab.readSales().needsLook.map(({ state }) => state);
+    expect(states).toContainEqual({ kind: 'look', message: 'Order 12 is already paid, bill 31.', refusal: { kind: 'paid', orderNumber: 12, billId: 'b31', billNumber: 31 } });
+    expect(states).toContainEqual({ kind: 'look', message: 'We can’t read this sale.', refusal: null });
+    await tab.trySaleAgain('k');
+    await tab.catchUp();
+    expect(posts).toHaveLength(3);
+  });
+
+  it('holds a payment while its order needs a look, and lets it go once that is sorted out', async () => {
+    await keep(order('a'), payment('k', [{ secret: secret('a') }]));
+    reply = ({ sale }) => (sale.kind === 'order' ? refused(422, 'No.') : sentBill(1));
+    await tab.catchUp();
+    expect(posts.map(({ sale }) => sale.kind)).toEqual(['order']);
+    expect(waiting()).toEqual(['k']);
+    await tab.sortOutSale(secret('a'));
+    await tab.catchUp();
+    expect(posts.map(({ sale }) => sale.kind)).toEqual(['order', 'payment']);
+  });
+
+  it('keeps everything while nobody is signed in, says so, and goes on after sign-in', async () => {
+    await keep(order('a'), order('b'));
+    reply = () => refused(401, 'Sign in.');
+    await tab.catchUp();
+    expect(posts).toHaveLength(1);
+    expect(tab.readSending().isSignedOut).toBe(true);
+    menu = () => refused(401, 'Sign in.');
+    await tab.catchUp();
+    expect(posts).toHaveLength(1);
+    expect(tab.nextIn(20_000)).toBe(20_000);
+    menu = () => whole();
+    reply = () => sentOrder(47);
+    await tab.catchUp();
+    expect(waiting()).toEqual([]);
+    expect(tab.readSending().isSignedOut).toBe(false);
+  });
+
+  it('keeps a sale of another restaurant, and never sends it from here', async () => {
+    await keep(order('a'), order('b'));
+    reply = () => refused(403, 'This was sold at another restaurant.');
+    await tab.catchUp();
+    expect(posts).toHaveLength(1);
+    expect(waiting()).toHaveLength(2);
+    keepSnapshot({ restaurantId: 'r2' });
+    later(10 * 60_000);
+    await tab.catchUp();
+    expect(posts).toHaveLength(1);
+    expect(tab.readSales().elsewhere).toBe(2);
+  });
+
+  it.each([429, 503])('waits as long as a %i says', async (status) => {
+    await keep(order('a'), order('b'));
+    reply = () => ({ status, body: { success: false, error: 'Busy.' }, headers: { 'Retry-After': '60' } });
+    await tab.catchUp();
+    later(59_000);
+    await tab.catchUp();
+    expect(posts).toHaveLength(1);
+    expect(tab.nextIn(20_000)).toBeGreaterThanOrEqual(1_000);
+    later(32_000);
+    await tab.catchUp();
+    expect(posts).toHaveLength(2);
+  });
+
+  it('tries a fault again, later each time, and lets the others go meanwhile', async () => {
+    await keep(order('a'), order('b'));
+    reply = ({ sale }) => (sale.kind === 'order' && sale.secret === secret('a') ? { status: 500, body: { success: false, error: 'Something went wrong.' } } : sentOrder(48));
+    await tab.catchUp();
+    expect(waiting()).toEqual([secret('a')]);
+    const waits: number[] = [];
+    for (let round = 0; round < 4; round += 1) {
+      const from = Date.now();
+      const before = posts.length;
+      while (posts.length === before) {
+        later(1_000);
+        await tab.catchUp();
+      }
+      waits.push(Date.now() - from);
+    }
+    expect(waits[0]).toBeGreaterThanOrEqual(3_000);
+    expect(waits[3]).toBeGreaterThan(waits[0] * 3);
+    expect(tab.readSales().needsLook).toEqual([]);
+  });
+
+  it('waits as long as it should, also when the device puts its clock back 3 hours meanwhile', async () => {
+    await keep(order('a'));
+    reply = () => 'lost';
+    await tab.catchUp();
+    vi.setSystemTime(new Date(Date.parse(NOW) - 3 * 60 * 60_000));
+    later(10_000);
+    reply = () => sentOrder(47);
+    await tab.catchUp();
+    expect(waiting()).toEqual([]);
+  });
+
+  it('doesn’t send again and again when there is no room to note why it was refused', async () => {
+    await keep(order('a'));
+    reply = () => refused(422, 'No.');
+    const set = Storage.prototype.setItem;
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (value.includes('"look"')) throw new DOMException('full', 'QuotaExceededError');
+      set.call(this, key, value);
+    });
+    await tab.catchUp();
+    later(1_000);
+    await tab.catchUp();
+    expect(posts).toHaveLength(1);
+    expect(waiting()).toEqual([secret('a')]);
+    full.mockRestore();
+  });
+
+  it('sends an order again when staff told the kitchen while it was on its way', async () => {
+    await keep(order('a'));
+    reply = async () => {
+      await tab.markTold(secret('a'));
+      return sentOrder(47);
+    };
+    await tab.catchUp();
+    expect(waiting()).toEqual([secret('a')]);
+    reply = () => sentOrder(47);
+    await tab.catchUp();
+    expect(posts.map(({ sale }) => sale.told)).toEqual([false, true]);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('keeps which orders arrived served without a word to the kitchen, until staff have seen them', async () => {
+    await keep(order('a'));
+    reply = () => sentOrder(47, true);
+    menu = () => whole();
+    await tab.catchUp();
+    expect(tab.readSales().all.map(({ state }) => state.kind === 'sent' && state.untold)).toEqual([[47]]);
+    await tab.seenUntold(secret('a'));
+    later(20_000);
+    await tab.catchUp();
+    expect(tab.readSales().all).toEqual([]);
+  });
+
+  it('never lists an order twice: a new snapshot waits while an order we may have is still here', async () => {
+    await tab.saveSale(order('a'), { tried: true });
+    const listed = { orderId: 'o47', number: 47, service: 'takeaway' as const, table: null, placedAt: NOW, totalPaise: 12_000, awaitingPayment: false, lines: [] };
+    menu = () => whole([listed]);
+    reply = () => ({ status: 500 });
+    await tab.catchUp();
+    const shown = (): unknown => {
+      const here = tab.readSales();
+      const kept = JSON.parse(localStorage.getItem('menuontv.counter.snapshot') ?? '').snapshot;
+      return tab.tabsHere(kept, here.all).map(({ title }) => title);
+    };
+    expect(shown()).toEqual([expect.stringMatching(/^Order [A-Z]{3}-1$/)]);
+    later(10 * 60_000);
+    reply = () => sentOrder(47);
+    await tab.catchUp();
+    expect(shown()).toEqual(['Order 47']);
+  });
+});
+
+describe('the clock and the snapshot', () => {
+  it('learns the time before it sends, so a clock put right by itself doesn’t move a sale', async () => {
+    keepSnapshot({}, -3 * 60 * 60_000);
+    vi.setSystemTime(new Date('2026-12-30T09:40:00.000Z'));
+    expect(tab.counterNow().toISOString()).toBe(NOW);
+    await keep(order('a', { at: tab.counterNow().toISOString() }));
+    vi.setSystemTime(new Date('2026-12-30T06:50:00.000Z'));
+    await tab.catchUp();
+    expect(Date.parse(posts[0].sentAt) - Date.parse(posts[0].sale.at)).toBe(10 * 60_000);
+  });
+
+  it('asks for a copy it can’t read as a whole, and doesn’t bring the menu back after signing out', async () => {
+    const tags: (string | null)[] = [];
+    const plain = fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (url !== '/order-sw.js') tags.push(new Headers(init.headers).get('if-none-match'));
+      const answer = await plain(url, init);
+      if (tags.length === 3) tab.forgetSnapshot();
+      return answer;
+    });
+    menu = () => whole();
+    await tab.catchUp();
+    localStorage.setItem('menuontv.counter.snapshot', '{"etag":"\\"v1\\"","snapshot":{"menu":"old"}}');
+    await tab.catchUp();
+    expect(tags).toEqual(['"v1"', null]);
+    await tab.catchUp();
+    await tab.catchUp();
+    expect(localStorage.getItem('menuontv.counter.snapshot')).toBeNull();
+    expect(tags).toHaveLength(3);
+  });
+
+  it('asks for nothing while there is no internet, and waits a moment when it is back', async () => {
+    hasLine = false;
+    await keep(order('a'));
+    await tab.catchUp();
+    expect(tab.hasInternet()).toBe(false);
+    hasLine = true;
+    vi.spyOn(Math, 'random').mockReturnValue(0.01);
+    later(60_000);
+    await tab.catchUp();
+    expect(tab.hasInternet()).toBe(true);
+    expect(waiting()).toEqual([]);
+  });
+});

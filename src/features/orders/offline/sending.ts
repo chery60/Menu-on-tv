@@ -1,0 +1,243 @@
+import { z } from 'zod';
+import { saleRefusalSchema, sentOrderSchema, sentPaymentSchema, type OfflineSend } from '../offline-contract';
+import { checkInternet, hasInternet, pause, setInternet } from './internet';
+import { changeSale, forgetSent, markSent, readSales, type KeptSale } from './sales';
+import { counterNow, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
+import { StorageError } from './storage';
+
+/** Sends what this device sold without internet, one tab at a time and each sale once (MT-115). What an answer means is in `offline-contract.ts`. */
+
+const POST_MS = 20_000;
+const FIRST_WAIT_MS = 5_000;
+const LONGEST_WAIT_MS = 5 * 60_000;
+/** Every device in the room hears the internet come back at the same moment. */
+const SPREAD_MS = 4_000;
+const NO_REASON = 'We couldn’t record this.';
+
+export interface Arrival {
+  readonly id: string;
+  readonly kind: 'order' | 'payment';
+  readonly ref: string;
+  /** The order's number, or the bill's. */
+  readonly number: number;
+}
+
+export interface Sending {
+  readonly isSending: boolean;
+  /** How many this tab is sending, or last sent in one go. */
+  readonly total: number;
+  /** What arrived of them. */
+  readonly arrived: readonly Arrival[];
+  /** We were reached, but nobody is signed in here: ask someone to, and it goes on by itself. */
+  readonly isSignedOut: boolean;
+}
+
+export const NOTHING_SENT: Sending = { isSending: false, total: 0, arrived: [], isSignedOut: false };
+const CHANGED = 'menuontv-sending';
+let sending = NOTHING_SENT;
+
+export const readSending = (): Sending => sending;
+export function followSending(changed: () => void): () => void {
+  window.addEventListener(CHANGED, changed);
+  return () => window.removeEventListener(CHANGED, changed);
+}
+function report(changes: Partial<Sending>): void {
+  if (Object.entries(changes).every(([key, value]) => sending[key as keyof Sending] === value)) return;
+  sending = { ...sending, ...changes };
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+type Answer =
+  | { readonly kind: 'sent'; readonly serverId: string; readonly number: number; readonly untold: readonly number[] }
+  | { readonly kind: 'look'; readonly message: string; readonly refusal: z.infer<typeof saleRefusalSchema> | null }
+  | { readonly kind: 'signed-out' | 'elsewhere' | 'fault' | 'no-answer' }
+  | { readonly kind: 'busy'; readonly waitMs: number };
+
+const envelopeSchema = z.object({ success: z.boolean(), data: z.unknown().optional(), error: z.string().optional(), refusal: z.unknown().optional() });
+
+function sentAnswer(sale: KeptSale['sale'], data: unknown): Answer {
+  if (sale.kind === 'order') {
+    const order = sentOrderSchema.safeParse(data).data;
+    return order ? { kind: 'sent', serverId: order.orderId, number: order.number, untold: order.servedUntold ? [order.number] : [] } : { kind: 'fault' };
+  }
+  const bill = sentPaymentSchema.safeParse(data).data;
+  return bill ? { kind: 'sent', serverId: bill.billId, number: bill.number, untold: bill.servedUntold } : { kind: 'fault' };
+}
+
+function waitFrom(retryAfter: string | null): number {
+  const seconds = retryAfter ? Number(retryAfter) : NaN;
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter ?? '') - Date.now();
+  return Math.min(Math.max(ms || FIRST_WAIT_MS, 1_000), LONGEST_WAIT_MS);
+}
+
+async function post({ restaurantId, sale }: KeptSale): Promise<Answer> {
+  const send: OfflineSend = { version: 1, restaurantId, sentAt: counterNow().toISOString(), sale };
+  let response: Response;
+  let body: unknown;
+  try {
+    response = await fetch(SALES_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send), redirect: 'error', signal: AbortSignal.timeout(POST_MS) });
+    body = await response.json().catch(() => null);
+  } catch {
+    return { kind: 'no-answer' };
+  }
+  const envelope = envelopeSchema.safeParse(body).data;
+  switch (response.status) {
+    case 200:
+      return envelope?.success ? sentAnswer(sale, envelope.data) : { kind: 'fault' };
+    case 409:
+    case 422:
+      // Without our envelope it isn't our answer.
+      return envelope ? { kind: 'look', message: envelope.error ?? NO_REASON, refusal: saleRefusalSchema.safeParse(envelope.refusal).data ?? null } : { kind: 'fault' };
+    case 401:
+      return { kind: 'signed-out' };
+    case 403:
+      return { kind: 'elsewhere' };
+    case 429:
+    case 503:
+      return { kind: 'busy', waitMs: waitFrom(response.headers.get('retry-after')) };
+    default:
+      return { kind: 'fault' };
+  }
+}
+
+/** The orders of a payment that haven't arrived. It waits for each to arrive, or for an owner to sort it out. */
+function missingOrders({ sale }: KeptSale): readonly ('waiting' | 'stuck')[] {
+  if (sale.kind === 'order') return [];
+  const { all, unreadable } = readSales();
+  return sale.orders.flatMap((order): readonly ('waiting' | 'stuck')[] => {
+    if (!('secret' in order)) return [];
+    const state = all.find(({ id }) => id === order.secret)?.state.kind;
+    if (state === 'waiting') return ['waiting'];
+    return state === 'look' || unreadable.some(({ id }) => id === order.secret) ? ['stuck'] : [];
+  });
+}
+
+/** What can go in one go: not a payment whose order is stuck. */
+const canGo = (): readonly KeptSale[] => readSales().waiting.filter((kept) => !missingOrders(kept).includes('stuck'));
+/** The next to go. Orders first; a payment follows once its orders have arrived. */
+const nextToGo = (gone: ReadonlySet<string>): KeptSale | undefined => {
+  const left = canGo().filter((kept) => !gone.has(kept.id) && missingOrders(kept).length === 0);
+  return left.find(({ sale }) => sale.kind === 'order') ?? left[0];
+};
+
+/** Nothing goes before this: after a fault, or when we asked for a pause. By `performance`, as a device may put its clock hours back when the internet returns. */
+let notBefore = 0;
+let faults = 0;
+
+function wait(ms: number): void {
+  notBefore = Math.max(notBefore, performance.now() + ms);
+}
+
+/** Longer each time, and apart from the other devices. */
+function waitAfterFault(): void {
+  wait(Math.min(FIRST_WAIT_MS * 2 ** faults, LONGEST_WAIT_MS) * (0.75 + Math.random() / 2));
+  faults += 1;
+}
+
+/** Sends one and notes what became of it. `fault`: this one may be the trouble, so the others still get their turn. `stop`: they have to wait too. */
+async function sendOne(id: string): Promise<'done' | 'fault' | 'stop'> {
+  // Noted down before it leaves: from here on it may have reached us.
+  const sale = await changeSale(id, (kept) => (kept.state.kind === 'waiting' ? { ...kept, tried: true } : null));
+  if (!sale) return 'done';
+  const answer = await post(sale);
+  switch (answer.kind) {
+    case 'sent':
+      if (await markSent(sale, answer.serverId, answer.number, answer.untold)) report({ arrived: [...sending.arrived, { id, kind: sale.sale.kind, ref: sale.sale.ref, number: answer.number }] });
+      return 'done';
+    case 'look':
+      await changeSale(id, (kept) => ({ ...kept, state: { kind: 'look', message: answer.message, refusal: answer.refusal } }));
+      return 'done';
+    case 'fault':
+      return 'fault';
+    case 'busy':
+      wait(answer.waitMs * (1 + Math.random() / 2));
+      return 'stop';
+    case 'signed-out':
+      report({ isSignedOut: true });
+      return 'stop';
+    case 'elsewhere':
+      waitAfterFault();
+      return 'stop';
+    case 'no-answer':
+      waitAfterFault();
+      void checkInternet();
+      return 'stop';
+  }
+}
+
+/** One go at everything that is waiting, each once. True when something arrived. */
+async function sendAll(): Promise<boolean> {
+  const gone = new Set<string>();
+  let hadFault = false;
+  let sale = nextToGo(gone);
+  if (!sale) return false;
+  report({ isSending: true, total: 0, arrived: [] });
+  try {
+    while (sale) {
+      report({ total: gone.size + canGo().filter(({ id }) => !gone.has(id)).length });
+      gone.add(sale.id);
+      const outcome = await sendOne(sale.id);
+      if (outcome === 'stop') return sending.arrived.length > 0;
+      if (outcome === 'fault') hadFault = true;
+      sale = nextToGo(gone);
+    }
+    if (hadFault) waitAfterFault();
+    else faults = 0;
+    return sending.arrived.length > 0;
+  } catch (error) {
+    if (!(error instanceof StorageError)) throw error;
+    // No room to note what became of one. It is still here as it was, and goes again later.
+    waitAfterFault();
+    return sending.arrived.length > 0;
+  } finally {
+    report({ isSending: false });
+  }
+}
+
+/** In this tab, unless another one is at it. */
+const sendInTurn = async (): Promise<boolean> =>
+  navigator.locks.request('menuontv.counter.send', { ifAvailable: true }, async (lock) => {
+    if (lock) return sendAll();
+    wait(FIRST_WAIT_MS);
+    return false;
+  });
+
+/** An order that may have reached us would be in our list of unpaid orders and in this device's own. */
+const mayStore = (restaurantId: string): boolean => {
+  const { waiting } = readSales();
+  return !waiting.some((kept) => kept.restaurantId === restaurantId && kept.sale.kind === 'order' && kept.tried && !kept.serverId);
+};
+
+/** False when we weren't reached. */
+async function refresh(): Promise<boolean> {
+  const answer = await refreshSnapshot(mayStore);
+  if (answer === 'no-answer') {
+    wait(FIRST_WAIT_MS);
+    await checkInternet();
+    return false;
+  }
+  setInternet(true);
+  report({ isSignedOut: answer === 'signed-out' });
+  if (answer === 'current') await forgetSent();
+  return true;
+}
+
+async function catchUpNow(): Promise<void> {
+  if (hasInternet() === false) {
+    if (!(await checkInternet())) return;
+    await pause(Math.random() * SPREAD_MS);
+  }
+  // The clock is learned again before anything goes: devices put theirs right when the internet returns.
+  if (!(await refresh()) || sending.isSignedOut || performance.now() < notBefore) return;
+  if (readSnapshot() && (await sendInTurn())) await refresh();
+}
+
+let catching: Promise<void> | null = null;
+/** Takes the latest menu and unpaid orders along, and sends what is waiting. Asked twice at once, it does it once. */
+export const catchUp = (): Promise<void> =>
+  (catching ??= catchUpNow().finally(() => {
+    catching = null;
+  }));
+
+/** How long until there is something to do again, at most `ms`. */
+export const nextIn = (ms: number): number => (nextToGo(new Set()) && !sending.isSignedOut ? Math.min(Math.max(notBefore - performance.now(), 1_000), ms) : ms);
