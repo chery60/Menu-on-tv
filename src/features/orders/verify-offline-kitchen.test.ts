@@ -172,6 +172,13 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
     });
   });
 
+  it('shows its reference among the orders that are ready, too (Back, The number comes now)', async () => {
+    const order = taking(sold('dosa'), START);
+    const { number } = await record(order);
+    await tap(cafe.kitchen, { type: 'done', lineIds: linesOf(ticketOf(await board(), number)) });
+    expect((await board()).ready).toMatchObject([{ number, ref: order.ref }]);
+  });
+
   describe('an order the kitchen was told about (14)', () => {
     it.each([['minutes', 5], ['3 hours', 180]])('never rings when sent within %s, and is still to pay', async (_name, minutes) => {
       const order = taking(sold('dosa'), START, { told: true });
@@ -225,6 +232,16 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       await record(taking(sold('dosa'), START, { secret, told: true }));
       expect((await saved(secret)).state).toBe('completed');
       expect(await ringing()).toEqual([]);
+      expect(await toPay()).toEqual([number]);
+    });
+
+    // Finding 4: the answer is a 200 that says nothing, and the order stays closed: not to pay, not on the display.
+    // The PRD says "An unpaid order stays under what is to pay"; ADR-014 says an order we already had keeps its state.
+    it.fails('is still to pay when it closed by itself as a Pay first order whose reply was lost, and nobody told the kitchen', async () => {
+      await changeOrdering(cafe, { payFirst: true });
+      const { secret, number } = await live();
+      pass(30);
+      await record(taking(sold('dosa'), START, { secret }));
       expect(await toPay()).toEqual([number]);
     });
 
@@ -346,6 +363,14 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(await ringing()).toEqual([number]);
     });
 
+    it('stays there too when the live page had already taken that payment', async () => {
+      const { orderId, number } = await live();
+      const payment = paying([{ orderId }], 12_000, START);
+      await actions.takePaymentAction({ key: payment.key, orderIds: [orderId], leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'cash', paise: 12_000 }] });
+      await record(payment);
+      expect(await ringing()).toEqual([number]);
+    });
+
     it.each([['before', 5, false], ['before', 5, true], ['after', 6.5, false], ['after', 6.5, true]])('paid %s it closed (%d hours, already swept: %s) and sent at 7 hours: recorded, never a refund owed, no longer closed (9)', async (_name, hours, swept) => {
       const { orderId, secret, number } = await live();
       pass(7 * 60);
@@ -428,10 +453,23 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
     // An answer of 500 is "a fault on our side", which the device tries again by itself, for ever (offline-contract).
     const failsOnPostgres = store === 'Postgres' ? it.fails : it;
 
-    // Finding 2: `bill_payments.paise` is an INTEGER, so more than 2,147,483,647 paise is a 500. The order itself is recorded.
-    failsOnPostgres('the largest order that can be read is recorded or refused, never a fault', async () => {
-      const lines = Array.from({ length: 200 }, () => ({ ...sold('dosa')[0], quantity: 20, paise: 10_000_000 }));
-      const order = taking(lines, START);
+    /** Lines that come to this much: ten of 20 dishes at the highest price, then the rest. */
+    const worth = (paise: number) => {
+      const dosa = { ...sold('dosa')[0], paise: 10_000_000 };
+      return [...Array.from({ length: 10 }, () => ({ ...dosa, quantity: 20 })), { ...dosa, quantity: 14 }, { ...dosa, paise: paise - 2_140_000_000 }];
+    };
+    it('a payment of 2,147,483,647 paise is recorded', async () => {
+      const order = taking(worth(2_147_483_647), START);
+      await record(order);
+      await record(paying([{ secret: order.secret }], order.totalPaise, START));
+    });
+
+    // Finding 2: `bill_payments.paise` is an INTEGER, so one paisa more is a 500, though its order was recorded.
+    failsOnPostgres.each<[string, () => Line[]]>([
+      ['one paisa more', () => worth(2_147_483_648)],
+      ['the largest order that can be read', () => Array.from({ length: 200 }, () => ({ ...sold('dosa')[0], quantity: 20, paise: 10_000_000 }))],
+    ])('%s is recorded or refused, never a fault', async (_name, lines) => {
+      const order = taking(lines(), START);
       const reply = await send(order);
       expect(reply.status === 200 || isClientError(reply.status)).toBe(true);
       if (reply.status !== 200) return;
