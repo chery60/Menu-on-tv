@@ -1316,6 +1316,12 @@
   font-size: 11.5cqmin;
 }
 
+/* L-bar's card is the shortest, and two names with a countdown fill it. */
+.has-ready .scr-lbar .scr-promo-side.has-hi .scr-plate-lg {
+  width: 12cqmin;
+  font-size: 7cqmin;
+}
+
 .has-ready .scr-spotlight-art .scr-plate-lg {
   width: 66cqmin;
   font-size: 36cqmin;
