@@ -384,8 +384,24 @@
 
 .scr-row .scr-price,
 .scr-row .scr-sizes,
-.scr-row .scr-sold-out {
+.scr-slot {
   flex: none;
+}
+
+/* "Sold out" covers the price, which keeps its place unseen: the row stays as tall as it was, so nothing under it moves. */
+.scr-slot {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+}
+
+.scr-slot > * {
+  grid-area: 1 / 1;
+}
+
+.scr-slot > :not(.scr-sold-out),
+.scr-row.is-sold-out .scr-badge {
+  visibility: hidden;
 }
 
 /* Half and full: side by side on a Spotlight, stacked in a menu row so the dish name keeps its width. */

@@ -93,7 +93,9 @@ export const LONG_NAME_CHARS = 24;
 
 function ItemRow({ item, bilingual, startsColumn }: { readonly item: MenuItem; readonly bilingual: boolean; readonly startsColumn: boolean }) {
   const { fit } = item;
-  const badge = item.soldOut || fit?.badge === 'none' ? undefined : item.badges?.[0];
+  // A badge under the name keeps its line when the dish sells out, unseen, so nothing below moves.
+  const badge = fit?.badge === 'none' || (item.soldOut && fit?.badge !== 'below') ? undefined : item.badges?.[0];
+  const price = item.sizes ? <Sizes sizes={item.sizes} /> : item.unpriced ? null : <Price amount={item.price} />;
   const facts = factsLines(item);
   const hindi = bilingual && item.nameHi;
   const labelClass = ['scr-row-label', fit?.narrow ? 'is-long' : '', fit?.twoLines ? 'is-wrap' : ''].filter(Boolean).join(' ');
@@ -112,7 +114,14 @@ function ItemRow({ item, bilingual, startsColumn }: { readonly item: MenuItem; r
         ) : null}
       </span>
       <span className="scr-leader" aria-hidden="true" />
-      {item.soldOut ? <span className="scr-sold-out">Sold out</span> : item.sizes ? <Sizes sizes={item.sizes} /> : item.unpriced ? null : <Price amount={item.price} />}
+      {item.soldOut ? (
+        <span className="scr-slot">
+          {price}
+          <span className="scr-sold-out">Sold out</span>
+        </span>
+      ) : (
+        price
+      )}
       <Facts item={item} />
     </li>
   );

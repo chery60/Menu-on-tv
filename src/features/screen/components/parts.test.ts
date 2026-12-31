@@ -13,6 +13,16 @@ function labelOf(item: MenuItem, bilingual = false): string {
   return /<span class="(scr-row-label[^"]*)"/.exec(html)?.[1] ?? '';
 }
 
+describe('a dish that sells out', () => {
+  it('keeps its prices in place under "Sold out", so its row keeps its height', () => {
+    const draw = (item: MenuItem): string => renderToStaticMarkup(createElement(MenuColumns, { categories: [{ id: 'c', name: 'Snacks', items: [item] }], frame: { columns: 2, rows: 12 }, bilingual: false }));
+    expect(draw(dish('Samosa', { soldOut: true }))).toMatch(/<span class="scr-slot"><span class="scr-price ">.*<span class="scr-sold-out">Sold out<\/span><\/span>/);
+    expect(draw(dish('Chole', { ...halfFull, soldOut: true })).match(/class="scr-size"/g)).toHaveLength(2);
+    expect(draw(dish('Samosa', { soldOut: true, badges: ['new'] }))).not.toContain('scr-badge');
+    expect(draw(dish('Samosa'))).not.toContain('scr-slot');
+  });
+});
+
 describe('dish names on the TV', () => {
   it('sets a name too wide for its row in the narrow face, as DESIGN.md says', () => {
     expect(labelOf(dish('Cold coffee with vanilla ice cream'))).toContain('is-long');
