@@ -1,0 +1,177 @@
+'use client';
+
+import { Delete } from 'lucide-react';
+import { useRef, useState } from 'react';
+import type { ActionState } from '@/app/studio/action-state';
+import { Busy, Feedback, label, primary, quiet } from '@/components/owner/ui';
+import { Sheet } from '@/features/menu/components/sheet';
+import { rupees } from '@/features/orders/components/guest/cart';
+import { agoText } from '@/features/orders/components/kitchen/board-view';
+import { usePaidHere } from '@/features/orders/components/offline/use-paid-here';
+import { useFresh } from '@/features/orders/components/studio/use-fresh';
+import { useRun } from '@/features/orders/components/studio/use-run';
+import type { OrderingActions } from '@/features/orders/setup-contract';
+import type { PickupActions, PickupDesk } from '../contract';
+
+/** Putting a number on the TVs by hand, and taking down what is up (MT-40). */
+
+const DIGITS = 4;
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+const key = 'grid h-14 place-items-center border border-night/30 bg-page text-2xl font-semibold tabular select-none hover:border-night active:bg-night active:text-mist disabled:opacity-40';
+const NO_INTERNET: ActionState = { status: 'error', message: 'The TV can’t get this until the internet is back.' };
+
+type Showing = PickupDesk['showing'][number];
+const isSame = (a: Showing, b: Showing): boolean => a.number === b.number && a.orderId === b.orderId;
+
+interface CallNumberProps {
+  readonly showing: PickupDesk['showing'];
+  /** What is still to pay for our own orders, by order. */
+  readonly owed: Readonly<Record<string, number>>;
+  /** The server's clock when it read all this. */
+  readonly now: number;
+  /** The page's one action while there is no New order. */
+  readonly isMain?: boolean;
+  readonly actions: Pick<PickupActions, 'callNumberAction' | 'collectNumberAction'> & Pick<OrderingActions, 'moveOrderAction'>;
+}
+
+export function CallNumber({ isMain = false, ...sheet }: CallNumberProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className={isMain ? primary : `${quiet} h-12`} onClick={() => setIsOpen(true)}>
+        Call a number
+      </button>
+      {isOpen ? <CallSheet {...sheet} onClose={() => setIsOpen(false)} /> : null}
+    </>
+  );
+}
+
+/** Says so when nothing reached us: it isn't kept for later, since the guest will have gone. */
+const reached = (action: () => Promise<ActionState>) => (): Promise<ActionState> => action().catch(() => NO_INTERNET);
+
+function CallSheet({ showing, owed, now, actions, onClose }: Omit<CallNumberProps, 'isMain'> & { readonly onClose: () => void }) {
+  const [typed, setTyped] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const call = useRun();
+  const [said, setSaid] = useState('');
+  useFresh(call.pending, undefined, true);
+  const type = (text: string): void => {
+    setSaid('');
+    setTyped(text.replace(/\D/g, '').replace(/^0+/, '').slice(0, DIGITS));
+  };
+  const show = (): void =>
+    call.run(reached(() => actions.callNumberAction(Number(typed))), () => {
+      setSaid(`${typed} is on the TV in a few seconds.`);
+      setTyped('');
+      input.current?.focus();
+    });
+  return (
+    <Sheet title="Call a number" onClose={onClose}>
+      <div className="grid gap-6 sm:grid-cols-2">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!call.pending && typed) show();
+          }}
+        >
+          <label htmlFor="call-number" className={label}>
+            Number
+          </label>
+          {/* Our own keys: the phone's keyboard would cover what is on the TV. */}
+          <input
+            ref={input}
+            id="call-number"
+            data-autofocus
+            value={typed}
+            onChange={(event) => type(event.target.value)}
+            inputMode="none"
+            autoComplete="off"
+            className="tabular mt-1 block h-16 w-full border border-night/30 bg-page text-center font-display text-4xl focus:border-night focus:outline-2 focus:outline-chilli"
+          />
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {KEYS.map((digit) => (
+              <button key={digit} type="button" className={key} onClick={() => type(typed + digit)}>
+                {digit}
+              </button>
+            ))}
+            <span />
+            <button type="button" className={key} onClick={() => type(`${typed}0`)}>
+              0
+            </button>
+            <button type="button" className={key} aria-label="Delete the last digit" disabled={!typed} onClick={() => type(typed.slice(0, -1))}>
+              <Delete className="size-6" aria-hidden="true" />
+            </button>
+          </div>
+          <button type="submit" className={`${primary} mt-2 w-full`} disabled={call.pending || !typed}>
+            <Busy pending={call.pending}>Show on TV</Busy>
+          </button>
+          {/* Its room is kept, so the list under it doesn't move as someone taps. */}
+          <div className="min-h-9">
+            <Feedback state={call.pending ? { status: 'idle' } : call.state.status === 'error' && !said ? call.state : { status: 'ok', message: said }} />
+          </div>
+        </form>
+        <OnTv showing={showing} owed={owed} now={now} actions={actions} />
+      </div>
+    </Sheet>
+  );
+}
+
+function OnTv({ showing, owed, now, actions }: Omit<CallNumberProps, 'isMain'>) {
+  const { pending, state, run } = useRun();
+  const [last, setLast] = useState<(Showing & { /** As it was then: a collected order isn't in `owed` any more. */ readonly unpaid: number }) | null>(null);
+  const here = useRef<HTMLHeadingElement>(null);
+  // Paid on this device and still on its way to us.
+  const slips = usePaidHere(now, true);
+  const unpaid = ({ orderId }: Showing): number => (orderId && !slips.has(orderId) ? (owed[orderId] ?? 0) : 0);
+  const collect = (entry: Showing): void =>
+    run(reached(() => (entry.orderId ? actions.moveOrderAction({ type: 'complete', orderId: entry.orderId }) : actions.collectNumberAction(entry.number))), () => {
+      setLast({ ...entry, unpaid: unpaid(entry) });
+      // Its row is gone, and the button in it.
+      here.current?.focus();
+    });
+  const bringBack = ({ number, orderId }: Showing): void => run(reached(() => (orderId ? actions.moveOrderAction({ type: 'reopen', orderId }) : actions.callNumberAction(number))), () => {
+    setLast(null);
+    here.current?.focus();
+  });
+  return (
+    <section aria-labelledby="on-tv">
+      <h3 ref={here} id="on-tv" tabIndex={-1} className="font-semibold outline-none">
+        On the TV now <span className="tabular text-night-dim">{showing.length || ''}</span>
+      </h3>
+      <div role="status">
+        {last && !showing.some((entry) => isSame(entry, last)) ? (
+          <p className="mt-2 flex items-center justify-between gap-3 bg-telly-soft py-1 pr-1 pl-3 text-sm">
+            <span>
+              {last.number} is off the TV.{last.unpaid > 0 ? <strong className="block">{rupees(last.unpaid)} not paid.</strong> : null}
+            </span>
+            <button type="button" className={quiet} disabled={pending} onClick={() => bringBack(last)}>
+              Undo
+            </button>
+          </p>
+        ) : null}
+      </div>
+      <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
+      {showing.length === 0 ? (
+        <p className="mt-2 text-night-soft">No numbers right now. One goes when it’s collected, or after 15 minutes.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-hairline border-y border-hairline">
+          {showing.map((entry) => (
+            <li key={`${entry.orderId}-${entry.number}`} className="flex items-center justify-between gap-3 py-2">
+              <p className="min-w-0">
+                <span className="tabular block font-display text-2xl leading-tight">{entry.number}</span>
+                <span className="block text-sm text-night-soft">
+                  {entry.orderId ? 'Order, ' : ''}
+                  {agoText(new Date(entry.readyAt).toISOString(), now)}
+                  {unpaid(entry) > 0 ? <strong className="text-night">, {rupees(unpaid(entry))} not paid</strong> : null}
+                </span>
+              </p>
+              <button type="button" className={`${quiet} shrink-0`} disabled={pending} onClick={() => collect(entry)} aria-label={`Collected, ${entry.number}`}>
+                Collected
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

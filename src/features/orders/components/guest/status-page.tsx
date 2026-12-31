@@ -8,7 +8,7 @@ import { isOver } from '../../schema';
 import { rupees } from './cart';
 import { ring } from './chime';
 import { cancelOrder } from './order-api';
-import { orderWords, payLine, ranOutLine } from './order-copy';
+import { orderWords, payLine, ranOutLine, waitLine } from './order-copy';
 import { Panel } from './panel';
 import { Hindi } from './parts';
 import { PAY_BY_UPI, PayByUpi } from './pay-by-upi';
@@ -19,6 +19,8 @@ import { useLiveOrder } from './use-live-order';
 
 const RINGS = 3;
 const VIBRATE_MS = [300, 150, 300, 150, 600];
+/** The wait is in whole minutes, so it is never far behind. */
+const TICK_MS = 5_000;
 const PAPER = '#f2f0ea';
 const LEAF = '#0f7a40';
 
@@ -31,7 +33,7 @@ export function StatusPage({ secret }: { readonly secret: string }) {
     navigator.vibrate?.(VIBRATE_MS);
     window.scrollTo(0, 0);
   }, []);
-  const { order, broughtBack, gone, reconnecting, show } = useLiveOrder(secret, onReady);
+  const { order, broughtBack, gone, reconnecting, behindMs, show } = useLiveOrder(secret, onReady);
 
   const words = order ? orderWords(order, broughtBack) : null;
   const ready = words?.tone === 'ready';
@@ -75,6 +77,7 @@ export function StatusPage({ secret }: { readonly secret: string }) {
           <h1 className="od-h1">{words.headline}</h1>
           <p>{words.line}</p>
         </div>
+        {order.readyAround === undefined ? null : <Wait order={order} broughtBack={broughtBack} behindMs={behindMs} />}
         {order.pickupName ? <p className="od-status-for">For {order.pickupName}</p> : null}
         {reconnecting ? (
           <p className="od-reconnecting" role="status">
@@ -113,6 +116,22 @@ export function StatusPage({ secret }: { readonly secret: string }) {
       </footer>
     </main>
   );
+}
+
+/** Outside the live words above it: a screen reader isn't told each minute. */
+function Wait({ order, broughtBack, behindMs }: { readonly order: GuestOrder; readonly broughtBack: boolean; readonly behindMs: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = (): void => setNow(Date.now());
+    const timer = setInterval(tick, TICK_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
+  const wait = waitLine(order, now + behindMs, broughtBack);
+  return wait ? <p className={wait.isLong ? 'od-wait' : 'od-wait od-wait-time'}>{wait.text}</p> : null;
 }
 
 const LINE_WORDS: Readonly<Record<GuestOrderLine['state'], string>> = { waiting: 'Waiting', cooking: 'Being made', done: 'Done', unavailable: 'Ran out' };

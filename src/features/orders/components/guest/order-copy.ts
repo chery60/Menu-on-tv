@@ -56,6 +56,16 @@ export function orderWords(order: GuestOrder, broughtBack = false): OrderWords {
   return { ...words(order, broughtBack), title: `${order.awaitingPayment ? (order.upi ? 'Pay now' : 'Pay at the counter') : TITLE[order.state]}: order ${order.number}` };
 }
 
+const MINUTE = 60_000;
+
+/** About how long until it's ready. `isLong`: a sentence instead of a time. Null when there is nothing to say, also when "Nearly there." says it. */
+export function waitLine({ readyAround }: GuestOrder, now: number, broughtBack = false): { readonly text: string; readonly isLong: boolean } | null {
+  if (readyAround === undefined || broughtBack) return null;
+  if (readyAround === null) return { text: 'We can’t say how long yet.', isLong: true };
+  const minutes = Math.ceil((Date.parse(readyAround) - now) / MINUTE);
+  return minutes > 0 ? { text: `About ${plural(minutes, 'minute', 'minutes')}.`, isLong: false } : { text: 'Taking a little longer than usual.', isLong: true };
+}
+
 /** Where to pay, under the total; null when it is paid, free or won't be made, and with Pay first, which says so at the top. */
 export function payLine(order: GuestOrder): string | null {
   if (order.paid || order.awaitingPayment || order.totalPaise === 0 || order.state === 'cancelled' || order.state === 'closed') return null;
