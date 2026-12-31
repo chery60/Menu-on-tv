@@ -304,11 +304,33 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         expect((await today()).done).toMatchObject([{ orderId: order.id, paid: true, refundDue: false }]);
       });
 
-      it('is refused when it was taken after that', async () => {
+      it('counts when it was taken after that too: 20 minutes into a Pay first order, or 7 hours into any other', async () => {
+        const ordinary = await live('chai');
+        pass(7 * HOUR);
+        await changeOrdering(cafe, { payFirst: true });
+        const payFirst = await live('dosa');
+        const late = payment([{ orderId: ordinary.id }], 3_000, { told: false });
+        pass(20);
+        const later = payment([{ orderId: payFirst.id }], 12_000, { told: false });
+        pass(10);
+        for (const order of [ordinary, payFirst]) await closed(order, true);
+        expect([(await send(late)).status, (await send(later)).status]).toEqual([200, 200]);
+        expect(await stored(ordinary.id)).toMatchObject({ state: 'completed', paidAt: late.at });
+        expect(await stored(payFirst.id)).toMatchObject({ state: 'placed', paidAt: later.at });
+        expect((await board()).tickets.map((ticket) => ticket.number)).toEqual([payFirst.number]);
+        const { open, done } = await today();
+        expect([...open, ...done].map((row) => [row.paid, row.refundDue, row.refundPaise])).toEqual([[true, false, 0], [true, false, 0]]);
+        expect((await bills()).map((bill) => bill.createdAt).sort()).toEqual([late.at, later.at]);
+      });
+
+      it('stays with the kitchen for 6 hours from then, however old a Pay first order is', async () => {
+        await changeOrdering(cafe, { payFirst: true });
         const order = await live('dosa');
         pass(7 * HOUR);
-        await closed(order, false);
-        expect(await send(payment([{ orderId: order.id }], 12_000, { minutesAgo: 30 }))).toMatchObject({ status: 409, refusal: { kind: 'cancelled' } });
+        await send(payment([{ orderId: order.id }], 12_000, { minutesAgo: 10, told: false }));
+        pass(5 * HOUR);
+        expect(await stored(order.id)).toMatchObject({ state: 'placed' });
+        expect((await today()).open).toMatchObject([{ orderId: order.id, paid: true, refundDue: false }]);
       });
 
       it.each([

@@ -152,7 +152,8 @@ function nextDue(order: Order): Due | null {
   if (!isOver(order.state)) {
     if (isAwaitingPayment(order)) return { at: after(order.placedAt, UNPAID_CLOSES_MS), apply: end('closed', NOT_PAID) };
     if (order.state === 'ready' && order.readyAt) return { at: after(order.readyAt, READY_COMPLETES_MS), apply: end('completed', null) };
-    return { at: after(order.placedAt, UNFINISHED_CLOSES_MS), apply: end('closed', null) };
+    // From when the kitchen got it: a payment sent late can bring back an old order (MT-115).
+    return { at: after(order.queuedAt ?? order.placedAt, UNFINISHED_CLOSES_MS), apply: end('closed', null) };
   }
   return hasWords(order) ? { at: after(order.placedAt, FORGET_MS), apply: forget } : null;
 }
@@ -194,13 +195,13 @@ export interface PaidOffline {
 
 /**
  * An order as its payment finds it when that was taken without internet and arrives later (MT-115). The clock may have
- * closed the order while the payment waited: it was paid in time, so it isn't closed. A Pay first order reaches the
- * kitchen now, unless the kitchen was told or it is too late to cook. Anything else is as it was.
+ * closed the order before it heard: the money was taken, so it isn't closed. A Pay first order reaches the kitchen now,
+ * unless the kitchen was told or it is too late to cook. Anything else is as it was.
  */
 export function asPaidOffline(order: Order, { takenAt, told, now }: PaidOffline): Order {
   const at = takenAt.toISOString();
-  const closedSince = order.state === 'closed' && order.paidAt === null && order.endedAt !== null && order.endedAt > at;
-  if (!closedSince && !isAwaitingPayment(order)) return order;
+  const closedUnpaid = order.state === 'closed' && order.paidAt === null;
+  if (!closedUnpaid && !isAwaitingPayment(order)) return order;
   // The kitchen has had this one since it was placed. Nobody tapped it to the end.
   if (!order.payFirst) return asServed(order, order.endedAt ?? at);
   if (told) return asServed(order, at);
