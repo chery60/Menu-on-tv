@@ -6,7 +6,7 @@ describe('who may do what (MT-118)', () => {
 
   it('lets an owner do everything, and staff all but what is an owner’s', () => {
     expect(names.filter((name) => !may('owner', name))).toEqual([]);
-    expect(names.filter((name) => !may('staff', name)).sort()).toEqual(['bills.discount', 'offline.sort-out', 'orders.set-up', 'promos.change', 'restaurant.change', 'sales.see', 'stock.set-up', 'tvs.change', 'tvs.plays']);
+    expect(names.filter((name) => !may('staff', name)).sort()).toEqual(['bills.discount', 'bills.who', 'offline.sort-out', 'orders.set-up', 'promos.change', 'restaurant.change', 'sales.see', 'stock.set-up', 'tvs.change', 'tvs.plays']);
   });
 
   it('refuses what has no line, also to an owner', () => {

@@ -190,7 +190,7 @@ describe.each(STORES)('the clock, on %s', (store) => {
   });
 
   describe('a shop with no kitchen display, where nobody taps Start or Done (D10)', () => {
-    const move = (change: KitchenMove) => moveOrders(cafe.restaurant, change, true, new Date());
+    const move = (change: KitchenMove) => moveOrders(cafe.restaurant, change, true, new Date(), { kind: 'person', id: 'u1', name: null });
     /** Taken and paid for at the counter. */
     const soldAtCounter = async (): Promise<string> => {
       await changeOrdering(cafe, (ordering) => ({ ...ordering, devices: [] }));

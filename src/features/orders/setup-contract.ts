@@ -1,5 +1,6 @@
 import type { BillDetails } from './bill';
 import type { ActionState } from '@/app/studio/action-state';
+import type { DoneBy } from './done-by';
 import type { TableMove } from './move-table';
 import type { KitchenMove, Order, OrderService, OrderSource, OrderState } from './schema';
 import type { Upi } from './upi';
@@ -113,6 +114,21 @@ export interface OrderRow {
   readonly offline?: Order['offline'];
   /** "2 × Masala dosa (Large)", with the note when there is one. */
   readonly dishes: readonly { readonly text: string; readonly note: string; readonly unavailable: boolean }[];
+  /** Only for someone who may see it (`bills.who`). */
+  readonly who?: OrderWho;
+}
+
+/** Who did what to an order (MT-118). What isn't there didn't happen; null: it did, and nobody recorded who. */
+export interface OrderWho {
+  /** For an order staff took at the counter. */
+  readonly placedBy?: DoneBy | null;
+  readonly paidBy?: DoneBy | null;
+  /** The last one who gave money back. The bill has each. */
+  readonly refundedBy?: DoneBy | null;
+  /** Cancelled, or closed by the clock. */
+  readonly cancelledBy?: DoneBy | null;
+  /** Dishes the kitchen ran out of, and those staff took off: "2 × Masala dosa (Large)". */
+  readonly dishesOff: readonly { readonly text: string; readonly by: DoneBy | null }[];
 }
 
 export interface OrdersToday {
