@@ -35,4 +35,14 @@ describe('ScreenStage boundaries', () => {
     for (let slide = 0; slide < 4; slide += 1) await act(() => vi.advanceTimersByTimeAsync(PROMO_SLIDE_MS));
     expect(onBoundary.mock.calls.length - atStart).toBeGreaterThanOrEqual(3);
   });
+
+  it('counts nothing in a preview, which has no TV link', async () => {
+    const fetched = vi.fn();
+    vi.stubGlobal('fetch', fetched);
+    render(createElement(ScreenStage, { restaurant: tiny, layout: 'split', theme: 'paper' }));
+    for (let slide = 0; slide < 20; slide += 1) await act(() => vi.advanceTimersByTimeAsync(PROMO_SLIDE_MS));
+    expect(localStorage).toHaveLength(0);
+    expect(fetched).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
 });

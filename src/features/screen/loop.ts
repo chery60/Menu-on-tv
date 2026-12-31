@@ -242,13 +242,19 @@ export function mainSlides(layout: LayoutId, restaurant: Restaurant, rowWeight =
   return menu;
 }
 
+/** The layouts that draw the side zone. Its loop runs on every layout, seen or not. */
+export const SIDE_ZONE_LAYOUTS: readonly LayoutId[] = ['split', 'lbar', 'portrait'];
+
+/** The card a side zone with nothing to promote shows. */
+export const WELCOME_ID = 'welcome';
+
 /**
  * The side zone's slides (Split, L-bar, Portrait). A restaurant with no promos and no featured dishes
  * still gets a welcome card with its name, so the zone is never empty.
  */
 export function sideLoop(restaurant: Restaurant, timing: LoopTiming = DEFAULT_TIMING): readonly Slide[] {
   const slides = sideSlides(restaurant.promos, restaurant.ads, timing);
-  const welcome = { kind: 'promo' as const, promo: { id: 'welcome', kind: 'special' as const, label: 'Welcome', headline: restaurant.name, line: restaurant.tagline, emoji: '🍽️' }, durationMs: durations(timing).promo };
+  const welcome = { kind: 'promo' as const, promo: { id: WELCOME_ID, kind: 'special' as const, label: 'Welcome', headline: restaurant.name, line: restaurant.tagline, emoji: '🍽️' }, durationMs: durations(timing).promo };
   if (slides.length === 0) return [welcome];
   // When every slide can end, the welcome card waits behind them for a TV that loses its network before the next bundle.
   const canAllEnd = slides.every((slide) => slide.kind === 'promo' && slide.promo.endsAt !== undefined);
