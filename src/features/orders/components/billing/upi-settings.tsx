@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Busy, card, Feedback, field, heading, hint, label, primary, textLink } from '@/components/owner/ui';
 import type { BillingActions } from '../../billing-contract';
 import { UPI_LIMITS, UPI_LOCKED, upiCheckLink, type Upi } from '../../upi';
@@ -17,9 +17,13 @@ interface UpiSettingsProps {
 }
 
 /** Drawn from what is saved, so an owner never checks an ID that guests don't get. */
-function CheckCode({ upi }: { readonly upi: Upi }) {
+function CheckCode({ upi, isNew }: { readonly upi: Upi; /** Just saved: checking it is what comes next. */ readonly isNew: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isNew) root.current?.scrollIntoView({ block: 'nearest' });
+  }, [isNew, upi.id, upi.name]);
   return (
-    <div className="max-w-sm border-t border-hairline pt-5 md:border-t-0 md:border-l md:pt-0 md:pl-8">
+    <div ref={root} className="max-w-sm scroll-mt-20 scroll-mb-24 border-t border-hairline pt-5 md:border-t-0 md:border-l md:pt-0 md:pl-8">
       <h3 className="font-semibold">Check it before guests do.</h3>
       <p className="mt-1 text-sm text-pretty text-night-soft">Scan this with your own phone. Your UPI app shows whose account it is. You don’t have to pay.</p>
       <QrCode text={upiCheckLink(upi)} label={`QR code to check ${upi.id}`} className="mt-3 block w-56 border border-hairline" />
@@ -36,14 +40,17 @@ export function UpiSettings({ upi, restaurantName, canSet, save }: UpiSettingsPr
   const [name, setName] = useState(upi?.name ?? restaurantName);
   const [removed, setRemoved] = useState<string | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
+  const isSet = upi !== null;
+  useEffect(() => {
+    // The button that was tapped goes with the ID. No scrolling: the answer is by it.
+    if (removed && !isSet) top.current?.focus({ preventScroll: true });
+  }, [removed, isSet]);
   const remove = async () => {
     const result = await save(null);
     if (result.status === 'ok') {
       setId('');
       setName(restaurantName);
       setRemoved(result.message ?? null);
-      // The button that was tapped goes with the ID.
-      top.current?.focus();
     }
     return result;
   };
@@ -80,10 +87,11 @@ export function UpiSettings({ upi, restaurantName, canSet, save }: UpiSettingsPr
                 <input id="upi-name" type="text" autoComplete="off" required maxLength={UPI_LIMITS.name} value={name} onChange={(event) => setName(event.target.value)} className={field} />
               </div>
               {upi ? null : <p className="text-sm text-night-soft">You can skip this. Guests then pay at the counter, as they do now.</p>}
+              {/* Above Save: under it, a phone's tab bar covers it. */}
+              <Feedback state={removed ? { status: 'ok', message: removed } : state} />
               <button type="submit" className={primary} disabled={pending}>
                 <Busy pending={pending}>Save</Busy>
               </button>
-              <Feedback state={removed ? { status: 'ok', message: removed } : state} />
             </form>
           ) : (
             <>
@@ -97,7 +105,7 @@ export function UpiSettings({ upi, restaurantName, canSet, save }: UpiSettingsPr
             </div>
           ) : null}
         </div>
-        {upi ? <CheckCode upi={upi} /> : null}
+        {upi ? <CheckCode upi={upi} isNew={state.status === 'ok'} /> : null}
       </div>
     </section>
   );

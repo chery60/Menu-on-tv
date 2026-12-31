@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AmountToPay } from '../../billing-contract';
@@ -16,7 +16,21 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 // Its squares are tested on their own. Here a code is what it says.
 vi.mock('@/lib/qr-path', () => ({ qrPath: (text: string) => ({ size: 1, path: text }) }));
 
+let sees: (isIntersecting: boolean) => void = () => undefined;
+const bring = vi.fn();
 beforeEach(() => {
+  bring.mockClear();
+  HTMLElement.prototype.scrollIntoView = bring;
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(tell: (entries: readonly { readonly isIntersecting: boolean }[]) => void) {
+        sees = (isIntersecting) => act(() => tell([{ isIntersecting }]));
+      }
+      observe = () => undefined;
+      disconnect = () => undefined;
+    },
+  );
   localStorage.clear();
   fakeLocks();
   HTMLDialogElement.prototype.showModal = function () {
@@ -95,6 +109,41 @@ it('is one code for a table’s orders, and leaves out one that isn’t ticked',
   expect(code()).toBeNull();
 });
 
+it('comes into view when UPI is picked, and never while someone types', () => {
+  sheet([row(42, 34_000)]);
+  tap('UPI');
+  expect(bring).toHaveBeenCalled();
+  tap('A mix');
+  bring.mockClear();
+  type('Cash', '100');
+  type('UPI', '240');
+  expect(code()).toMatchObject({ am: '240.00' });
+  expect(bring).not.toHaveBeenCalled();
+  // It makes the foot taller: the field being typed in stays clear of it.
+  screen.getByLabelText('UPI').focus();
+  sees(false);
+  expect(bring.mock.contexts).toEqual([screen.getByLabelText('UPI')]);
+  bring.mockClear();
+  tap('Show the QR code');
+  expect(bring).toHaveBeenCalledOnce();
+  sees(true);
+  expect(screen.queryByRole('button', { name: 'Show the QR code', hidden: true })).toBeNull();
+});
+
+it('isn’t recorded by Enter in a field, which shows the code and moves on to Record', () => {
+  const take = vi.fn();
+  sheet([row(42, 34_000)], { take });
+  tap('A mix');
+  type('Cash', '100');
+  type('UPI', '240');
+  expect(fireEvent.keyDown(screen.getByLabelText('UPI'), { key: 'Enter' })).toBe(false);
+  expect(bring).toHaveBeenCalled();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Record ₹340', hidden: true }));
+  expect(take).not.toHaveBeenCalled();
+  tap('Cash');
+  expect(fireEvent.keyDown(screen.getByLabelText(/Cash they gave/, { selector: 'input' }), { key: 'Enter' })).toBe(true);
+});
+
 it('goes when the amount was refused as out of date', async () => {
   sheet([row(42, 34_000)], { take: vi.fn().mockResolvedValue({ status: 'error', message: 'The total is now ₹300. Check it, then tap again.' }) });
   tap('UPI');
@@ -154,6 +203,7 @@ it('saves the ID with the restaurant’s name filled in, then shows a code to ch
   await waitFor(() => expect(save).toHaveBeenCalledWith(upi));
   now({ upi });
   expect(code()).toEqual({ pa: upi.id, pn: upi.name, mode: '01' });
+  expect(bring).toHaveBeenCalledOnce();
   // What is typed next isn't what guests get yet.
   type('UPI ID', 'other@upi');
   expect(code()).toMatchObject({ pa: upi.id });
@@ -169,6 +219,7 @@ it('asks before removing it, says it is gone and empties the form', async () => 
   await waitFor(() => expect(save).toHaveBeenCalledWith(null));
   now({ upi: null, save });
   await screen.findByText('Removed. Guests pay at the counter.');
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Pay by UPI.' })));
   expect(screen.getByLabelText('UPI ID')).toHaveProperty('value', '');
   expect(screen.getByLabelText('Name guests see')).toHaveProperty('value', 'Chai Point');
   expect(code()).toBeNull();
