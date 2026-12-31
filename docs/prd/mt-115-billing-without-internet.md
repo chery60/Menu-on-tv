@@ -52,7 +52,7 @@ What we can't record waits here, with what was taken, when and how. Every owner 
 | Cancelled | "Order 12 was cancelled. You took ₹340." | Give the money back, or enter a new order if they ate. |
 | Discount not allowed | Staff: "You can't give a discount." Owner: "Staff gave 10% off." If an owner gave it: "An owner gave 10% off." | Staff: an owner signs in here, or allows staff discounts, then **Try again**. Owner: **Allow this discount**, which sends it again. If an owner gave it: an owner signs in here, then **Try again**. |
 | We have the order with other dishes | "Order 13 was already sent with other dishes. Change it in Orders.", and the dishes this device has | Open Orders and add what is missing to that order. Never tell the kitchen about this one, and never try it again: the first dishes would be made twice. |
-| A payment whose order an owner sorted out | "Its order was sorted out here, so this payment can't be recorded by itself." | To count the money, enter the order in Orders and record the payment there. Give it back if the guest didn't get the food. There is no **Try again**: it can't work. |
+| A payment whose order an owner sorted out | "Its order was sorted out here, so this payment can't be recorded by itself." | To count the money, tell the kitchen the food is already made, then enter the order in Orders and record the payment there. Give it back if the guest didn't get the food. There is no **Try again**: it can't work. |
 | Anything else | "We couldn't record this", and why | **Try again** |
 
 When a payment for a refused order waits here, the order's card says so: "Already taken for it: ₹120 by cash, slip KTP-3. It waits here too, so don't take it again." When we have the order with other dishes, its payment goes by itself.
@@ -84,6 +84,8 @@ At a glance the owner can tell:
 **The keyboard and a screen reader go along.** A new view starts at its heading. When a card is dealt with, its list's heading is next, or the page's when the list went too, and it is said that it went. A sale that goes by itself moves nobody.
 
 **An order that may have been sent** reads as text: its table or name, dishes and notes, with the dish picker faded. One line above the total says why. The chilli button is **Send again**, or **Save the order** in a cut. If a dish in it isn't on the device's menu any more, a cut can't save it: the page says it has to wait for the internet. "Clear this order" always asks first. If we have it with other dishes, the basket is emptied and what was typed stays in view, also on that order's own page, until it is saved or staff say nothing is missing. A change to an order we have is locked the same way, until we answer.
+
+**Nothing refreshes under what is typed.** A refresh that fails loads the whole page again, so the live pages ask for nothing while a dish, a name or a table is typed or a sheet is open. Prices and sold out come from the menu this device keeps fresh. After a refused change or payment, **Show what changed** brings the page up to date with what was typed still on it. Dishes added to an order, or marked to take off, are kept in the tab for that order alone, for 30 minutes, or until we answer when they may have been sent. They go once they are saved, cleared or this browser is signed out.
 
 **Layout.** At 375px: one column, and after a save the buttons are in view without scrolling, also on a phone 667px tall. On a computer: the kitchen and what needs a look on the left, money on the right.
 
