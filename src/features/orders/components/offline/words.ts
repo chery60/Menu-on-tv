@@ -174,26 +174,42 @@ export function readableOf(text: string): string | null {
 /** Taken on this device and still to be recorded. One that waits for an owner's OK goes in as it was taken; any other refused payment may have to be taken again. */
 const isTaken = ({ sale, state }: KeptSale): boolean => sale.kind === 'payment' && (state.kind === 'waiting' || (state.kind === 'look' && state.refusal?.kind === 'discount'));
 
-/** The slips of payments that may have to be taken again. */
-export const refusedSlips = (all: Sales['all']): ReadonlySet<string> => new Set(all.filter((kept) => kept.sale.kind === 'payment' && kept.state.kind === 'look' && !isTaken(kept)).map(({ sale }) => sale.ref));
+/** An order's slip, and when its payment left this device by our clock. Null while it hasn't. */
+interface PaidHere {
+  readonly slip: string;
+  readonly leftAt: number | null;
+}
+/** By our id for the order. */
+export type PaidOrders = ReadonlyMap<string, PaidHere>;
 
-/** The orders this device took the money for while it couldn't tell us, by our id, with the slip. */
-export function paidHere(all: Sales['all']): ReadonlyMap<string, string> {
+/** Undefined: refused, so it may have to be taken again. */
+const leftAtOf = (kept: KeptSale): number | null | undefined => (isTaken(kept) ? null : kept.state.kind === 'sent' ? Date.parse(kept.state.sentAt) : undefined);
+
+/**
+ * The orders this device took the money for, for a page that lists orders as we had them at `readAt`. A payment that was
+ * sent counts until the page has orders read after that: before it they may say "Not paid". `before`: what this gave the
+ * page last time. `forgottenAt`: a payment that isn't here any more had left by then, as `forgetSent` has it. Every time
+ * here is ours, never the device's.
+ */
+export function paidHere(all: Sales['all'], readAt: number, before: PaidOrders = new Map(), forgottenAt = 0): PaidOrders {
   const ourId = (secret: string): string | undefined => {
     const kept = all.find(({ id }) => id === secret);
     if (kept?.state.kind === 'look' && kept.state.refusal?.kind === 'other-dishes') return kept.state.refusal.orderId;
     return kept?.serverId;
   };
-  return new Map(
-    all.filter(isTaken).flatMap(({ sale }) =>
-      sale.kind !== 'payment'
-        ? []
-        : sale.orders.flatMap((order): readonly (readonly [string, string])[] => {
-            const id = 'orderId' in order ? order.orderId : ourId(order.secret);
-            return id ? [[id, sale.ref]] : [];
-          }),
-    ),
-  );
+  const known = [...before].flatMap(([id, { slip, leftAt }]): [string, PaidHere][] => {
+    const kept = all.find(({ sale }) => sale.kind === 'payment' && sale.ref === slip);
+    const left = kept ? leftAtOf(kept) : (leftAt ?? Math.max(forgottenAt, readAt + 1));
+    return left === undefined ? [] : [[id, { slip, leftAt: left }]];
+  });
+  const here = all.flatMap((kept): [string, PaidHere][] => {
+    const { sale } = kept;
+    const leftAt = leftAtOf(kept);
+    if (sale.kind !== 'payment' || leftAt === undefined) return [];
+    const ids = sale.orders.flatMap((order) => ('orderId' in order ? order.orderId : (ourId(order.secret) ?? [])));
+    return ids.map((id) => [id, { slip: sale.ref, leftAt }]);
+  });
+  return new Map([...known, ...here].filter(([, { leftAt }]) => leftAt === null || readAt < leftAt));
 }
 
 /** "Order 31 is paid here, slip KTP-2." for each of these that is. Empty when none is. */

@@ -36,7 +36,9 @@ export async function POST(request: Request): Promise<Response> {
   if (!parsed.success) return fail('We can’t read this sale.', 422, describeIssues(parsed.error));
   if (parsed.data.restaurantId !== restaurant.id) return fail('This was sold at another restaurant. Sign in there to send it.', 403);
   try {
-    return ok(await recordSale(restaurant, parsed.data, role === 'owner', new Date()));
+    const response = ok(await recordSale(restaurant, parsed.data, role === 'owner', new Date()));
+    response.headers.set(SERVER_TIME_HEADER, new Date().toISOString());
+    return response;
   } catch (error) {
     return failure('orders.offline_failed', error);
   }

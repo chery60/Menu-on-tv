@@ -244,7 +244,7 @@ export const sortOutSale = (id: string): Promise<boolean> =>
 export const seenUntold = (id: string): Promise<KeptSale | null> => changeSale(id, (kept) => (kept.state.kind === 'sent' ? { ...kept, state: { ...kept.state, untold: [] } } : null));
 
 /** Notes that we have it. False when staff told the kitchen while it was on its way: it has to go again. */
-export const markSent = (sent: KeptSale, serverId: string, number: number, untold: readonly number[]): Promise<boolean> =>
+export const markSent = (sent: KeptSale, serverId: string, number: number, untold: readonly number[], sentAt = counterNow().toISOString()): Promise<boolean> =>
   alone(() => {
     const kept = get(sent.id);
     if (!kept) return true;
@@ -252,7 +252,7 @@ export const markSent = (sent: KeptSale, serverId: string, number: number, untol
     // A guest's name and notes have no more use here.
     const sale: OfflineSale = kept.sale.kind === 'order' ? { ...kept.sale, pickupName: '', lines: kept.sale.lines.map((line) => ({ ...line, note: '' })) } : kept.sale;
     try {
-      put(sent.id, { ...kept, sale, serverId, state: { kind: 'sent', number, untold: [...untold], sentAt: counterNow().toISOString() } });
+      put(sent.id, { ...kept, sale, serverId, state: { kind: 'sent', number, untold: [...untold], sentAt } });
     } catch {
       // No room for the note. We have the sale, so it can go.
       remove(keyOf(sent.id));

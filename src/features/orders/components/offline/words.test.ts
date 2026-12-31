@@ -128,14 +128,14 @@ it('finds the way on the page for a cut again, and ignores an address someone ma
 it('knows what was paid here and not sent yet, so it isn’t taken twice, but not a payment that was refused', () => {
   const own = kept(order('a'), { serverId: 'o47', state: { kind: 'sent', number: 47, untold: [], sentAt: '' } });
   const both = kept(payment('p3', [{ orderId: 'o12' }, { secret: secret('a') }]));
-  expect([...paidHere([own, both])]).toEqual([['o12', 'KTP-2'], ['o47', 'KTP-2']]);
-  expect(paidHere([look(both, 'No.', null)]).size).toBe(0);
+  expect([...paidHere([own, both], 0).keys()]).toEqual(['o12', 'o47']);
+  expect(paidHere([look(both, 'No.', null)], 0).size).toBe(0);
 });
 
 it('knows an order as paid here too when we have it with other dishes, or the payment only waits for an owner’s OK', () => {
   const other = look(kept(order('a')), 'No.', { kind: 'other-dishes', orderId: 'o13', orderNumber: 13 });
-  expect([...paidHere([other, kept(payment('p4', [{ secret: secret('a') }]))])]).toEqual([['o13', 'KTP-2']]);
-  expect([...paidHere([look(paid, 'No.', { kind: 'discount' })])]).toEqual([['o12', 'KTP-2']]);
+  expect([...paidHere([other, kept(payment('p4', [{ secret: secret('a') }]))], 0)]).toEqual([['o13', { slip: 'KTP-2', leftAt: null }]]);
+  expect([...paidHere([look(paid, 'No.', { kind: 'discount' })], 0)]).toEqual([['o12', { slip: 'KTP-2', leftAt: null }]]);
 });
 
 it('says on an order that needs a look what was already taken for it, while that waits here', () => {

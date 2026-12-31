@@ -17,7 +17,7 @@ import { ORDERING_LIMITS } from './setup-contract';
  *   POST /api/studio/offline   one OfflineSend → SentSale. Orders go before the payments that name them.
  *
  * What a POST answers, and what the device does with the sale:
- *   200           Recorded, now or by an earlier try. Forget it.
+ *   200           Recorded, now or by an earlier try. Forget it. SERVER_TIME_HEADER: what we list from then on has it.
  *   409           Staff must sort it out. `error` says why, ready to show; `refusal` (SaleRefusal) has the details when there are any.
  *   422           We can't read it, or its lines don't add up. Staff must sort it out.
  *   401           Signed out. Keep it, and ask someone to sign in.
@@ -26,7 +26,7 @@ import { ORDERING_LIMITS } from './setup-contract';
  *   anything else A fault, or no answer. Send it again later.
  */
 
-/** Our clock when we answered, as an ISO time: on every 200 and 304 of the GET. The device's clock may be wrong. */
+/** Our clock when we answered, as an ISO time: on every 200 and 304. The device's clock may be wrong. */
 export const SERVER_TIME_HEADER = 'x-server-time';
 
 const id = typedText().min(1).max(64);

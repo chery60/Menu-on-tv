@@ -738,6 +738,11 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
     });
   });
 
+  it('says when it was recorded, by our clock', async () => {
+    const response = await post({ version: 1, restaurantId: cafe.id, sentAt: deviceTime(), sale: sale('dosa') });
+    expect([response.status, response.headers.get(SERVER_TIME_HEADER)]).toEqual([200, new Date().toISOString()]);
+  });
+
   describe('who may send', () => {
     it('is refused signed out, from another site, and for another restaurant, and nothing is saved', async () => {
       const made = { version: 1, restaurantId: cafe.id, sentAt: deviceTime(), sale: sale('dosa') };

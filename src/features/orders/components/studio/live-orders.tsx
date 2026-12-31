@@ -191,6 +191,7 @@ function OrderCard({ order, note, paidSlip, now, move, onOpen, onPay, onMoved }:
 
 interface LiveOrdersProps {
   readonly orders: OrdersToday;
+  /** When we read `orders`, by our clock. */
   readonly now: number;
   readonly timeZone: string;
   readonly move: Move;
@@ -218,7 +219,7 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
   const isBusy = open !== null || paying !== null || back.pending;
   useFresh(isBusy);
   // Taken on this device in a cut and still on its way to us: nobody should take it twice.
-  const slips = usePaidHere(orders, isBusy);
+  const slips = usePaidHere(now, isBusy);
   const corrects = toCorrect(useSales().all);
   /** A table goes on paying for what it ordered since. */
   const toPay = (tab: Tab) => {

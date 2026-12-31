@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { saleRefusalSchema, sentOrderSchema, sentPaymentSchema, type OfflineSend } from '../offline-contract';
+import { saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
 import { keepLostPayments } from './noted';
 import { changeSale, forgetSent, isStuck, markSent, readSales, type KeptSale, type Sales } from './sales';
@@ -51,20 +51,21 @@ function report(changes: Partial<Sending>): void {
 }
 
 type Answer =
-  | { readonly kind: 'sent'; readonly serverId: string; readonly number: number; readonly untold: readonly number[] }
+  /** `at`: when, by the server's clock. */
+  | { readonly kind: 'sent'; readonly serverId: string; readonly number: number; readonly untold: readonly number[]; readonly at: string }
   | { readonly kind: 'look'; readonly message: string; readonly refusal: z.infer<typeof saleRefusalSchema> | null }
   | { readonly kind: 'signed-out' | 'elsewhere' | 'fault' | 'no-answer' }
   | { readonly kind: 'busy'; readonly waitMs: number };
 
 const envelopeSchema = z.object({ success: z.boolean(), data: z.unknown().optional(), error: z.string().optional(), refusal: z.unknown().optional() });
 
-function sentAnswer(sale: KeptSale['sale'], data: unknown): Answer {
+function sentAnswer(sale: KeptSale['sale'], data: unknown, at: string): Answer {
   if (sale.kind === 'order') {
     const order = sentOrderSchema.safeParse(data).data;
-    return order ? { kind: 'sent', serverId: order.orderId, number: order.number, untold: order.servedUntold ? [order.number] : [] } : { kind: 'fault' };
+    return order ? { kind: 'sent', serverId: order.orderId, number: order.number, untold: order.servedUntold ? [order.number] : [], at } : { kind: 'fault' };
   }
   const bill = sentPaymentSchema.safeParse(data).data;
-  return bill ? { kind: 'sent', serverId: bill.billId, number: bill.number, untold: bill.servedUntold } : { kind: 'fault' };
+  return bill ? { kind: 'sent', serverId: bill.billId, number: bill.number, untold: bill.servedUntold, at } : { kind: 'fault' };
 }
 
 function waitFrom(retryAfter: string | null): number {
@@ -86,7 +87,7 @@ async function post({ restaurantId, sale, takenBy, isAllowed }: KeptSale): Promi
   const envelope = envelopeSchema.safeParse(body).data;
   switch (response.status) {
     case 200:
-      return envelope?.success ? sentAnswer(sale, envelope.data) : { kind: 'fault' };
+      return envelope?.success ? sentAnswer(sale, envelope.data, response.headers.get(SERVER_TIME_HEADER) ?? counterNow().toISOString()) : { kind: 'fault' };
     case 409:
     case 422:
       // Without our envelope it isn't our answer.
@@ -143,7 +144,7 @@ async function sendOne(id: string): Promise<'done' | 'fault' | 'stop'> {
   const answer = await post(sale);
   switch (answer.kind) {
     case 'sent':
-      if (await markSent(sale, answer.serverId, answer.number, answer.untold)) report({ arrived: [...sending.arrived, { id, kind: sale.sale.kind, ref: sale.sale.ref, number: answer.number }] });
+      if (await markSent(sale, answer.serverId, answer.number, answer.untold, answer.at)) report({ arrived: [...sending.arrived, { id, kind: sale.sale.kind, ref: sale.sale.ref, number: answer.number }] });
       return 'done';
     case 'look':
       await changeSale(id, (kept) => ({ ...kept, state: { kind: 'look', message: answer.message, refusal: answer.refusal } }));

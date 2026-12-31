@@ -274,6 +274,19 @@ describe('sending', () => {
     expect(waiting()).toEqual([]);
   });
 
+  it('notes when a sale left by the server’s clock, whatever becomes of this device’s own meanwhile', async () => {
+    await keep(payment('k', [{ orderId: 'o12' }]));
+    reply = () => {
+      vi.setSystemTime(new Date('2026-12-30T03:00:00.000Z'));
+      return { ...(sentBill(1) as Exclude<Reply, string>), headers: { 'x-server-time': '2026-12-30T06:40:01.000Z' } };
+    };
+    // The snapshot after it is lost, so the sale is still here.
+    let asked = 0;
+    menu = () => ((asked += 1) === 1 ? { status: 304, headers: { 'x-server-time': NOW } } : 'lost');
+    await tab.catchUp();
+    expect(tab.readSales().all).toMatchObject([{ id: 'k', state: { kind: 'sent', sentAt: '2026-12-30T06:40:01.000Z' } }]);
+  });
+
   it('keeps which orders arrived served without a word to the kitchen, until staff have seen them', async () => {
     await keep(order('a'));
     reply = () => sentOrder(47, true);
