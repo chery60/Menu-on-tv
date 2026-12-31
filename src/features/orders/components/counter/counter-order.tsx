@@ -9,6 +9,7 @@ import { withoutLines } from '../../amend';
 import type { CounterActions, CounterMenu, CounterOrder as OpenOrder, CounterSent } from '../../counter-contract';
 import { addLine, plural, priceCart, rupees, toOrder, type Cart } from '../guest/cart';
 import { newOrderSecret } from '../guest/order-api';
+import { saySaved } from '../studio/saved-order';
 import { useFresh } from '../studio/use-fresh';
 import { useRun } from '../studio/use-run';
 import { DishPicker } from './dish-picker';
@@ -110,7 +111,10 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
         setDestination(TAKEAWAY);
         setSecret(newOrderSecret());
         // An earlier try went through instead of this one: stay, and say what is missing.
-        if (order && !older) return router.push('/studio/orders');
+        if (order && !older) {
+          if (done) saySaved({ number: done.number, totalPaise: done.totalPaise });
+          return router.push('/studio/orders');
+        }
         if (thenPay && done && !older) return router.push(`/studio/orders?pay=${done.orderId}`);
         if (order) router.refresh();
         if (done) setSent({ ...done, older });

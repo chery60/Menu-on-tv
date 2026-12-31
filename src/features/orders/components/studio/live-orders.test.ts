@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderRow, OrdersToday } from '../../setup-contract';
 import { LiveOrders } from './live-orders';
+import { saySaved } from './saved-order';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
@@ -69,4 +70,31 @@ it('names what a paid order’s small button does', () => {
   expect(button('Cancel order 19').textContent).toBe('Cancel order');
   expect(button('Cancel order 19').className).toContain('underline');
   expect(button('Change order 20').textContent).toBe('Change');
+});
+
+describe('after an order was changed at the counter', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    saySaved(null);
+  });
+
+  it('says it was saved, until something newer happens', async () => {
+    saySaved({ number: 14, totalPaise: 24_000 });
+    render(view(today([row(17, { paid: true })])));
+    expect(screen.getByRole('status').textContent).toBe('Order 14 saved, ₹240.');
+    fireEvent.click(button('Collected'));
+    await screen.findByText(/Order 17 collected\./);
+    expect(screen.queryByText(/saved/)).toBeNull();
+  });
+
+  it('doesn’t say it again on a later visit', () => {
+    vi.useFakeTimers();
+    saySaved({ number: 14, totalPaise: 24_000 });
+    render(view(today([])));
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(screen.queryByText(/saved/)).toBeNull();
+    cleanup();
+    render(view(today([])));
+    expect(screen.queryByText(/saved/)).toBeNull();
+  });
 });

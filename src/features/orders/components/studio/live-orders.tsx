@@ -15,6 +15,7 @@ import { TakePayment } from '../billing/take-payment';
 import { newOrderSecret } from '../guest/order-api';
 import { CANCEL_REASONS, agoText, where } from '../kitchen/board-view';
 import { groupOrders, isFinished, isOwed, isUrgent, stateText, tabIdOf, unpaidTabs, type OrderGroup, type Tab } from './order-groups';
+import { saySaved, useSaved } from './saved-order';
 import { useFresh } from './use-fresh';
 import { useRun } from './use-run';
 
@@ -225,6 +226,7 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
   };
   const [open, setOpen] = useState<{ readonly orderId: string; readonly cancel: boolean } | null>(null);
   const [last, setLast] = useState<OrderRow | null>(null);
+  const saved = useSaved();
   const [showAll, setShowAll] = useState(false);
   const back = useRun();
   useFresh(open !== null || paying !== null || back.pending);
@@ -234,6 +236,10 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
   const order = find(open?.orderId);
   // As it is now: it may have been paid since. A table still pays, from "Tables to pay".
   const lastOwes = last !== null && last.tableId === null && !last.test && !(find(last.orderId) ?? last).paid;
+  const handedOver = (moved: OrderRow): void => {
+    saySaved(null);
+    setLast(moved);
+  };
   const section = (group: OrderGroup) => (
     <div key={group.id}>
       <h3 className="mb-2 font-semibold">
@@ -241,7 +247,7 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
       </h3>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {group.orders.map((entry) => (
-          <OrderCard key={entry.orderId} order={entry} now={now} move={move} onOpen={(cancel) => setOpen({ orderId: entry.orderId, cancel })} onPay={() => pay(entry)} onMoved={(moved) => setLast(moved)} />
+          <OrderCard key={entry.orderId} order={entry} now={now} move={move} onOpen={(cancel) => setOpen({ orderId: entry.orderId, cancel })} onPay={() => pay(entry)} onMoved={handedOver} />
         ))}
       </ul>
     </div>
@@ -255,7 +261,11 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
           Orders now.
         </h2>
         <div role="status" className="flex items-center gap-3 text-sm">
-          {last ? (
+          {saved ? (
+            <span className="font-semibold">
+              Order {saved.number} saved, {rupees(saved.totalPaise)}.
+            </span>
+          ) : last ? (
             <>
               Order {last.number} {last.service === 'takeaway' ? 'collected' : 'served'}
               {lastOwes ? `, ${rupees(last.totalPaise)} not paid` : ''}.

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CounterMenu, CounterOrder as OpenOrder } from '../../counter-contract';
 import { CounterOrder } from './counter-order';
+import { saySaved, useSaved } from '../studio/saved-order';
 import { addedLine } from './order-panel';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
@@ -78,7 +79,10 @@ it('lets go of a dish marked to take off once the kitchen has started it', async
   rerender(createElement(CounterOrder, { menu, order: { ...open, lines: [{ ...open.lines[0], state: 'cooking' }] }, actions: { placeCounterOrderAction: change, changeOrderAction: change } as never }));
   tap(/Veg ?Chai/);
   tap('Save the order');
+  saySaved(null);
+  const orders = renderHook(useSaved);
   await waitFor(() => expect(router.push).toHaveBeenCalledWith('/studio/orders'));
+  expect(orders.result.current).toEqual({ number: 4, totalPaise: 12_000 });
   expect(change).toHaveBeenCalledWith(expect.objectContaining({ remove: [], seenTotalPaise: 9_000 }));
 });
 
