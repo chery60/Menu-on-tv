@@ -7,12 +7,14 @@ Written 29 December 2026 by Product, from [D5](decisions.md). It covers what com
 
 | What | Where |
 | --- | --- |
-| Ordering from a phone, kitchen displays and the kiosk (MT-107 and its parts) | On `main` since 29 December. Not tried on a real phone or tablet yet |
+| Ordering from a phone, kitchen displays and the kiosk (MT-107 and its parts) | On `main` and live since 29 December. Not tried on a real phone or tablet yet |
 | Rush hour, counter orders (MT-111), one bill for a table (part of MT-103), payments (MT-113) | Built on `feature/counter-billing`, waiting for the founder's review |
 | Receipt printing (MT-114) | Built on `feature/receipt-printing`. No real printer tried |
 | Billing without internet (MT-115) | Built on `feature/offline-counter`, waiting for the founder's review |
 | Bills with GST details (MT-112) | Bills exist without tax details. The GST part isn't started: it waits for the accountant |
 | Sales and past orders (MT-117, MT-94), stock and recipes (MT-116), moving an order (MT-103) | PRDs approved ([D10](decisions.md)), to be built from `feature/back-office`. Moving an order comes last, if there's time |
+| The owner's UPI (MT-93), ready numbers and wait times (MT-40, MT-41) | PRDs approved (D10). UPI must not go live until sign-in codes are sent (MT-14), and needs the founder's ₹1 test |
+| Staff roles and shifts (MT-118) | PRD approved, design in [ADR-017](architecture.md). Built after tonight's branches are joined, with its own security review. Must not go live before MT-14 |
 
 Each branch is built on the one above it. Only ordering is on `main`. The founder asked for phases 2 and 3 before a real restaurant has used phase 1 (D10). That is still the test that counts.
 
@@ -25,7 +27,7 @@ Each branch is built on the one above it. Only ordering is on `main`. The founde
 | **3. Back office** | Sales by day, dish and way of paying, with a file for the accountant. Roles, shifts and a counted cash drawer. | MT-117 reports, MT-118 roles and shifts | Bills and payments |
 | **4. The rest** | Payments that confirm themselves, on the phone and the kiosk. Ready messages by SMS or WhatsApp. Orders sent to another POS, for owners who keep one. | MT-97, MT-95, MT-105 | Outside accounts, below |
 
-**Small ordering cards that can go in between,** with nothing to wait for: ready numbers on the TV (MT-40), the owner's UPI link (MT-93) and wait times (MT-41).
+**Small ordering cards that go in between** (D10 brought them forward): ready numbers on the TV (MT-40), the owner's UPI link (MT-93) and wait times (MT-41).
 
 **Not on a card:** taking orders from delivery apps. It needs those companies to give us access. We'll add it if the founder wants it.
 
