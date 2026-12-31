@@ -3,7 +3,7 @@ import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeLocks, keepSnapshot, newTab, order, secret } from './fixtures';
-import { readDraft, saveDraft } from './draft';
+import { readDraft, saveDraft, sendDraft } from './draft';
 import { clearDraft } from './forget';
 import { useCounterMenu, useInternet, useSales, useSnapshot } from './hooks';
 import { checkInternet } from './internet';
@@ -154,11 +154,11 @@ describe('the order being taken', () => {
 
   it('comes back after a reload, for 30 minutes from the last touch', async () => {
     saveDraft(draft);
-    expect((await newTab()).readDraft()).toEqual(draft);
+    expect((await newTab()).readDraft()).toEqual({ ...draft, maybeSent: false });
     vi.advanceTimersByTime(29 * 60_000);
     saveDraft(draft);
     vi.advanceTimersByTime(29 * 60_000);
-    expect(readDraft()).toEqual(draft);
+    expect(readDraft()).toEqual({ ...draft, maybeSent: false });
     vi.advanceTimersByTime(60_000);
     expect(readDraft()).toBeNull();
     expect(sessionStorage).toHaveLength(0);
@@ -168,10 +168,10 @@ describe('the order being taken', () => {
     localStorage.clear();
     saveDraft(draft);
     keepSnapshot();
-    expect(readDraft()).toEqual(draft);
+    expect(readDraft()).toEqual({ ...draft, maybeSent: false });
     saveDraft(draft);
     localStorage.clear();
-    expect(readDraft()).toEqual(draft);
+    expect(readDraft()).toEqual({ ...draft, maybeSent: false });
   });
 
   it('is gone once cleared, and never shows at another restaurant', () => {
@@ -181,5 +181,37 @@ describe('the order being taken', () => {
     saveDraft(draft);
     keepSnapshot({ restaurantId: 'r2' });
     expect(readDraft()).toBeNull();
+  });
+
+  describe('once it goes out', () => {
+    const lost = () => sendDraft(draft, () => Promise.reject(new TypeError('Failed to fetch')));
+
+    it('may have been sent from before the action starts, also after an edit and a reload, until another order is taken', async () => {
+      let during: boolean | undefined;
+      const answer = await sendDraft(draft, async () => {
+        during = readDraft()?.maybeSent;
+        return { status: 'error', message: 'Something went wrong. Try again.' };
+      });
+      expect([during, answer.status]).toEqual([true, 'error']);
+      saveDraft({ ...draft, pickupName: 'Asha' });
+      expect((await newTab()).readDraft()).toEqual({ ...draft, pickupName: 'Asha', maybeSent: true });
+      saveDraft({ ...draft, secret: secret('b') });
+      expect(readDraft()?.maybeSent).toBe(false);
+    });
+
+    it('stays so without an answer, and can be changed once we say we don’t have it', async () => {
+      await expect(lost()).rejects.toThrow('Failed to fetch');
+      expect(readDraft()?.maybeSent).toBe(true);
+      await sendDraft(draft, async () => ({ status: 'error', notPlaced: true }));
+      expect(readDraft()).toEqual({ ...draft, maybeSent: false });
+    });
+
+    it('doesn’t come back when the answer comes after it was cleared', async () => {
+      await sendDraft(draft, async () => {
+        clearDraft();
+        return { status: 'error', notPlaced: true };
+      });
+      expect(readDraft()).toBeNull();
+    });
   });
 });

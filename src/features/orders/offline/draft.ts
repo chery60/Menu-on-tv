@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { CounterState } from '../counter-contract';
 import { ORDER_LIMITS, orderSecretSchema, SERVICES } from '../schema';
 import { clearDraft, draftStore, forgottenMark } from './forget';
 import { readSnapshot } from './snapshot';
@@ -19,20 +20,41 @@ const orderDraftSchema = z.object({
 });
 export type OrderDraft = z.infer<typeof orderDraftSchema>;
 
-const keptSchema = z.object({ restaurantId: z.string().nullable(), typedAt: z.number(), mark: z.string().nullable().default(null), draft: orderDraftSchema });
+export interface DraftHere extends OrderDraft {
+  /** It went out and we never said that we don't have it. Changed now, it would be refused if we do. */
+  readonly maybeSent: boolean;
+}
 
+const keptSchema = z.object({ restaurantId: z.string().nullable(), typedAt: z.number(), mark: z.string().nullable().default(null), draft: orderDraftSchema, maybeSent: z.boolean().default(false) });
+
+const keep = (draft: OrderDraft, maybeSent: boolean): void => draftStore.write(JSON.stringify({ restaurantId: readSnapshot()?.restaurantId ?? null, typedAt: Date.now(), mark: forgottenMark(), draft, maybeSent }));
+
+/** Whether it may have been sent stays noted for as long as it has the same secret. */
 export function saveDraft(draft: OrderDraft): void {
-  draftStore.write(JSON.stringify({ restaurantId: readSnapshot()?.restaurantId ?? null, typedAt: Date.now(), mark: forgottenMark(), draft }));
+  const before = readDraft();
+  keep(draft, before?.secret === draft.secret && before.maybeSent);
+}
+
+/**
+ * Sends the order being taken, noting first that it may have been sent. Only an answer that we have no such order takes
+ * that back: without an answer, or signed out, or after a fault, it may be with us.
+ */
+export async function sendDraft(draft: OrderDraft, action: () => Promise<CounterState>): Promise<CounterState> {
+  keep(draft, true);
+  const answer = await action();
+  // Not when it was cleared or kept while we waited: it must not come back.
+  if (answer.notPlaced && readDraft()?.secret === draft.secret) keep(draft, false);
+  return answer;
 }
 
 /** The order that was being taken here, or null: none, over 30 minutes old, another restaurant's, or from before this browser was signed out. */
-export function readDraft(): OrderDraft | null {
+export function readDraft(): DraftHere | null {
   const text = draftStore.read();
   const kept = parsed(keptSchema, text);
   const here = readSnapshot()?.restaurantId;
   // Without a menu on this device we don't know whose it is, and the tab is still the same.
   const isElsewhere = Boolean(kept?.restaurantId && here && kept.restaurantId !== here);
-  if (kept && !isElsewhere && kept.mark === forgottenMark() && Date.now() - kept.typedAt < KEPT_MS) return kept.draft;
+  if (kept && !isElsewhere && kept.mark === forgottenMark() && Date.now() - kept.typedAt < KEPT_MS) return { ...kept.draft, maybeSent: kept.maybeSent };
   if (text !== null) clearDraft();
   return null;
 }

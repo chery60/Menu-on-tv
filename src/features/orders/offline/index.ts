@@ -35,9 +35,16 @@
  *
  * On the live pages, around the action:
  *
- *   const done = await orKeep(() => placeCounterOrderAction(input), sale);
+ *   const done = await orKeep(() => sendDraft(draft, () => placeCounterOrderAction(input)), sale);
  *   if (done.kept) { clearDraft(); window.location.assign(OFFLINE_PAGE); return; }   not router.push: that needs the internet
  *   done.result                              what the action answered. It throws as the action does while there is internet.
+ *       done.result.notPlaced                we don't have this order, so it can be changed and sent again.
+ *       done.result.exists                   `orderId` and `number` of the one we have, sent earlier with other dishes: `clearDraft()` and a
+ *                                            new secret, and link to that order. `message` says it in words. An offline sale needs a look
+ *                                            for the same reason with `state.refusal.kind` 'other-dishes'; trying it again never helps.
+ *   readDraft()?.maybeSent                   it went out and we never said we don't have it, also after a reload and on the page for a cut:
+ *                                            lock the dishes, and keep it with `saveSale(sale, { tried: true })`. `saveDraft` leaves it as it is.
+ *   await hasOfflinePage()                   false: this device can't open the page for a cut.
  *
  * Printing: `billRows(amountSlip(snapshot, tab.orders, counterNow()))`, `paidSlip(snapshot, all, payment)`, and
  *   `ticketsOf(snapshot, all, kept).map(({ ticket, lines }) => ticketRows(ticket, lines))`.
@@ -56,11 +63,11 @@
  *   BillRow.pricesDiffer, .receivedAt        the same for a bill, and on `BillPage.bill`; `createdAt` is when the device says it was
  *                                            paid. Never on the guest's paper.
  */
-export { readDraft, saveDraft, type OrderDraft } from './draft';
+export { readDraft, saveDraft, sendDraft, type DraftHere, type OrderDraft } from './draft';
 export { clearDraft, forgetSnapshot } from './forget';
 export { CounterKeeper, useCounterMenu, useInternet, useSales, useSending, useSnapshot } from './hooks';
 export { orKeep, type OrKept } from './or-keep';
-export { OFFLINE_PAGE } from './page-cache';
+export { hasOfflinePage, OFFLINE_PAGE } from './page-cache';
 export { cancelSale, markTold, saveSale, seenUntold, sortOutSale, trySaleAgain, type KeptSale, type SaleDraft, type Sales, type Saved } from './sales';
 export { amountSlip, menuAt, nameOf, orderSale, paidSlip, paymentSale, tabsHere, ticketsOf, type SlipHere, type TabHere, type TicketHere, type UnpaidHere } from './selling';
 export type { Arrival, Sending } from './sending';

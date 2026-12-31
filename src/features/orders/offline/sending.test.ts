@@ -415,7 +415,7 @@ describe('signing out', () => {
     expect(tab.readDraft()).toBeNull();
     later(1_000);
     tab.saveDraft(drafted);
-    expect(tab.readDraft()).toEqual(drafted);
+    expect(tab.readDraft()).toEqual({ ...drafted, maybeSent: false });
     keepSnapshot();
     expect(waiting()).toEqual([secret('a')]);
   });
