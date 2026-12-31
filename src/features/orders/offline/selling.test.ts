@@ -89,6 +89,19 @@ describe('an order we have that is kept here too', () => {
   const atTable = (letter: string) => order(letter, { service: 'dine-in', table: { id: 't1', name: 'Table 1' }, pickupName: '' });
   const listed = { ...unpaid, orderId: 'o47', number: 47, totalPaise: 12_000, secretHash: hashOf('a'), awaitingPayment: true, lines: [{ name: 'Cold coffee', size: '', quantity: 1, paise: 12_000, note: 'No ice' }] };
   const here = snapshot({ unpaid: [listed] });
+
+  it('keeps its reference once the sale has gone from this device, or came from another', () => {
+    const takeaway = { ...listed, service: 'takeaway' as const, table: null, ref: 'KTP-1' };
+    expect(tabsHere(snapshot({ unpaid: [takeaway] }), [])).toMatchObject([{ id: 'KTP-1', orders: [{ orderId: 'o47', number: 47, ref: 'KTP-1' }] }]);
+    expect(tabsHere(snapshot({ unpaid: [{ ...takeaway, ref: undefined }] }), [])).toMatchObject([{ id: 'o47', orders: [{ ref: null }] }]);
+  });
+
+  it('is called non-veg on its ticket when it is, or when we can’t tell', () => {
+    const [coffee] = listed.lines;
+    const waiting = snapshot({ unpaid: [{ ...listed, lines: [{ ...coffee, name: 'Keema', diet: 'nonveg' }, { ...coffee, diet: 'veg' }, coffee] }] });
+    const paid = kept(payment('k', [{ orderId: 'o47' }]));
+    expect(ticketsOf(waiting, [paid], paid)[0].lines.map(({ diet }) => diet)).toEqual(['nonveg', 'veg', 'nonveg']);
+  });
   const pay = (orderIds: string[], orders: Parameters<typeof paymentSale>[1]) => paymentSale({ key: 'k', orderIds, leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'cash', paise: 12_000 }] }, orders, new Date(OUR_NOON));
 
   it('is one order, with our number and total and its reference here', () => {

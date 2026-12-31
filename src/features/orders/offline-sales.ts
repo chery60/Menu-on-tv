@@ -48,12 +48,13 @@ export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boole
         orderId: order.id,
         secretHash: hashOf(order, hashes),
         number: order.number,
+        ...(order.offline ? { ref: order.offline.ref } : {}),
         service: order.service,
         table: order.table,
         placedAt: order.placedAt,
         totalPaise: order.totalPaise,
         awaitingPayment: isAwaitingPayment(order),
-        lines: [...(isAwaitingPayment(order) ? linesWithNotes(order) : billLines(order.lines))],
+        lines: [...(isAwaitingPayment(order) ? ticketLines(order) : billLines(order.lines))],
       })),
     bill: ordering.bill,
     canDiscount: isOwner || ordering.staffDiscounts,
@@ -69,7 +70,7 @@ function hashOf({ id }: Order, hashes: ReadonlyMap<string, string>): string {
   return hash;
 }
 
-const linesWithNotes = ({ lines }: Order): UnpaidOrder['lines'] => lines.flatMap((line) => billLines([line]).map((dish) => (line.note ? { ...dish, note: line.note } : dish)));
+const ticketLines = ({ lines }: Order): UnpaidOrder['lines'] => lines.flatMap((line) => billLines([line]).map((dish) => ({ ...dish, diet: line.diet, ...(line.note ? { note: line.note } : {}) })));
 
 /** When it was sold by our clock: as long ago as the device says, never in the future and at most 7 days back. */
 function saleTime(at: string, sentAt: string, now: Date): Date {

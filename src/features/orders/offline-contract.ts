@@ -142,14 +142,16 @@ export const unpaidOrderSchema = z.object({
   /** SHA-256 of the order's secret, in hex: a device that kept this order too can tell it is the same one. Never log it. */
   secretHash: z.string().regex(/^[a-f0-9]{64}$/),
   number: z.number().int(),
+  /** Sold without internet: its reference on paper, like KTP-2. */
+  ref: slipRefSchema.optional(),
   service: z.enum(SERVICES),
   table: z.object({ id, name: z.string() }).nullable(),
   placedAt: z.string(),
   totalPaise: paise,
   /** Pay first is on and the kitchen hasn't had it: ask whether the kitchen was told once it is paid. */
   awaitingPayment: z.boolean(),
-  /** `note` only while it waits for payment, for the ticket the kitchen gets when it is paid: it can be an allergy. */
-  lines: z.array(billLineSchema.extend({ note: z.string().optional() })),
+  /** `diet` and `note` only while it waits for payment, for the ticket the kitchen gets when it is paid: a note can be an allergy. */
+  lines: z.array(billLineSchema.extend({ diet: orderLineSchema.shape.diet.optional(), note: z.string().optional() })),
 });
 export type UnpaidOrder = z.infer<typeof unpaidOrderSchema>;
 

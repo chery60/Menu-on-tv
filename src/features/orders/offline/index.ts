@@ -22,11 +22,12 @@
  *   const sale = orderSale(cart, menu, { secret, service, tableId, pickupName, now: counterNow() });   null: it can't be sold as it is
  *   const saved = sale && (await saveSale(sale));   only `saved.ok` means "Saved on this device"; else show `saved.message`
  *   const tabs = snapshot ? tabsHere(snapshot, all) : [];                                              what is still to pay, each order once
- *       order.number, order.ref              47 and null: from before the cut. null and "KTP-1": only here. 47 and "KTP-1": kept
- *                                            here, and we turned out to have it already (its reply was lost). `tab.title`
- *                                            then says only "Order 47"; `orderName(order)` in components says both.
- *       order.orderId, tab.id                change when we turn out to have it, or it has been sent. To hold on to one in the
+ *       order.number, order.ref              47 and null: taken with internet. null and "KTP-1": only here. 47 and "KTP-1": sold in a
+ *                                            cut, here or on another device, and we have it. `tab.title` then says only
+ *                                            "Order 47"; `orderName(order)` in components says both.
+ *       order.orderId                        changes when we turn out to have it, or it has been sent. To hold on to one in the
  *                                            page, use `order.secret ?? order.orderId`; a payment takes the old id too.
+ *       tab.id                               the table's id, else the reference, else our id: safe in an address.
  *       order.awaitingPayment                a Pay first order the kitchen hasn't had: ask whether it was told once it is paid.
  *       order.dishes[n].note                 only for those: the guest's note. It is on their ticket too, and never on a bill.
  *   await saveSale(paymentSale(request, tab.orders, counterNow()));                                    `request` is TakePayment's

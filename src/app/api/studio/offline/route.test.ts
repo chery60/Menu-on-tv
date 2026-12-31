@@ -735,6 +735,21 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       for (const secret of [made.secret, taken.secret]) expect(logged).not.toContain(hashSecret(secret));
     });
 
+    it('has the reference on paper of an order that was sold without internet, and only of those', async () => {
+      const made = sale('dosa');
+      const { data } = await send(made);
+      const { id } = await live('chai');
+      const refs = new Map((await snapshot()).unpaid.map(({ orderId, ref: slip }) => [orderId, slip]));
+      expect([refs.get(data.orderId), refs.get(id)]).toEqual([made.ref, undefined]);
+    });
+
+    it('says which dishes of an order that waits for payment aren’t veg, for its ticket', async () => {
+      await changeOrdering(cafe, { payFirst: true });
+      await editMenu(cafe, (menu) => ({ ...menu, categories: menu.categories.map((category) => ({ ...category, items: category.items.map((item) => (item.id === 'biryani' ? { ...item, diet: 'nonveg' as const } : item)) })) }));
+      await live('biryani, dosa');
+      expect((await snapshot()).unpaid[0].lines).toMatchObject([{ name: 'Biryani', diet: 'nonveg' }, { name: 'Masala dosa', diet: 'veg' }]);
+    });
+
     it('has a guest’s note only on its own dish in an order that waits for payment', async () => {
       await live('dosa: extra hot');
       await changeOrdering(cafe, { payFirst: true });

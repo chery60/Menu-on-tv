@@ -65,7 +65,7 @@ type Listed = OfflineSnapshot['unpaid'][number];
 export interface UnpaidHere extends Pick<OrderRow, 'orderId' | 'service' | 'table' | 'tableId' | 'placedAt' | 'totalPaise' | 'awaitingPayment' | 'dishes'> {
   /** Our number, or null while the order is only here. */
   readonly number: number | null;
-  /** Its reference on paper, for an order kept here. */
+  /** Its reference on paper, for an order sold without internet, here or on another device. */
   readonly ref: string | null;
   /** Set for an order kept here: a payment names it by this. */
   readonly secret?: string;
@@ -73,7 +73,7 @@ export interface UnpaidHere extends Pick<OrderRow, 'orderId' | 'service' | 'tabl
 }
 
 export interface TabHere {
-  /** The table's id, or the order's when it has no table. */
+  /** The table's id, or without one the order's reference, or our id when it has none. Never a secret. */
   readonly id: string;
   readonly title: string;
   readonly orders: readonly UnpaidHere[];
@@ -86,10 +86,10 @@ export const nameOf = ({ number, ref }: Pick<UnpaidHere, 'number' | 'ref'>): str
 const dishesOf = (lines: UnpaidHere['lines']): UnpaidHere['dishes'] => lines.map(({ quantity, name, size, note = '' }) => ({ text: `${quantity} × ${name}${size ? ` (${size})` : ''}`, note, unavailable: false }));
 
 /** An order as we have it. When it is kept here too, that sale takes it to the kitchen, so a payment doesn't ask about it again. */
-const fromSnapshot = ({ orderId, number, service, table, placedAt, totalPaise, awaitingPayment, lines }: Listed, own: KeptSale | undefined): UnpaidHere => ({
+const fromSnapshot = ({ orderId, number, ref, service, table, placedAt, totalPaise, awaitingPayment, lines }: Listed, own: KeptSale | undefined): UnpaidHere => ({
   orderId,
   number,
-  ref: own?.sale.ref ?? null,
+  ref: own?.sale.ref ?? ref ?? null,
   ...(own ? { secret: own.id } : {}),
   service,
   table: table?.name ?? null,
@@ -139,7 +139,7 @@ export function tabsHere(snapshot: OfflineSnapshot, sales: readonly KeptSale[]):
   const tabIdOf = ({ tableId, orderId }: UnpaidHere): string => tableId ?? orderId;
   return [...new Set(unpaid.map(tabIdOf))].map((id) => {
     const orders = unpaid.filter((order) => tabIdOf(order) === id);
-    return { id, title: orders[0].table ?? nameOf(orders[0]), orders, totalPaise: orders.reduce((sum, order) => sum + order.totalPaise, 0) };
+    return { id: orders[0].tableId ?? orders[0].ref ?? id, title: orders[0].table ?? nameOf(orders[0]), orders, totalPaise: orders.reduce((sum, order) => sum + order.totalPaise, 0) };
   });
 }
 
@@ -218,7 +218,7 @@ export function ticketsOf(snapshot: OfflineSnapshot, sales: readonly KeptSale[],
   if (sale.kind === 'order') return [ticketOf({ orderId: id, number: null, ref: sale.ref, service: sale.service, table: sale.table?.name ?? null, queuedAt: sale.at }, sale.lines)];
   return ordersOf(sale, snapshot, sales).flatMap((order) => {
     if (!order?.awaitingPayment) return [];
-    // Told apart by name: a bill's lines carry no dish id.
-    return [ticketOf({ ...order, queuedAt: sale.at }, order.lines.map(({ name, size, quantity, note = '' }) => ({ itemId: name, name, nameHi: '', size, diet: 'veg', quantity, note })))];
+    // Told apart by name: a bill's lines carry no dish id. A dish we can't tell is never called veg.
+    return [ticketOf({ ...order, queuedAt: sale.at }, order.lines.map(({ name, size, quantity, diet = 'nonveg', note = '' }) => ({ itemId: name, name, nameHi: '', size, diet, quantity, note })))];
   });
 }
