@@ -45,7 +45,7 @@ A page of its own (`/studio/stock/add`), not a sheet: the number keyboard takes 
 3. **"Which dishes use paneer?"** Dishes with the name in theirs come first, with one button, "Tick these 3". The rest follow by category, with a search box from 12 dishes. A dish with sizes shows a row for each. Once one is ticked, a bar rises at the foot, above the tabs: "How much in one?", a box in **g**, and the chilli "Save". It fills every ticked row, and each shows its amount at the right. Tapping that amount opens a box for that row alone, and the row keeps its own from then on.
 - **A check that catches the usual slip.** Under the amount: "1.2 kg makes about 12." Someone who typed 100 kg sees it before saving. It needs a count and leaves the line out without one.
 - **After Save** the first question is back with "Paneer is set: 1.2 kg left, in 3 dishes." above it. "Done" is outlined. Each step is saved when it's left, so closing the page loses nothing, and an ingredient without dishes says "Say which dishes use it" on the list.
-- Counted: 7 taps and 3 numbers an ingredient, so five fit in under four minutes.
+- On paper that is about 7 taps and 3 numbers an ingredient. The walk times it with five, against the five minutes above.
 
 ### Stock
 - **Three framed cells at the top,** 48px high: Bought, Wasted, Count. No chilli: none is more likely than another.
