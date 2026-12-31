@@ -35,6 +35,9 @@ const keptSchema = z.object({
   tried: z.boolean(),
   /** Who was signed in when it was taken. Not set for one kept before we noted it. */
   takenBy: z.enum(['owner', 'staff']).optional(),
+  /** The user ids of who made it, and who cancelled it here (MT-118). They are sent beside the sale, and stay with it whoever is signed in by then. */
+  madeById: z.string().optional().catch(undefined),
+  cancelledById: z.string().optional().catch(undefined),
   /** An owner tapped "Try again" on the discount staff gave. */
   isAllowed: z.boolean().optional(),
   /** Our id for the order or the bill, once we have it. */
@@ -49,6 +52,7 @@ export type KeptSale = z.infer<typeof keptSchema> & { readonly id: string };
 export const noteSchema = z.object({
   restaurantId: z.string(),
   takenBy: z.enum(['owner', 'staff']),
+  madeById: z.string().optional().catch(undefined),
   sale: offlinePaymentSchema.omit({ ref: true }),
   /** We said it is recorded, at this time by our clock. It stays until the unpaid orders here are newer, as a sent sale does. */
   recordedAt: z.string().optional(),
@@ -179,12 +183,12 @@ export function saleFromNote(id: string): KeptSale | null {
   if (!noted || noted.recordedAt || read(keyOf(id)) !== null) return null;
   const known = fromNote(id);
   if (known) return known.state.kind === 'waiting' ? known : null;
-  const { restaurantId, takenBy, sale } = noted;
-  return { id, restaurantId, takenBy, tried: true, sale: { ...sale, ref: looseRef() }, state: { kind: 'waiting' } };
+  const { restaurantId, takenBy, madeById, sale } = noted;
+  return { id, restaurantId, takenBy, madeById, tried: true, sale: { ...sale, ref: looseRef() }, state: { kind: 'waiting' } };
 }
 
-const put = (id: string, { restaurantId, sale, tried, takenBy, isAllowed, serverId, secretHash, state }: Omit<KeptSale, 'id'>): KeptSale => {
-  const kept = { restaurantId, sale, tried, takenBy, isAllowed, serverId, secretHash, state };
+const put = (id: string, { restaurantId, sale, tried, takenBy, madeById, cancelledById, isAllowed, serverId, secretHash, state }: Omit<KeptSale, 'id'>): KeptSale => {
+  const kept = { restaurantId, sale, tried, takenBy, madeById, cancelledById, isAllowed, serverId, secretHash, state };
   write(keyOf(id), JSON.stringify(kept));
   return { id, ...kept };
 };
@@ -225,7 +229,7 @@ const notSaved = (draft: SaleDraft, message: string): Saved => ({ ok: false, mes
 export async function saveSale(draft: SaleDraft, { tried = false }: { readonly tried?: boolean } = {}): Promise<Saved> {
   const snapshot = readSnapshot();
   if (!snapshot) return notSaved(draft, 'This device hasn’t got the menu. Open Orders once with internet.');
-  const saved = await keepSale(draft, { restaurantId: snapshot.restaurantId, takenBy: snapshot.isOwner ? 'owner' : 'staff', tried });
+  const saved = await keepSale(draft, { restaurantId: snapshot.restaurantId, takenBy: snapshot.isOwner ? 'owner' : 'staff', madeById: snapshot.personId, tried });
   if (saved.ok) {
     askToPersist();
     sendSoon();
@@ -234,7 +238,7 @@ export async function saveSale(draft: SaleDraft, { tried = false }: { readonly t
 }
 
 /** Keeps a sale for whoever took it, which may not be who is signed in here now. */
-export async function keepSale(draft: SaleDraft, { restaurantId, takenBy, tried }: Pick<KeptSale, 'restaurantId' | 'takenBy' | 'tried'>): Promise<Saved> {
+export async function keepSale(draft: SaleDraft, { restaurantId, takenBy, madeById, tried }: Pick<KeptSale, 'restaurantId' | 'takenBy' | 'madeById' | 'tried'>): Promise<Saved> {
   const failed = (message: string): Saved => notSaved(draft, message);
   if (!offlineSaleSchema.safeParse({ ...draft, ref: 'AAA-1' }).success) return failed('Something in it doesn’t add up. Check it and try again.');
   const secretHash = draft.kind === 'order' ? await hashOf(draft.secret) : undefined;
@@ -247,7 +251,7 @@ export async function keepSale(draft: SaleDraft, { restaurantId, takenBy, tried 
         return { ok: true, sale: tried && !before.tried ? put(id, { ...before, tried }) : before };
       }
       const sale: OfflineSale = offlineSaleSchema.parse({ ...draft, ref: nextRef() });
-      return { ok: true, sale: put(id, { restaurantId, sale, tried, takenBy, secretHash, state: { kind: 'waiting' } }) };
+      return { ok: true, sale: put(id, { restaurantId, sale, tried, takenBy, madeById, secretHash, state: { kind: 'waiting' } }) };
     });
   } catch (error) {
     return failed(error instanceof StorageError ? error.message : 'Try again.');
@@ -284,7 +288,7 @@ export async function markTold(id: string): Promise<boolean> {
 
 /** Only an order we never tried to send, and that no payment here is for. It still goes to us, as cancelled. False: it can't be cancelled here. */
 export async function cancelSale(id: string): Promise<boolean> {
-  const changed = await changeSale(id, (kept) => (kept.sale.kind !== 'order' || kept.tried || kept.state.kind !== 'waiting' || isPaidHere(id, readSales().all) ? null : { ...kept, sale: { ...kept.sale, cancelled: true } }));
+  const changed = await changeSale(id, (kept) => (kept.sale.kind !== 'order' || kept.tried || kept.state.kind !== 'waiting' || isPaidHere(id, readSales().all) ? null : { ...kept, cancelledById: readSnapshot()?.personId, sale: { ...kept.sale, cancelled: true } }));
   if (changed) sendSoon();
   return changed !== null;
 }

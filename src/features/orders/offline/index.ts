@@ -11,6 +11,7 @@
  *   const { waiting, needsLook, elsewhere, unreadable, all } = useSales();
  *       kept.sale.ref, kept.sale.told        "KTP-2"; false: ask about the kitchen (not for a cancelled one).
  *       kept.takenBy                         'owner' or 'staff', never a name. Undefined for a sale kept before we noted it.
+ *       kept.madeById, kept.cancelledById    user ids, for us to put on the record. Undefined when nobody was signed in who sells.
  *       kept.state.kind === 'look'           then `state.message` and `state.refusal`. With `refusal.kind` 'discount', `takenBy` 'staff'
  *                                            and `snapshot.isOwner`, staff gave the discount and this owner allows it with "Try again".
  *       kept.state.kind === 'sent'           `state.untold` are order numbers to check on; `seenUntold(kept.id)` puts it away.
