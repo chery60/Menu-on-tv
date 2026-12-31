@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Feedback, primary, quiet, textLink } from '@/components/owner/ui';
 import { paidSlip, useSales, useSending, useSnapshot, type Arrival, type KeptSale } from '../../offline';
 import { billRows } from '../../print/slip';
@@ -22,8 +22,8 @@ function titleOf(kept: KeptSale): string {
 }
 
 /** It left this device a moment ago: the sale itself is gone, and we said what it is now. */
-const arrivedTitle = (reference: string, arrival: Arrival | undefined): string =>
-  !arrival ? `${reference} is sent.` : arrival.kind === 'payment' ? `Paid. Slip ${reference} is now bill ${arrival.number}.` : `Order ${reference} is now order ${arrival.number}.`;
+const arrivedTitle = (reference: string, arrival: Arrival | undefined, wasCancelled: boolean): string =>
+  wasCancelled ? `Order ${reference} is cancelled.` : !arrival ? `${reference} is sent.` : arrival.kind === 'payment' ? `Paid. Slip ${reference} is now bill ${arrival.number}.` : `Order ${reference} is now order ${arrival.number}.`;
 
 function detailOf(kept: KeptSale): string {
   const { sale, state } = kept;
@@ -54,6 +54,10 @@ export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: K
   const { all } = useSales();
   const { arrived } = useSending();
   const { state, pending, paper, print } = usePaper();
+  // Once it is sent, only its number is left here, and nothing says it was cancelled.
+  const [cancelledRef, setCancelledRef] = useState<string | null>(null);
+  if (kept && isCancelled(kept) && cancelledRef !== reference) setCancelledRef(reference);
+  const wasCancelled = cancelledRef === reference;
   // The button that was tapped is gone: carry on from here, and have this read out.
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -66,9 +70,9 @@ export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: K
   return (
     <section ref={root} tabIndex={-1} aria-labelledby="kept-title" className="max-w-2xl border border-night bg-page p-5 outline-offset-2 sm:p-7">
       <h1 id="kept-title" className="font-display text-[1.7rem] leading-tight">
-        {kept ? titleOf(kept) : arrivedTitle(reference, arrived.find(({ ref }) => ref === reference))}
+        {kept ? titleOf(kept) : arrivedTitle(reference, arrived.find(({ ref }) => ref === reference), wasCancelled)}
       </h1>
-      <p className="mt-1">{kept ? detailOf(kept) : 'It’s in Orders and Bills now.'}</p>
+      <p className="mt-1">{kept ? detailOf(kept) : wasCancelled ? 'It’s sent. Orders lists it under “Finished today”, as cancelled.' : 'It’s in Orders and Bills now.'}</p>
       {kept?.tried && kept.state.kind === 'waiting' && triedText(kept) ? <p className="mt-3 border-l-4 border-masala bg-masala-soft px-4 py-3 font-semibold">{triedText(kept)}</p> : null}
       {changePaise > 0 ? <p className="mt-3 text-xl font-bold">Give {rupees(changePaise)} change.</p> : null}
       {kept?.sale.kind === 'order' && !isCancelled(kept) && !isAsking && kept.state.kind === 'waiting' ? (
