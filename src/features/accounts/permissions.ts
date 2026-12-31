@@ -34,6 +34,8 @@ export const PERMISSIONS = {
   'bills.discount': OWNER,
   'bills.give-back': OWNER_AND_STAFF,
   'bills.see': OWNER_AND_STAFF,
+  /** Who took the money, gave a discount or money back, cancelled, or took a dish off: on a bill and on an order. */
+  'bills.who': OWNER,
   /** Sales, its file, and past orders. */
   'sales.see': OWNER,
 

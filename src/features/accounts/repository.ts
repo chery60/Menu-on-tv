@@ -54,6 +54,8 @@ export interface Access {
   readonly user: User;
   readonly restaurant: Restaurant | null;
   readonly role: Role | null;
+  /** What this restaurant calls them, or null when nobody has said yet (MT-118). */
+  readonly name: string | null;
 }
 
 export interface TeamMember extends Member {
@@ -171,7 +173,7 @@ export class FileAccountsRepository {
       const invites = file.invites.filter((invite) => invite.destination === identifier.value);
       const joined: Member[] = invites
         .filter((invite) => !file.members.some((member) => member.userId === user.id && member.restaurantId === invite.restaurantId))
-        .map((invite) => ({ ...unknownIn(invite), restaurantId: invite.restaurantId, userId: user.id, role: invite.role, addedAt: now.toISOString() }));
+        .map((invite) => ({ ...unknownIn(invite), restaurantId: invite.restaurantId, userId: user.id, role: invite.role, name: invite.name, addedAt: now.toISOString() }));
       const token = generateToken();
       const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
       const own = file.sessions.filter((session) => session.userId === user.id).slice(-(MAX_SESSIONS_PER_USER - 1));
@@ -201,7 +203,7 @@ export class FileAccountsRepository {
     if (!user) return null;
     const membership = firstMembership(file, user.id);
     const restaurant = membership ? knownRestaurant(file, membership.restaurantId) : null;
-    return { user: userSchema.parse(user), restaurant, role: restaurant ? (membership?.role ?? null) : null };
+    return { user: userSchema.parse(user), restaurant, role: restaurant ? (membership?.role ?? null) : null, name: restaurant ? (membership?.name ?? null) : null };
   }
 
   async endSession(token: string): Promise<void> {
@@ -285,7 +287,7 @@ export class FileAccountsRepository {
   }
 
   /** Adds someone by mobile or email. People who already have an account join now; others join when they first sign in. */
-  async addPerson(restaurantId: string, identifier: Identifier, role: Role, now: Date): Promise<AddPersonResult> {
+  async addPerson(restaurantId: string, identifier: Identifier, role: Role, now: Date, name?: string): Promise<AddPersonResult> {
     let result: AddPersonResult = 'already';
     await this.store.update((file) => {
       const people = file.members.filter((member) => member.restaurantId === restaurantId).length + file.invites.filter((invite) => invite.restaurantId === restaurantId).length;
@@ -295,13 +297,26 @@ export class FileAccountsRepository {
       if (people >= MAX_PEOPLE) throw new AccountsLimitError(`A restaurant can have up to ${MAX_PEOPLE} people.`);
       if (user) {
         result = 'added';
-        return { ...file, members: [...file.members, { restaurantId, userId: user.id, role, addedAt: now.toISOString() }] };
+        return { ...file, members: [...file.members, { restaurantId, userId: user.id, role, name, addedAt: now.toISOString() }] };
       }
       result = 'invited';
-      const invite: Invite = { id: randomUUID(), restaurantId, channel: identifier.channel, destination: identifier.value, role, createdAt: now.toISOString() };
+      const invite: Invite = { id: randomUUID(), restaurantId, channel: identifier.channel, destination: identifier.value, role, name, createdAt: now.toISOString() };
       return { ...file, invites: [...file.invites, invite] };
     });
     return result;
+  }
+
+  /** Changes what this restaurant calls someone: a member by their user id, or an invite by its own. False when they aren't there. */
+  async renamePerson(restaurantId: string, id: string, name: string): Promise<boolean> {
+    let renamed = false;
+    await this.store.update((file) => {
+      const isMember = (member: Member): boolean => member.restaurantId === restaurantId && member.userId === id;
+      const isInvite = (invite: Invite): boolean => invite.restaurantId === restaurantId && invite.id === id;
+      renamed = file.members.some(isMember) || file.invites.some(isInvite);
+      if (!renamed) return file;
+      return { ...file, members: file.members.map((member) => (isMember(member) ? { ...member, name } : member)), invites: file.invites.map((invite) => (isInvite(invite) ? { ...invite, name } : invite)) };
+    });
+    return renamed;
   }
 
   /** Takes someone off the restaurant. The last owner can't be removed, so a restaurant is never left without one. */

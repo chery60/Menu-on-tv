@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { formatIdentifier, parseIdentifier } from '@/features/accounts/identifier';
 import { getAccountsRepository, type AddPersonResult } from '@/features/accounts/repository';
-import { restaurantInputSchema, ROLES } from '@/features/accounts/schema';
+import { personNameSchema, restaurantInputSchema, ROLES } from '@/features/accounts/schema';
 import type { ActionState } from '../action-state';
 import { failed, guarded } from '../guard';
 
@@ -26,13 +26,27 @@ export async function addPersonAction(_previous: ActionState, form: FormData): P
     const role = z.enum(ROLES).safeParse(form.get('role'));
     if (!identifier) return failed('Enter their 10-digit mobile number or email address.');
     if (!role.success) return failed('Choose what they can do.');
-    const who = formatIdentifier(identifier);
+    const typedName = form.get('name');
+    const name = personNameSchema.optional().safeParse(typedName === null || typedName === '' ? undefined : typedName);
+    if (!name.success) return failed(name.error.issues[0].message);
+    const who = name.data ?? formatIdentifier(identifier);
     const messages: Readonly<Record<AddPersonResult, ActionState>> = {
       added: { status: 'ok', message: `${who} can now use MenuOnTV for ${restaurant.name}.` },
       invited: { status: 'ok', message: `Added. When ${who} signs in to MenuOnTV, they join ${restaurant.name}. Send them the link on WhatsApp.` },
       already: failed(`${who} is already on your team.`),
     };
-    return messages[await getAccountsRepository().addPerson(restaurant.id, identifier, role.data, new Date())];
+    return messages[await getAccountsRepository().addPerson(restaurant.id, identifier, role.data, new Date(), name.data)];
+  });
+}
+
+/** Names someone, or changes their name. `id`: a member's user id, or an invite's id. What is recorded already keeps the name it has (MT-118). */
+export async function renamePersonAction(_previous: ActionState, form: FormData): Promise<ActionState> {
+  return guarded('restaurant.change', 'restaurant.rename_person_failed', async ({ restaurant }) => {
+    const personId = id.safeParse(form.get('id'));
+    const name = personNameSchema.safeParse(form.get('name'));
+    if (!personId.success) return failed('Choose someone to rename.');
+    if (!name.success) return failed(name.error.issues[0].message);
+    return (await getAccountsRepository().renamePerson(restaurant.id, personId.data, name.data)) ? { status: 'ok', message: 'Saved. Old bills keep the name from that day.' } : failed('They’re not on your team any more.');
   });
 }
 

@@ -29,10 +29,10 @@ const fileFromLater = () => ({
     { id: 'r1', name: 'Chai Point', tagline: '', city: 'Indiranagar', outlets: [{ id: 'o1', name: 'Chai Point', city: 'Indiranagar', timeZone: 'Asia/Kolkata', extra: 'x-outlet' }], fssai: false, look: null, specialNudgeAnswered: false, createdAt: AT, updatedAt: AT, extra: 'x-restaurant' },
   ],
   members: [
-    { restaurantId: 'r1', userId: 'u1', role: 'owner', addedAt: AT, name: 'x-owner-name', pin: { hash: 'x-owner-pin' } },
-    { restaurantId: 'r1', userId: 'u2', role: 'staff', addedAt: AT, name: 'x-cook-name', job: 'kitchen' },
+    { restaurantId: 'r1', userId: 'u1', role: 'owner', addedAt: AT, name: 'n-owner', pin: { hash: 'x-owner-pin' } },
+    { restaurantId: 'r1', userId: 'u2', role: 'staff', addedAt: AT, name: 'n-cook', job: 'kitchen' },
   ],
-  invites: [{ id: 'i1', restaurantId: 'r1', channel: invited.channel, destination: invited.value, role: 'staff', createdAt: AT, name: 'x-asha-name', job: 'cashier' }],
+  invites: [{ id: 'i1', restaurantId: 'r1', channel: invited.channel, destination: invited.value, role: 'staff', createdAt: AT, name: 'n-asha', job: 'cashier' }],
 });
 type Stored = ReturnType<typeof fileFromLater>;
 
@@ -76,13 +76,13 @@ describe.each(STORES)('fields this version doesn’t know, on %s', (store) => {
 
     const { userId } = await signIn(invited);
     const accepted = await stored();
-    expect(accepted.members).toEqual([...before.members, { restaurantId: 'r1', userId, role: 'staff', addedAt: NOW.toISOString(), name: 'x-asha-name', job: 'cashier' }]);
+    expect(accepted.members).toEqual([...before.members, { restaurantId: 'r1', userId, role: 'staff', addedAt: NOW.toISOString(), name: 'n-asha', job: 'cashier' }]);
     expect(accepted.invites).toHaveLength(1);
 
     expect(await repo().removePerson('r1', 'u2')).toBe('removed');
     const left = await stored();
     expect(left.members).toEqual(accepted.members.filter((member) => member.userId !== 'u2'));
-    expect(JSON.stringify(left)).not.toContain('x-cook-name');
+    expect(JSON.stringify(left)).not.toContain('n-cook');
     expect(left).toMatchObject({ counters: before.counters, restaurants: before.restaurants });
   });
 

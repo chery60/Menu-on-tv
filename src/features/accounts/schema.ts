@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LAYOUT_IDS, THEME_IDS } from '@/features/screen/types';
+import { typedText } from '@/lib/clean-text';
 
 /** The accounts data file and owner input, validated at every boundary. */
 
@@ -9,6 +10,7 @@ const channel = z.enum(['phone', 'email']);
 
 export const ROLES = ['owner', 'staff'] as const;
 export type Role = (typeof ROLES)[number];
+export const PERSON_NAME_LETTERS = 30;
 export const DEFAULT_TIME_ZONE = 'Asia/Kolkata';
 
 export const userSchema = z.object({
@@ -75,6 +77,8 @@ export const memberSchema = z.object({
   restaurantId: id,
   userId: id,
   role: z.enum(ROLES),
+  /** What this restaurant calls them (MT-118). Not set until an owner says. */
+  name: z.string().optional(),
   addedAt: z.string(),
 });
 
@@ -85,6 +89,8 @@ export const inviteSchema = z.object({
   channel,
   destination: z.string(),
   role: z.enum(ROLES),
+  /** Goes along when they join. */
+  name: z.string().optional(),
   createdAt: z.string(),
 });
 
@@ -126,5 +132,10 @@ export const restaurantInputSchema = z.object({
   city: z.string().trim().min(1, { error: 'Add the area or city, like “Indiranagar, Bengaluru”.' }).max(60, { error: 'Use 60 characters or fewer.' }),
   tagline: z.string().trim().max(80, { error: 'Keep the line under the name to 80 characters.' }),
 });
+
+export const personNameSchema = typedText()
+  .trim()
+  .min(1, { error: 'Type their name.' })
+  .max(PERSON_NAME_LETTERS, { error: `Keep the name to ${PERSON_NAME_LETTERS} letters.` });
 
 export type RestaurantInput = z.infer<typeof restaurantInputSchema>;

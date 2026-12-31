@@ -45,7 +45,7 @@ vi.mock('@/features/accounts/permissions', async (original) => ({
 }));
 
 /** The first thing each asks, which lets it in or not. */
-const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.discount' | 'offline.sort-out'>, readonly string[]>> = {
+const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.discount' | 'bills.who' | 'offline.sort-out'>, readonly string[]>> = {
   'orders.see': ['page /studio', 'page /studio/orders'],
   'orders.cook': ['start', 'done', 'undo', 'unavailable', 'complete', 'reopen'].map((type) => `action moveOrderAction ${type}`),
   'orders.pause': ['action setOrderingModeAction', 'action pausePlaceAction'],
@@ -77,7 +77,7 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'tvs.change': ['createScreen', 'updateScreen', 'connectTv', 'rotateLink', 'disconnectTv', 'removeScreen', 'keepLook', 'answerSpecialNudge', 'setReadyNumbers'].map((name) => `action ${name}Action`),
   'tvs.plays': ['route GET /studio/tvs/plays/file'],
   'restaurant.see': ['page /studio/restaurant'],
-  'restaurant.change': ['updateRestaurant', 'addPerson', 'removePerson', 'setFssai', 'cancelInvite'].map((name) => `action ${name}Action`),
+  'restaurant.change': ['updateRestaurant', 'addPerson', 'renamePerson', 'removePerson', 'setFssai', 'cancelInvite'].map((name) => `action ${name}Action`),
 };
 
 /** These ask for no permission, and why. */
