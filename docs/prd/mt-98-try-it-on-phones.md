@@ -19,7 +19,7 @@ On the home page, "Try it with your own menu" promises the TV plays your dishes 
 ## Design
 **Job:** an owner on a phone watches their own dishes appear on the TV as they type. **Direction:** pinned, not moved: on phones the TV goes above the fields and stays in view for as long as the form is on screen.
 
-- **Under 1000px**, where the section already stacks (`.mtv-try`): the TV moves above the fields and becomes `position: sticky`, just under the site bar, for the length of the section. Typing in any field, with the keyboard up, keeps the whole 16:9 TV in view, about 193px tall at 375px, and leaves room for the field below it. Past the section it scrolls away as usual.
+- **Under 1000px**, where the section already stacks (`.mtv-try`): the TV moves above the fields and becomes `position: sticky`, just under the site bar, for the length of the section. Typing in any field, with the keyboard up, keeps the whole 16:9 TV in view, about 167px tall at 375px, and leaves room for the field below it. (First drawn at 193px. A small iPhone's keyboard with its suggestion row can leave nearer 300px than 360, where 193px would leave less than half the field showing.) A field that takes focus scrolls just far enough to sit under the TV and over the keyboard. A dish shows by its name as it is typed, with no price until it has one, never ₹0. Past the section it scrolls away as usual.
 - The pinned TV gets a hairline rule and paper ground under it, so the fields scroll beneath it cleanly.
 - With reduced motion, it pins with no transition.
 - **From 1000px:** no change. The TV stays beside the form.

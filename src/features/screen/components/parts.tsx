@@ -121,7 +121,7 @@ function ItemRow({ item, bilingual }: { readonly item: MenuItem; readonly biling
         ) : null}
       </span>
       <span className="scr-leader" aria-hidden="true" />
-      {item.soldOut ? <span className="scr-sold-out">Sold out</span> : item.sizes ? <Sizes sizes={item.sizes} /> : <Price amount={item.price} />}
+      {item.soldOut ? <span className="scr-sold-out">Sold out</span> : item.sizes ? <Sizes sizes={item.sizes} /> : item.unpriced ? null : <Price amount={item.price} />}
       <Facts item={item} />
     </li>
   );

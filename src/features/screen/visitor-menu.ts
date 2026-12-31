@@ -22,7 +22,7 @@ export interface VisitorMenuInput {
 
 export const FALLBACK_CAFE = 'Your café';
 
-/** What the screen plays until the visitor has typed at least one complete dish. */
+/** What the screen plays until the visitor has named at least one dish. */
 export const SAMPLE_DISHES: readonly VisitorDish[] = [
   { name: 'Masala chai', price: 30, diet: 'veg' },
   { name: 'Samosa, 2 pieces', price: 40, diet: 'veg' },
@@ -33,7 +33,8 @@ export const SAMPLE_DISHES: readonly VisitorDish[] = [
 const cafeSchema = z.string().trim().min(1).max(VISITOR_LIMITS.cafe);
 const dishSchema = z.object({
   name: z.string().trim().min(1).max(VISITOR_LIMITS.dish),
-  price: z.coerce.number().int().positive().max(VISITOR_LIMITS.price),
+  // No price yet, or not one we can show: the dish plays by its name alone, as it is typed.
+  price: z.coerce.number().int().positive().max(VISITOR_LIMITS.price).nullable().catch(null),
   diet: z.enum(['veg', 'nonveg']),
 });
 
@@ -74,7 +75,7 @@ function toItems(dishes: readonly VisitorDish[]): MenuItem[] {
     const parsed = dishSchema.safeParse(dish);
     if (!parsed.success) return [];
     const { name, price, diet } = parsed.data;
-    return [{ id: `visitor-${index}`, name, price, diet, emoji: emojiFor(name, diet) }];
+    return [{ id: `visitor-${index}`, name, price: price ?? 0, ...(price === null ? { unpriced: true as const } : {}), diet, emoji: emojiFor(name, diet) }];
   });
 }
 
@@ -97,7 +98,7 @@ export function buildVisitorRestaurant(input: VisitorMenuInput): Restaurant {
         label: 'Today’s special',
         headline: special.name,
         line: `Fresh at ${name}`,
-        price: special.price,
+        price: special.unpriced ? undefined : special.price,
         emoji: special.emoji,
       },
     ],
