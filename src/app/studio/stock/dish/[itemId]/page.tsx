@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { requireRestaurant } from '@/features/accounts/session';
+import { requirePermission } from '@/features/accounts/session';
 import { PageTop } from '@/features/orders/components/sales/page-parts';
 import { DishView } from '@/features/stock/components/dish-view';
 import { StockPage } from '@/features/stock/components/stock-page';
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 type Params = PageProps<'/studio/stock/dish/[itemId]'>['params'];
 
 async function DishContent({ params }: { readonly params: Params }) {
-  const [access, { itemId }] = await Promise.all([requireRestaurant('/studio/stock'), params]);
+  const [access, { itemId }] = await Promise.all([requirePermission('/studio/stock', 'stock.set-up', '/studio/stock'), params]);
   const stock = await loadStock(access, new Date());
   const dish = stock.role === 'owner' ? stock.dishes.find((one) => one.itemId === decodeURIComponent(itemId)) : undefined;
   if (stock.role !== 'owner' || !dish) redirect('/studio/stock');

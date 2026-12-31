@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { requireRestaurant } from '@/features/accounts/session';
+import { requirePermission } from '@/features/accounts/session';
 import { kicker } from '@/components/owner/ui';
 import { IngredientSettings } from '@/features/stock/components/ingredient-settings';
 import { IngredientView } from '@/features/stock/components/ingredient-view';
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 type Params = PageProps<'/studio/stock/[ingredientId]'>['params'];
 
 async function IngredientContent({ params }: { readonly params: Params }) {
-  const [access, { ingredientId }] = await Promise.all([requireRestaurant('/studio/stock'), params]);
+  const [access, { ingredientId }] = await Promise.all([requirePermission('/studio/stock', 'stock.record'), params]);
   const now = new Date();
   const [page, stock] = await Promise.all([loadIngredient(access, decodeURIComponent(ingredientId), now), loadStock(access, now)]);
   // Not tracked any more, or never this restaurant's.

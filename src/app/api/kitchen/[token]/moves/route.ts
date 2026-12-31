@@ -20,7 +20,8 @@ export async function POST(request: Request, context: RouteContext<'/api/kitchen
   return answer('orders.move_failed', KITCHEN_GONE, async () => {
     const kitchen = await findKitchen(token);
     if (!kitchen) return null;
-    await moveOrders(kitchen.restaurant, parsed.data, new Date());
+    // A display has no person behind it, and cancels as it always has.
+    await moveOrders(kitchen.restaurant, parsed.data, true, new Date());
     return loadBoard(kitchen, new Date());
   });
 }
