@@ -11,7 +11,7 @@ import { lineKey, roomFor, rupees, setNote, setQuantity, type Cart, type PricedC
 const step = 'grid size-11 place-items-center border border-night/30 hover:border-night disabled:opacity-40';
 
 /** Scrolls only the panel, never the page, so that a dish isn't behind the total and the send buttons. */
-function showLine(line: Element | null | undefined): void {
+export function showLine(line: Element | null | undefined): void {
   const panel = line?.closest('[data-order-panel]');
   const foot = panel?.querySelector('[data-order-foot]');
   const scroller = panel?.closest('aside, dialog');
@@ -168,6 +168,8 @@ interface PanelProps {
   readonly destination: Destination;
   readonly onDestination: (value: Destination) => void;
   readonly totalPaise: number;
+  /** The way to start again, under the dishes. */
+  readonly clear: ReactNode;
   /** The send buttons and what they answered: with the total, always in reach at the foot. */
   readonly children: ReactNode;
 }
@@ -176,7 +178,7 @@ interface PanelProps {
 export const addedLine = (before: Cart, after: Cart): number => after.findIndex((line) => line.quantity > (before.find((old) => lineKey(old) === lineKey(line))?.quantity ?? 0));
 
 /** The order being taken: its dishes, where it goes, the total and the send button. */
-export function OrderPanel({ menu, cart, priced, onCart, busy, order, removed, onRemove, destination, onDestination, totalPaise, children }: PanelProps) {
+export function OrderPanel({ menu, cart, priced, onCart, busy, order, removed, onRemove, destination, onDestination, totalPaise, clear, children }: PanelProps) {
   const lines = useRef<HTMLUListElement>(null);
   const shown = useRef(cart);
   useEffect(() => {
@@ -200,6 +202,7 @@ export function OrderPanel({ menu, cart, priced, onCart, busy, order, removed, o
         ) : (
           <p className="border-y border-hairline py-5 text-night-soft">{order ? 'Tap dishes to add them to this order.' : 'Tap dishes to start the order.'}</p>
         )}
+        {clear}
       </div>
       <div data-order-foot className={sheetFooter}>
         <p className="mb-3 flex items-baseline justify-between gap-3">

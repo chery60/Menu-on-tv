@@ -113,3 +113,44 @@ it('knows which dish was just added, so it can be brought into view', () => {
   expect(addedLine([line('dosa'), line('chai', 2)], [line('dosa'), line('chai')])).toBe(-1);
   expect(addedLine([line('dosa')], [])).toBe(-1);
 });
+
+const dishes = () => screen.queryAllByRole('button', { name: /^(Remove|One less) / });
+
+it('clears a one-dish order at once, and asks before clearing a longer one', () => {
+  show(vi.fn());
+  expect(screen.queryByRole('button', { name: 'Clear this order' })).toBeNull();
+  tap(/Veg ?Chai/);
+  tap('Clear this order');
+  expect(dishes()).toHaveLength(0);
+  tap(/Veg ?Chai/);
+  tap(/Veg ?Masala dosa/);
+  tap('Clear this order');
+  expect(screen.getByText('Take all 2 dishes off?')).toBeTruthy();
+  tap('Keep them');
+  expect(dishes()).toHaveLength(2);
+  tap('Clear this order');
+  tap('Clear it');
+  expect(dishes()).toHaveLength(0);
+});
+
+it('asks first when the kitchen may already have it, then starts the next guest’s order afresh', async () => {
+  const place = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ status: 'ok', sent: { ...sent, again: false } });
+  show(place);
+  tap(/Veg ?Chai/);
+  tap('Send to kitchen');
+  await lost();
+  tap('Clear this order');
+  expect(screen.getByText(/The kitchen may already have this order/)).toBeTruthy();
+  tap('Clear it');
+  tap(/Veg ?Chai/);
+  expect(screen.queryByText(/didn’t reach us/)).toBeNull();
+  tap('Send to kitchen');
+  await screen.findByText(/is with the kitchen/);
+  expect(place.mock.calls[1][0].secret).not.toBe(place.mock.calls[0][0].secret);
+});
+
+it('offers no clearing on an order the kitchen has', () => {
+  show(vi.fn(), open);
+  tap(/Veg ?Chai/);
+  expect(screen.queryByRole('button', { name: 'Clear this order' })).toBeNull();
+});

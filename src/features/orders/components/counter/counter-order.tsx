@@ -3,7 +3,7 @@
 import { TriangleAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { aboveTabBar, Busy, card, Feedback, primary, quiet } from '@/components/owner/ui';
+import { aboveTabBar, Busy, card, Feedback, primary, quiet, textLink } from '@/components/owner/ui';
 import { closeSheet, Sheet } from '@/features/menu/components/sheet';
 import { withoutLines } from '../../amend';
 import type { CounterActions, CounterMenu, CounterOrder as OpenOrder, CounterSent } from '../../counter-contract';
@@ -13,7 +13,7 @@ import { saySaved } from '../studio/saved-order';
 import { useFresh } from '../studio/use-fresh';
 import { useRun } from '../studio/use-run';
 import { DishPicker } from './dish-picker';
-import { OrderPanel, type Destination } from './order-panel';
+import { OrderPanel, showLine, type Destination } from './order-panel';
 
 const TAKEAWAY: Destination = { service: 'takeaway', tableId: '', name: '' };
 /** Prices, sold out and the kitchen's state while an order is being taken. */
@@ -60,12 +60,16 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
   const [removed, setRemoved] = useState<readonly string[]>([]);
   const [destination, setDestination] = useState(TAKEAWAY);
   const [reviewing, setReviewing] = useState(false);
+  /** What to ask before the dishes go, or null. */
+  const [clearing, setClearing] = useState<string | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
   // Kept until the order goes through, so sending it again after a lost reply never makes a second one.
   const [secret, setSecret] = useState(newOrderSecret);
   /** Everything different that was sent with this secret and may have gone through: what the server refused did not. */
   const tries = useRef<ReadonlySet<string>>(new Set());
   const { pending, state, run } = useRun();
+  /** What was answered about an order that is gone. */
+  const [past, setPast] = useState(state);
   const panel = useRef<HTMLDivElement>(null);
   const aside = useFitPanel();
   useFresh(pending, MENU_REFRESH_MS);
@@ -87,6 +91,23 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
           ? 'Pick the guest’s table.'
           : null;
 
+  /** Ready for the next guest. A new secret too: with the old one, their order could be taken for this one. */
+  const reset = (): void => {
+    tries.current = new Set();
+    closeSheet(panel.current);
+    setCart([]);
+    setRemoved([]);
+    setDestination(TAKEAWAY);
+    setSecret(newOrderSecret());
+    setClearing(null);
+    setPast(state);
+  };
+  const clear = (): void => {
+    if (tries.current.size > 0) setClearing('The kitchen may already have this order. Look in Orders before you clear it.');
+    else if (priced.dishes > 1) setClearing(`Take all ${priced.dishes} dishes off?`);
+    else reset();
+  };
+
   const send = (thenPay = false): void => {
     const input = toOrder(cart, { secret, service: destination.service, tableId: destination.service === 'dine-in' ? destination.tableId : null, pickupName: destination.service === 'takeaway' ? destination.name.trim() : '', seenTotalPaise: totalPaise });
     const before = tries.current;
@@ -104,12 +125,7 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
       ({ sent: done }) => {
         // Before leaving too: Next keeps this page as it was for when staff come back to it.
         const older = done?.again === true && tries.current.size > 1;
-        tries.current = new Set();
-        closeSheet(panel.current);
-        setCart([]);
-        setRemoved([]);
-        setDestination(TAKEAWAY);
-        setSecret(newOrderSecret());
+        reset();
         // An earlier try went through instead of this one: stay, and say what is missing.
         if (order && !older) {
           if (done) saySaved({ number: done.number, totalPaise: done.totalPaise });
@@ -130,6 +146,7 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
       priced={priced}
       onCart={(next) => {
         setSent(null);
+        setClearing(null);
         setCart(next);
       }}
       busy={pending}
@@ -139,6 +156,27 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
       destination={destination}
       onDestination={setDestination}
       totalPaise={totalPaise}
+      clear={
+        order || cart.length === 0 ? null : clearing ? (
+          <div ref={showLine} className="border-l-4 border-chilli bg-masala-soft p-4">
+            <p role="status" className="font-semibold">
+              {clearing}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className={quiet} onClick={reset}>
+                Clear it
+              </button>
+              <button type="button" autoFocus className={quiet} onClick={() => setClearing(null)}>
+                Keep them
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className={`${textLink} min-h-11 text-sm`} onClick={clear}>
+            Clear this order
+          </button>
+        )
+      }
     >
       <div>
         <button type="button" className={`${primary} w-full disabled:cursor-not-allowed`} disabled={pending || missing !== null} onClick={() => send()}>
@@ -151,7 +189,7 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
         )}
         {missing && (cart.length > 0 || order) ? <p className="mt-2 text-sm text-night-soft">{missing}</p> : null}
         {menu.payFirst && !order ? <p className="mt-2 text-sm text-night-soft">Pay first is on, so the kitchen starts once it’s paid.</p> : null}
-        <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
+        <Feedback state={state.status === 'error' && state !== past ? state : { status: 'idle' }} />
       </div>
     </OrderPanel>
   );
@@ -187,6 +225,7 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
             cart={cart}
             onAdd={(dish, size) => {
               setSent(null);
+              setClearing(null);
               setCart(addLine(cart, { itemId: dish.id, name: dish.name, size, quantity: 1, note: '' }));
             }}
           />
