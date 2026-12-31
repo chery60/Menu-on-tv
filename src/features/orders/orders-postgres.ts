@@ -10,7 +10,7 @@ import { DELETE_AFTER_MS, nextTickAt, refundPaise, tick } from './lifecycle';
 import { admit, movedPaymentSchema, soldBillSchema, withSlip, type BillDay, type BillWithPayments, type Change, type EndedOrder, type MovedPayment, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SalesRange, type SalesRead, type SettleRequest, type Slips, type SoldBill } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
 import type { Refund } from './settle';
-import { ORDER_RATE_WINDOW_MS, ORDER_STATES, orderSchema, type Order, type OrderState } from './schema';
+import { ORDER_RATE_WINDOW_MS, ORDER_STATES, orderSchema, storedOrderSchema, type Order, type OrderState } from './schema';
 
 /** How many orders are closed or cleared in one transaction. */
 const SWEEP_BATCH = 200;
@@ -46,6 +46,8 @@ const toMoved = (payment: unknown): MovedPayment => {
 };
 
 const toOrder = (row: Record<string, unknown>): Order => orderSchema.parse(row.body);
+/** To change and save again. What leaves this file is cut to what this version knows. */
+const toStored = (row: Record<string, unknown>): Order => storedOrderSchema.parse(row.body);
 
 /** How many ordering days an order can be older than its bill: it reaches us up to 7 days after it was sold, and can be paid for until that day is over. */
 const ORDER_BEFORE_BILL_DAYS = 8;
@@ -122,11 +124,14 @@ export class PostgresOrdersRepository implements OrdersRepository {
       // Always locked in the same order, so two displays moving the same orders wait for each other and never deadlock.
       const { rows } = await client.query('SELECT body, push FROM orders WHERE restaurant_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE', [restaurantId, orderIds]);
       const made = rows.map((row): Change => {
-        const before = tick(toOrder(row), now);
+        const before = tick(toStored(row), now);
         return { before, after: change(before), push: row.push ? pushTargetSchema.parse(row.push) : null };
       });
       for (const { before, after } of made) if (after !== before) await save(client, after);
-      return made;
+      return made.map(({ before, after, push }): Change => {
+        const known = orderSchema.parse(before);
+        return { before: known, after: after === before ? known : orderSchema.parse(after), push };
+      });
     });
     await this.sweepQuietly(now);
     return changes;
@@ -142,7 +147,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
         `SELECT body FROM orders WHERE restaurant_id = $1 AND (id = ANY($2) OR (body->'table'->>'id' = (SELECT body->'table'->>'id' FROM orders WHERE restaurant_id = $1 AND id = $3) AND body->>'paidAt' IS NULL AND (ended_at IS NULL OR ended_at >= $4))) ORDER BY id FOR UPDATE`,
         [restaurantId, orderIds, orderIds[0], since.toISOString()],
       );
-      const made = settle(rows.map((row) => tick(toOrder(row), now)));
+      const made = settle(rows.map((row) => tick(toStored(row), now)));
       const last = await client.query('SELECT COALESCE(MAX(number), 0) AS number FROM bills WHERE restaurant_id = $1', [restaurantId]);
       const bill: Bill = { ...made.bill, number: Number(last.rows[0].number) + 1 };
       await client.query('INSERT INTO bills (id, restaurant_id, number, business_day, key, created_at, body) VALUES ($1, $2, $3, $4, $5, $6, $7)', [bill.id, restaurantId, bill.number, bill.businessDay, key, bill.createdAt, JSON.stringify(bill)]);
@@ -158,7 +163,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
       if (rows.length === 0) return false;
       const { rows: again } = await client.query('SELECT 1 FROM bill_payments WHERE restaurant_id = $1 AND key = $2', [restaurantId, key]);
       if (again.length > 0) return true;
-      const { order, payment } = giveBack(tick(toOrder(rows[0]), now));
+      const { order, payment } = giveBack(tick(toStored(rows[0]), now));
       if (payment) await addPayment(client, payment);
       await save(client, order);
       return true;
@@ -260,7 +265,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
       // Rows another write holds are left for the next sweep.
       const { rows } = await client.query('SELECT id, body FROM orders WHERE tick_at <= $1 ORDER BY tick_at LIMIT $2 FOR UPDATE SKIP LOCKED', [now.toISOString(), SWEEP_BATCH]);
       for (const row of rows) {
-        const order = orderSchema.safeParse(row.body);
+        const order = storedOrderSchema.safeParse(row.body);
         if (order.success) {
           await save(client, tick(order.data, now));
         } else {
