@@ -99,3 +99,9 @@ export function dayNote({ refundedPaise, lateBills }: { readonly refundedPaise: 
 
 /** The address of a period, which the page and its file share. */
 export const salesHref = (by: AskedPeriod['by'], on: string, page = '/studio/sales'): string => `${page}?by=${by}&on=${on}`;
+
+/** Why an order wasn't made. One that closed without a reason was left open for six hours, with nobody finishing or paying for it. */
+export function endingText(state: 'cancelled' | 'closed', reason: string | null): string {
+  if (reason) return `${state === 'cancelled' ? 'Cancelled' : 'Closed'}: ${reason}`;
+  return state === 'cancelled' ? 'Cancelled' : 'Closed by itself after 6 hours: not finished and not paid.';
+}
