@@ -63,4 +63,17 @@ describe.each(STORES)('Orders setup from a newer version, saved with this one’
     expect((await actions.saveUpiAction(null)).status).toBe('ok');
     expect(await saved()).toMatchObject({ counters: [{ key: 'zz1' }], bill: { gstin: 'zz2' }, upi: null });
   });
+
+  it('where nothing is unknown, a UPI ID is saved, changed and taken off exactly as before, and nothing sent beside it is kept', async () => {
+    await file().update((all) => ({ ...all, restaurants: { ...all.restaurants, [cafe.id]: { ...all.restaurants[cafe.id], upi: null } } }));
+    const before = await saved();
+    for (const upi of [{ id: 'one@okaxis', name: 'Chai Point' }, { id: 'two@ybl', name: 'Chai & Co' }]) {
+      expect((await actions.saveUpiAction({ ...upi, checked: 'sent' } as never)).status).toBe('ok');
+      expect(await saved()).toEqual({ ...before, upi });
+    }
+    expect((await actions.saveUpiAction({ id: 'not one', name: 'Chai' })).status).toBe('error');
+    expect((await saved()).upi).toEqual({ id: 'two@ybl', name: 'Chai & Co' });
+    expect((await actions.saveUpiAction(null)).status).toBe('ok');
+    expect(await saved()).toEqual({ ...before, upi: null });
+  });
 });
