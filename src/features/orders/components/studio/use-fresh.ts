@@ -6,9 +6,11 @@ import { useEffect } from 'react';
 /** shortcut: the counter asks for the page again every few seconds; give it the kitchen's event stream if that gets slow or costly. */
 const REFRESH_MS = 6_000;
 
+const REACH_MS = 8_000;
+
 /** Whether we can be reached now. A refresh that fails makes Next load the whole page again, and what is typed on it would be lost. */
 export const reachable = (): Promise<boolean> =>
-  fetch('/order-sw.js', { method: 'HEAD', cache: 'no-store' }).then(
+  fetch('/order-sw.js', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(REACH_MS) }).then(
     () => true,
     () => false,
   );

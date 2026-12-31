@@ -11,6 +11,7 @@ import { rupees } from '../guest/cart';
 import { newOrderSecret } from '../guest/order-api';
 import { orderName } from '../order-name';
 import { Check } from '../studio/controls';
+import { ShowChanges, totalNews, type Changes } from '../studio/show-changes';
 import { useRun } from '../studio/use-run';
 
 type Way = PayMethod | 'mix';
@@ -171,6 +172,8 @@ interface PaymentSheetProps<Taken extends ActionState> {
   /** What to know about the ones that aren't to pay any more. */
   readonly note?: string;
   readonly canDiscount: boolean;
+  /** Where the page can be behind what we have, so a payment is refused. */
+  readonly changes?: Changes;
   readonly take: (request: PayRequest, changePaise: number) => Promise<Taken>;
   /** Shown instead of the form once it is taken. */
   readonly paid: (taken: Taken, changePaise: number) => ReactNode;
@@ -198,7 +201,7 @@ export function PaidHeading({ title, detail, changePaise, children }: { readonly
 }
 
 /** Takes the money for one order, or for a table's unpaid orders together. Who records it, and what comes after, is the page's. */
-export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, note: noteNow = '', canDiscount, take, paid, foot, onClose }: PaymentSheetProps<Taken>) {
+export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, note: noteNow = '', canDiscount, changes, take, paid, foot, onClose }: PaymentSheetProps<Taken>) {
   const [left, setLeft] = useState<readonly string[]>([]);
   const [draft, setDraft] = useState<DiscountDraft | null>(null);
   const [way, setWay] = useState<Way | null>(null);
@@ -220,7 +223,19 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
   const { payments, problem: paymentProblem } = readPayments(way, amounts, duePaise);
   const problem = chosen.length === 0 ? 'Tick an order.' : (discountProblem ?? paymentProblem ?? (way === 'cash' ? cashProblem(given, duePaise) : null));
 
+  /** What was on the form when it went out, or when staff asked what changed. */
+  const [before, setBefore] = useState({ left, draft, duePaise });
+  const isAsBefore = before.left === left && before.draft === draft;
+  const isShown = changes?.stage === 'shown';
+  const isBehind = changes?.stage === 'behind' || changes?.stage === 'failed';
+  const refusal = state.status === 'error' && !pending ? (state.message ?? null) : null;
+  const ask = (): void => {
+    if (!isAsBefore) setBefore({ left, draft, duePaise });
+    changes?.show();
+  };
+
   const send = (): void => {
+    setBefore({ left, draft, duePaise });
     const request = {
       orderIds: chosen.map((order) => order.orderId),
       leftOutIds: orders.filter((order) => left.includes(order.orderId)).map((order) => order.orderId),
@@ -246,8 +261,8 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
       ) : orders.length === 0 ? (
         <>
           {note ? <p className="mb-2 font-semibold">{note}</p> : null}
-          <p className="text-night-soft">Nothing is left to pay here.</p>
-          <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
+          <p className="mb-3 text-night-soft">Nothing is left to pay here.</p>
+          {changes && isShown && refusal ? <ShowChanges changes={changes} message={refusal} news={refusal} /> : <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />}
         </>
       ) : (
         <form
@@ -294,7 +309,8 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
             {duePaise > 0 ? <PaymentFields way={way} onWay={setWay} amounts={amounts} onAmounts={setAmounts} given={given} onGiven={setGiven} duePaise={duePaise} /> : null}
           </div>
           <div>
-            <button type="submit" className={`${primary} w-full disabled:cursor-not-allowed`} disabled={pending || problem !== null}>
+            {changes && refusal && (isBehind || (isShown && isAsBefore)) ? <ShowChanges changes={{ ...changes, show: ask }} message={refusal} news={isShown ? totalNews(refusal, before.duePaise, duePaise) : null} /> : null}
+            <button type="submit" className={`${isBehind ? `${quiet} h-12!` : primary} w-full disabled:cursor-not-allowed`} disabled={pending || problem !== null}>
               <Busy pending={pending}>{duePaise === 0 ? 'Make the bill' : `Record ${rupees(duePaise)}`}</Busy>
             </button>
             {problem ? (
@@ -302,7 +318,7 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
                 {problem}
               </p>
             ) : null}
-            <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
+            <Feedback state={refusal && !isBehind && !isShown ? state : { status: 'idle' }} />
           </div>
           {foot(chosen.length > 0 && draft === null ? chosen.map((order) => order.orderId) : null, pending)}
         </form>

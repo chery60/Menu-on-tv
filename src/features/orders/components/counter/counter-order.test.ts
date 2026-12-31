@@ -320,6 +320,49 @@ describe('while something is typed, whatever the line does', () => {
     expect(dishes()).toHaveLength(1);
   });
 
+  const isMain = (name: string): boolean => buttons(name)[0].className.includes('bg-chilli');
+  const priced = (paise: number): CounterMenu => ({ ...menu, categories: [{ ...menu.categories[0], dishes: [dish('chai', 'Chai', paise)] }] }) as unknown as CounterMenu;
+  const page = (action: () => Promise<object>, order: OpenOrder | null, now = menu) => createElement(CounterOrder, { menu: now, asOf: LOADED, order, actions: { placeCounterOrderAction: action, changeOrderAction: action } as never });
+
+  it.each([
+    ['a new order', null, 'Send to kitchen', '₹40. It was ₹30.'],
+    ['a change', open, 'Save the order', '₹100. It was ₹90.'],
+  ])('puts what changed before %s that was refused, then says the new total', async (_, order, send, totals) => {
+    const action = vi.fn().mockResolvedValue(REFUSED);
+    const { rerender } = show(action, order);
+    tap(/Veg ?Chai/);
+    tap(send);
+    await screen.findByRole('button', { name: 'Show what changed' });
+    expect([isMain('Show what changed'), isMain(send)]).toEqual([true, false]);
+    screen.getByRole('button', { name: 'Show what changed' }).focus();
+    tap('Show what changed');
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    rerender(page(action, order, priced(4_000)));
+    const news = await screen.findByText(`This is the new total, ${totals}`);
+    expect(document.activeElement).toBe(news);
+    expect(screen.queryByText(/Check the new total/)).toBeNull();
+    expect(buttons('Show what changed')).toHaveLength(0);
+    expect(isMain(send)).toBe(true);
+    tap('One more Chai');
+    expect(screen.queryByText(/This is the new total/)).toBeNull();
+  });
+
+  it('says so by itself for a new order once this device has the newer menu', async () => {
+    keepSnapshot({ savedAt: '2026-12-29T06:00:00.000Z' });
+    show(vi.fn().mockResolvedValue({ status: 'error', message: 'Masala dosa has sold out.', notPlaced: true }));
+    tap(/Veg ?Masala dosa/);
+    tap('Send to kitchen');
+    await screen.findByRole('button', { name: 'Show what changed' });
+    act(() => {
+      keepSnapshot({ savedAt: '2026-12-29T07:05:00.000Z' });
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    });
+    // The menu on the device has no dosa: the dish says so, and why it was refused stays true.
+    await waitFor(() => expect(buttons('Show what changed')).toHaveLength(0));
+    expect(screen.getByText('Masala dosa has sold out.')).toBeTruthy();
+    expect(screen.queryByText(/new total/)).toBeNull();
+  });
+
   it('gets prices and sold out from this device when it has them newer than the page', async () => {
     show(vi.fn());
     tap(/Veg ?Masala dosa/);

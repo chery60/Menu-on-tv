@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeLocks, keepSnapshot } from '../../offline/fixtures';
 import type { PayRequest } from '../../settle';
 import type { OrderRow } from '../../setup-contract';
@@ -51,19 +51,80 @@ it('sends the same payment again with the same key, and a different one with ano
   expect(keys[2]).not.toBe(keys[0]);
 });
 
-it('leaves the page alone after a refusal until someone asks what changed, or closes it', async () => {
-  show(vi.fn().mockResolvedValue({ status: 'error', message: 'Table 4 has another order, 2.' }));
-  tap('Cash');
-  fireEvent.change(screen.getByLabelText(/Cash they gave, to work out/), { target: { value: '500' } });
-  tap('Record ₹100');
-  await screen.findByText('Table 4 has another order, 2.');
-  expect(router.refresh).not.toHaveBeenCalled();
-  tap('Show what changed');
-  await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
-  expect(screen.getByLabelText(/Cash they gave, to work out/)).toHaveProperty('value', '500');
-  tap('Close');
-  fireEvent(screen.getByRole('dialog', { hidden: true }), new Event('close'));
-  await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(2));
+const isMain = (name: string): boolean => screen.getByRole('button', { name, hidden: true }).className.includes('bg-chilli');
+
+describe('after a refusal', () => {
+  const REFUSAL = 'Table 4 has another order, 2. Check the new total, then take the payment.';
+  const refused = async (orders = [row(1)]) => {
+    const props = { title: 'Payment', slips: new Map(), canDiscount: true, take: vi.fn().mockResolvedValue({ status: 'error', message: REFUSAL }) as never, loadSlip: vi.fn(), onClose: vi.fn(), onLeave: vi.fn() };
+    const { rerender } = render(createElement(TakePayment, { ...props, orders }));
+    tap('Cash');
+    fireEvent.change(screen.getByLabelText(/Cash they gave, to work out/), { target: { value: '500' } });
+    tap(/^Record/);
+    await screen.findByText(REFUSAL);
+    await screen.findByRole('button', { name: 'Show what changed', hidden: true });
+    return (now: OrderRow[]): void => rerender(createElement(TakePayment, { ...props, orders: now }));
+  };
+
+  it('leaves the page alone until someone asks what changed, or closes it', async () => {
+    await refused();
+    expect(router.refresh).not.toHaveBeenCalled();
+    tap('Show what changed');
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    expect(screen.getByLabelText(/Cash they gave, to work out/)).toHaveProperty('value', '500');
+    tap('Close');
+    fireEvent(screen.getByRole('dialog', { hidden: true }), new Event('close'));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(2));
+  });
+
+  it('puts what changed before the old amount, then says the new total instead of the refusal', async () => {
+    const refresh = await refused();
+    expect([isMain('Show what changed'), isMain('Record ₹100')]).toEqual([true, false]);
+    screen.getByRole('button', { name: 'Show what changed', hidden: true }).focus();
+    tap('Show what changed');
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    refresh([row(1), row(2)]);
+    const news = await screen.findByText('This is the new total, ₹200. It was ₹100.');
+    expect(news.closest('[role=status]')).toBeTruthy();
+    expect(document.activeElement).toBe(news);
+    expect(screen.queryByText(REFUSAL)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show what changed', hidden: true })).toBeNull();
+    expect(isMain('Record ₹200')).toBe(true);
+    // The total moves on with what staff change next, so it isn't news any more.
+    fireEvent.click(screen.getByRole('checkbox', { name: /Order 2/, hidden: true }));
+    expect(screen.queryByText(/This is the new total/)).toBeNull();
+  });
+
+  it('says that the total is still the same, and why it was refused', async () => {
+    await refused();
+    tap('Show what changed');
+    await screen.findByText(`${REFUSAL} The total is still ₹100.`);
+    expect(isMain('Record ₹100')).toBe(true);
+  });
+
+  it('says that it is getting it, and keeps the button when it can’t', async () => {
+    await refused();
+    let fail: (error: Error) => void = () => undefined;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((_, reject) => (fail = reject))));
+    tap('Show what changed');
+    await screen.findByRole('button', { name: 'Getting what changed', hidden: true });
+    expect(screen.getByText('Getting what changed.').closest('[role=status]')).toBeTruthy();
+    fail(new TypeError('offline'));
+    await screen.findByText('We can’t get it now. Check the internet, then try again.');
+    expect(isMain('Show what changed')).toBe(true);
+    expect(screen.getByText(REFUSAL)).toBeTruthy();
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it('moves on to why when nothing is left to pay', async () => {
+    const refresh = await refused();
+    screen.getByRole('button', { name: 'Show what changed', hidden: true }).focus();
+    tap('Show what changed');
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    refresh([]);
+    await screen.findByText('Nothing is left to pay here.');
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(REFUSAL));
+  });
 });
 
 it('lists what is paid as paid at once', async () => {

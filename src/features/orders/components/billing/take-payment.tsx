@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
 import { Busy, Feedback, primary, quiet, textLink } from '@/components/owner/ui';
 import { closeSheet } from '@/features/menu/components/sheet';
 import type { BillingActions, PaymentState } from '../../billing-contract';
@@ -14,7 +13,7 @@ import { rupees } from '../guest/cart';
 import { CarryOn, goTo, useCut } from '../offline/carry-on';
 import { paidHereText } from '../offline/words';
 import { tabIdOf } from '../studio/order-groups';
-import { ShowChanges } from '../studio/show-changes';
+import { useChanges } from '../studio/show-changes';
 import { reachable } from '../studio/use-fresh';
 import { PaidHeading, PaymentSheet } from './payment-sheet';
 import { useSlip } from './print';
@@ -106,8 +105,7 @@ interface TakePaymentProps {
 export function TakePayment({ title, orders, slips, canDiscount, take, loadSlip, onClose, onLeave }: TakePaymentProps) {
   const router = useRouter();
   const { isCut, canCarryOn } = useCut();
-  /** Refused, so what is listed here may be behind. It isn't asked for by itself: a refresh that fails would take what is typed along. */
-  const [isRefused, setIsRefused] = useState(false);
+  const changes = useChanges();
   const owing = orders.filter(({ orderId }) => !slips.has(orderId));
   const paidIds = orders.filter(({ orderId }) => slips.has(orderId)).map(({ orderId }) => orderId);
   return (
@@ -116,8 +114,9 @@ export function TakePayment({ title, orders, slips, canDiscount, take, loadSlip,
       orders={owing.map((order) => ({ ...order, ref: order.offline?.ref }))}
       note={paidHereText(orders, slips)}
       canDiscount={canDiscount}
+      changes={changes}
       take={async (asked, changePaise): Promise<PaymentState & { readonly slip?: string }> => {
-        setIsRefused(false);
+        changes.clear();
         // Left out on purpose, so we don't take them for a round staff haven't seen.
         const request = { ...asked, leftOutIds: [...asked.leftOutIds, ...paidIds] };
         const done = await onThisPage(() => orSave(() => take(request), paymentSale(request, orders, counterNow())));
@@ -128,14 +127,13 @@ export function TakePayment({ title, orders, slips, canDiscount, take, loadSlip,
           return { status: 'ok' };
         }
         if (done.result.status === 'ok') router.refresh();
-        else setIsRefused(true);
+        else changes.refused();
         return done.result;
       }}
       paid={({ bill, slip }, changePaise) => (bill ? <Paid bill={bill} changePaise={changePaise} loadSlip={loadSlip} onLeave={onLeave} /> : slip ? <SavedHere slip={slip} changePaise={changePaise} /> : <p role="status">Saved on this device. Don’t take it again.</p>)}
       // Always as high, so nothing moves under someone typing when the internet goes.
       foot={(orderIds, isTaking) => (
         <div className="flex min-h-11 flex-wrap items-center gap-x-4">
-          {isRefused && !isTaking && !isCut ? <ShowChanges /> : null}
           {isTaking ? (
             <p role="status" className="font-semibold">
               Recording. Keep this page open.
@@ -154,7 +152,7 @@ export function TakePayment({ title, orders, slips, canDiscount, take, loadSlip,
       )}
       onClose={() => {
         onClose();
-        if (isRefused) void reachable().then((can) => can && router.refresh());
+        if (changes.stage !== 'none') void reachable().then((can) => can && router.refresh());
       }}
     />
   );
