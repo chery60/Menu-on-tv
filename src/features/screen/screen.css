@@ -173,9 +173,10 @@
   animation-fill-mode: both;
 }
 
-/* Menu columns */
+/* Menu columns. loop.ts says where each one starts (planColumns). */
 .scr-columns {
   height: 100%;
+  column-fill: auto;
   column-gap: 5cqmin;
   column-rule: var(--scr-hair) solid var(--scr-line);
 }
@@ -185,12 +186,23 @@
   margin-bottom: calc(2.6cqmin * var(--air, 1));
 }
 
+/* A category taller than a column runs into the next one, with every dish whole. */
+.scr-category.is-running {
+  break-inside: auto;
+}
+
+.starts-column {
+  break-before: column;
+}
+
 /* Heading, then a hairline: the same budget as before (HEADING_ROWS in loop.ts), the gap now under the rule. */
 .scr-cat-title {
   display: flex;
   align-items: baseline;
   gap: 1.6cqmin;
   padding-bottom: 0.6cqmin;
+  break-after: avoid;
+  break-inside: avoid;
   border-bottom: var(--scr-hair) solid var(--scr-line);
   font-family: var(--scr-display);
   font-stretch: var(--scr-narrow);
@@ -223,6 +235,7 @@
 
 .scr-row {
   display: flex;
+  break-inside: avoid;
   align-items: center;
   gap: 1.4cqmin;
   /* Standard row: 3.9cqmin of text plus 1.3cqmin of padding. Roomy pages stretch the padding (--air). */
@@ -315,7 +328,7 @@
   white-space: nowrap;
 }
 
-/* Prices never shrink or overlap; the name goes narrow, then two lines (with sizes), and trims only after that. */
+/* Prices never shrink or overlap; the name goes narrow, then two lines where the page has room, and trims only after that (name-fit.ts). */
 .scr-row-name {
   display: flex;
   flex: 0 1 auto;
@@ -323,7 +336,7 @@
   min-width: 0;
 }
 
-/* A badge that doesn't fit beside the name drops to its own line under it; nothing is cut off. */
+/* A badge that doesn't fit beside the name takes its own line under it, where the page has room. */
 .scr-row-title {
   display: flex;
   flex-wrap: wrap;
@@ -336,6 +349,10 @@
   white-space: nowrap;
 }
 
+.scr-row-title.is-beside {
+  flex-wrap: nowrap;
+}
+
 .scr-row-label {
   flex: 0 1 auto;
   min-width: 0;
@@ -343,15 +360,15 @@
   text-overflow: ellipsis;
 }
 
-/* Names over 24 characters (LONG_NAME_CHARS) in Archivo's narrow width, as on the header. */
+/* A name too wide for its row, in Archivo's narrow width, as on the header. */
 .scr-row-label.is-long {
   font-family: var(--scr-display);
   font-stretch: var(--scr-narrow);
   letter-spacing: 0;
 }
 
-/* Half and full stack into two lines in the price slot, so the name may take two lines beside them instead of trimming. */
-.scr-row-label.is-wrap {
+.scr-row-label.is-wrap,
+.scr-row .scr-hi.is-wrap {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -405,6 +422,25 @@
   color: var(--scr-ink);
 }
 
+/* On a menu row it keeps to one line, or to two where the page has room. */
+.scr-row .scr-hi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Devanagari marks sit well above and below the letters; without this the box that trims a long name shaves them off. */
+.scr-row .scr-hi,
+.scr[lang='hi'] .scr-row-label {
+  margin-block: -0.2em;
+  padding-block: 0.2em;
+}
+
+.scr-row .scr-hi.is-wrap,
+.scr[lang='hi'] .scr-row-label.is-wrap {
+  line-height: 1.3;
+}
+
 .scr-row.is-sold-out .scr-hi {
   text-decoration: line-through;
   text-decoration-thickness: 0.08em;
@@ -412,7 +448,7 @@
 }
 
 /* The Hindi pass ("English, then Hindi"): Hindi names take the English names' place and size, in Mukta. */
-.scr[lang='hi'] .scr-row-label,
+.scr[lang='hi'] .scr-row-label:not(.is-long),
 .scr[lang='hi'] .scr-spotlight-name,
 .scr[lang='hi'] .scr-promo-headline {
   font-family: var(--font-mukta), var(--font-geist), ui-sans-serif, sans-serif;
@@ -909,7 +945,7 @@
 }
 
 .scr-promo-hero {
-  grid-template-columns: 0.9fr 1.1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 4cqmin;
   padding: 3cqmin;
   border: var(--scr-hair) solid var(--scr-line);
@@ -923,8 +959,8 @@
 }
 
 .scr-promo-hero .scr-plate-lg {
-  width: 40cqmin;
-  font-size: 22cqmin;
+  width: 34cqmin;
+  font-size: 19cqmin;
 }
 
 .scr-promo-hero .scr-promo-headline {
@@ -932,7 +968,7 @@
 }
 
 .scr-promo-hero:not(.has-hi) .scr-promo-headline.is-long {
-  font-size: 7.4cqmin;
+  font-size: 6.8cqmin;
 }
 
 .scr-promo-hero:not(.has-hi) .scr-promo-headline.is-long[lang='hi'] {
