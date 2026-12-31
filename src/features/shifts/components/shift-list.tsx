@@ -14,8 +14,8 @@ export function ShiftList({ shifts, timeZone }: { readonly shifts: readonly Shif
   return (
     <ul className="mt-3 divide-y divide-hairline">
       {shifts.map((shift) => {
-        const { shiftId, startedAt, counted } = shift;
-        const cells = (says: string, end: ReactNode) => (
+        const { shiftId, startedAt, counted, isOver } = shift;
+        const cells = (says: ReactNode, end: ReactNode) => (
           <>
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">{dayText(startedAt, timeZone)}</span>
@@ -32,7 +32,7 @@ export function ShiftList({ shifts, timeZone }: { readonly shifts: readonly Shif
                 {cells(differenceText(counted, rupees).replace(/\.$/, ''), <ArrowRight className="size-4 shrink-0" aria-hidden="true" />)}
               </Link>
             ) : (
-              <div className={row}>{cells('Open', <span className="w-4 shrink-0" />)}</div>
+              <div className={row}>{cells(isOver ? <span className="bg-night px-2 py-1 text-mist">Not counted</span> : 'Open', <span className="w-4 shrink-0" />)}</div>
             )}
           </li>
         );

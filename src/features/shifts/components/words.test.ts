@@ -7,17 +7,17 @@ const ravi = { kind: 'person', id: 'r', name: 'Ravi' } as const;
 /** Intl puts a narrow space before "am" in some versions. */
 const plain = (text: string): string => text.replace(/\u202f|\u00a0/g, ' ');
 /** 5:10 pm on Thursday 31 December. */
-const open: OpenShift = { status: 'open', shiftId: 's', startedAt: '2026-12-31T11:40:00.000Z', startPaise: 50_000, moves: [], isLong: false, startedBy: ravi };
+const open: OpenShift = { status: 'open', shiftId: 's', startedAt: '2026-12-31T11:40:00.000Z', startPaise: 50_000, moves: [], isLong: false, isFromBefore: false, startedBy: ravi };
 const says = (now: string, drawer = open) => {
   const words = drawerWords(drawer, ZONE, new Date(now));
   return { ...words, says: plain(words.says) };
 };
 
 describe('what the drawer says', () => {
-  it('tells a shift from yesterday by the ordering day, not by its age', () => {
+  it('names a shift from an earlier ordering day', () => {
     expect(says('2026-12-31T21:30:00.000Z')).toMatchObject({ isFromBefore: false, shift: 'The shift', says: 'Open since 5:10 pm. Ravi started it with ₹500.' });
-    expect(says('2027-01-01T01:30:00.000Z')).toMatchObject({ isFromBefore: true, shift: 'Yesterday’s shift', says: 'Open since 5:10 pm on Thu 31 Dec. Ravi started it with ₹500.' });
-    expect(says('2027-01-02T01:30:00.000Z')).toMatchObject({ isFromBefore: true, shift: 'The shift from Thu 31 Dec' });
+    expect(says('2027-01-01T01:30:00.000Z', { ...open, isFromBefore: true })).toMatchObject({ isFromBefore: true, shift: 'Yesterday’s shift', says: 'Open since 5:10 pm on Thu 31 Dec. Ravi started it with ₹500.' });
+    expect(says('2027-01-02T01:30:00.000Z', { ...open, isFromBefore: true })).toMatchObject({ isFromBefore: true, shift: 'The shift from Thu 31 Dec' });
   });
 
   it('leaves the name out where it wasn’t sent', () => {
@@ -25,7 +25,7 @@ describe('what the drawer says', () => {
   });
 });
 
-const row: ShiftRow = { shiftId: 's', startedAt: open.startedAt, startedBy: ravi, counted: { endedAt: '2027-01-01T01:32:00.000Z', by: { ...ravi, name: 'Meena' }, expectedPaise: 0, countedPaise: 0, latePaise: 12_000 } };
+const row: ShiftRow = { shiftId: 's', startedAt: open.startedAt, startedBy: ravi, isOver: true, counted: { endedAt: '2027-01-01T01:32:00.000Z', by: { ...ravi, name: 'Meena' }, expectedPaise: 0, countedPaise: 0, latePaise: 12_000 } };
 
 describe('the list of every shift', () => {
   it('says when, who counted, and cash that came later', () => {

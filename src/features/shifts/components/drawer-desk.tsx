@@ -124,7 +124,7 @@ export function DrawerDesk({ drawer, words, actions }: { readonly drawer: Drawer
       ) : null}
       {stageView()}
       {cash && drawer.status === 'open' ? (
-        <CashSheet way={cash} pending={pending} state={stateOf('cash')} onClose={() => setCash(null)} onSave={(move) => save('cash', (key) => actions.moveCashAction({ key, shiftId: drawer.shiftId, kind: cash, ...move }))} />
+        <CashSheet way={cash} pending={pending} state={stateOf('cash')} onClose={() => setCash(null)} onSave={(move) => save('cash', (key) => actions.moveCashAction({ key, shiftId: drawer.shiftId, kind: cash, ...move }), `${rupees(move.paise)} ${cash === 'in' ? 'put in' : 'taken out'}. ${move.reason}.`)} />
       ) : null}
     </div>
   );
@@ -150,7 +150,7 @@ export function DrawerDesk({ drawer, words, actions }: { readonly drawer: Drawer
         says={says}
         pending={pending && asked === 'start'}
         state={stateOf('start')}
-        onStart={(cashPaise) => save('start', (key) => actions.startShiftAction({ key, cashPaise, ...(over ? { over } : {}) }))}
+        onStart={(cashPaise) => save('start', (key) => actions.startShiftAction({ key, cashPaise, over }))}
       />
     );
     if (drawer.status === 'none') {
@@ -165,7 +165,7 @@ export function DrawerDesk({ drawer, words, actions }: { readonly drawer: Drawer
       const { shiftId, count: last, startPaise, countedPaise, canCountAgain, result } = drawer;
       return (
         <div className="grid gap-6">
-          {words.isFromBefore ? start(`${words.shift} was counted, but nobody said what stays in the drawer. That’s fine: count what’s there now, and start yours.`) : null}
+          {words.isFromBefore ? start(`${words.shift} was counted, but nobody said what stays in the drawer. Count what’s there now, and start yours.`) : null}
           <ShiftResultView
             // A second count is another question: what was typed for the first one doesn't stay under it.
             key={last}
@@ -184,7 +184,7 @@ export function DrawerDesk({ drawer, words, actions }: { readonly drawer: Drawer
     const { shiftId, moves } = drawer;
     return (
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        {words.isFromBefore ? start(`${words.shift} wasn’t counted. That’s fine: count what’s there now, and start yours. The owner sees that nobody counted it.`, shiftId) : null}
+        {words.isFromBefore ? start(`${words.shift} wasn’t counted. You can still start yours: count what’s there now.`, shiftId) : null}
         <OpenShift
           title={words.isFromBefore ? `Still on ${words.shift.replace(/^[TY]/, (letter) => letter.toLowerCase())}?` : 'The shift is open.'}
           says={words.says}

@@ -138,9 +138,14 @@ Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of e
 **During a shift** (`start-shift.tsx`, `open-shift.tsx`, `cash-sheet.tsx`), from Bills
 - **Start:** "How much cash is in the drawer?" with "₹500, it's still there" as one tap. If cash was taken since the last shift the page says so, not how much, and the one tap goes: it has to be counted.
 - **Open:** "Put cash in" and "Take cash out", side by side, then what went in and out. The usual reasons are one tap each. Sales still on the device are said here, before anyone counts, in place of "End the shift".
+- **Yesterday's shift, never counted:** starting comes first. "Yesterday's shift wasn't counted. You can still start yours: count what's there now." Beside it, "Still on yesterday's shift?" keeps cash in and out and the count, because a shift may run past 4 am. "Yesterday" is by the ordering day, not by how long it has been open.
+- **Yesterday's shift, counted but never ended:** the same, with "was counted, but nobody said what stays in the drawer".
+- **Taking over on the same day** from someone who left without counting: one line under "End the shift" says to count for them, then start.
+- **Someone else got there first** (`drawer-desk.tsx`): the page shows how things are now, with one sentence above it that stays: "This shift was just counted by someone else. This page shows it now."
+- **After each save** the keyboard and a screen reader are at what changed: the result, "₹60 taken out. Paid for milk.", or "The shift is done. ₹500 stays in the drawer."
 - **Someone else's shift, counted but not ended:** they see what was counted, can count again once, and say what stays. Nothing of the difference.
 
-**Every shift** (`shift-list.tsx`, `shift-view.tsx`), for owners and managers: a row a day with the difference in ink, then one shift as the cashier saw it, with every count, their own words for why, cash by person, and each discount, refund and cancellation with a name.
+**Every shift** (`shift-list.tsx`, `shift-view.tsx`), for owners and managers: a row a shift with the difference in ink. One that nobody counted has "Not counted" on night, so it is found at a glance. Then one shift as the cashier saw it, with every count, their own words for why, cash by person, and each discount, refund and cancellation with a name.
 
 **Ending a shift** (`shifts/components/`), from Bills
 1. **Count first.** One question, one large field: "Count the cash in the drawer." Under it: "All of it, with the ₹500 it started with. After you count, we show what was recorded." The button repeats the number: "I counted ₹4,270". Nothing on this page, or during the shift, shows a cashier how much cash was taken, and the component has no way to be told.

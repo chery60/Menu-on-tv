@@ -47,7 +47,7 @@ export function drawerWords(drawer: Drawer, timeZone: string, now: Date): Drawer
     return { isFromBefore: false, shift: 'The last shift', says: last ? spanText(last, timeZone) : '', moves: [] };
   }
   const { startedAt, startPaise } = drawer;
-  const isFromBefore = businessDay(at(startedAt), timeZone) !== businessDay(now, timeZone);
+  const isFromBefore = drawer.status === 'open' ? drawer.isFromBefore : businessDay(at(startedAt), timeZone) !== businessDay(now, timeZone);
   const shift = shiftText(startedAt, now, timeZone);
   if (drawer.status === 'counted') return { isFromBefore, shift, says: `Counted at ${momentText(drawer.countedAt, now, timeZone)}`, moves: [] };
   const name = nameOf(drawer.startedBy);

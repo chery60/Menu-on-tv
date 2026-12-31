@@ -17,7 +17,7 @@ const answers = (state: ShiftActionState) => vi.fn<(request: { readonly key: str
 const actions = { startShiftAction: answers({ status: 'ok' }), moveCashAction: answers({ status: 'ok' }), countShiftAction: answers({ status: 'ok' }), endShiftAction: answers({ status: 'ok' }) };
 
 const none: NoShift = { status: 'none', leftPaise: null, cashSince: false, last: null };
-const open: OpenShift = { status: 'open', shiftId: 's', startedAt: '2027-01-01T03:40:00.000Z', startPaise: 50_000, moves: [], isLong: false };
+const open: OpenShift = { status: 'open', shiftId: 's', startedAt: '2027-01-01T03:40:00.000Z', startPaise: 50_000, moves: [], isLong: false, isFromBefore: false };
 const result: ShiftResult = { shiftId: 's', startedAt: open.startedAt, endedAt: '2027-01-01T17:12:00.000Z', startPaise: 50_000, takenPaise: 30_000, putIn: [], givenBackPaise: 0, takenOut: [], expectedPaise: 80_000, countedPaise: 75_000, staysPaise: null, latePaise: 0, needsLook: null };
 const counted: CountedShift = { status: 'counted', shiftId: 's', startedAt: open.startedAt, countedAt: result.endedAt, count: 1, startPaise: 50_000, countedPaise: 75_000, canCountAgain: true, result, leftPaise: null, cashSince: false };
 const today: DrawerWords = { isFromBefore: false, shift: 'The shift', says: '', moves: [] };

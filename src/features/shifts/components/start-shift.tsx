@@ -34,11 +34,14 @@ export function StartShift({ leftPaise, cashSince, says, onStart, pending = fals
       }}
     >
       <h2 data-drawer-title tabIndex={-1} className={`${heading} outline-none!`}>
-        <label htmlFor="start-cash">How much cash is in the drawer?</label>
+        Start a shift.
       </h2>
       <p id="start-says" className="mt-2 text-night-soft">
         {says ?? beforeText({ leftPaise, cashSince })}
       </p>
+      <label htmlFor="start-cash" className="mt-4 block font-semibold">
+        How much cash is in the drawer?
+      </label>
       <RupeeBox id="start-cash" value={typed} onChange={setTyped} describedBy="start-says" />
       {leftPaise !== null && !cashSince ? (
         <button type="button" className={`${quiet} mt-2`} onClick={() => setTyped(String(leftPaise / 100))}>

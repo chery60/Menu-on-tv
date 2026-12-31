@@ -56,6 +56,7 @@ export function OpenShift({ title, says, moves, moveWords, onCash, waits, onEnd,
           <Busy pending={pending}>End the shift</Busy>
         </button>
       )}
+      {waits || isSecond ? null : <p className="mt-3 text-sm text-night-soft">Taking over from someone who didn’t count? Count for them, then start yours.</p>}
     </section>
   );
 }
