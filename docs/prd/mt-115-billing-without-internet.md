@@ -34,9 +34,9 @@ Owners and staff at the counter, on a device that has opened an owner page with 
 
 ## What happens when the internet is back
 - Sales are sent by themselves from any owner page, orders before payments. Staff see "Sending 3 sales", then "3 sales sent". The page never moves under someone taking an order: they finish, and it goes at once.
-- **As it was sold.** Prices and dishes stay as sold, even if a dish has sold out since. If the menu's price differs, the order says so. A payment is checked as of the moment it was taken, on that day's takings, so an earlier day's total can go up.
+- **As it was sold.** Prices and dishes stay as sold, even if a dish has sold out since. If the menu's price differs, the order says so. An order that closed by itself while its payment waited still takes the payment. Orders and payments count on the day they were made, up to 7 days back, so an earlier day's total can go up.
 - **The number comes now.** Orders, Bills and the kitchen display show the reference beside the real number: "Order 47, KTP-1".
-- **The kitchen.** An order it already has on its display stays as it is there. Told orders arrive as served. The rest ring as new, unless they are over 2 hours old: those arrive as served, and staff are told which, to check the guest got the food. An unpaid order stays under what is to pay.
+- **The kitchen.** An order it already has on its display stays as it is there. Told orders arrive as served. The rest ring as new, unless they are over 2 hours old: those arrive as served, and staff are told which, to check the guest got the food. An unpaid order stays under what is to pay. A Pay first order paid in the cut follows the same rule, not the first one.
 - **Signed out meanwhile?** "Sign in to send 3 sales." Anyone from the restaurant can.
 - **Signing out with unsent sales** warns first, wherever this browser can be signed out. The sales stay on the device.
 - **Another restaurant's sales** on the same device are never sent or shown. It says only how many wait, and to sign in to that restaurant.
@@ -52,7 +52,7 @@ What we can't record waits here, with what was taken, when and how. Every owner 
 | Discount not allowed | "You can't give a discount." | An owner signs in here, or allows staff discounts, then **Try again**. |
 | Anything else | "We couldn't record this", and why | **Try again** |
 
-Each one also has **It's sorted out**, which asks a second time and says the payment won't be in the takings. Nothing else removes it.
+Each one also has **It's sorted out**, which asks a second time and says the payment won't be in the takings. Nothing else removes it. For now anyone at the counter can tap it. Product recommends owners only, for money that was taken; the founder decides.
 
 ## Not in this version
 A kitchen display that hears the counter without internet; seeing another device's unsent sales, so takings are short until it sends; fixing a saved order before it is sent; splitting a table's bill. No GST rule: how bills made in a cut must be numbered is question 3 for the accountant ([roadmap](../roadmap-pos.md)).
@@ -73,14 +73,14 @@ Design writes this. At a glance the owner must be able to tell: whether there is
 ## How we'll know it works
 "Off" means the device's internet is off.
 1. **A 30-minute cut:** take a takeaway and two rounds for a table, print a ticket, take one payment for the table in cash and UPI, and print the bill. Back on: each order, bill and payment is there once with its reference, and the day adds up.
-2. Go off with four dishes and a note in the order: they are all there to send. Go off with a payment open: the same orders are ready to pay.
+2. Go off with four dishes and a note in the order: they are all there to send, also after a reload. Go off with a payment open: the same orders are ready to pay.
 3. The page says what works, what doesn't and how old its menu is. A device without the menu says so.
 4. A happy hour that starts during the cut is charged from its start.
 5. The same sale sent twice, and from two tabs at once, makes one order and one bill.
 6. Lose the reply after the server saved an order, then a payment: each is kept, sent again, and there once.
 7. Two devices sell while off: no two bills share a number, and no two slips share a reference.
 8. Reload, and open a new tab, while off: the page opens with every unsent sale.
-9. An order from before the cut, paid in it, makes one bill for that order. With Pay first on, the page asks about the kitchen, and the order isn't lost for being unpaid.
+9. An order from before the cut, paid in it, makes one bill for that order. With Pay first on, the page asks about the kitchen: told, the order arrives as served; not told, it rings. Sent after the time an unpaid order closes, it is still recorded.
 10. A table paid on two devices makes one bill. The second payment is under "Needs a look" with the first bill's number.
 11. If the kitchen ran out of a dish, or the order was cancelled, after it was paid in the cut, "Needs a look" shows what was taken and what the order is now.
 12. Staff without permission see no discount. If it is taken away during the cut, the payment waits until an owner signs in and taps Try again.
