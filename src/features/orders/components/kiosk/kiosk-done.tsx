@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type CSSProperties } from 'react';
+import { rupees } from '../guest/cart';
 import type { Placed } from '../guest/use-ordering';
 import { useIdle } from './use-idle';
 
@@ -9,13 +10,14 @@ const SHOW_MS = 45_000;
 
 interface KioskDoneProps {
   readonly placed: Placed;
-  /** What to pay before the kitchen starts, or null. */
-  readonly payFirst: string | null;
+  /** The kitchen starts once it is paid. */
+  readonly payFirst: boolean;
   readonly onDone: () => void;
 }
 
 /** The order's number, and its page to take along on a phone. Drawn here: the page's address is never sent anywhere. */
 export function KioskDone({ placed, payFirst, onDone }: KioskDoneProps) {
+  const pay = placed.totalPaise > 0 ? rupees(placed.totalPaise) : null;
   const [qr, setQr] = useState<string | null>(null);
   const [touches, setTouches] = useState(0);
   useIdle(SHOW_MS, onDone);
@@ -39,8 +41,8 @@ export function KioskDone({ placed, payFirst, onDone }: KioskDoneProps) {
           {placed.number}
         </p>
         <div role="status">
-          <h1 className="od-h1">{payFirst ? `Pay ${payFirst} at the counter.` : 'Your order is in.'}</h1>
-          <p>{payFirst ? 'Tell them your number. The kitchen starts once it’s paid.' : 'Remember your number, and collect it at the counter.'}</p>
+          <h1 className="od-h1">{payFirst ? `Pay ${rupees(placed.totalPaise)} at the counter.` : 'Your order is in.'}</h1>
+          <p>{payFirst ? 'Tell them your number. The kitchen starts once it’s paid.' : pay ? `Remember your number. Pay ${pay} at the counter when you collect it.` : 'Remember your number, and collect it at the counter.'}</p>
           {placed.earlier ? <p>Your first try went through, so changes you made after it aren’t in this order.</p> : null}
         </div>
       </div>

@@ -1484,6 +1484,10 @@ html:has(.od-panel[open]) {
   margin-top: 1rem;
 }
 
+.od-slip-pay {
+  font-weight: 600;
+}
+
 /* The rule under a dish is its progress: empty, being drawn, then solid. */
 .od-slip-line[data-state] {
   position: relative;

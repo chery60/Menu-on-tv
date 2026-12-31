@@ -2,7 +2,6 @@
 
 import { useCallback, useState } from 'react';
 import type { GuestDish, GuestMenu } from '../../contract';
-import { rupees } from '../guest/cart';
 import { DishPanel } from '../guest/dish-panel';
 import { SpecialCard } from '../guest/dish-row';
 import { NothingFound, VegOnly } from '../guest/find-dish';
@@ -44,7 +43,7 @@ interface KioskGuestProps {
   readonly onLeave: () => void;
 }
 
-type Stage = { readonly kind: 'start' } | { readonly kind: 'menu' } | { readonly kind: 'done'; readonly placed: Placed; readonly payFirst: string | null };
+type Stage = { readonly kind: 'start' } | { readonly kind: 'menu' } | { readonly kind: 'done'; readonly placed: Placed; readonly payFirst: boolean };
 
 /** One guest, from the first touch to their number. Nothing here is ever stored. */
 function KioskGuest({ base, menu, refresh, onLeave }: KioskGuestProps) {
@@ -56,7 +55,7 @@ function KioskGuest({ base, menu, refresh, onLeave }: KioskGuestProps) {
     (placed: Placed) => {
       setOpen(null);
       setAsking(false);
-      setStage({ kind: 'done', placed, payFirst: payFirst ? rupees(placed.totalPaise) : null });
+      setStage({ kind: 'done', placed, payFirst });
     },
     [payFirst],
   );

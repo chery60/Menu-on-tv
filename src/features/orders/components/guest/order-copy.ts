@@ -55,6 +55,12 @@ export function orderWords(order: GuestOrder, broughtBack = false): OrderWords {
   return { ...words(order, broughtBack), title: `${order.awaitingPayment ? 'Pay at the counter' : TITLE[order.state]}: order ${order.number}` };
 }
 
+/** Where to pay, under the total; null when it is paid, free or won't be made, and with Pay first, which says so at the top. */
+export function payLine(order: GuestOrder): string | null {
+  if (order.paid || order.awaitingPayment || order.totalPaise === 0 || order.state === 'cancelled' || order.state === 'closed') return null;
+  return order.service === 'takeaway' ? 'Pay at the counter.' : 'Pay the staff when you’re ready.';
+}
+
 /** Dishes the kitchen ran out of, as one sentence; null when there are none or the whole order is over. */
 export function ranOutLine(order: GuestOrder): string | null {
   const names = order.lines.filter((line) => line.state === 'unavailable').map((line) => line.name);

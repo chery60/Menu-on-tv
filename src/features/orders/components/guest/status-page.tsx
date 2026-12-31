@@ -8,7 +8,7 @@ import { isOver } from '../../schema';
 import { rupees } from './cart';
 import { ring } from './chime';
 import { cancelOrder } from './order-api';
-import { orderWords, ranOutLine } from './order-copy';
+import { orderWords, payLine, ranOutLine } from './order-copy';
 import { Panel } from './panel';
 import { Hindi } from './parts';
 import { findOrder, forgetOrder } from './phone-storage';
@@ -112,6 +112,7 @@ const LINE_WORDS: Readonly<Record<GuestOrderLine['state'], string>> = { waiting:
 /** The order as a paper slip; the rule under each dish fills as the kitchen works on it. */
 export function OrderSlip({ order }: { readonly order: GuestOrder }) {
   const showProgress = !isOver(order.state) && !order.awaitingPayment;
+  const pay = payLine(order);
   return (
     <section className="od-slip od-slip-paper" aria-label="What you ordered">
       <ul>
@@ -136,6 +137,7 @@ export function OrderSlip({ order }: { readonly order: GuestOrder }) {
         <span>Total{order.paid ? ', paid' : ''}</span>
         <span className="od-price">{rupees(order.totalPaise)}</span>
       </p>
+      {pay ? <p className="od-slip-pay">{pay}</p> : null}
       <p className="od-place-tax">Prices include tax.</p>
     </section>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { order, orderLine } from './fixtures';
-import { orderWords, ranOutLine, shouldRing, wasBroughtBack } from './order-copy';
+import { orderWords, payLine, ranOutLine, shouldRing, wasBroughtBack } from './order-copy';
 
 describe('what the status page says', () => {
   test.each([
@@ -30,6 +30,27 @@ describe('what the status page says', () => {
     expect(ranOutLine(order({ lines }))).toBe('The kitchen ran out of Idli and Vada. Your total is now ₹80.');
     expect(ranOutLine(order({ lines, state: 'cancelled' }))).toBeNull();
     expect(ranOutLine(order())).toBeNull();
+  });
+});
+
+describe('where to pay an order that isn’t paid yet', () => {
+  const table = { service: 'dine-in', table: 'Table 4' } as const;
+
+  test('is the counter for takeaway, and the staff at a table, also once it is served', () => {
+    expect(payLine(order())).toBe('Pay at the counter.');
+    expect(payLine(order({ state: 'ready' }))).toBe('Pay at the counter.');
+    expect(payLine(order(table))).toBe('Pay the staff when you’re ready.');
+    expect(payLine(order({ ...table, state: 'completed' }))).toBe('Pay the staff when you’re ready.');
+  });
+
+  test.each([
+    ['paid', order({ paid: true })],
+    ['Pay first, which says it at the top', order({ awaitingPayment: true })],
+    ['cancelled', order({ state: 'cancelled' })],
+    ['closed', order({ state: 'closed' })],
+    ['free', order({ totalPaise: 0 })],
+  ])('is not said when it is %s', (_, given) => {
+    expect(payLine(given)).toBeNull();
   });
 });
 
