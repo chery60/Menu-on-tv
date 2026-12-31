@@ -111,7 +111,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
   async owed(restaurantId: string, now: Date): Promise<readonly Order[]> {
     // Narrowed here to the paid orders that lost something; `refundPaise` says what is still owed.
     const { rows } = await this.pool.query(
-      `SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at IS NOT NULL AND body->>'paidAt' IS NOT NULL AND (body->>'state' <> 'completed' OR body->'lines' @> '[{"state":"unavailable"}]')`,
+      `SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at IS NOT NULL AND body->>'paidAt' IS NOT NULL AND (body->>'state' = 'cancelled' OR body->'lines' @> '[{"state":"unavailable"}]')`,
       [restaurantId],
     );
     return rows.map((row) => tick(toOrder(row), now)).filter((order) => refundPaise(order) > 0);
