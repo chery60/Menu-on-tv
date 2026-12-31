@@ -91,7 +91,7 @@ function compared({ payments, firstDay }: SalesRead, keptPaise: number, period: 
   const keptThenPaise = takingsOf(payments.filter((payment) => isIn(earlier, payment) && (!isSoFar || payment.at <= until))).keptPaise;
   const change = keptPaise - keptThenPaise;
   const byPaise = Math.abs(change);
-  return { kind: change > 0 ? 'more' : change < 0 ? 'less' : 'same', byPaise, percent: keptThenPaise > 0 ? Math.round((byPaise / keptThenPaise) * 100) : null, keptThenPaise, ...earlier, isSoFar };
+  return { kind: change > 0 ? 'more' : change < 0 ? 'less' : 'same', byPaise, percent: keptPaise > 0 && keptThenPaise > 0 ? Math.round((byPaise / keptThenPaise) * 100) : null, keptThenPaise, ...earlier, isSoFar };
 }
 
 interface Sums {
@@ -144,7 +144,7 @@ const FIRST_HOUR = 4;
 
 function salesByHour(bills: readonly SoldBill[], timeZone: string): readonly HourSales[] {
   const timeOf = timeReader(timeZone);
-  const sold = Map.groupBy(bills, (bill) => Number(timeOf(new Date(bill.createdAt)).slice(0, 2)));
+  const sold = Map.groupBy(bills, (bill) => Number(timeOf(new Date(bill.createdAt)).slice(11, 13)));
   const hasBills = (hour: number): boolean => sold.has(hour);
   const hours = Array.from({ length: HOURS }, (_, index) => (index + FIRST_HOUR) % HOURS);
   return hours.slice(Math.max(0, hours.findIndex(hasBills)), hours.findLastIndex(hasBills) + 1).map((hour) => ({ hour, ...billSums(sold.get(hour)) }));

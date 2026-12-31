@@ -26,9 +26,9 @@ describe('localClock', () => {
   });
 });
 
-it('reads the time of day by the outlet’s clock, and falls back to India time', () => {
-  expect(['2026-10-18T18:30:00.000Z', '2026-10-18T08:05:00.000Z'].map((at) => timeReader('Asia/Kolkata')(new Date(at)))).toEqual(['00:00', '13:35']);
-  expect(timeReader('Mars/Olympus')(new Date('2026-10-18T18:30:00.000Z'))).toBe('00:00');
+it('reads the date and time by the outlet’s clock, and falls back to India time', () => {
+  expect(['2026-10-18T18:30:00.000Z', '2026-10-18T08:05:00.000Z'].map((at) => timeReader('Asia/Kolkata')(new Date(at)))).toEqual(['2026-10-19 00:00', '2026-10-18 13:35']);
+  expect(timeReader('Mars/Olympus')(new Date('2026-10-18T18:30:00.000Z'))).toBe('2026-10-19 00:00');
 });
 
 describe('instantAt', () => {

@@ -23,7 +23,7 @@ No new tab. **Sales** (`/studio/sales`) opens from a card on Orders, from Bills 
 **2. Compared with before:** money kept, in rupees and percent, in words: "₹1,200 more than last Friday by this time (18%)."
 - A day is compared with the same day last week, a week with the week before, a month with the month before.
 - **Unfinished** ones are compared up to the same point: the same time, weekday or date. If the month before is too short, with all of it.
-- No percentage when the earlier figure is zero or less. No comparison at all if the earlier period began before the restaurant's first bill: "Not enough days yet to compare."
+- No percentage when either figure is zero or less. No comparison at all if the earlier period began before the restaurant's first bill: "Not enough days yet to compare."
 
 **3. What sells.** Each dish with how many and how much, most money first, its sizes under it. The first 10, then "Show all". Then the same by category. Both are before discounts, and add up to dishes sold. Combo and happy-hour prices are what the guest was charged, so they are not discounts.
 
@@ -35,7 +35,7 @@ No new tab. **Sales** (`/studio/sales`) opens from a card on Orders, from Bills 
 
 At the foot: "These are your own numbers, from the payments you and your staff recorded. They are not a tax report."
 
-**Download** gives the period on screen as a CSV: one row per bill and one per refund, with date, time, bill number, "Bill" or "Refund", table, order numbers, dishes, dishes total, discount, billed, cash, UPI, card and slip. Amounts are plain numbers, and refunds are below zero, so the cash, UPI and card columns add up to the page.
+**Download** gives the period on screen as a CSV: one row per bill and one per refund, with Day (the ordering day, so the rows add up to the page), Paid at (the real date and time the money was taken or given back, `2027-01-01 01:10`), bill number, "Bill" or "Refund", table, order numbers, dishes, dishes total, discount, billed, cash, UPI, card and slip. Amounts are plain numbers, and refunds are below zero, so the cash, UPI and card columns add up to the page.
 
 **States.** Nothing sold: "No sales on Tuesday 29 December." with the arrows still there and no empty charts. Loading: grey blocks. An error: "We couldn't add up your sales. Try again." and never a part of a total.
 
@@ -60,10 +60,10 @@ The day's total is called **"Completed orders"**, never sales, and says why it c
 
 **On a phone,** in this order:
 1. **Period bar.** Day, Week, Month as three framed cells, the current one in ink. Under them an arrow, the period's name and an arrow: "Today" over "Friday 1 January". Every cell is 48px high. On today the forward arrow is still there, greyed and not a link, so nothing shifts.
-2. **How did we do.** "Kept" in small mono, then the figure in Archivo, the biggest thing on the page. Under it the comparison as a sentence, then "42 bills, ₹439 on average." Then the sum as a bill reads: Dishes sold, Discounts, Billed, Given back, Kept, always all five, with the rule above Billed and Kept. Under it, when it applies, "2 bills reached us later."
+2. **How did we do.** "Kept" in small mono, then the figure in Archivo, the biggest thing on the page. Under it the comparison as a sentence, then "42 bills, ₹439 on average." (to the rupee). Then the sum as a bill reads: Dishes sold, Discounts, Billed, Given back, Kept, always all five, with the rule above Billed and Kept. Under it, when it applies, "2 bills reached us later."
 3. **What sells.** A sentence naming the top dish, then the rows. A row is the name and its money on one line, the bar, then how many. Sizes sit under it in smaller text with their own count and money. "Show all 34 dishes" is a full-width outlined button. By category follows with the same rows.
 4. **When you're busy.** A sentence ("Busiest from 1 to 2 pm: ₹4,200 from 12 bills."), then a row for each hour from the first sale to the last, quiet hours between them included. **A week** has seven rows, each a link. **A month** is a calendar, Monday first: seven cells across fill the card edge to edge, so each is at least 44px on a 360px phone. A cell has the date, the amount ("18.4k", "1.2L"; in full on a computer) and a paper-2 fill as tall as the day was good. An owner reads weekends straight down it, and it is a third the length of 31 rows.
-5. **Where it was ordered,** the same rows. **How you were paid:** three plain figures with no bars, one under the other, because one can be below zero and a month's figure doesn't fit a third of a phone. A single day links to its bills.
+5. **Where it was ordered,** the same rows, with each place's share. **How you were paid:** three plain figures with no bars, one under the other, because one can be below zero and a month's figure doesn't fit a third of a phone. A single day links to its bills.
 6. **The note and Download,** one outlined button.
 
 **On a computer,** the period bar is one line. The figure and the sum sit side by side. Below, two columns: what sells on the left; busy, places and payments on the right.
@@ -78,9 +78,9 @@ The day's total is called **"Completed orders"**, never sales, and says why it c
 - **Long and Hindi names** wrap; the figure keeps its column. **Staff:** the one sentence and a link to Orders.
 
 ### Past orders
-**Days:** one card, a row each: "Thursday 31 December", "38 completed, 2 cancelled", the total and an arrow. The list ends at the oldest day with an order, so a new restaurant doesn't get 29 empty rows. A closed day in between is a quiet row that says "No orders" and leads nowhere. "Today" leads to Orders. The words "Completed orders" and why it differs sit once, above the list.
+**Days:** one card, a row each: "Thursday 31 December", "38 completed, 2 not made", the total and an arrow. The list ends at the oldest day with an order, so a new restaurant doesn't get 29 empty rows. A closed day in between is a quiet row that says "No orders" and leads nowhere. "Today" leads to Orders. The words "Completed orders" and why it differs sit once, above the list.
 
-**A day:** the total, then its orders, newest first. Number in Archivo, place and time, the dishes in one wrapping line, the total, and "Paid" or "Not paid" in words. "Open the bill" is its own 44px link. Cancelled and closed ones come after, under "Not made", with the reason in place of a total. Arrows go to the day before and after, as on Sales. No guest's name or note.
+**A day:** the total, then its orders, newest first. Number in Archivo, place, time and "paid", a line for each dish, and the total. A paid order's whole row opens its bill, as a row on Bills does; an unpaid one says "Not paid". Cancelled and closed ones come after, under "Not made", with the reason in place of a total. Arrows go to the day before and after, as on Sales. No guest's name or note.
 
 ## Data it touches
 - **Reads** `bills` and `bill_payments` (ADR-015), and `orders` for past orders. Changes nothing.
