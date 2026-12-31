@@ -18,7 +18,8 @@ Owners and staff at the counter, on a device that has opened an owner page with 
 | Taking an order | "No internet" and **Carry on without internet**. The dishes, notes and table come along, even after a reload. Once an order may have been sent, it can't be changed until it is answered or kept. |
 | An order was sent and got no answer | It is kept as it was sent. "The kitchen may already have it. Check before you tell them." |
 | Taking a payment | **Carry on without internet**, with the same orders ready to pay. |
-| A payment was sent and got no answer | It is kept as it was sent. "Don't take it again. It will be recorded once." |
+| A payment is being recorded | "Recording. Keep this page open." Nothing in the sheet leads away, and closing or reloading the page asks first. |
+| A payment was sent and got no answer | It is kept as it was sent. In a cut: "Don't take it again. It will be recorded once." With internet the page stays: "Paid, slip KTP-2. We got no answer, so it's saved on this device and sent by itself. Don't take it again." |
 | Adding dishes to an order already sent | They stay on the page to save later. For food now, take a new order for the same table. |
 | Any other owner page | A "No internet" banner that opens the page for a cut. A page that is opened or reloaded and gets no answer in 10 seconds goes there by itself. After a tap on a tab, the banner is the way there. |
 
@@ -53,6 +54,8 @@ What we can't record waits here, with what was taken, when and how. Every owner 
 | We have the order with other dishes | "Order 13 was already sent with other dishes. Change it in Orders.", and the dishes this device has | Open Orders and add what is missing to that order. Never tell the kitchen about this one, and never try it again: the first dishes would be made twice. |
 | Anything else | "We couldn't record this", and why | **Try again** |
 
+When a payment for a refused order waits here, the order's card says so: "₹120 is already taken for it, slip KTP-3. It waits here too, so don't take it again."
+
 Each one also has **It's sorted out**, which asks a second time and says the payment won't be in the takings. Nothing else removes it. Only an owner can tap it, because money was taken; staff see "Ask an owner". The founder can change that.
 
 ## Not in this version
@@ -72,6 +75,12 @@ At a glance the owner can tell:
 | What needs a look? | A card each: what happened, what was taken, and the one step that helps. In a cut it is below "Tell the kitchen", because food can't wait; with internet it is above. |
 
 **After a save** the page's title makes way for what was saved, with one chilli button: the next thing to do. That is "I've told the kitchen", then "Take payment" for takeaway, or "New order" for a table, since a table goes on ordering. An order or payment that may have reached us says so in a marked box above the buttons.
+
+**Paid here, not recorded yet.** On live Orders such an order says "Paid here, KTP-2", also while its discount waits for an owner, and nothing there takes its payment again. Its table goes on paying for the rest. When everything is paid here the table is plain text, not a button.
+
+**"Sent" is only said when we know it.** If a sale is gone from the device for any other reason: "We can't find KTP-2 here now.", and where to look or to sign in.
+
+**The keyboard and a screen reader go along.** A new view starts at its heading. When a card is dealt with, its list's heading is next, or the page's when the list went too, and it is said that it went. A sale that goes by itself moves nobody.
 
 **An order that may have been sent** reads as text: its table or name, dishes and notes, with the dish picker faded. One line above the total says why. The chilli button is **Send again**, or **Save the order** in a cut. If a dish in it isn't on the device's menu any more, a cut can't save it: the page says it has to wait for the internet. "Clear this order" always asks first. If we have it with other dishes, the basket is emptied and what was typed stays in view, also on that order's own page, until it is saved or staff say nothing is missing. A change to an order we have is locked the same way, until we answer.
 
