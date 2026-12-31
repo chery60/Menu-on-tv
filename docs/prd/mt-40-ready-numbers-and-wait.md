@@ -30,7 +30,32 @@ Guests waiting at the counter. Staff, who stop shouting numbers. The owner choos
 **The switches,** for owners: "Show ready numbers" on each TV, off until the owner turns it on, since the menu gets a little less room; Orders setup offers it for each TV. "Tell guests how long it takes", one for the restaurant, on.
 
 ## Design
-Design writes this part.
+**The job:** a guest looks up and knows in a second whether to walk to the counter. **Direction:** the token board at a busy counter, set in our type: big plain numbers on one calm strip.
+
+**The strip on the TV** (`pickup-strip.tsx`, `screen.css`)
+- *Place:* along the bottom, inside the safe area, on all six layouts, under menus and promos alike. On L-bar and Ticker it takes the moving line's place. The menu is paged for the rows that are left, as with FSSAI's band, so text never gets smaller.
+- *Read first:* the numbers, in Archivo at 9% of the screen's short side or more, three times a dish's name. "Ready for pickup" stands to their left, on two lines. Ink on paper on Paper, paper on night on Night, with a rule above.
+- *New:* chilli block with ink digits for 10 seconds, then like the others. It fades in and doesn't flash. With reduced motion it is there at once.
+- *Too many to fit:* whole groups take turns, the newest first, and "1 of 3" says there is more. A new number brings its group back.
+- *Nothing ready:* "Your number shows here when it's ready." in the same place, at the size of a dish's name. *Busy:* "New orders take about 12 minutes." at the right end, or under the label on Portrait. It gives way when the numbers need the room.
+- *Hindi on:* the label and the two sentences are in Hindi under the English. Numbers stay 0 to 9, as on the guest's slip.
+
+**Call a number** (Orders)
+- *Place:* a quiet button beside New order, only when a TV shows ready numbers. With none, the page is as it is now. With ordering off it is the page's one action.
+- *The sheet:* the number at the top, large; a keypad of our own under it with 56px keys, so the phone's keyboard doesn't cover the list; "Show on TV" in chilli. A computer's number keys and Enter work too. Letters and a fifth digit do nothing.
+- *On the TV now:* newest first, each with when it was called and "Collected". One of our orders says "Order", and what isn't paid. After Collected, "57 is off the TV." with Undo, since a tap in a rush lands on the wrong row.
+- *States:* none yet; a TV was turned off meanwhile; fifty up; no internet: "The TV can't get this until the internet is back." What was typed stays.
+- *On a computer:* keypad left, list right.
+
+**The switches** (owners)
+- *TVs:* "Show ready numbers" on each screen's card, saved as it's flipped, with what it costs: "The menu gets a little less room."
+- *Orders setup:* one card, "Ready numbers and waiting times.", with a switch for each screen and "Tell guests how long it takes". With no TV yet, a line and a link in place of the switches.
+
+**The guest's page**
+- "About 8 minutes." stands under the state, bigger than the line beside it: it's what they came to see. It counts down by the minute, and by our clock, since a phone's own can be wrong.
+- Past it: "Taking a little longer than usual." Not known: "We can't say how long yet." Both in the size of the other lines, never in red.
+- Nothing is said while an order waits for payment, once it's Ready, or when the kitchen took it back to finish something: "Nearly there." says it.
+- A screen reader isn't told each minute.
 
 ## Data it touches
 A switch on each TV and one with the ordering settings. Typed numbers: the number and when it was called, deleted within an hour. The wait is worked out from times orders already have; nothing new is kept.
