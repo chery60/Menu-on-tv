@@ -206,6 +206,18 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect(await loadAmount(cafe.restaurant, [data.orderId], new Date())).toMatchObject({ totalPaise: 12_000 });
     });
 
+    it('from an earlier day stays in the list to be paid, and isn’t in today’s total', async () => {
+      const input = cart(dishes('dosa'), { service: 'takeaway' });
+      setClock('2026-12-29T22:00:00.000Z'); // 3:30 am in Bengaluru on the 30th
+      await placeCounterOrder(cafe.restaurant, input, new Date());
+      setClock('2026-12-29T22:40:00.000Z'); // 4:10 am
+      const already = await send(sale('dosa', { secret: input.secret, minutesAgo: 40 }));
+      const arrived = await send(sale('chai', { minutesAgo: 15 }));
+      const since = await send(sale('idli', { minutesAgo: 5 }));
+      expect(await today()).toMatchObject({ completedCount: 1, completedPaise: 6_000 });
+      expect((await today()).done.map((row) => [row.number, row.paid])).toEqual(expect.arrayContaining([already, arrived, since].map(({ data }) => [data.number, false])));
+    });
+
     it('has the right time when the device’s clock is a day or 3 hours wrong, never later than now nor over 7 days ago', async () => {
       for (const wrong of [DAY, -DAY, 3 * HOUR]) {
         ahead = wrong;

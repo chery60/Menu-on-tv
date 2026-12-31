@@ -8,7 +8,7 @@ import { tvStatus } from '@/features/screens/status';
 import { localClock } from '@/lib/local-date';
 import { requestOrigin } from '@/lib/origin';
 import { DEVICE_ON_WITHIN_MS, displaysOn, onceEach, shows } from './board';
-import { dayStart, payableSince } from './day';
+import { businessDay, dayStart, payableSince } from './day';
 import { draftOrder } from './guest';
 import { isAwaitingPayment, isUnclaimed, OrderingError, refundPaise } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
@@ -122,7 +122,9 @@ export async function loadOrdersToday(restaurant: Restaurant, now: Date): Promis
   // A refund stays in view until staff mark it given back, past 04:00 too (MT-91), but only what ended today counts as today's sales.
   const refunds = onceEach([...justEnded, ...owed]).filter((order) => refundPaise(order) > 0);
   const done = [...refunds, ...unpaid, ...ended.filter((order) => refundPaise(order) === 0)].sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
-  const sales = ended.filter((order) => order.state === 'completed' && !order.test);
+  // One sold without internet counts in the day it was sold, though it may have ended as it reached us (MT-115).
+  const today = businessDay(now, timeZone);
+  const sales = ended.filter((order) => order.state === 'completed' && !order.test && (!order.offline || order.businessDay === today));
   return {
     open: open.filter((order) => !isOver(order.state)).map((order) => toRow(order, since)),
     done: done.map((order) => toRow(order, since)),

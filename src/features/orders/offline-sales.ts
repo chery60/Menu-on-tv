@@ -74,7 +74,7 @@ async function recordOrder(restaurant: Restaurant, sale: OfflineOrder, soldAt: D
   if (sale.cancelled && order.state !== 'cancelled' && order.state !== 'closed') throw new OrderingError(`Order ${order.number} was sent before it was cancelled here. Cancel it in Orders.`);
   if (sale.told && isUntouched(order)) {
     // The live page's order had reached us after all, and the kitchen was told by hand: it isn't cooked twice.
-    await orders.change(restaurant.id, [order.id], (current) => (isUntouched(current) ? served(restaurant, current, soldAt, now) : current), now);
+    await orders.change(restaurant.id, [order.id], (current) => (isUntouched(current) ? served(restaurant, { ...current, offline: current.offline ?? { ref: sale.ref, pricesDiffer: false } }, soldAt, now) : current), now);
   }
   return { orderId: order.id, number: order.number, servedUntold: order.servedUntold === true };
 }
