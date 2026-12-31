@@ -43,6 +43,7 @@ export function orderSale(cart: Cart, menu: Pick<CounterMenu, 'categories' | 'de
     return parts[index].map(({ paise, quantity, deal }) => ({
       itemId,
       categoryId: category.id,
+      categoryName: category.name,
       name: dish.name,
       nameHi: dish.nameHi,
       diet: dish.diet,

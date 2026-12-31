@@ -24,18 +24,26 @@ export type PayRequest = z.infer<typeof payRequestSchema>;
 /** Food the guest has had or will get, not paid for yet. */
 export const isUnpaid = (order: Pick<Order, 'paidAt' | 'test' | 'state'>): boolean => order.paidAt === null && !order.test && order.state !== 'cancelled' && order.state !== 'closed';
 
-const sameDish = (a: BillLine, b: BillLine): boolean => a.name === b.name && a.size === b.size && a.paise === b.paise && a.deal?.name === b.deal?.name;
+type OrderedLine = BillLine & Partial<Pick<OrderLine, 'state'>>;
 
-/** The dishes of these orders, the same ones together. No notes: a bill says nothing about the guest. */
-export function billLines(lines: readonly (BillLine & Partial<Pick<OrderLine, 'state'>>)[]): readonly BillLine[] {
-  return lines
-    .filter((line) => line.state !== 'unavailable')
-    .map(({ name, size, quantity, paise, deal }): BillLine => ({ name, size, quantity, paise, ...(deal ? { deal: { name: deal.name, menuPaise: deal.menuPaise } } : {}) }))
-    .reduce<readonly BillLine[]>((all, line) => {
-      const at = all.findIndex((other) => sameDish(other, line));
-      return at < 0 ? [...all, line] : all.map((other, index) => (index === at ? { ...other, quantity: other.quantity + line.quantity } : other));
-    }, []);
-}
+const looksSame = (a: BillLine, b: BillLine): boolean => a.name === b.name && a.size === b.size && a.paise === b.paise && a.deal?.name === b.deal?.name;
+const isSameDish = (a: BillLine, b: BillLine): boolean => looksSame(a, b) && a.itemId === b.itemId && a.categoryId === b.categoryId;
+
+const together = (lines: readonly BillLine[], isSame: (a: BillLine, b: BillLine) => boolean): readonly BillLine[] =>
+  lines.reduce<readonly BillLine[]>((all, line) => {
+    const at = all.findIndex((other) => isSame(other, line));
+    return at < 0 ? [...all, line] : all.map((other, index) => (index === at ? { ...other, quantity: other.quantity + line.quantity } : other));
+  }, []);
+
+const served = (lines: readonly OrderedLine[]): readonly OrderedLine[] => lines.filter((line) => line.state !== 'unavailable');
+const asPrinted = ({ name, size, quantity, paise, deal }: OrderedLine): BillLine => ({ name, size, quantity, paise, ...(deal ? { deal: { name: deal.name, menuPaise: deal.menuPaise } } : {}) });
+
+/** Dishes as a guest reads them, the ones that look the same together. No notes: a bill says nothing about the guest. */
+export const billLines = (lines: readonly OrderedLine[]): readonly BillLine[] => together(served(lines).map(asPrinted), looksSame);
+
+/** Dishes as a bill keeps them: each says which dish and category it was, so two dishes with one name stay apart in reports (MT-117). */
+const keptLines = (lines: readonly OrderedLine[]): readonly BillLine[] =>
+  together(served(lines).map((line) => ({ ...asPrinted(line), itemId: line.itemId, categoryId: line.categoryId, categoryName: line.categoryName })), isSameDish);
 
 export interface SettleParts {
   readonly billId: string;
@@ -93,7 +101,8 @@ export function settle(request: PayRequest, held: readonly Order[], { billId, re
       restaurant,
       table: orders[0].table?.name ?? null,
       orderNumbers: orders.map((order) => order.number),
-      lines: [...billLines(orders.flatMap((order) => order.lines))],
+      orders: orders.map(({ number, source, placedAt }, index) => ({ number, source, placedAt, paidPaise: shares[index] })),
+      lines: [...keptLines(orders.flatMap((order) => order.lines))],
       subtotalPaise,
       discount: request.discount ? { paise: off, percent: request.discount.kind === 'percent' ? request.discount.value : null, reason: request.discount.reason } : null,
       totalPaise,

@@ -48,6 +48,7 @@ export function priceCart(menu: Menu, cart: PlaceOrderInput['lines'], clock: Loc
     lines.push({
       itemId: item.id,
       categoryId: category.id,
+      categoryName: category.name,
       name: item.name,
       nameHi: item.nameHi,
       diet: item.diet,

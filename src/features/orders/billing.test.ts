@@ -4,10 +4,12 @@ import { promoInputSchema } from '@/features/promos/schema';
 import { POST as MOVE } from '@/app/api/kitchen/[token]/moves/route';
 import { loadAmount, loadBill, loadBills, takePayment } from './billing';
 import { changeCounterOrder, placeCounterOrder } from './counter';
+import { offlineSaleSchema } from './offline-contract';
+import { recordSale } from './offline-sales';
 import { getOrdersRepository } from './orders-store';
 import type { PayRequest } from './settle';
 import { loadOrdersToday } from './studio';
-import { boardOf, cart, changeOrdering, dishes, linesOf, openCafe, pass, placed, post, setClock, START, tap, ticketOf, withTimes, type Cafe } from './verify-harness';
+import { boardOf, cart, changeOrdering, dishes, editMenu, linesOf, openCafe, pass, placed, post, setClock, START, tap, ticketOf, withTimes, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, query, startPostgres, stopPostgres, STORES } from './verify-storage';
 
 vi.mock('server-only', () => ({}));
@@ -28,6 +30,9 @@ describe.each(STORES)('bills, on %s', (store) => {
     return { key: `pay-${(keys += 1)}`, orderIds: orders.map((entry) => entry.id), leftOutIds: [], seenTotalPaise: total, discount: null, payments: [{ method: 'cash', paise: total }], ...change };
   };
   const pay = (request: PayRequest, isOwner = true) => takePayment(cafe.restaurant, request, isOwner, now());
+
+  /** The bill as it is stored, with what no page shows. */
+  const kept = async (billId: string) => (await getOrdersRepository().bill(cafe.id, billId))?.bill;
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -57,6 +62,37 @@ describe.each(STORES)('bills, on %s', (store) => {
     expect(page.takings).toMatchObject({ byMethod: { cash: 7_000, upi: 20_000, card: 0 }, keptPaise: 27_000 });
     expect((await loadBills(cafe.restaurant, 'not-a-day', now())).day).toBe(page.day);
     expect(page.bills).toMatchObject([{ number: 1, methods: ['cash', 'upi'], refundedPaise: 0 }]);
+  });
+
+  it('today’s, when the address asks for a day that doesn’t exist', async () => {
+    setClock('2027-03-05T07:30:00.000Z');
+    expect((await loadBills(cafe.restaurant, '2027-02-31', now())).day).toBe('2027-03-05');
+    expect((await loadBills(cafe.restaurant, '2027-02-28', now())).day).toBe('2027-02-28');
+  });
+
+  it('keep each dish’s category and where each order came from, for the sales report', async () => {
+    await placed(cafe.tables[0].link, cart(dishes('dosa')));
+    await editMenu(cafe, (menu) => ({ ...menu, categories: menu.categories.map((category) => (category.id === 'rice' ? { ...category, items: category.items.map((item) => ({ ...item, name: 'Chai', prices: [{ label: '', paise: 3_000 }] })) } : category)) }));
+    const [guest] = await getOrdersRepository().open(cafe.id, now());
+    const counter = await placeCounterOrder(cafe.restaurant, cart(dishes('2 chai', 'biryani'), { service: 'dine-in', tableId: cafe.tables[0].id, seenTotalPaise: 9_000 }), now());
+    const bill = await pay(ask([guest, counter]));
+    expect(bill.lines).toMatchObject([{ itemId: 'dosa', categoryId: 'mains', categoryName: 'Mains', quantity: 1 }, { itemId: 'chai', categoryId: 'drinks', categoryName: 'Drinks', quantity: 2 }, { itemId: 'biryani', categoryId: 'rice', categoryName: 'Rice', quantity: 1 }]);
+    expect(bill.orders).toEqual([{ number: guest.number, source: 'table', placedAt: guest.placedAt, paidPaise: 12_000 }, { number: counter.number, source: 'counter', placedAt: counter.placedAt, paidPaise: 9_000 }]);
+    // Two dishes called Chai read as one line to the guest, as they always have.
+    expect((await loadBill(cafe.restaurant, bill.id))?.bill.lines).toEqual([{ name: 'Masala dosa', size: '', quantity: 1, paise: 12_000 }, { name: 'Chai', size: '', quantity: 3, paise: 3_000 }]);
+    expect(await kept(bill.id)).toEqual(bill);
+  });
+
+  it('are made from a sale the version before this one kept on a device', async () => {
+    const at = now().toISOString();
+    const line = { itemId: 'chai', categoryId: 'drinks', name: 'Chai', nameHi: '', diet: 'veg', size: '', paise: 3_000, quantity: 1, note: '' };
+    const send = (sale: object) => recordSale(cafe.restaurant, { sale: offlineSaleSchema.parse(sale), sentAt: at }, true, now());
+    const secret = 'a'.repeat(43);
+    await send({ kind: 'order', secret, ref: 'KTP-1', at, service: 'takeaway', table: null, pickupName: '', lines: [line, { ...line, itemId: 'gone', categoryId: 'gone', name: 'Vada' }], totalPaise: 6_000, told: true });
+    await send({ kind: 'payment', key: 'k', ref: 'KTP-2', at, orders: [{ secret }], seenTotalPaise: 6_000, discount: null, payments: [{ method: 'cash', paise: 6_000 }], told: true });
+    const [{ billId }] = (await loadBills(cafe.restaurant, null, now())).bills;
+    const lines = (await kept(billId))?.lines.map((entry) => [entry.name, entry.itemId, entry.categoryId, entry.categoryName]);
+    expect(lines).toEqual([['Chai', 'chai', 'drinks', 'Drinks'], ['Vada', 'gone', 'gone', undefined]]);
   });
 
   it('a table that finished before 4 am, after it, with its later round', async () => {
@@ -184,7 +220,7 @@ describe.each(STORES)('bills, on %s', (store) => {
     await tap(cafe.kitchen, { type: 'cancel', orderId: paid.id, reason: 'x' });
     pass(40 * 24 * 60);
     await getOrdersRepository().sweep(now());
-    expect((await loadBill(cafe.restaurant, bill.id))?.bill).toEqual(bill);
+    expect(await kept(bill.id)).toEqual(bill);
     expect(bill.restaurant.address).toBe('12 MG Road');
     expect(await loadBill((await openCafe()).restaurant, bill.id)).toBeNull();
   });
@@ -192,6 +228,6 @@ describe.each(STORES)('bills, on %s', (store) => {
   it.runIf(store === STORES[1])('can’t be changed or removed, even by the database’s own user', async () => {
     const bill = await pay(ask([await order('dosa', null)]));
     for (const statement of ['UPDATE bills SET number = 9', 'DELETE FROM bills', 'UPDATE bill_payments SET paise = 1', 'DELETE FROM bill_payments', 'TRUNCATE bills CASCADE', 'TRUNCATE bill_payments']) await expect(query(statement)).rejects.toThrow('never changed or removed');
-    expect((await loadBill(cafe.restaurant, bill.id))?.bill).toEqual(bill);
+    expect(await kept(bill.id)).toEqual(bill);
   });
 });

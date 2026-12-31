@@ -1,5 +1,6 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import type { Restaurant } from '@/features/accounts/schema';
 import { logger } from '@/lib/logger';
 import { takingsOf, type Bill } from './bill';
@@ -78,10 +79,13 @@ export async function moveMoney(restaurant: Restaurant, move: MoneyMove, now: Da
   logger.info('bills.refunded');
 }
 
+/** A day that exists: `Date.parse` takes 31 February, and Postgres doesn't. */
+export const isDay = (text: string): boolean => z.iso.date().safeParse(text).success;
+
 /** The bills of one ordering day and what was taken. `asked` is a day from the address, today when it isn't one. */
 export async function loadBills(restaurant: Restaurant, asked: string | null, now: Date): Promise<BillsPage> {
   const today = businessDay(now, zoneOf(restaurant));
-  const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(asked)) && asked <= today ? asked : today;
+  const day = asked && isDay(asked) && asked <= today ? asked : today;
   const { bills, payments } = await getOrdersRepository().billDay(restaurant.id, day);
   return {
     day,
@@ -105,7 +109,8 @@ export async function loadBills(restaurant: Restaurant, asked: string | null, no
 
 export async function loadBill(restaurant: Restaurant, billId: string): Promise<BillPage | null> {
   const found = await getOrdersRepository().bill(restaurant.id, billId);
-  return found ? { bill: found.bill, payments: found.payments.map(({ kind, method, paise, at }) => ({ kind, method, paise, at })), timeZone: zoneOf(restaurant) } : null;
+  // A bill keeps more about each dish than a guest reads (MT-117).
+  return found ? { bill: { ...found.bill, lines: [...billLines(found.bill.lines)] }, payments: found.payments.map(({ kind, method, paise, at }) => ({ kind, method, paise, at })), timeZone: zoneOf(restaurant) } : null;
 }
 
 /** What these unpaid orders come to, to show or print before the guest pays. Null when none of them is left to pay. */
