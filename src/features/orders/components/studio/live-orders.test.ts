@@ -91,9 +91,10 @@ describe('after an order was changed at the counter', () => {
     vi.useFakeTimers();
     saySaved({ number: 14, totalPaise: 24_000 });
     render(view(today([])));
-    act(() => vi.advanceTimersByTime(20_000));
-    expect(screen.queryByText(/saved/)).toBeNull();
+    act(() => vi.advanceTimersByTime(5_000));
+    expect(screen.getByText(/Order 14 saved/)).toBeTruthy();
     cleanup();
+    vi.advanceTimersByTime(20_000);
     render(view(today([])));
     expect(screen.queryByText(/saved/)).toBeNull();
   });
