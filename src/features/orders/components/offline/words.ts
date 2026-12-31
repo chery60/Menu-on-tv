@@ -97,8 +97,8 @@ export interface Look {
   /** What was typed, to compare with the order we have. */
   readonly dishes?: readonly string[];
   readonly next: string;
-  /** The one step to offer. A link needs the internet. */
-  readonly step: { readonly label: string; readonly href: string } | { readonly label: string; readonly href: null };
+  /** The one step to offer. A link needs the internet. Null when nothing here can help. */
+  readonly step: { readonly label: string; readonly href: string } | { readonly label: string; readonly href: null } | null;
   /** Asked before it is put away. */
   readonly sortOut: string;
 }
@@ -114,7 +114,7 @@ function discountText(sale: KeptSale['sale']): string {
 }
 
 /** What to say about a sale we couldn't record, and the one step that helps (the PRD's table). */
-export function lookOf({ sale, state, takenBy }: KeptSale, time: string, isOwner = false): Look | null {
+export function lookOf({ sale, state, takenBy }: KeptSale, time: string, isOwner = false, isOrderGone = false): Look | null {
   if (state.kind !== 'look') return null;
   const isPayment = sale.kind === 'payment';
   const amount = amountOf(sale);
@@ -148,6 +148,17 @@ export function lookOf({ sale, state, takenBy }: KeptSale, time: string, isOwner
         next: `Look at order ${state.refusal.orderNumber} in Orders, and add what’s missing there.`,
         step: { label: 'Open Orders', href: ORDERS },
       };
+    case 'order-first':
+      if (isOrderGone) {
+        const isOneOfMore = isPayment && sale.orders.length > 1;
+        return {
+          ...base,
+          title: `${isOneOfMore ? 'One of its orders' : 'Its order'} was sorted out here, so this payment can’t be recorded by itself.`,
+          next: `To count this money, enter ${isOneOfMore ? 'that order in Orders and record the payment for all of them there' : 'the order in Orders and record the payment there'}. Don’t ask the guest to pay again. If they didn’t get the food, give the money back.`,
+          step: null,
+        };
+      }
+    // Falls through: sent again after its order, it goes in.
     default:
       return { ...base, title: 'We couldn’t record this.', next: state.message, step: TRY_AGAIN };
   }
@@ -198,6 +209,17 @@ export function paidFor(id: string, sales: Parameters<typeof paymentsBehind>[1])
   });
   return texts.join(' ') || null;
 }
+
+/** Asked with "It’s sorted out" on an order: what a payment behind it loses. Empty when none waits. */
+export const waitsText = (id: string, sales: Parameters<typeof paymentsBehind>[1]): string =>
+  paymentsBehind(id, sales).map(({ sale }) => ` A payment of ${amountOf(sale)}, slip ${sale.ref}, waits for it and can’t be recorded without it.`).join('');
+
+/** An order this payment names isn’t here any more. One we have stays as long as a payment names it, so an owner sorted this one out. */
+export const isOrderGone = ({ sale }: KeptSale, { all, unreadable }: Pick<Sales, 'all' | 'unreadable'>): boolean =>
+  sale.kind === 'payment' && sale.orders.some((order) => 'secret' in order && ![...all, ...unreadable].some(({ id }) => id === order.secret));
+
+/** The orders of ours that a card here sends staff to, to add what is missing. */
+export const toCorrect = (all: Sales['all']): ReadonlySet<string> => new Set(all.flatMap(({ state }) => (state.kind === 'look' && state.refusal?.kind === 'other-dishes' ? [state.refusal.orderId] : [])));
 
 /** With the reference of orders sold without internet that we have by now: the kitchen's ticket has it. */
 export function withRefs(slip: SlipHere, { unpaid }: Pick<NonNullable<ReturnType<typeof useSnapshot>>, 'unpaid'>, all: Sales['all']): BillSlip {

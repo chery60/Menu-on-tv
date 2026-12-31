@@ -52,11 +52,12 @@ What we can't record waits here, with what was taken, when and how. Every owner 
 | Cancelled | "Order 12 was cancelled. You took ₹340." | Give the money back, or enter a new order if they ate. |
 | Discount not allowed | Staff: "You can't give a discount." Owner: "Staff gave 10% off." If an owner gave it: "An owner gave 10% off." | Staff: an owner signs in here, or allows staff discounts, then **Try again**. Owner: **Allow this discount**, which sends it again. If an owner gave it: an owner signs in here, then **Try again**. |
 | We have the order with other dishes | "Order 13 was already sent with other dishes. Change it in Orders.", and the dishes this device has | Open Orders and add what is missing to that order. Never tell the kitchen about this one, and never try it again: the first dishes would be made twice. |
+| A payment whose order an owner sorted out | "Its order was sorted out here, so this payment can't be recorded by itself." | To count the money, enter the order in Orders and record the payment there. Give it back if the guest didn't get the food. There is no **Try again**: it can't work. |
 | Anything else | "We couldn't record this", and why | **Try again** |
 
 When a payment for a refused order waits here, the order's card says so: "Already taken for it: ₹120 by cash, slip KTP-3. It waits here too, so don't take it again." When we have the order with other dishes, its payment goes by itself.
 
-Each one also has **It's sorted out**, which asks a second time and says the payment won't be in the takings. Nothing else removes it. Only an owner can tap it, because money was taken; staff see "Ask an owner". The founder can change that.
+Each one also has **It's sorted out**, which asks a second time and says the payment won't be in the takings. Nothing else removes it. Only an owner can tap it, because money was taken; staff see "Ask an owner". The founder can change that. On an order with a payment waiting behind it, the question says so first: "A payment of ₹120, slip KTP-3, waits for it and can't be recorded without it."
 
 ## Not in this version
 A kitchen display that hears the counter without internet; seeing another device's unsent sales, so takings are short until it sends; changing the dishes of a saved order (cancel it and take a new one); splitting a table's bill. No GST rule: how bills made in a cut must be numbered is question 3 for the accountant ([roadmap](../roadmap-pos.md)).
@@ -76,7 +77,7 @@ At a glance the owner can tell:
 
 **After a save** the page's title makes way for what was saved, with one chilli button: the next thing to do. That is "I've told the kitchen", then "Take payment" for takeaway, or "New order" for a table, since a table goes on ordering. An order or payment that may have reached us says so in a marked box above the buttons.
 
-**Paid here, not recorded yet.** On live Orders such an order says "Paid here, KTP-2", also while its discount waits for an owner, and nothing there takes its payment again. Its table goes on paying for the rest. When everything is paid here the table is plain text, not a button.
+**Paid here, not recorded yet.** On live Orders such an order says "Paid here, KTP-2", also while its discount waits for an owner, and nothing there takes its payment again. Its dishes can't change either, or the payment would come back with the wrong amount: the sheet says so, and to take a new order for more food. Only an order we have with other dishes can still be changed, because its card sends staff there. "Tables to pay" doesn't count a table that is all paid here. Its table goes on paying for the rest. When everything is paid here the table is plain text, not a button.
 
 **"Sent" is only said when we know it.** If a sale is gone from the device for any other reason: "We can't find KTP-2 here now.", and where to look or to sign in.
 

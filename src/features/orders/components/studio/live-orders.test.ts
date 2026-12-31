@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSale } from '../../offline';
-import { fakeLocks, keepSnapshot, payment } from '../../offline/fixtures';
+import { fakeLocks, keepSnapshot, order, payment } from '../../offline/fixtures';
 import type { PayRequest } from '../../settle';
 import type { OrderRow, OrdersToday } from '../../setup-contract';
 import { LiveOrders } from './live-orders';
@@ -145,6 +145,30 @@ describe('an order paid on this device and not recorded yet', () => {
     expect(sheetButtons()).toContain('Cancel this order');
   });
 
+  it('keeps its dishes until its payment is recorded, and says why', async () => {
+    await paidHere('o31');
+    render(live(today([row(31, { state: 'preparing' }), row(32, { state: 'preparing' })])));
+    const WHY = 'Its payment waits on this device, so its dishes can’t change. For more food, take a new order.';
+    fireEvent.click(button('Change order 31'));
+    expect(inSheet().queryByText('Add or take off dishes')).toBeNull();
+    expect(inSheet().getByText(WHY)).toBeTruthy();
+    cleanup();
+    render(live(today([row(32, { state: 'preparing' })])));
+    fireEvent.click(button('Change order 32'));
+    expect(inSheet().getByText('Add or take off dishes')).toBeTruthy();
+    expect(inSheet().queryByText(WHY)).toBeNull();
+  });
+
+  it('can be changed all the same when we have it with other dishes: its card sends staff here', async () => {
+    await paidHere('o31');
+    const typed = { ...order('a'), ref: 'KTP-9' };
+    localStorage.setItem(`menuontv.sale.${typed.secret}`, JSON.stringify({ restaurantId: 'r1', sale: typed, tried: true, takenBy: 'owner', state: { kind: 'look', message: 'No.', refusal: { kind: 'other-dishes', orderId: 'o31', orderNumber: 31 } } }));
+    render(live(today([row(31, { state: 'preparing' })])));
+    fireEvent.click(button('Change order 31'));
+    expect(inSheet().getByText('Add or take off dishes')).toBeTruthy();
+    expect(inSheet().queryByText(/can’t change/)).toBeNull();
+  });
+
   it('isn’t offered by an address that opens its payment', async () => {
     const ref = await paidHere('o31');
     render(live(today([row(31)]), 'o31'));
@@ -209,6 +233,13 @@ describe('an order paid on this device and not recorded yet', () => {
     render(live(today([row(31, atTable), row(32, atTable)])));
     expect(screen.getAllByText(`Paid here, ${ref}`).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /Table 4/ })).toBeNull();
+    expect(screen.getByRole('heading', { name: /^Tables to pay/ }).textContent?.trim()).toBe('Tables to pay');
+  });
+
+  it('isn’t counted among the tables to pay once all of its table is paid here', async () => {
+    await paidHere('o31');
+    render(live(today([row(31, atTable), row(32, { ...atTable, table: 'Table 5', tableId: 't5' })])));
+    expect(screen.getByRole('heading', { name: 'Tables to pay 1' })).toBeTruthy();
   });
 
   it('isn’t called unpaid once it is handed over', async () => {

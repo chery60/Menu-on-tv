@@ -9,6 +9,7 @@ import { Sheet } from '@/features/menu/components/sheet';
 import { formatRupees } from '@/features/screen/loop';
 import { METHOD_NAMES, PAY_METHODS } from '../../bill';
 import type { BillingActions } from '../../billing-contract';
+import { useSales } from '../../offline';
 import type { KitchenMove } from '../../schema';
 import type { OrderingActions, OrderRow, OrdersToday } from '../../setup-contract';
 import { TabsToPay } from '../billing/tabs-to-pay';
@@ -16,7 +17,7 @@ import { TakePayment } from '../billing/take-payment';
 import { newOrderSecret } from '../guest/order-api';
 import { CANCEL_REASONS, agoText, where } from '../kitchen/board-view';
 import { usePaidHere } from '../offline/use-paid-here';
-import { paidHereText } from '../offline/words';
+import { paidHereText, toCorrect } from '../offline/words';
 import { orderName, orderNames } from '../order-name';
 import { soldOfflineText } from '../sold-offline';
 import { groupOrders, isFinished, isOwed, isUrgent, stateText, tabIdOf, unpaidTabs, type OrderGroup, type Tab } from './order-groups';
@@ -50,7 +51,7 @@ function Dishes({ order }: { readonly order: OrderRow }) {
 }
 
 /** Asks first: cancelling and money can't be taken back. */
-function OrderSheet({ order, paidSlip, startWithCancel, move, onPay, onClose }: { readonly order: OrderRow; readonly paidSlip: string | undefined; readonly startWithCancel: boolean; readonly move: Move; readonly onPay: () => void; readonly onClose: () => void }) {
+function OrderSheet({ order, paidSlip, canChange, startWithCancel, move, onPay, onClose }: { readonly order: OrderRow; readonly paidSlip: string | undefined; /** Its dishes: not while a payment for them waits on this device. */ readonly canChange: boolean; readonly startWithCancel: boolean; readonly move: Move; readonly onPay: () => void; readonly onClose: () => void }) {
   // With the way it was given, so another way after a lost reply is refused instead of passing for the first.
   const [key] = useState(newOrderSecret);
   const [cancelling, setCancelling] = useState(startWithCancel);
@@ -102,7 +103,9 @@ function OrderSheet({ order, paidSlip, startWithCancel, move, onPay, onClose }: 
                 Take payment
               </button>
             )}
-            {isFinished(order) || order.paid || order.test ? null : (
+            {isFinished(order) || order.paid || order.test ? null : !canChange ? (
+              <p className="text-sm">Its payment waits on this device, so its dishes can’t change. For more food, take a new order.</p>
+            ) : (
               <Link href={`/studio/orders/new?order=${order.orderId}`} onClick={onClose} className={`${quiet} h-12`}>
                 Add or take off dishes
               </Link>
@@ -215,6 +218,7 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
   useFresh(open !== null || paying !== null || back.pending);
   // Taken on this device in a cut and still on its way to us: nobody should take it twice.
   const slips = usePaidHere(orders);
+  const corrects = toCorrect(useSales().all);
   /** A table goes on paying for what it ordered since. */
   const toPay = (tab: Tab) => {
     const owing = tab.orders.filter(({ orderId }) => !slips.has(orderId));
@@ -229,7 +233,8 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
       paidSlip: owing.length > 0 ? undefined : [...new Set(orders.map(({ orderId }) => slips.get(orderId)))].join(', '),
     };
   };
-  const tables = tabs.filter((tab) => tab.orders[0].tableId !== null);
+  const tables = tabs.filter((tab) => tab.orders[0].tableId !== null).map(toPay);
+  const owingTables = tables.filter(({ paidSlip }) => !paidSlip).length;
   const groups = groupOrders(orders);
   const owed = orders.done.filter((entry) => isOwed(entry) && !slips.has(entry.orderId)).length;
   const find = (orderId: string | undefined): OrderRow | undefined => [...orders.open, ...orders.done].find((entry) => entry.orderId === orderId);
@@ -282,9 +287,9 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
       {tables.length > 0 ? (
         <div>
           <h3 className="mb-2 font-semibold">
-            Tables to pay <span className="tabular text-night-dim">{tables.length}</span>
+            Tables to pay {owingTables > 0 ? <span className="tabular text-night-dim">{owingTables}</span> : null}
           </h3>
-          <TabsToPay tabs={tables.map(toPay)} onPay={(id) => setPaying(tabs.find((tab) => tab.id === id) ?? null)} />
+          <TabsToPay tabs={tables} onPay={(id) => setPaying(tabs.find((tab) => tab.id === id) ?? null)} />
         </div>
       ) : null}
       {groups.filter((group) => !isUrgent(group)).map(section)}
@@ -337,7 +342,7 @@ export function LiveOrders({ orders, now, timeZone, move, take, loadSlip, canDis
           </button>
         ) : null}
       </details>
-      {order ? <OrderSheet key={order.orderId} order={order} paidSlip={slips.get(order.orderId)} startWithCancel={open?.cancel ?? false} move={move} onPay={() => pay(order)} onClose={() => setOpen(null)} /> : null}
+      {order ? <OrderSheet key={order.orderId} order={order} paidSlip={slips.get(order.orderId)} canChange={!slips.has(order.orderId) || corrects.has(order.orderId)} startWithCancel={open?.cancel ?? false} move={move} onPay={() => pay(order)} onClose={() => setOpen(null)} /> : null}
       {paying ? (
         <TakePayment
           key={paying.id}

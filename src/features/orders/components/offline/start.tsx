@@ -17,7 +17,7 @@ import { ToPay, useTabToPay } from './to-pay';
 import { KITCHEN, LOOK, UNTOLD, useGoesOn, type Card } from './use-goes-on';
 import { enter } from './use-place';
 import { WhatWorks } from './what-works';
-import { isOnOther, bannerOf, canCancel, kitchenQueue, paidFor, savedText, timeOf, untoldOf, untoldText } from './words';
+import { isOnOther, bannerOf, canCancel, kitchenQueue, savedText, timeOf, untoldOf, untoldText } from './words';
 
 const SIGN_IN = '/sign-in?next=%2Fstudio%2Forders';
 /** Another tab was first. */
@@ -88,10 +88,10 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
       <Group key="look" id={LOOK} title="Needs a look" count={looks} note="Not in your orders or takings yet.">
         <ul className="space-y-3">
           {needsLook.map((entry) => (
-            <LookCard key={entry.id} kept={entry} paid={paidFor(entry.id, sales)} time={time(entry.sale.at)} isOwner={isOwner} />
+            <LookCard key={entry.id} kept={entry} sales={sales} time={time(entry.sale.at)} isOwner={isOwner} />
           ))}
           {unreadable.map((entry) => (
-            <UnreadableCard key={entry.id} {...entry} paid={paidFor(entry.id, sales)} isOwner={isOwner} />
+            <UnreadableCard key={entry.id} {...entry} sales={sales} isOwner={isOwner} />
           ))}
         </ul>
       </Group>

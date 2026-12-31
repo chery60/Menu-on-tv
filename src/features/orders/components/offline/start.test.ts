@@ -69,6 +69,58 @@ it('says on a sale it can’t read what was taken for it', () => {
   expect(screen.getByText(/^Already taken for it: ₹120 by cash, slip KTP-3\./)).toBeTruthy();
 });
 
+describe('a payment and its order that was refused', () => {
+  const orderFirst = { kind: 'look', message: 'The order this payment is for hasn’t been sent yet. Send the order first.', refusal: { kind: 'order-first' } } as const;
+  const GONE = 'Its order was sorted out here, so this payment can’t be recorded by itself.';
+  beforeEach(() => vi.stubGlobal('fetch', vi.fn(async () => new Response())));
+
+  it('says before the order is sorted out that a payment waits for it, also for one it can’t read', () => {
+    keep(order('a'), 'KTP-2', refused);
+    localStorage.setItem(`menuontv.sale.${secret('b')}`, '{"restaurantId":"r1","sale":{"ref":"KTP-4"}}');
+    keep(payment('p1', [{ secret: secret('a') }]), 'KTP-3');
+    keep(payment('p2', [{ secret: secret('b') }]), 'KTP-5');
+    open();
+    tap('It’s sorted out');
+    expect(screen.getByText('Order KTP-2 won’t be in your orders, and it goes from this device. A payment of ₹120, slip KTP-3, waits for it and can’t be recorded without it.')).toBeTruthy();
+    tap('It’s sorted out');
+    fireEvent.click(screen.getAllByRole('button', { name: 'It’s sorted out' }).at(-1) as HTMLElement);
+    expect(screen.getByText(/^This sale won’t be .* A payment of ₹120, slip KTP-5, waits for it and can’t be recorded without it\.$/)).toBeTruthy();
+  });
+
+  it('offers no other try once the order is gone, and says what to do with the money', async () => {
+    keep(payment('p1', [{ secret: secret('a') }]), 'KTP-3', orderFirst);
+    open();
+    expect(await screen.findByText(GONE)).toBeTruthy();
+    expect(screen.getByText('To count this money, enter the order in Orders and record the payment there. Don’t ask the guest to pay again. If they didn’t get the food, give the money back.')).toBeTruthy();
+    expect(screen.queryByText(/Try again|Send the order first/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'It’s sorted out' })).toBeTruthy();
+  });
+
+  it('leaves it to an owner when staff see it', async () => {
+    keepSnapshot({ isOwner: false });
+    keep(payment('p1', [{ secret: secret('a') }]), 'KTP-3', orderFirst);
+    open();
+    expect(await screen.findByText(GONE)).toBeTruthy();
+    expect(screen.getByText('Ask an owner to sort this out.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Try again|sorted out/ })).toBeNull();
+  });
+
+  it('can be tried again while the order is still here, sent or not', async () => {
+    keep(order('a'), 'KTP-2', sent());
+    keep(payment('p1', [{ secret: secret('a') }]), 'KTP-3', orderFirst);
+    open();
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByText(GONE)).toBeNull();
+  });
+
+  it('says when only one of its orders is gone', async () => {
+    keep(payment('p1', [{ secret: secret('a') }, { orderId: 'o12' }]), 'KTP-3', orderFirst);
+    open();
+    expect(await screen.findByText('One of its orders was sorted out here, so this payment can’t be recorded by itself.')).toBeTruthy();
+    expect(screen.getByText(/^To count this money, enter that order in Orders and record the payment for all of them there\./)).toBeTruthy();
+  });
+});
+
 describe('what became of the sale that was just kept', () => {
   it('is called sent only once it is', async () => {
     keep(order('a'), 'KTP-2', sent());
