@@ -66,7 +66,7 @@ async function RestaurantContent() {
           <h2 id="people-title" className={heading}>
             People.
           </h2>
-          <p className="mt-2 max-w-[44rem] text-night-soft">Everyone here signs in with their own number or email. Staff can mark dishes sold out and edit the menu. Owners can also change TVs, screens and people.</p>
+          <p className="mt-2 max-w-[44rem] text-night-soft">Everyone here signs in with their own number or email. Staff can take orders and payments, mark dishes sold out and edit the menu. Owners can also change TVs, screens and people.</p>
           <ul className="mt-5 divide-y divide-hairline">
             {team.members.map((member) => (
               <li key={member.userId} className="flex flex-wrap items-center justify-between gap-3 py-3">
