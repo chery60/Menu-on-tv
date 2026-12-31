@@ -9,6 +9,7 @@ import { MENU_LIMITS } from '@/features/menu/schema';
 import { billDetailsSchema, type BillDetails } from '@/features/orders/bill';
 import { loadBill, takePayment } from '@/features/orders/billing';
 import type { BillSlipState, PaymentState } from '@/features/orders/billing-contract';
+import { personOf } from '@/features/orders/done-by';
 import { billSlip } from '@/features/orders/print/slip';
 import { changeCounterOrder, placeCounterOrder, wasPlaced } from '@/features/orders/counter';
 import { orderChangeSchema, type CounterState, type OrderChange } from '@/features/orders/counter-contract';
@@ -120,10 +121,10 @@ export async function pausePlaceAction(placeId: string, paused: boolean): Promis
 }
 
 export async function cancelWaitingAction(placeId: string): Promise<ActionState> {
-  return guarded('orders.cancel', 'orders.cancel_waiting_failed', async ({ restaurant }) => {
+  return guarded('orders.cancel', 'orders.cancel_waiting_failed', async ({ restaurant, ...access }) => {
     const parsed = id.safeParse(placeId);
     if (!parsed.success) return problem(parsed.error);
-    const count = await cancelWaiting(restaurant, parsed.data, new Date());
+    const count = await cancelWaiting(restaurant, parsed.data, new Date(), personOf(access));
     return done(count === 0 ? 'No orders were waiting.' : `Cancelled ${count} ${count === 1 ? 'order' : 'orders'}.`);
   });
 }
@@ -208,9 +209,9 @@ export async function sendTestOrderAction(): Promise<ActionState> {
 export async function moveOrderAction(move: KitchenMove): Promise<ActionState> {
   const parsed = kitchenMoveSchema.safeParse(move);
   // Someone signed out hears that first, whatever they sent.
-  return guarded(parsed.success ? MOVE_NEEDS[parsed.data.type] : 'orders.see', 'orders.move_failed', async ({ restaurant, role }) => {
+  return guarded(parsed.success ? MOVE_NEEDS[parsed.data.type] : 'orders.see', 'orders.move_failed', async ({ restaurant, role, ...access }) => {
     if (!parsed.success) return failed('That didn’t work. Reload the page and try again.');
-    await moveOrders(restaurant, parsed.data, may(role, 'orders.cancel-paid'), new Date());
+    await moveOrders(restaurant, parsed.data, may(role, 'orders.cancel-paid'), new Date(), personOf(access));
     return { status: 'ok' };
   });
 }
@@ -225,12 +226,12 @@ export async function moveToTableAction(move: TableMove): Promise<ActionState> {
 const sentOrder = ({ id: orderId, number, totalPaise, table }: Order, madeAt: string, now: Date): CounterState => ({ status: 'ok', sent: { orderId, number, totalPaise, table: table?.name ?? null, again: madeAt !== now.toISOString() } });
 
 export async function placeCounterOrderAction(order: PlaceOrderInput): Promise<CounterState> {
-  return guarded('orders.take', 'orders.counter_failed', async ({ restaurant }): Promise<CounterState> => {
+  return guarded('orders.take', 'orders.counter_failed', async ({ restaurant, ...access }): Promise<CounterState> => {
     const parsed = placeOrderSchema.safeParse(order);
     const now = new Date();
     if (!parsed.success) return { ...problem(parsed.error), ...((await wasPlaced(restaurant, order, now)) ? {} : { notPlaced: true }) };
     try {
-      const placed = await placeCounterOrder(restaurant, parsed.data, now);
+      const placed = await placeCounterOrder(restaurant, parsed.data, now, personOf(access));
       return sentOrder(placed, placed.placedAt, now);
     } catch (error) {
       // It looks for the order before anything else, so any other refusal says there is none.
@@ -242,20 +243,20 @@ export async function placeCounterOrderAction(order: PlaceOrderInput): Promise<C
 }
 
 export async function changeOrderAction(change: OrderChange): Promise<CounterState> {
-  return guarded('orders.take', 'orders.change_failed', async ({ restaurant }): Promise<CounterState> => {
+  return guarded('orders.take', 'orders.change_failed', async ({ restaurant, ...access }): Promise<CounterState> => {
     const parsed = orderChangeSchema.safeParse(change);
     if (!parsed.success) return problem(parsed.error);
     const now = new Date();
-    const changed = await changeCounterOrder(restaurant, parsed.data, now);
+    const changed = await changeCounterOrder(restaurant, parsed.data, now, personOf(access));
     return sentOrder(changed, changed.updatedAt, now);
   });
 }
 
 export async function takePaymentAction(request: PayRequest): Promise<PaymentState> {
-  return guarded('bills.take-payment', 'bills.payment_failed', async ({ restaurant, role }): Promise<PaymentState> => {
+  return guarded('bills.take-payment', 'bills.payment_failed', async ({ restaurant, role, ...access }): Promise<PaymentState> => {
     const parsed = payRequestSchema.safeParse(request);
     if (!parsed.success) return problem(parsed.error);
-    const { id: billId, number, totalPaise } = await takePayment(restaurant, parsed.data, may(role, 'bills.discount'), new Date());
+    const { id: billId, number, totalPaise } = await takePayment(restaurant, parsed.data, may(role, 'bills.discount'), new Date(), personOf(access));
     return { status: 'ok', bill: { billId, number, totalPaise } };
   });
 }

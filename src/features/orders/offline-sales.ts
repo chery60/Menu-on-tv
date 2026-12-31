@@ -169,7 +169,7 @@ const served = <O extends Omit<Order, 'number'>>(restaurant: Restaurant, order: 
 async function recordPayment(restaurant: Restaurant, sale: OfflinePayment, isOwner: boolean, takenAt: Date, now: Date): Promise<SentPayment> {
   const { key, ref, seenTotalPaise, discount, payments, told } = sale;
   const orderIds = [...new Set(await Promise.all(sale.orders.map((order) => ('orderId' in order ? order.orderId : orderIdBySecret(restaurant, order.secret, now)))))];
-  const bill = await takePayment(restaurant, { key, orderIds, leftOutIds: [], seenTotalPaise, discount, payments }, isOwner, now, { at: takenAt, slip: ref, told }).catch((error: unknown) => refusedPayment(restaurant, error));
+  const bill = await takePayment(restaurant, { key, orderIds, leftOutIds: [], seenTotalPaise, discount, payments }, isOwner, now, undefined, { at: takenAt, slip: ref, told }).catch((error: unknown) => refusedPayment(restaurant, error));
   // The live page may have taken this payment already, and sent the order to the kitchen: staff told them by hand since, so it isn't cooked twice.
   const isCookedAlready = (order: Order): boolean => told && order.payFirst && order.state === 'placed' && order.payment?.billId === bill.id;
   const asPaid = (order: Order): Order => withReference(isCookedAlready(order) ? asServed(order, bill.createdAt) : order, bill, ref);

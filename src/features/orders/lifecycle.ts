@@ -1,4 +1,5 @@
 import { formatRupees } from '@/features/screen/loop';
+import type { DoneBy } from './done-by';
 import type { SaleRefusal } from './offline-contract';
 import { isOver, type Order, type OrderLine, type OrderMove } from './schema';
 
@@ -79,14 +80,15 @@ function moveLine(line: OrderLine, type: 'start' | 'done' | 'undo', at: string):
   return line;
 }
 
-function dropLine(order: Order, lineId: string, at: string): Order {
+function dropLine(order: Order, lineId: string, at: string, by: DoneBy | undefined): Order {
   const line = order.lines.find((entry) => entry.id === lineId);
   if (line?.state === 'unavailable') return order;
   if (!line || line.state === 'done' || isOver(order.state)) throw new OrderingError(ALREADY_MOVED);
   // The dish has run out, so it goes wherever the guest asked for it, whatever the size or note.
   const ranOut = (entry: OrderLine): boolean => entry.itemId === line.itemId && (entry.state === 'waiting' || entry.state === 'cooking');
   // `doneAt` is when the dish left the kitchen's hands, so a refund can tell whether that was after the guest paid.
-  return withLines(order, order.lines.map((entry) => (ranOut(entry) ? { ...entry, state: 'unavailable', doneAt: at } : entry)), at);
+  const left = withLines(order, order.lines.map((entry) => (ranOut(entry) ? { ...entry, state: 'unavailable', doneAt: at, offBy: by } : entry)), at);
+  return left.state === 'cancelled' ? { ...left, cancelledBy: by } : left;
 }
 
 export const rupeesText = (paise: number): string => `₹${formatRupees(paise / 100)}`;
@@ -100,7 +102,7 @@ export function sameAmount(what: string, seen: number, now: number, refusal?: Sa
  * One tap on one order. Start, done and undo cover many orders at once, so they leave an order they can't change as
  * it is (over, waiting for payment, or already there); the rest say the order has already moved.
  */
-export function applyMove(order: Order, move: OrderMove, now: Date): Order {
+export function applyMove(order: Order, move: OrderMove, now: Date, by?: DoneBy): Order {
   const at = now.toISOString();
   const over = isOver(order.state);
   switch (move.type) {
@@ -112,7 +114,7 @@ export function applyMove(order: Order, move: OrderMove, now: Date): Order {
       return lines.some((line, index) => line !== order.lines[index]) ? withLines(order, lines, at) : order;
     }
     case 'unavailable':
-      return dropLine(order, move.lineId, at);
+      return dropLine(order, move.lineId, at, by);
     case 'complete':
       if (order.state !== 'ready') throw new OrderingError(ALREADY_MOVED);
       return { ...order, state: 'completed', endedAt: at, updatedAt: at };
@@ -122,16 +124,16 @@ export function applyMove(order: Order, move: OrderMove, now: Date): Order {
       return { ...order, state: 'ready', readyAt: at, endedAt: null, updatedAt: at };
     case 'cancel':
       if (over) throw new OrderingError(ALREADY_MOVED);
-      return cancelled(order, move.reason, at);
+      return cancelled(order, move.reason, at, by);
   }
 }
 
-const cancelled = (order: Order, reason: string, at: string): Order => ({ ...order, state: 'cancelled', reason, readyAt: null, endedAt: at, updatedAt: at });
+const cancelled = (order: Order, reason: string, at: string, cancelledBy: DoneBy | undefined): Order => ({ ...order, state: 'cancelled', reason, cancelledBy, readyAt: null, endedAt: at, updatedAt: at });
 
 /** The guest may cancel until the kitchen starts. */
 export function cancelByGuest(order: Order, now: Date): Order {
   if (order.state !== 'placed') throw new OrderingError('The kitchen has already started your order. Ask the staff if you need to change it.');
-  return cancelled(order, 'You cancelled this order.', now.toISOString());
+  return cancelled(order, 'You cancelled this order.', now.toISOString(), { kind: 'guest' });
 }
 
 const hasWords = (order: Order): boolean => order.pickupName !== '' || order.lines.some((line) => line.note !== '');

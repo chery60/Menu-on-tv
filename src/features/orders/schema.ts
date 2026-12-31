@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MENU_LIMITS } from '@/features/menu/schema';
 import { typedText } from '@/lib/clean-text';
 import { PAY_METHODS, slipRefSchema, SOURCES } from './bill';
+import { recordedBySchema, storedBySchema } from './done-by';
 
 /** Orders as stored, and what guests and kitchens may send (MT-107). Money is in paise; times are ISO strings. Safe to import in the browser. */
 
@@ -51,6 +52,8 @@ export const orderLineSchema = z.object({
   deal: z.object({ id, name: z.string(), menuPaise: paise }).optional(),
   /** When staff added it to an order already placed: the kitchen counts from here. */
   addedAt: time.optional(),
+  /** Who said the kitchen ran out of it. */
+  offBy: recordedBySchema,
 });
 
 export const orderSchema = z.object({
@@ -72,6 +75,7 @@ export const orderSchema = z.object({
   state: z.enum(ORDER_STATES),
   /** Why it was cancelled, in words a guest can read. */
   reason: z.string().max(ORDER_LIMITS.reason).nullable(),
+  cancelledBy: recordedBySchema,
   /** Pay first was on when it was placed: the kitchen doesn't see it until `paidAt` is set. */
   payFirst: z.boolean(),
   paidAt: time.nullable(),
@@ -84,12 +88,17 @@ export const orderSchema = z.object({
       refundedPaise: paise,
       /** The reference on the guest's paper, when the live page made the bill but its reply was lost: a bill never changes, so it is kept here (MT-115). */
       slip: slipRefSchema.optional(),
+      by: recordedBySchema,
     })
     .optional(),
   refundedAt: time.nullable(),
+  /** Who gave money back last. Each refund says so too. */
+  refundedBy: recordedBySchema,
   /** Sent by the owner to try things out; never counted in sales. */
   test: z.boolean(),
   placedAt: time,
+  /** Who took it, for one from the counter. */
+  placedBy: recordedBySchema,
   /** When it joined the kitchen's queue: when placed, or when paid if Pay first was on. */
   queuedAt: time.nullable(),
   /** When the kitchen first started any of it. An undo leaves it, so a started order never goes back to placed. */
@@ -99,6 +108,8 @@ export const orderSchema = z.object({
   updatedAt: time,
   /** The last few changes staff sent to it, so one that is sent again is made once. */
   changeKeys: z.array(z.string()).optional(),
+  /** Dishes staff took off it: they are no longer among its lines (MT-118). */
+  takenOff: z.array(z.object({ name: z.string(), size: z.string(), quantity: z.number().int().positive(), at: time, by: recordedBySchema })).optional(),
   /** What was ordered when it was placed, as `placedAs` hashes it: the lines change later. */
   placedAs: z.string().optional(),
   /** Placed on the live page, but its reply was lost: what its paper calls it. It is a live order in every other way (MT-115). */
@@ -122,6 +133,25 @@ export const orderSchema = z.object({
 
 export type OrderLine = z.infer<typeof orderLineSchema>;
 export type Order = z.infer<typeof orderSchema>;
+
+const { deal } = orderLineSchema.shape;
+const { table, payment, takenOff, offline } = orderSchema.shape;
+/**
+ * An order as it lies in storage, with what a newer version wrote on it and this one doesn't know. Every move saves the
+ * whole order again, so dropping that would lose it for good once we go back a version. It stays in storage:
+ * `orderSchema` leaves it out of every order the rest of the app is given.
+ */
+export const storedOrderSchema = orderSchema.loose().extend({
+  lines: z.array(orderLineSchema.loose().extend({ deal: deal.unwrap().loose().optional(), offBy: storedBySchema })).min(1).max(STORED_LINES),
+  table: table.unwrap().loose().nullable(),
+  firstTable: table.unwrap().loose().optional(),
+  payment: payment.unwrap().loose().extend({ by: storedBySchema }).optional(),
+  takenOff: z.array(takenOff.unwrap().element.loose().extend({ by: storedBySchema })).optional(),
+  offline: offline.unwrap().loose().optional(),
+  cancelledBy: storedBySchema,
+  refundedBy: storedBySchema,
+  placedBy: storedBySchema,
+});
 
 export const isOver = (state: OrderState): boolean => state === 'completed' || state === 'cancelled' || state === 'closed';
 

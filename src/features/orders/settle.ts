@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { discountPaise, discountSchema, MOST_PAISE, PAY_METHODS, shareOut, type Bill, type BillDetails, type BillLine, type BillPayment, type PayMethod } from './bill';
 import { ALREADY_MOVED, OrderingError, refundPaise, rupeesText, sameAmount } from './lifecycle';
+import type { DoneBy } from './done-by';
 import type { Order, OrderLine } from './schema';
 
 /** Taking the money for orders and giving it back (MT-103, MT-113), as pure functions. Storage runs them while it holds the orders. */
@@ -55,6 +56,7 @@ export interface SettleParts {
   readonly takenAt?: Date;
   /** The reference on the paper the guest got for it. */
   readonly slip?: string;
+  readonly by?: DoneBy;
 }
 
 export interface Settlement {
@@ -82,7 +84,7 @@ function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[
 }
 
 /** One bill for these orders, its payments, and the orders marked paid. Throws, changing nothing, when anything differs from what staff saw. */
-export function settle(request: PayRequest, held: readonly Order[], { billId, restaurantId, restaurant, businessDay, now, takenAt = now, slip }: SettleParts): Settlement {
+export function settle(request: PayRequest, held: readonly Order[], { billId, restaurantId, restaurant, businessDay, now, takenAt = now, slip, by }: SettleParts): Settlement {
   const orders = ordersToPay(request, held, slip !== undefined);
   const subtotalPaise = orders.reduce((sum, order) => sum + order.totalPaise, 0);
   sameAmount(orders.length === 1 ? 'This order' : 'The total', request.seenTotalPaise, subtotalPaise, { kind: 'amount', orderNumbers: orders.map((order) => order.number), totalPaise: subtotalPaise });
@@ -106,19 +108,19 @@ export function settle(request: PayRequest, held: readonly Order[], { billId, re
       orders: orders.map(({ number, source, placedAt }, index) => ({ number, source, placedAt, paidPaise: shares[index] })),
       lines: [...keptLines(orders.flatMap((order) => order.lines))],
       subtotalPaise,
-      discount: request.discount ? { paise: off, percent: request.discount.kind === 'percent' ? request.discount.value : null, reason: request.discount.reason } : null,
+      discount: request.discount ? { paise: off, percent: request.discount.kind === 'percent' ? request.discount.value : null, reason: request.discount.reason, by } : null,
       totalPaise,
       ...(slip ? { slip, receivedAt: now.toISOString() } : {}),
       ...(orders.some((order) => order.offline?.pricesDiffer) ? { pricesDiffer: true } : {}),
     },
-    payments: request.payments.map(({ method, paise }, index) => ({ id: `${billId}:${index + 1}`, restaurantId, billId, kind: 'payment', method, paise, businessDay, key: `${request.key}:${index + 1}`, at })),
+    payments: request.payments.map(({ method, paise }, index) => ({ id: `${billId}:${index + 1}`, restaurantId, billId, kind: 'payment', method, paise, businessDay, key: `${request.key}:${index + 1}`, at, by })),
     orders: orders.map((order, index) => ({
       ...order,
       paidAt: at,
       // With Pay first on, the kitchen's clock starts now.
       queuedAt: order.queuedAt ?? now.toISOString(),
       updatedAt: now.toISOString(),
-      payment: { billId, billedPaise: order.totalPaise, paidPaise: shares[index], refundedPaise: 0 },
+      payment: { billId, billedPaise: order.totalPaise, paidPaise: shares[index], refundedPaise: 0, by },
     })),
   };
 }
@@ -137,15 +139,15 @@ export interface Refund {
 }
 
 /** Records that what is owed on this order was given back. */
-export function giveBack(order: Order, { key, method, amountPaise }: RefundRequest, { refundId, businessDay, now }: { readonly refundId: string; readonly businessDay: string; readonly now: Date }): Refund {
+export function giveBack(order: Order, { key, method, amountPaise }: RefundRequest, { refundId, businessDay, now, by }: { readonly refundId: string; readonly businessDay: string; readonly now: Date; readonly by?: DoneBy }): Refund {
   const owed = refundPaise(order);
   if (owed === 0) throw new OrderingError(ALREADY_MOVED);
   sameAmount('The refund', amountPaise, owed);
   const at = now.toISOString();
-  const refunded: Order = { ...order, refundedAt: at, updatedAt: at };
+  const refunded: Order = { ...order, refundedAt: at, refundedBy: by, updatedAt: at };
   if (!order.payment) return { order: refunded, payment: null };
   return {
     order: { ...refunded, payment: { ...order.payment, refundedPaise: order.payment.refundedPaise + owed } },
-    payment: { id: refundId, restaurantId: order.restaurantId, billId: order.payment.billId, kind: 'refund', method, paise: owed, businessDay, key, at },
+    payment: { id: refundId, restaurantId: order.restaurantId, billId: order.payment.billId, kind: 'refund', method, paise: owed, businessDay, key, at, by },
   };
 }

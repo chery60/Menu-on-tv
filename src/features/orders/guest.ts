@@ -102,7 +102,7 @@ export async function placeGuestOrder(guest: Guest, input: PlaceOrderInput, now:
 }
 
 /** Prices the order from the menu and today's deals, and places it if that is the total they saw. */
-export async function placePriced(restaurant: Restaurant, ordering: Ordering, input: PlaceOrderInput, from: Pick<Order, 'source' | 'sourceId' | 'service' | 'table'>, now: Date): Promise<PlaceOutcome> {
+export async function placePriced(restaurant: Restaurant, ordering: Ordering, input: PlaceOrderInput, from: Pick<Order, 'source' | 'sourceId' | 'service' | 'table' | 'placedBy'>, now: Date): Promise<PlaceOutcome> {
   const id = randomUUID();
   const clock = localClock(now, timeZoneOf(restaurant));
   const [menu, promos] = await Promise.all([getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id)]);

@@ -198,11 +198,11 @@ describe.each(STORES)('moving an order to another table, on %s (MT-103)', (store
     await move([moved], 4, 5);
     const { tables } = await loadOrderingSetup(cafe.restaurant, now());
     expect(tables[3].waiting).toBe(1);
-    expect(await cancelWaiting(cafe.restaurant, cafe.tables[3].id, now())).toBe(1);
+    expect(await cancelWaiting(cafe.restaurant, cafe.tables[3].id, now(), { kind: 'person', id: 'u1', name: null })).toBe(1);
     expect(await Promise.all([moved, waiting].map(async (order) => (await stored(order)).state))).toEqual(['placed', 'cancelled']);
 
     await move([moved], 5, 4);
-    expect(await cancelWaiting(cafe.restaurant, cafe.tables[3].id, now())).toBe(1);
+    expect(await cancelWaiting(cafe.restaurant, cafe.tables[3].id, now(), { kind: 'person', id: 'u1', name: null })).toBe(1);
   });
 
   it('allows a paused table, and one that was removed only to leave', async () => {

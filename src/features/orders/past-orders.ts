@@ -10,6 +10,7 @@ import { getOrdersRepository } from './orders-store';
 import type { PastDay, PastDayOrders, PastDays, PastOrder } from './past-orders-contract';
 import { sameDishTogether } from './same-dish';
 import { isOver, type Order } from './schema';
+import { readWho, whoOf, type ShowWho } from './who';
 
 /** The orders of the last 30 days, to look one up (MT-94). They are deleted after that. A day adds up as Orders added it up while it was today. */
 
@@ -50,14 +51,14 @@ export async function loadPastDay({ restaurant, role }: RestaurantAccess, asked:
   const day = typeof asked === 'string' && isDay(asked) && asked <= today ? asked : today;
   const age = daysBetween(day, today);
   if (age >= PAST_DAYS) return null;
-  const orders = await ordersOn(restaurant.id, orderingDay(day, timeZone), now);
+  const [orders, show] = await Promise.all([ordersOn(restaurant.id, orderingDay(day, timeZone), now), may(role, 'bills.who') ? readWho(restaurant.id) : null]);
   return {
     ...totalsOf(day, orders.map(asEnded)),
     today,
     timeZone,
     previous: age === PAST_DAYS - 1 ? null : daysOn(day, -1),
     next: day === today ? null : daysOn(day, 1),
-    orders: orders.toSorted((a, b) => b.placedAt.localeCompare(a.placedAt) || b.number - a.number).flatMap(toPast),
+    orders: orders.toSorted((a, b) => b.placedAt.localeCompare(a.placedAt) || b.number - a.number).flatMap((order) => toPast(order, show)),
   };
 }
 
@@ -67,7 +68,7 @@ async function ordersOn(restaurantId: string, day: OrderingDay, now: Date): Prom
 }
 
 /** No guest's name and no note. */
-function toPast(order: Order): readonly PastOrder[] {
+function toPast(order: Order, show: ShowWho | null): readonly PastOrder[] {
   const { id, number, source, service, table, placedAt, state, reason, totalPaise, paidAt, payment, lines } = order;
   if (state !== 'completed' && state !== 'cancelled' && state !== 'closed') return [];
   return [
@@ -85,6 +86,7 @@ function toPast(order: Order): readonly PastOrder[] {
       paid: paidAt !== null,
       billId: payment?.billId ?? null,
       dishes: sameDishTogether(lines.map((line) => ({ ...line, note: '' }))).map((dish) => ({ text: dishText(dish), unavailable: dish.state === 'unavailable' })),
+      ...(show ? { who: whoOf(order, show) } : {}),
     },
   ];
 }

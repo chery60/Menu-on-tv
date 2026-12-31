@@ -196,7 +196,7 @@ describe.each(STORES)('stock, on %s', (store) => {
       const guest = await placed(cafe.tables[0].link, cart(dishes('dosa')));
       expect((await cancelOf(guest.secret)).data.state).toBe('cancelled');
       await placed(cafe.tables[0].link, cart(dishes('dosa')));
-      expect(await cancelWaiting(cafe.restaurant, cafe.tables[0].id, now())).toBe(1);
+      expect(await cancelWaiting(cafe.restaurant, cafe.tables[0].id, now(), { kind: 'person', id: 'u1', name: null })).toBe(1);
       expect(await left(id)).toBe(1_000);
     });
 

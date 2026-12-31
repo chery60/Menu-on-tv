@@ -20,8 +20,8 @@ export async function POST(request: Request, context: RouteContext<'/api/kitchen
   return answer('orders.move_failed', KITCHEN_GONE, async () => {
     const kitchen = await findKitchen(token);
     if (!kitchen) return null;
-    // A display has no person behind it, and cancels as it always has.
-    await moveOrders(kitchen.restaurant, parsed.data, true, new Date());
+    // A display has no person behind it, so its name goes on the record, and it cancels as it always has.
+    await moveOrders(kitchen.restaurant, parsed.data, true, new Date(), { kind: 'display', name: kitchen.device.name });
     return loadBoard(kitchen, new Date());
   });
 }

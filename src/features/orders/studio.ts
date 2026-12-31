@@ -20,6 +20,7 @@ import { isOver, type Order } from './schema';
 import { DEFAULT_PREP_MINUTES } from './sequence';
 import { isUnpaid } from './settle';
 import { stationFor, type Place } from './settings';
+import { readWho, whoOf, type ShowWho } from './who';
 import type { OrderingSetup, OrderRow, OrdersToday, SetupPlace } from './setup-contract';
 
 /** What the owner app's Orders pages read, and the test order they send. Every call is for the signed-in member's restaurant. */
@@ -82,7 +83,7 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
   };
 }
 
-function toRow(order: Order, since: Date): OrderRow {
+function toRow(order: Order, since: Date, show: ShowWho | null): OrderRow {
   const owed = refundPaise(order);
   return {
     orderId: order.id,
@@ -104,14 +105,17 @@ function toRow(order: Order, since: Date): OrderRow {
     canReopen: order.state === 'completed' && (order.endedAt ?? '') >= since.toISOString(),
     offline: order.offline ?? (order.paperRef ? { ref: order.paperRef, pricesDiffer: false } : undefined),
     dishes: sameDishTogether(order.lines).map(({ quantity, name, size, note, state }) => ({ text: `${quantity} × ${name}${size ? ` (${size})` : ''}`, note, unavailable: state === 'unavailable' })),
+    ...(show ? { who: whoOf(order, show) } : {}),
   };
 }
 
-export async function loadOrdersToday(restaurant: Restaurant, now: Date): Promise<OrdersToday> {
+/** `seesWho`: this person may see who took the money, cancelled and so on (`bills.who`). */
+export async function loadOrdersToday(restaurant: Restaurant, now: Date, seesWho = false): Promise<OrdersToday> {
   const { timeZone } = restaurant.outlets[0];
   const since = dayStart(now, timeZone);
   const orders = getOrdersRepository();
-  const [open, completed, notMade, owed] = await Promise.all([
+  const [show, open, completed, notMade, owed] = await Promise.all([
+    seesWho ? readWho(restaurant.id) : null,
     orders.open(restaurant.id, now),
     orders.finished(restaurant.id, payableSince(now, timeZone), ['completed'], null, now),
     orders.finished(restaurant.id, since, ['cancelled', 'closed'], NOT_MADE_LIMIT, now),
@@ -129,8 +133,8 @@ export async function loadOrdersToday(restaurant: Restaurant, now: Date): Promis
   const today = orderingDay(businessDay(now, timeZone), timeZone);
   const sales = ended.filter((order) => order.state === 'completed' && !order.test && countsOn({ ...order, isOffline: order.offline !== undefined }, today));
   return {
-    open: open.filter((order) => !isOver(order.state)).map((order) => toRow(order, since)),
-    done: done.map((order) => toRow(order, since)),
+    open: open.filter((order) => !isOver(order.state)).map((order) => toRow(order, since, show)),
+    done: done.map((order) => toRow(order, since, show)),
     completedCount: sales.length,
     completedPaise: sales.reduce((sum, order) => sum + order.totalPaise, 0),
     waiting: open.filter((order) => order.state === 'placed').length,
