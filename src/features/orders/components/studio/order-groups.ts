@@ -19,6 +19,9 @@ export function groupOrders({ open, done }: Pick<OrdersToday, 'open' | 'done'>):
   return groups.filter((group) => group.orders.length > 0);
 }
 
+/** Money to give back and food getting cold come before the tables to pay: a table that is eating can wait. */
+export const isUrgent = ({ id }: OrderGroup): boolean => id === 'refund' || id === 'ready';
+
 /** What one guest or one table still has to pay for. */
 export interface Tab {
   /** The table's id, or the order's when it has no table. */

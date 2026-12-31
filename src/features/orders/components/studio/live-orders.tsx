@@ -14,7 +14,7 @@ import type { OrderingActions, OrderRow, OrdersToday } from '../../setup-contrac
 import { TakePayment } from '../billing/take-payment';
 import { newOrderSecret } from '../guest/order-api';
 import { CANCEL_REASONS, agoText, where } from '../kitchen/board-view';
-import { groupOrders, isFinished, isOwed, stateText, tabIdOf, unpaidTabs, type Tab } from './order-groups';
+import { groupOrders, isFinished, isOwed, isUrgent, stateText, tabIdOf, unpaidTabs, type OrderGroup, type Tab } from './order-groups';
 import { useFresh } from './use-fresh';
 import { useRun } from './use-run';
 
@@ -224,6 +224,18 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
   const groups = groupOrders(orders);
   const owed = orders.done.filter(isOwed).length;
   const order = [...orders.open, ...orders.done].find((entry) => entry.orderId === open?.orderId);
+  const section = (group: OrderGroup) => (
+    <div key={group.id}>
+      <h3 className="mb-2 font-semibold">
+        {group.title} <span className="tabular text-night-dim">{group.orders.length}</span>
+      </h3>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {group.orders.map((entry) => (
+          <OrderCard key={entry.orderId} order={entry} now={now} move={move} onOpen={(cancel) => setOpen({ orderId: entry.orderId, cancel })} onPay={() => pay(entry)} onMoved={(moved) => setLast(moved)} />
+        ))}
+      </ul>
+    </div>
+  );
   const bringBack = (orderId: string): void => back.run(() => move({ type: 'reopen', orderId }), () => setLast(null));
 
   return (
@@ -245,19 +257,9 @@ export function LiveOrders({ orders, now, move, take, loadSlip, canDiscount, pay
       </div>
       <Feedback state={back.state.status === 'error' ? back.state : { status: 'idle' }} />
       {groups.length === 0 ? <p className={`${card} text-night-soft`}>No orders right now. New ones show here by themselves.</p> : null}
+      {groups.filter(isUrgent).map(section)}
       <TablesToPay tabs={tabs.filter((tab) => tab.orders[0].tableId !== null)} onPay={setPaying} />
-      {groups.map((group) => (
-        <div key={group.id}>
-          <h3 className="mb-2 font-semibold">
-            {group.title} <span className="tabular text-night-dim">{group.orders.length}</span>
-          </h3>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {group.orders.map((entry) => (
-              <OrderCard key={entry.orderId} order={entry} now={now} move={move} onOpen={(cancel) => setOpen({ orderId: entry.orderId, cancel })} onPay={() => pay(entry)} onMoved={(moved) => setLast(moved)} />
-            ))}
-          </ul>
-        </div>
-      ))}
+      {groups.filter((group) => !isUrgent(group)).map(section)}
       <details className={`${card} group`}>
         <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 font-semibold">
           Finished today
