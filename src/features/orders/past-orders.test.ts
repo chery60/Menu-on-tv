@@ -72,13 +72,14 @@ describe.each(STORES)('past orders, on %s', (store) => {
   it('count an order the clock ended that nothing has saved since, once', async () => {
     await order('dosa');
     setClock('2026-12-30T07:30:00.000Z');
-    const [today, yesterday] = (await days()) ?? [];
-    const opened = await Promise.all([day('2026-12-29'), day('2026-12-30')]);
-    const listed = opened.flatMap((entry) => entry?.orders ?? []);
-    expect(listed).toHaveLength(1);
-    expect((today.completedCount + today.notMadeCount) + ((yesterday?.completedCount ?? 0) + (yesterday?.notMadeCount ?? 0))).toBe(1);
+    const [{ endedAt, state }] = await getOrdersRepository().open(cafe.id, now());
+    expect(endedAt).toBe('2026-12-29T13:30:00.000Z');
+    expect(state).toBe('closed');
+    const seen = async () => ({ days: await days(), opened: (await Promise.all([day('2026-12-29'), day('2026-12-30')])).map((entry) => entry?.orders.map((row) => row.state)) });
+    const before = await seen();
+    expect(before).toMatchObject({ days: [{ day: '2026-12-30', notMadeCount: 0 }, { day: '2026-12-29', completedCount: 0, notMadeCount: 1 }], opened: [['closed'], []] });
     await getOrdersRepository().sweep(now());
-    expect((await days())?.reduce((sum, entry) => sum + entry.completedCount + entry.notMadeCount, 0)).toBe(1);
+    expect(await seen()).toEqual(before);
   });
 
   it('turn over at 4 am, by when an order ended', async () => {
