@@ -73,6 +73,14 @@ describe('counting what a TV plays', () => {
     expect(totals(plays.unsent())).toEqual([{ hour: '2027-01-01T07:30:00.000Z', slides: { 'promo:a': [2, 14], 'menu:0': [1, 18] } }]);
   });
 
+  it('counts whole seconds, which is all the server takes: a special’s first showing (MT-25) can last any length', () => {
+    const set = tv();
+    const plays = set.open();
+    set.beat(plays);
+    set.play(plays, promo('special-lassi', 14_320));
+    expect(totals(plays.unsent())[0].slides).toEqual({ 'promo:special-lassi': [1, 14] });
+  });
+
   it('does not count a slide joined or left half-way, as when the TV reloads', () => {
     const set = tv();
     const plays = set.open();

@@ -185,7 +185,7 @@ export function createPlayCount(token: string, device: PlayCountDevice = browser
     if (!run) return;
     const hour = hourOf(now());
     const kept = run.hours[hour] ? run.hours : without(run.hours, (start) => start < hour - KEEP_MS);
-    runs.set(current, { ...run, hours: { ...kept, [hour]: added(kept[hour] ?? {}, slideLabel(slide), [1, slide.durationMs / 1000]) } });
+    runs.set(current, { ...run, hours: { ...kept, [hour]: added(kept[hour] ?? {}, slideLabel(slide), [1, Math.round(slide.durationMs / 1000)]) } });
   };
 
   const wasWhole = ({ slide, since, wasSeen }: OnScreen): boolean => wasSeen && Math.abs(device.steady() - since - slide.durationMs) <= SLACK_MS;
