@@ -97,6 +97,7 @@ What this means:
 - **Built now:** ordering from a table or reception QR, kitchen displays with a cooking order, the guest's ready notification, a self-ordering kiosk for takeaway ("self-altering screen, the chaos" is read as a self-ordering kiosk), and a setup an owner finishes in minutes.
 - **Built later, in this order, each with its own PRD:** billing and GST invoices with payments, inventory, the back office (reports, staff, shifts), then the rest.
 - The work is on the branch `feature/ordering`. Merging and publishing wait for the founder's review.
+  - **Reviewed, 29 December 2026.** The founder said "Merge it" (pull request 63), then "I run it in a server first, once I check, then we can publish to Netlify." They used it, found that they were being signed out (D6), and after the fix said "Yes, publish it". It has been live since 29 December. These were one-time approvals for ordering and that fix, not for anything built since.
 
 Calls HQ made, which the founder can overrule ([the PRD](prd/mt-107-ordering-end-to-end.md) has the details):
 - **No separate accept step.** An order goes straight into the kitchen's queue, and the cook's "Start" is the accept. The kitchen can still refuse an order or one dish, so D3's condition for place links holds.
