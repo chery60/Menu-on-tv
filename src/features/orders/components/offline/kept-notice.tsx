@@ -9,7 +9,7 @@ import { Mark } from './owner-bar';
 import { CancelOrder, TellKitchen } from './tell-kitchen';
 import { enter, settle } from './use-place';
 import { usePaper } from './use-paper';
-import { amountOf, asksKitchen, whereOf, withRefs } from './words';
+import { amountOf, asksKitchen, isOnOther, whereOf, withRefs } from './words';
 
 const isCancelled = ({ sale }: KeptSale): boolean => sale.kind === 'order' && Boolean(sale.cancelled);
 
@@ -97,7 +97,7 @@ export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: K
             Print the bill
           </button>
         ) : null}
-        <button type="button" className={`${isAsking || isPayNext ? quiet : primary} h-12! px-2!`} onClick={() => enter({ at: 'order', sent: false })}>
+        <button type="button" className={`${isAsking || isPayNext || (kept && isOnOther(kept)) ? quiet : primary} h-12! px-2!`} onClick={() => enter({ at: 'order' })}>
           New order
         </button>
       </div>

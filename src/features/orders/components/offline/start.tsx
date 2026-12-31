@@ -11,10 +11,10 @@ import { PayHere } from './pay-here';
 import type { Place } from './place';
 import { SavedHere } from './saved-here';
 import { KitchenCard } from './tell-kitchen';
-import { payIdOf, ToPay, useTabToPay } from './to-pay';
+import { ToPay, useTabToPay } from './to-pay';
 import { enter } from './use-place';
 import { WhatWorks } from './what-works';
-import { bannerOf, canCancel, kitchenQueue, savedText, timeOf, untoldOf, untoldText } from './words';
+import { isOnOther, bannerOf, canCancel, kitchenQueue, savedText, timeOf, untoldOf, untoldText } from './words';
 
 const SIGN_IN = '/sign-in?next=%2Fstudio%2Forders';
 const wide = 'w-full sm:w-auto sm:min-w-64';
@@ -97,7 +97,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
 
   return (
     <div className="space-y-7">
-      {isKept ? <KeptNotice reference={place.ref} changePaise={place.changePaise} kept={kept} canCancel={kept !== null && canCancel(kept, unpaid)} payId={keptTab ? payIdOf(keptTab) : null} /> : null}
+      {isKept ? <KeptNotice reference={place.ref} changePaise={place.changePaise} kept={kept} canCancel={kept !== null && canCancel(kept, unpaid)} payId={kept && !isOnOther(kept) ? (keptTab?.id ?? null) : null} /> : null}
       <div>
         {isKept ? null : <Title>{online ? 'Sales on this device.' : 'Sell without internet.'}</Title>}
         {!online && waiting.length > 0 ? <p className="mt-2 font-semibold">{savedText(waiting.length)} Don’t clear this browser’s data.</p> : null}
@@ -121,7 +121,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
             </a>
           ) : null}
           {snapshot && (!isKept || dishes > 0) ? (
-            <button type="button" className={`${online || isKept ? `${quiet} h-12!` : primary} ${wide}`} onClick={() => enter({ at: 'order', sent: false })}>
+            <button type="button" className={`${online || isKept ? `${quiet} h-12!` : primary} ${wide}`} onClick={() => enter({ at: 'order' })}>
               {dishes > 0 ? `Go on with the order, ${plural(dishes, 'dish', 'dishes')}` : 'New order'}
             </button>
           ) : null}

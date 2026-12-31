@@ -27,6 +27,15 @@ export function LookCard({ kept, time, isOwner }: { readonly kept: KeptSale; rea
     <li className={box}>
       <p className="text-lg leading-snug font-bold">{look.title}</p>
       <p className="mt-1">{look.took}</p>
+      {look.dishes?.length ? (
+        <ul className="mt-1 list-disc pl-5">
+          {look.dishes.map((dish, index) => (
+            <li key={index} className="break-words">
+              {dish}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <p className="mt-2 text-night-soft">{look.next}</p>
       <div className="mt-4">
         {online === false ? (

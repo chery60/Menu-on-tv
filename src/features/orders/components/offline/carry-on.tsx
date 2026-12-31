@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { OFFLINE_PAGE, useInternet, useSnapshot } from '../../offline';
-import { hasOfflinePage } from '../../offline/page-cache';
+import { hasOfflinePage, OFFLINE_PAGE, useInternet, useSnapshot } from '../../offline';
 import { hashOf, type Place } from './place';
 
 /**

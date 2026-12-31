@@ -23,7 +23,7 @@ function Here(): ReactNode {
   const { isHere, place } = usePlace();
   // The page is kept as it was built, so what this device holds shows only once it runs.
   if (!isHere) return <Title>Sell without internet.</Title>;
-  if (place?.at === 'order') return menu ? <OrderHere menu={menu} wasSent={place.sent} /> : <Start place={null} />;
+  if (place?.at === 'order') return menu ? <OrderHere menu={menu} /> : <Start place={null} />;
   return <Start place={place} />;
 }
 

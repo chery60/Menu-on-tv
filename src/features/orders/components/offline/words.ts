@@ -2,6 +2,7 @@ import type { KeptSale, Sales, Sending, SlipHere, useSnapshot } from '../../offl
 import type { BillSlip } from '../../print/slip';
 import { METHOD_NAMES } from '../../bill';
 import { rupees } from '../guest/cart';
+import { dishText } from '../order-name';
 
 /** What a device that sells without internet says, and what it asks for (MT-115). Pure. */
 
@@ -52,8 +53,11 @@ export const unsentText = (count: number): string => `${sales(count)} on this de
 export const stayText = (count: number): string => `${count === 1 ? 'It stays' : 'They stay'} on this device until someone from the same restaurant signs in here again. Until then ${count === 1 ? 'it isn’t' : 'they aren’t'} in your orders or takings.`;
 export const savedText = (count: number): string => `${sales(count)} saved on this device, waiting for the internet.`;
 
+/** We have this order with other dishes: what is missing goes on that one, so this one is never cooked or paid for. */
+export const isOnOther = ({ state }: KeptSale): boolean => state.kind === 'look' && state.refusal?.kind === 'other-dishes';
+
 /** The kitchen hasn't heard of this food: nobody said so, and it isn't with us, so no display rings for it. */
-export const asksKitchen = ({ sale, state }: KeptSale): boolean => state.kind !== 'sent' && !sale.told && !(sale.kind === 'order' && sale.cancelled);
+export const asksKitchen = (kept: KeptSale): boolean => kept.state.kind !== 'sent' && !isOnOther(kept) && !kept.sale.told && !(kept.sale.kind === 'order' && kept.sale.cancelled);
 
 /** Without a ticket or a word it isn't cooked, so what waits longest comes first. */
 export const kitchenQueue = (all: Sales['all']): readonly KeptSale[] => all.filter(asksKitchen);
@@ -90,6 +94,8 @@ export interface Look {
   readonly title: string;
   /** What this device has. `time` is when, in words. */
   readonly took: string;
+  /** What was typed, to compare with the order we have. */
+  readonly dishes?: readonly string[];
   readonly next: string;
   /** The one step to offer. A link needs the internet. */
   readonly step: { readonly label: string; readonly href: string } | { readonly label: string; readonly href: null };
@@ -135,6 +141,13 @@ export function lookOf({ sale, state, takenBy }: KeptSale, time: string, isOwner
       // Trying it again is how an owner allows it (`trySaleAgain`), so the button says so.
       if (isOwner) return { ...base, title: `Staff gave ${discountText(sale)} off.`, next: 'They need an owner’s OK for that. Allow it and the payment goes in as it was taken.', step: { label: 'Allow this discount', href: null } };
       return { ...base, title: 'You can’t give a discount.', next: 'An owner signs in here, or allows staff discounts in Orders setup. Then try again.', step: TRY_AGAIN };
+    case 'other-dishes':
+      return {
+        ...base,
+        dishes: sale.kind === 'order' ? sale.lines.map((line) => [dishText(line), line.note && `Note: ${line.note}`].filter(Boolean).join('. ')) : [],
+        next: `Look at order ${state.refusal.orderNumber} in Orders, and add what’s missing there.`,
+        step: { label: 'Open Orders', href: ORDERS },
+      };
     default:
       return { ...base, title: 'We couldn’t record this.', next: state.message, step: TRY_AGAIN };
   }
@@ -160,10 +173,11 @@ export const paidHere = (all: Sales['all']): ReadonlyMap<string, string> =>
     ),
   );
 
-/** With the reference of orders we turned out to have already: the kitchen's ticket has it. */
+/** With the reference of orders sold without internet that we have by now: the kitchen's ticket has it. */
 export function withRefs(slip: SlipHere, { unpaid }: Pick<NonNullable<ReturnType<typeof useSnapshot>>, 'unpaid'>, all: Sales['all']): BillSlip {
-  const refs = all.flatMap(({ sale, serverId, secretHash }) =>
-    sale.kind === 'order' ? unpaid.filter((order) => order.orderId === serverId || order.secretHash === secretHash).map(({ number }): readonly [number, string] => [number, sale.ref]) : [],
-  );
+  const refs = unpaid.flatMap(({ orderId, secretHash, number, ref }) => {
+    const found = ref ?? all.find(({ sale, serverId, secretHash: own }) => sale.kind === 'order' && (serverId === orderId || own === secretHash))?.sale.ref;
+    return found ? [[number, found] as const] : [];
+  });
   return { ...slip, refByNumber: Object.fromEntries(refs) };
 }

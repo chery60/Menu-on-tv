@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SaleRefusal } from '../../offline-contract';
 import type { KeptSale, Sales } from '../../offline';
-import { order, payment, secret, snapshot } from '../../offline/fixtures';
+import { line, order, payment, secret, snapshot } from '../../offline/fixtures';
 import { amountSlip, tabsHere } from '../../offline';
 import { billRows } from '../../print/slip';
 import { hashOf, placeFrom, type Place } from './place';
@@ -95,6 +95,16 @@ describe('what a refused sale says', () => {
     expect(lookOf(kept, '1:20 pm', true)).toMatchObject({ title: 'An owner gave 10% off.', next: 'It can’t be sent while staff are signed in. You’re an owner, so try again now.', step: { label: 'Try again', href: null } });
   });
 
+  it('shows what an order has that we have with other dishes, and never offers to try it again', () => {
+    const words = lookOf(look(kept(order('a', { lines: [line, { ...line, itemId: 'noodles', name: 'Noodles', size: 'Full', note: '' }] })), 'Order 13 was already sent with other dishes. Change it in Orders.', { kind: 'other-dishes', orderId: 'o13', orderNumber: 13 }), '1:20 pm');
+    expect(words).toMatchObject({ title: 'Order 13 was already sent with other dishes. Change it in Orders.', took: 'Order KTP-2, Takeaway, Asha, ₹120, taken at 1:20 pm.', dishes: ['1 × Cold coffee. Note: No ice', '1 × Noodles (Full)'], next: 'Look at order 13 in Orders, and add what’s missing there.', step: { label: 'Open Orders', href: '/studio/orders' } });
+  });
+
+  it('never has the kitchen told of an order it has with other dishes: it would make the first ones twice', () => {
+    expect(asksKitchen(look(chai, 'No.', { kind: 'other-dishes', orderId: 'o13', orderNumber: 13 }))).toBe(false);
+    expect(asksKitchen(look(chai, 'No.', null))).toBe(true);
+  });
+
   it('is only for one that was refused', () => {
     expect(lookOf(paid, '1:20 pm')).toBeNull();
   });
@@ -110,7 +120,7 @@ it('counts everything that isn’t with us yet before someone signs out', () => 
 });
 
 it('finds the way on the page for a cut again, and ignores an address someone made up', () => {
-  const places: readonly Place[] = [{ at: 'order', sent: false }, { at: 'order', sent: true }, { at: 'pay', id: 't7' }, { at: 'kept', ref: 'KTP-12', changePaise: 0 }, { at: 'kept', ref: 'KTP-2', changePaise: 6_050 }];
+  const places: readonly Place[] = [{ at: 'order' }, { at: 'pay', id: 't7' }, { at: 'kept', ref: 'KTP-12', changePaise: 0 }, { at: 'kept', ref: 'KTP-2', changePaise: 6_050 }];
   expect(places.map((place) => placeFrom(hashOf(place)))).toEqual(places);
   expect(['', '#', '#pay=', '#pay=%', '#kept=x', '#kept=KTP-2,'].map(placeFrom)).toEqual([null, null, null, null, null, null]);
 });
@@ -133,4 +143,7 @@ it('prints the number and the reference of an order whose reply was lost, as the
   const here = snapshot({ unpaid: [listed] });
   const slip = amountSlip(here, tabsHere(here, [own])[0].orders, new Date());
   expect(JSON.stringify(billRows(withRefs(slip, here, [own])))).toContain('Order 47, KTP-2');
+  // Sold in a cut on another device, or sent from here and forgotten since.
+  const sent = snapshot({ unpaid: [{ ...listed, ref: 'ABC-7' }] });
+  expect(JSON.stringify(billRows(withRefs(slip, sent, [])))).toContain('Order 47, ABC-7');
 });

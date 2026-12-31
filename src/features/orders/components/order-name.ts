@@ -8,3 +8,6 @@ export const orderName = ({ number, ref }: Named): string => `Order ${[number, r
 
 /** Several together: "Orders 12, 47 (KTP-1)". */
 export const orderNames = (orders: readonly Named[]): string => (orders.length === 1 ? orderName(orders[0]) : `Orders ${orders.map(({ number, ref }) => (number && ref ? `${number} (${ref})` : (number ?? ref))).join(', ')}`);
+
+/** "2 × Noodles (Full)". */
+export const dishText = ({ quantity, name, size }: { readonly quantity: number; readonly name: string; readonly size: string }): string => `${quantity} × ${name}${size ? ` (${size})` : ''}`;

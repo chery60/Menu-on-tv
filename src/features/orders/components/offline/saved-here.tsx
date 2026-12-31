@@ -5,7 +5,7 @@ import { paidSlip, ticketsOf, useSales, useSnapshot, type KeptSale } from '../..
 import { billRows, ticketRows } from '../../print/slip';
 import { CancelOrder } from './tell-kitchen';
 import { usePaper } from './use-paper';
-import { amountOf, canCancel, whereOf, withRefs } from './words';
+import { amountOf, canCancel, isOnOther, whereOf, withRefs } from './words';
 
 const statusOf = ({ sale, state }: KeptSale): string => {
   if (state.kind === 'sent') return sale.kind === 'order' ? `Sent, order ${state.number}` : `Sent, bill ${state.number}`;
@@ -32,7 +32,7 @@ export function SavedHere({ sales, time, unpaid }: { readonly sales: readonly Ke
         {sales.toReversed().map((kept) => {
           const { id, sale } = kept;
           const isCancelled = sale.kind === 'order' && sale.cancelled;
-          const canPrint = !isCancelled && (sale.kind === 'order' ? kept.state.kind !== 'sent' : snapshot !== null && paidSlip(snapshot, all, sale) !== null);
+          const canPrint = !isCancelled && !isOnOther(kept) && (sale.kind === 'order' ? kept.state.kind !== 'sent' : snapshot !== null && paidSlip(snapshot, all, sale) !== null);
           return (
             <li key={id} className="py-3">
               <p className="flex items-baseline justify-between gap-3">

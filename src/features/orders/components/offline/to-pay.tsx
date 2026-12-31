@@ -7,9 +7,6 @@ import { orderName, orderNames } from '../order-name';
 import { enter } from './use-place';
 import { whereOf } from './words';
 
-/** For the address, so never by its secret. */
-export const payIdOf = ({ orders: [first] }: TabHere): string => first.tableId ?? first.ref ?? first.orderId;
-
 /**
  * The tab someone is taking a payment for. Its orders keep the id they had when it was opened: ours comes when the
  * internet does, in the middle of it, and what staff left out or typed must stay as it was.
@@ -30,7 +27,7 @@ export function useTabToPay(id: string | null, tabs: readonly TabHere[], all: re
 export function ToPay({ tabs, all, isNarrow }: { readonly tabs: readonly TabHere[]; readonly all: readonly KeptSale[]; readonly isNarrow: boolean }) {
   const entry = (tab: TabHere) => {
     const [first] = tab.orders;
-    const id = payIdOf(tab);
+    const { id } = tab;
     if (first.table) return { id, title: first.table, detail: orderNames(tab.orders), totalPaise: tab.totalPaise };
     const own = all.find((kept) => kept.id === first.secret);
     return { id, title: orderName(first), detail: [own ? whereOf(own.sale) : 'Takeaway', ...first.dishes.map(({ text }) => text)].join(', '), totalPaise: tab.totalPaise };

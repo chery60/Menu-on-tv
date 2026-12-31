@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { clearDraft, readDraft, saveDraft } from '../../offline';
+import { clearDraft, readDraft, saveDraft, type OrderDraft } from '../../offline';
 import type { Cart } from '../guest/cart';
 import { newOrderSecret } from '../guest/order-api';
 import type { Destination } from './order-panel';
@@ -13,11 +13,13 @@ export interface TypedOrder {
   readonly destination: Destination;
   /** Kept until the order goes through, so sending it again after a lost reply never makes a second one. */
   readonly secret: string;
-  /** It was here before the page was: it may have been sent from there. */
-  readonly isRestored: boolean;
+  /** It went out and we never said that we don't have it, so nothing in it changes until we answer. */
+  readonly maybeSent: boolean;
 }
 
-const fresh = (): TypedOrder => ({ cart: [], destination: TAKEAWAY, secret: newOrderSecret(), isRestored: false });
+const fresh = (): TypedOrder => ({ cart: [], destination: TAKEAWAY, secret: newOrderSecret(), maybeSent: false });
+
+export const draftOf = ({ cart, destination, secret }: TypedOrder): OrderDraft => ({ cart, service: destination.service, tableId: destination.tableId, pickupName: destination.name, secret });
 
 /**
  * The order being taken. A new one is noted down in this tab with every change, so it is still there after a reload,
@@ -26,6 +28,7 @@ const fresh = (): TypedOrder => ({ cart: [], destination: TAKEAWAY, secret: newO
 export function useOrderDraft(isNew: boolean): {
   readonly typed: TypedOrder;
   readonly change: (next: Partial<Pick<TypedOrder, 'cart' | 'destination'>>) => void;
+  readonly setMaybeSent: (maybeSent: boolean) => void;
   /** Ready for the next guest. A new secret too: with the old one, their order could be taken for this one. */
   readonly startAgain: () => void;
 } {
@@ -35,20 +38,21 @@ export function useOrderDraft(isNew: boolean): {
     const soon = setTimeout(() => {
       const draft = readDraft();
       if (!draft || draft.cart.length === 0) return;
-      setTyped((now) => (now.cart.length > 0 ? now : { cart: draft.cart, destination: { service: draft.service, tableId: draft.tableId, name: draft.pickupName }, secret: draft.secret, isRestored: true }));
+      setTyped((now) => (now.cart.length > 0 ? now : { cart: draft.cart, destination: { service: draft.service, tableId: draft.tableId, name: draft.pickupName }, secret: draft.secret, maybeSent: draft.maybeSent }));
     }, 0);
     return () => clearTimeout(soon);
   }, [isNew]);
   return {
     typed,
     change: (next) => {
+      if (typed.maybeSent) return;
       const changed = { ...typed, ...next };
       setTyped(changed);
       if (!isNew) return;
-      const { cart, destination, secret } = changed;
-      if (cart.length === 0) clearDraft();
-      else saveDraft({ cart, service: destination.service, tableId: destination.tableId, pickupName: destination.name, secret });
+      if (changed.cart.length === 0) clearDraft();
+      else saveDraft(draftOf(changed));
     },
+    setMaybeSent: (maybeSent) => setTyped((now) => ({ ...now, maybeSent })),
     startAgain: () => {
       if (isNew) clearDraft();
       setTyped(fresh());
