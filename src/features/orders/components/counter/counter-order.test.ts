@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { CounterMenu, CounterOrder as OpenOrder } from '../../counter-contract';
 import { forgetSnapshot, readDraft } from '../../offline';
 import { keepSnapshot } from '../../offline/fixtures';
@@ -14,8 +14,19 @@ import { sayTyped } from './typed-before';
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
+/**
+ * What a page with no stylesheet looks like. Finding a button by its name asks for the style of everything in it, and jsdom works
+ * out all of it each time: nine tenths of this file's work, enough to run a test past its five seconds on a busy Mac.
+ */
+const plainStyle = (element: Element): CSSStyleDeclaration => {
+  const isAway = element.hasAttribute('hidden') || (element.tagName === 'DIALOG' && !element.hasAttribute('open'));
+  const style: Record<string, string> = { display: isAway ? 'none' : 'block', visibility: 'visible' };
+  return { ...style, getPropertyValue: (name: string) => style[name] ?? '' } as unknown as CSSStyleDeclaration;
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal('getComputedStyle', plainStyle);
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
@@ -340,7 +351,7 @@ describe('while something is typed, whatever the line does', () => {
     await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
     rerender(page(action, order, priced(4_000)));
     const news = await screen.findByText(`This order or its prices just changed. This is the new total, ${totals}`);
-    expect(document.activeElement).toBe(news);
+    await waitFor(() => expect(document.activeElement).toBe(news));
     expect(screen.queryByText(/Check the new total/)).toBeNull();
     expect(buttons('Show what changed')).toHaveLength(0);
     expect(isMain(send)).toBe(true);
@@ -383,14 +394,25 @@ describe('while something is typed, whatever the line does', () => {
     tap(/Veg ?Chai/);
     tap('Save the order');
     await screen.findByRole('button', { name: 'Show what changed' });
-    expect(document.activeElement).toBe(buttons('Show what changed')[0]);
+    // It gets there just after it is on the page.
+    await waitFor(() => expect(document.activeElement).toBe(buttons('Show what changed')[0]));
   });
 
-  /** Tapped at once it does nothing, and half a second later it works the first time. */
-  const waitsFor = async (name: string, action: () => Promise<object>): Promise<void> => {
+  /** The page's clock stands still until a check moves it: on a busy Mac the half second was over before the first tap. */
+  const holdClock = (): ((ms: number) => void) => {
+    // A whole number, or 500 more less the start can come to 499.99.
+    const now = Math.ceil(performance.now());
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(now);
+    onTestFinished(() => clock.mockRestore());
+    return (ms) => void clock.mockReturnValue(now + ms);
+  };
+
+  /** Tapped just before half a second is over it does nothing, and then it works the first time. */
+  const waitsFor = async (name: string, action: () => Promise<object>, passed: (ms: number) => void): Promise<void> => {
+    passed(LATE_TAP_MS - 1);
     tap(name);
     expect(action).toHaveBeenCalledOnce();
-    await new Promise((done) => setTimeout(done, LATE_TAP_MS));
+    passed(LATE_TAP_MS);
     tap(name);
     await waitFor(() => expect(action).toHaveBeenCalledTimes(2));
   };
@@ -409,13 +431,14 @@ describe('while something is typed, whatever the line does', () => {
     tap('Send to kitchen');
     await screen.findByRole('button', { name: 'Show what changed' });
     if (isMore) tap('One more Cold coffee');
+    const passed = holdClock();
     act(() => {
       keepSnapshot({ savedAt: '2026-12-29T07:05:00.000Z' });
       window.dispatchEvent(new StorageEvent('storage', { key: null }));
     });
     await waitFor(() => expect(buttons('Show what changed')).toHaveLength(0));
     expect(screen.queryAllByText(/This is the new total, ₹120/)).toHaveLength(isMore ? 0 : 1);
-    await waitsFor(name, action);
+    await waitsFor(name, action, passed);
   });
 
   it('takes no late tap on "Save the order" after a refused change', async () => {
@@ -424,11 +447,12 @@ describe('while something is typed, whatever the line does', () => {
     tap(/Veg ?Chai/);
     tap('Save the order');
     await screen.findByRole('button', { name: 'Show what changed' });
+    const passed = holdClock();
     tap('Show what changed');
     await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
     rerender(page(action, open, priced(4_000)));
     await screen.findByText(/This is the new total/);
-    await waitsFor('Save the order', action);
+    await waitsFor('Save the order', action, passed);
   });
 
   it('gets prices and sold out from this device when it has them newer than the page', async () => {
