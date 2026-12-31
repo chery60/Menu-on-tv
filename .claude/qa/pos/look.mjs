@@ -22,7 +22,8 @@ export const launch = () => puppeteer.launch({ executablePath: '/Applications/Go
 export async function reads(read, name, wanted) {
   const until = Date.now() + 10_000;
   for (;;) {
-    const text = await read();
+    // Nothing while the page goes from one address to the next.
+    const text = await read().catch(() => '');
     const missing = wanted.filter((one) => (one instanceof RegExp ? !one.test(text) : !text.includes(one))).map(String);
     if (missing.length === 0 || Date.now() > until) {
       check(name, missing.length === 0, `missing ${JSON.stringify(missing)} in: ${text.slice(0, 700)}`);
@@ -49,7 +50,8 @@ export async function person(browser, who, width = 375, height = 812) {
     async open(path) {
       const response = await page.goto(BASE + path, { waitUntil: 'load' });
       await settle();
-      return response.status();
+      // Null when a page takes itself somewhere else meanwhile.
+      return response?.status() ?? 0;
     },
     text: async () => plain(await page.evaluate(() => (document.querySelector('main') ?? document.body).innerText)),
     shot: (name) => page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }),
