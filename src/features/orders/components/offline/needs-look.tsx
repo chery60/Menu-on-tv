@@ -21,7 +21,7 @@ function SortOut({ id, isOwner, question }: { readonly id: string; readonly isOw
 /** A sale we couldn't record: what happened, what this device took, and the one step that helps (MT-115). */
 export function LookCard({ kept, time, isOwner }: { readonly kept: KeptSale; readonly time: string; readonly isOwner: boolean }) {
   const online = useInternet();
-  const look = lookOf(kept, time);
+  const look = lookOf(kept, time, isOwner);
   if (!look) return null;
   return (
     <li className={box}>
