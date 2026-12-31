@@ -11,7 +11,7 @@ import { cancelOrder } from './order-api';
 import { orderWords, payLine, ranOutLine } from './order-copy';
 import { Panel } from './panel';
 import { Hindi } from './parts';
-import { PayByUpi } from './pay-by-upi';
+import { PAY_BY_UPI, PayByUpi } from './pay-by-upi';
 import { findOrder, forgetOrder } from './phone-storage';
 import { ReadyAlerts, stopNotify } from './ready-alerts';
 import { LoadingMenu, Message } from './states';
@@ -92,6 +92,12 @@ export function StatusPage({ secret }: { readonly secret: string }) {
           </p>
         ) : null}
         {order.awaitingPayment && order.upi ? <PayByUpi upi={order.upi} totalPaise={order.totalPaise} /> : null}
+        {/* The slip is under the fold on most phones. */}
+        {!order.awaitingPayment && order.upi ? (
+          <a href={`#${PAY_BY_UPI}`} className="od-text-button od-upi-way">
+            See how to pay {rupees(order.totalPaise)}
+          </a>
+        ) : null}
         {words.tone === 'waiting' || words.tone === 'cooking' || words.tone === 'pay' ? <ReadyAlerts secret={secret} pushKey={order.pushKey} soundOn={soundOn} isQuiet={order.upi !== undefined} onSound={setSoundOn} /> : null}
       </div>
       <OrderSlip order={order} />

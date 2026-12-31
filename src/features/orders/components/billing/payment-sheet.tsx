@@ -14,7 +14,7 @@ import { orderName } from '../order-name';
 import { Check } from '../studio/controls';
 import { ShowChanges, totalNews, type Changes } from '../studio/show-changes';
 import { useRun } from '../studio/use-run';
-import { UpiToScan } from './upi-to-scan';
+import { UpiToScan, useCodeInView } from './upi-to-scan';
 
 type Way = PayMethod | 'mix';
 type Amounts = Readonly<Record<PayMethod, string>>;
@@ -34,7 +34,7 @@ function Money({ id, name, value, onChange, help }: { readonly id: string; reado
       <label htmlFor={id} className={label}>
         {name}
       </label>
-      <input id={id} type="text" inputMode="decimal" autoComplete="off" value={value} maxLength={10} onChange={(event) => onChange(event.target.value)} aria-invalid={value.trim() !== '' && paiseFrom(value) === null} className={`${field} tabular`} />
+      <input id={id} type="text" inputMode="decimal" autoComplete="off" value={value} maxLength={10} onChange={(event) => onChange(event.target.value)} aria-invalid={value.trim() !== '' && paiseFrom(value) === null} className={`${field} tabular scroll-mt-20 scroll-mb-56`} />
       {help ? <p className="mt-1 text-sm text-night-soft">{help}</p> : null}
     </div>
   );
@@ -222,6 +222,8 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
   const [taken, setTaken] = useState<{ readonly result: Taken; readonly changePaise: number } | null>(null);
   const { pending, state, run } = useRun();
   // What becomes of these orders meanwhile doesn't change what is being recorded.
+  const code = useCodeInView();
+  const recordButton = useRef<HTMLButtonElement>(null);
   const [sent, setSent] = useState<{ readonly orders: readonly Payable[]; readonly note: string } | null>(null);
   const { orders, note } = pending && sent ? sent : { orders: toPay, note: noteNow };
 
@@ -245,6 +247,11 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
   const ask = (): void => {
     if (!isAsBefore) setBefore({ left, draft, duePaise });
     changes?.show();
+  };
+
+  const pick = (next: Way): void => {
+    setWay(next);
+    if (next === 'upi') code.bring();
   };
 
   const send = (): void => {
@@ -285,6 +292,13 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
             event.preventDefault();
             if (!pending && !problem) send();
           }}
+          // Enter in a field, or a phone keyboard's own key, would record it before the guest has seen the code.
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || !link || !(event.target instanceof HTMLInputElement)) return;
+            event.preventDefault();
+            recordButton.current?.focus({ preventScroll: true });
+            code.bring();
+          }}
         >
           {/* It is being recorded as it was typed. */}
           <div inert={pending} className="space-y-5">
@@ -320,14 +334,19 @@ export function PaymentSheet<Taken extends ActionState>({ title, orders: toPay, 
                 <span className="tabular font-display text-[2.2rem] leading-none">{rupees(duePaise)}</span>
               </p>
             </div>
-            {duePaise > 0 ? <PaymentFields way={way} onWay={setWay} amounts={amounts} onAmounts={setAmounts} given={given} onGiven={setGiven} duePaise={duePaise} /> : null}
-            {isByUpi ? <UpiToScan link={link} paise={upiPaise} isAskedFor={way === 'upi'} /> : null}
+            {duePaise > 0 ? <PaymentFields way={way} onWay={pick} amounts={amounts} onAmounts={setAmounts} given={given} onGiven={setGiven} duePaise={duePaise} /> : null}
+            {isByUpi ? <UpiToScan link={link} paise={upiPaise} isPart={way === 'mix'} view={code} /> : null}
           </div>
           {/* With a code above it, Record stays at the foot of the sheet, where it was. */}
-          <div className={`space-y-5 ${isByUpi && !isBehind ? 'sticky bottom-0 -mx-5 -mb-6 border-t border-hairline bg-page px-5 pt-3 pb-6' : ''}`}>
+          <div className={`space-y-5 ${isByUpi && !isBehind ? 'sticky bottom-0 [@media(max-height:32rem)]:static -mx-5 -mb-6 border-t border-hairline bg-page px-5 pt-3 pb-6' : ''}`}>
             <div>
               {changes && refusal && (isBehind || (isShown && isAsBefore)) ? <ShowChanges changes={{ ...changes, show: ask }} message={refusal} news={isShown ? totalNews(refusal, before.duePaise, duePaise) : null} /> : null}
-              <button type="submit" className={`${isBehind ? `${quiet} h-12!` : primary} w-full disabled:cursor-not-allowed`} disabled={pending || problem !== null}>
+              {link && code.isHidden ? (
+                <button type="button" className={`${quiet} mb-2 w-full`} onClick={code.bring}>
+                  Show the QR code
+                </button>
+              ) : null}
+              <button ref={recordButton} type="submit" className={`${isBehind ? `${quiet} h-12!` : primary} w-full disabled:cursor-not-allowed`} disabled={pending || problem !== null}>
                 <Busy pending={pending}>{duePaise === 0 ? 'Make the bill' : `Record ${rupees(duePaise)}`}</Busy>
               </button>
               {problem ? (
