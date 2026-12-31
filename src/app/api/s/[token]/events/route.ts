@@ -6,11 +6,15 @@ import { LINK_GONE, loadLiveScreen, turnedAway, type LiveScreen } from '@/featur
 // Per TV link (streams reconnect about once a minute), plus a per-address ceiling.
 const perLink = new RateLimiter(10, 60 * 1000);
 const perAddress = new RateLimiter(600, 60 * 1000);
-/** How often the stream checks for a new version. */
-const CHECK_MS = 3_000;
+/**
+ * How often the stream checks for a new version, and how soon a TV reopens one that ended. Both leave time for the TV
+ * to fetch the menu before a new special's first slide, SPECIAL_LEAD_MS after it was set (loop.ts).
+ */
+const CHECK_MS = 2_000;
+const RETRY_MS = 1_000;
 /** A comment line now and then keeps proxies from closing a quiet stream. */
 const PING_MS = 20_000;
-/** Streams end before Netlify's 60-second function limit; the TV reconnects on its own 5 seconds later. */
+/** Streams end before Netlify's 60-second function limit; the TV reconnects on its own. */
 const MAX_STREAM_MS = 50 * 1000;
 
 /**
@@ -70,7 +74,7 @@ export async function GET(request: Request, context: RouteContext<'/api/s/[token
       const pinger = setInterval(() => send(': ping\n\n'), PING_MS);
       const ender = setTimeout(close, MAX_STREAM_MS);
       request.signal.addEventListener('abort', close);
-      send('retry: 5000\n\n');
+      send(`retry: ${RETRY_MS}\n\n`);
       announce(opening);
     },
   });
