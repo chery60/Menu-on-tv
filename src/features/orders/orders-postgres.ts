@@ -7,7 +7,7 @@ import { billPaymentSchema, billSchema, type Bill, type BillPayment } from './bi
 import type { CheckIns } from './board';
 import type { OrderingDay } from './day';
 import { DELETE_AFTER_MS, nextTickAt, refundPaise, tick } from './lifecycle';
-import { admit, movedPaymentSchema, soldBillSchema, withSlip, type BillDay, type BillWithPayments, type Change, type EndedOrder, type MovedPayment, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SalesRange, type SalesRead, type SettleRequest, type Slips, type SoldBill } from './orders-repository';
+import { admit, happenedSchema, movedPaymentSchema, soldBillSchema, withSlip, type BillDay, type BillWithPayments, type CashMoved, type Change, type EndedOrder, type MoneyDuring, type MovedPayment, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SalesRange, type SalesRead, type SettleRequest, type Slips, type SoldBill, type Span } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
 import type { Refund } from './settle';
 import { ORDER_RATE_WINDOW_MS, ORDER_STATES, orderSchema, storedOrderSchema, type Order, type OrderState } from './schema';
@@ -51,6 +51,9 @@ const toStored = (row: Record<string, unknown>): Order => storedOrderSchema.pars
 
 /** How many ordering days an order can be older than its bill: it reaches us up to 7 days after it was sold, and can be paid for until that day is over. */
 const ORDER_BEFORE_BILL_DAYS = 8;
+
+/** The rows of a span, by its ordering days, which are indexed. A moment's ordering day is never more than two dates from its date anywhere. */
+const inSpan = (at: string): string => `restaurant_id = $1 AND business_day BETWEEN $2::timestamptz::date - 2 AND $3::timestamptz::date + 2 AND ${at} > $2 AND ${at} <= $3`;
 
 /** Orders in Netlify Database. Placing takes a lock per restaurant; a move locks its own rows. */
 export class PostgresOrdersRepository implements OrdersRepository {
@@ -242,6 +245,31 @@ export class PostgresOrdersRepository implements OrdersRepository {
       [restaurantId, start, end, day],
     );
     return rows.map((row) => tick(toOrder(row), now));
+  }
+
+  async during(restaurantId: string, { after, until }: Span): Promise<MoneyDuring> {
+    // One statement, so a bill that is made meanwhile has its money and its discount in here, or neither.
+    const { rows } = await this.pool.query(
+      `SELECT entry FROM (
+        SELECT at, jsonb_build_object('what', kind, 'at', at, 'paise', paise, 'by', done_by, 'billId', bill_id, 'billNumber', (SELECT number FROM bills WHERE bills.id = bill_id), 'method', method) AS entry FROM bill_payments WHERE ${inSpan('at')}
+        UNION ALL
+        SELECT created_at, jsonb_build_object('what', 'discount', 'at', created_at, 'billId', id, 'billNumber', number) || (body->'discount') FROM bills WHERE ${inSpan('created_at')} AND jsonb_typeof(body->'discount') = 'object'
+        UNION ALL
+        SELECT ended_at, jsonb_build_object('what', 'cancellation', 'at', ended_at, 'paise', body->'totalPaise', 'by', body->'cancelledBy', 'orderNumber', number) FROM orders WHERE restaurant_id = $1 AND ended_at > $2 AND ended_at <= $3 AND body->>'state' = 'cancelled' AND NOT (body->>'test')::boolean
+      ) AS happened ORDER BY at`,
+      [restaurantId, after, until],
+    );
+    return rows.map(({ entry }) => happenedSchema.parse(entry));
+  }
+
+  async cashDuring(restaurantId: string, { after, until }: Span): Promise<readonly CashMoved[]> {
+    const { rows } = await this.pool.query(`SELECT kind, paise, at FROM bill_payments WHERE ${inSpan('at')} AND method = 'cash'`, [restaurantId, after, until]);
+    return rows.map((row) => ({ kind: row.kind as CashMoved['kind'], paise: Number(row.paise), at: new Date(row.at as string | Date).toISOString() }));
+  }
+
+  async tookCashSince(restaurantId: string, after: string): Promise<boolean> {
+    const { rows } = await this.pool.query(`SELECT EXISTS (SELECT 1 FROM bill_payments WHERE restaurant_id = $1 AND business_day >= $2::timestamptz::date - 2 AND at > $2 AND method = 'cash' AND kind = 'payment') AS took`, [restaurantId, after]);
+    return rows[0].took === true;
   }
 
   async setPush(secretHash: string, push: PushTarget | null): Promise<boolean> {

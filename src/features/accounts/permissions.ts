@@ -36,6 +36,10 @@ export const PERMISSIONS = {
   'bills.see': OWNER_AND_STAFF,
   /** Who took the money, gave a discount or money back, cancelled, or took a dish off: on a bill and on an order. */
   'bills.who': OWNER,
+  /** Start a shift, put cash in, take it out, count and end. And what one's own shift came to. */
+  'shifts.run': OWNER_AND_STAFF,
+  /** Every shift, with who gave what. */
+  'shifts.see-all': OWNER,
   /** Sales, its file, and past orders. */
   'sales.see': OWNER,
 
