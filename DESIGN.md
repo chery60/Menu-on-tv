@@ -82,7 +82,7 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **Words:** a play is one slide shown to its end. Copy says "played" and never viewed, seen or reached, because the TV can't know who looked (`src/features/plays/components/words.ts`, checked by a test).
 - **Computer:** a table with a column for each day, today last, and a bold total. **Phone:** a block for each row with its week in seven small cells, four to a line when a day passes a lakh. Nothing scrolls sideways.
 - **Zeros** are a dim "0", and the foot of the page says what a zero means. A removed promo or dish stays, dimmed, so the total still adds up.
-- **A row** is one target, edge to edge. It opens a sheet with each TV's total and its hours, most plays first.
+- **A row** is one target, edge to edge. It opens a sheet with each TV's total and its hours in the order of the day. The hour with the most plays is filled with ink and named in words; when hours tie, none is.
 - **Empty** says why: nothing has played yet, or nothing in these 7 days, when the file still has the month.
 
 ## Kitchen display
