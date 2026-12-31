@@ -75,3 +75,24 @@ it('offers the amount to print only without a discount', () => {
   tap('Give a discount');
   expect(screen.queryByText('Show or print the amount first')).toBeNull();
 });
+
+it('doesn’t record cash that is less than what is due, and never asks for the amount', () => {
+  show(vi.fn());
+  const record = () => screen.getByRole('button', { name: 'Record ₹100', hidden: true });
+  const cash = () => screen.getByLabelText(/Cash they gave, to work out/);
+  tap('Cash');
+  expect(record()).toHaveProperty('disabled', false);
+  fireEvent.change(cash(), { target: { value: '50' } });
+  expect(record()).toHaveProperty('disabled', true);
+  expect(screen.getByText('₹50 short. If the rest is paid another way, pick A mix.')).toBeTruthy();
+  fireEvent.change(cash(), { target: { value: '5o0' } });
+  expect(record()).toHaveProperty('disabled', true);
+  expect(screen.getByText('Check the amount they gave.')).toBeTruthy();
+  fireEvent.change(cash(), { target: { value: '100' } });
+  expect(record()).toHaveProperty('disabled', false);
+  fireEvent.change(cash(), { target: { value: ' ' } });
+  expect(record()).toHaveProperty('disabled', false);
+  fireEvent.change(cash(), { target: { value: '50' } });
+  tap('UPI');
+  expect(record()).toHaveProperty('disabled', false);
+});

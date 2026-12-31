@@ -108,6 +108,14 @@ export function readPayments(way: Way | null, amounts: Amounts, duePaise: number
   return { payments, problem: left === 0 ? null : left > 0 ? `${rupees(left)} left to take.` : `That’s ${rupees(-left)} too much.` };
 }
 
+/** Why the cash typed can't be right. The box is there for the change, so an empty one is fine. */
+export function cashProblem(given: string, duePaise: number): string | null {
+  if (given.trim() === '' || duePaise === 0) return null;
+  const paise = paiseFrom(given);
+  if (paise === null) return 'Check the amount they gave.';
+  return paise < duePaise ? `${rupees(duePaise - paise)} short. If the rest is paid another way, pick A mix.` : null;
+}
+
 /** What a guest is likely to hand over: the next round amounts above what is due. */
 export function cashOffers(duePaise: number): readonly number[] {
   const up = [1_000, 5_000, 10_000, 50_000].map((note) => Math.ceil(duePaise / note) * note);
@@ -131,7 +139,7 @@ function PaymentFields({ way, onWay, amounts, onAmounts, given, onGiven, duePais
       </div>
       {way === 'cash' ? (
         <>
-          <Money id={`${id}-given`} name="Cash they gave, to work out the change" value={given} onChange={onGiven} help={paiseFrom(given) === null ? undefined : change >= 0 ? `Change to give: ${rupees(change)}` : `${rupees(-change)} short`} />
+          <Money id={`${id}-given`} name="Cash they gave, to work out the change" value={given} onChange={onGiven} help={paiseFrom(given) !== null && change >= 0 ? `Change to give: ${rupees(change)}` : undefined} />
           <div role="group" aria-label="Cash they gave" className="flex gap-2">
             {cashOffers(duePaise).map((paise) => (
               <button key={paise} type="button" className={`${quiet} tabular min-w-0 flex-1 px-1`} onClick={() => onGiven(String(paise / 100))}>
@@ -223,7 +231,7 @@ export function TakePayment({ title, orders, canDiscount, take, loadSlip, onClos
   const { discount, problem: discountProblem } = readDiscount(draft, subtotalPaise);
   const duePaise = subtotalPaise - discountPaise(discount, subtotalPaise);
   const { payments, problem: paymentProblem } = readPayments(way, amounts, duePaise);
-  const problem = chosen.length === 0 ? 'Tick an order.' : (discountProblem ?? paymentProblem);
+  const problem = chosen.length === 0 ? 'Tick an order.' : (discountProblem ?? paymentProblem ?? (way === 'cash' ? cashProblem(given, duePaise) : null));
 
   const send = (): void => {
     const request = {
@@ -303,7 +311,11 @@ export function TakePayment({ title, orders, canDiscount, take, loadSlip, onClos
             <button type="submit" className={`${primary} w-full disabled:cursor-not-allowed`} disabled={pending || problem !== null}>
               <Busy pending={pending}>{duePaise === 0 ? 'Make the bill' : `Record ${rupees(duePaise)}`}</Busy>
             </button>
-            {problem ? <p className="mt-2 text-sm text-night-soft">{problem}</p> : null}
+            {problem ? (
+              <p role="status" className="mt-2 text-sm font-semibold">
+                {problem}
+              </p>
+            ) : null}
             <Feedback state={state.status === 'error' ? state : { status: 'idle' }} />
           </div>
           {/* That page doesn't know the discount, so it would ask for too much. */}
