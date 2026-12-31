@@ -187,6 +187,52 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect((await send(payment([{ secret: input.secret }], 12_000, { minutesAgo: 10 }))).status).toBe(200);
     });
 
+    describe('the live page had sent with Pay first on, and nobody told the kitchen', () => {
+      const lost = async (): Promise<{ readonly secret: string; readonly order: Order }> => {
+        await changeOrdering(cafe, { payFirst: true });
+        const input = cart(dishes('dosa'), { service: 'takeaway' });
+        return { secret: input.secret, order: await placeCounterOrder(cafe.restaurant, input, new Date()) };
+      };
+
+      it.each([['still waits for payment', 5], ['was closed by the clock', 30]])('rings once and is to pay when it %s', async (_name, minutes) => {
+        const { secret, order } = await lost();
+        pass(minutes);
+        const made = sale('dosa', { secret, told: false, minutesAgo: minutes });
+        const first = await send(made);
+        expect(first).toMatchObject({ status: 200, data: { orderId: order.id, servedUntold: false } });
+        const rung = await stored(order.id);
+        expect(rung).toMatchObject({ state: 'placed', reason: null, endedAt: null, payFirst: false, queuedAt: new Date().toISOString(), offline: { ref: made.ref } });
+        expect((await board()).tickets.map((ticket) => ticket.number)).toEqual([order.number]);
+        expect((await snapshot()).unpaid).toMatchObject([{ orderId: order.id, awaitingPayment: false }]);
+        pass(20);
+        expect(await send(made)).toEqual(first);
+        expect(await stored(order.id)).toEqual(rung);
+      });
+
+      it('is served and to pay when it is over 2 hours old, says so each time, and isn’t brought back', async () => {
+        const { secret, order } = await lost();
+        pass(3 * HOUR);
+        const made = sale('dosa', { secret, told: false, minutesAgo: 3 * HOUR });
+        const first = await send(made);
+        expect(first.data).toMatchObject({ orderId: order.id, servedUntold: true });
+        const arrived = await stored(order.id);
+        expect(arrived).toMatchObject({ state: 'completed', payFirst: false, offline: { ref: made.ref } });
+        expect((await snapshot()).unpaid).toMatchObject([{ orderId: order.id }]);
+        expect(await send(made)).toEqual(first);
+        expect(await stored(order.id)).toEqual(arrived);
+      });
+
+      it('stays as it is once it was cancelled, or paid', async () => {
+        const [cancelled, paid] = [await lost(), await lost()];
+        await tap(cafe.kitchen, { type: 'cancel', orderId: cancelled.order.id, reason: 'Guest left' });
+        await takePayment(cafe.restaurant, { key: 'live', orderIds: [paid.order.id], leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'upi', paise: 12_000 }] }, true, new Date());
+        const before = [await stored(cancelled.order.id), await stored(paid.order.id)];
+        pass(1);
+        for (const { secret } of [cancelled, paid]) expect((await send(sale('dosa', { secret, told: false, minutesAgo: 1 }))).status).toBe(200);
+        expect([await stored(cancelled.order.id), await stored(paid.order.id)]).toEqual(before);
+      });
+    });
+
     it('is refused, not a fault, when it comes to more than one payment can be', async () => {
       const [dosa] = sale('dosa').lines;
       const lines = Array.from({ length: 11 }, () => ({ ...dosa, quantity: 20, paise: 10_000_000 }));
@@ -387,6 +433,23 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         if (state === 'placed') expect(tickets[0].queuedAt).toBe(new Date().toISOString());
         expect([...(await today()).open, ...(await today()).done]).toMatchObject([{ refundDue: false }]);
       });
+    });
+
+    it('the live page had taken for a Pay first order, then told to the kitchen in the cut, arrives as served, once', async () => {
+      await changeOrdering(cafe, { payFirst: true });
+      const order = await live('dosa');
+      const made = payment([{ orderId: order.id }], 12_000, { told: true });
+      await takePayment(cafe.restaurant, { key: made.key, orderIds: [order.id], leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'cash', paise: 12_000 }] }, true, new Date());
+      expect((await board()).tickets).toHaveLength(1);
+      pass(10);
+      const first = await send(made);
+      expect(first).toMatchObject({ status: 200, data: { servedUntold: [] } });
+      const arrived = await stored(order.id);
+      expect(arrived).toMatchObject({ state: 'completed' });
+      expect((await board()).tickets).toEqual([]);
+      expect((await today()).done).toMatchObject([{ orderId: order.id, paid: true, refundDue: false }]);
+      expect(await send(made)).toEqual(first);
+      expect(await stored(order.id)).toEqual(arrived);
     });
 
     it('for orders that come to more than one bill can be is refused, and nothing is recorded', async () => {

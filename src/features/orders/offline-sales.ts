@@ -72,15 +72,26 @@ async function recordOrder(restaurant: Restaurant, sale: OfflineOrder, soldAt: D
   const order = (await orders.bySecret(hashSecret(sale.secret), now)) ?? (await placeSold(restaurant, sale, soldAt, now));
   if (order.restaurantId !== restaurant.id) throw new OrderingError(NOT_YOURS);
   if (sale.cancelled && order.state !== 'cancelled' && order.state !== 'closed') throw new OrderingError(`Order ${order.number} was sent before it was cancelled here. Cancel it in Orders.`);
-  if (sale.told && isUntouched(order)) {
-    // The live page's order had reached us after all, and the kitchen was told by hand: it isn't cooked twice.
-    await orders.change(restaurant.id, [order.id], (current) => (isUntouched(current) ? served(restaurant, { ...current, offline: current.offline ?? { ref: sale.ref, pricesDiffer: false } }, soldAt, now) : current), now);
-  }
-  return { orderId: order.id, number: order.number, servedUntold: order.servedUntold === true };
+  const already = (current: Order): Order => asSentAgain(restaurant, current, sale, soldAt, now);
+  const kept = already(order) === order ? order : (await orders.change(restaurant.id, [order.id], already, now))[0].after;
+  return { orderId: kept.id, number: kept.number, servedUntold: kept.servedUntold === true };
 }
 
 /** Nobody started it, even if the clock has closed it unpaid since. */
 const isUntouched = (order: Order): boolean => order.state === 'placed' || (order.state === 'closed' && order.paidAt === null && !order.startedAt);
+
+/** The kitchen doesn't have it: it waits for payment, or the clock closed it unpaid. */
+const isOutOfSight = (order: Order): boolean => isUntouched(order) && order.paidAt === null && (order.payFirst || order.state === 'closed');
+
+/**
+ * An order we already had, as the device's word changes it. The live page's order had reached us after all: staff told
+ * the kitchen by hand, so it isn't cooked twice, or it is still out of the kitchen's sight, and Pay first is off for an
+ * order taken without internet. Anything else stays as it is, so sending it again changes nothing.
+ */
+function asSentAgain(restaurant: Restaurant, order: Order, sale: OfflineOrder, soldAt: Date, now: Date): Order {
+  if (sale.cancelled || !(sale.told ? isUntouched(order) : isOutOfSight(order))) return order;
+  return arriving(restaurant, { ...order, payFirst: false, offline: order.offline ?? { ref: sale.ref, pricesDiffer: false } }, sale.told, soldAt, now);
+}
 
 async function placeSold(restaurant: Restaurant, sale: OfflineOrder, soldAt: Date, now: Date): Promise<Order> {
   const [ordering, menu, promos] = await Promise.all([getOrderingRepository().get(restaurant.id), getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id)]);
@@ -103,9 +114,14 @@ function soldOrder(restaurant: Restaurant, sale: OfflineOrder, differs: boolean,
     offline: { ref: sale.ref, pricesDiffer: differs },
   };
   if (sale.cancelled) return { ...draft, state: 'cancelled', reason: CANCELLED, endedAt: draft.placedAt };
-  if (sale.told) return served(restaurant, draft, soldAt, now);
-  // The kitchen gets it now, so its clock starts now.
-  return canStillCook(soldAt, now) ? { ...draft, queuedAt: now.toISOString() } : { ...served(restaurant, draft, soldAt, now), servedUntold: true };
+  return arriving(restaurant, draft, sale.told, soldAt, now);
+}
+
+/** Served when the kitchen was told, or when it is too late to cook. Otherwise the kitchen gets it now, so its clock starts now. */
+function arriving<O extends Omit<Order, 'number'>>(restaurant: Restaurant, order: O, told: boolean, soldAt: Date, now: Date): O {
+  if (told) return served(restaurant, order, soldAt, now);
+  const at = now.toISOString();
+  return canStillCook(soldAt, now) ? { ...order, state: 'placed', reason: null, endedAt: null, queuedAt: at, updatedAt: at } : { ...served(restaurant, order, soldAt, now), servedUntold: true };
 }
 
 /** Served when it was sold. One from an earlier ordering day ends as it arrives, so it stays under what is still to pay. */
@@ -118,9 +134,11 @@ async function recordPayment(restaurant: Restaurant, sale: OfflinePayment, isOwn
   const { key, ref, seenTotalPaise, discount, payments, told } = sale;
   const orderIds = [...new Set(await Promise.all(sale.orders.map((order) => ('orderId' in order ? order.orderId : orderIdBySecret(restaurant, order.secret, now)))))];
   const bill = await takePayment(restaurant, { key, orderIds, leftOutIds: [], seenTotalPaise, discount, payments }, isOwner, now, { at: takenAt, slip: ref, told }).catch((error: unknown) => refusedPayment(restaurant, error));
+  // The live page may have taken this payment already, and sent the order to the kitchen: staff told them by hand since, so it isn't cooked twice.
+  const isCookedAlready = (order: Order): boolean => told && order.payFirst && order.state === 'placed' && order.payment?.billId === bill.id;
   // Read afterwards, so a payment that is sent again says the same.
-  const paid = told ? [] : await getOrdersRepository().change(restaurant.id, orderIds, (order) => order, now);
-  return { billId: bill.id, number: bill.number, servedUntold: paid.filter(({ after }) => after.servedUntold).map(({ after }) => after.number) };
+  const paid = await getOrdersRepository().change(restaurant.id, orderIds, (order) => (isCookedAlready(order) ? asServed(order, takenAt.toISOString()) : order), now);
+  return { billId: bill.id, number: bill.number, servedUntold: told ? [] : paid.filter(({ after }) => after.servedUntold).map(({ after }) => after.number) };
 }
 
 async function orderIdBySecret(restaurant: Restaurant, secret: string, now: Date): Promise<string> {
