@@ -100,8 +100,10 @@ export function dayNote({ refundedPaise, lateBills }: { readonly refundedPaise: 
 /** The address of a period, which the page and its file share. */
 export const salesHref = (by: AskedPeriod['by'], on: string, page = '/studio/sales'): string => `${page}?by=${by}&on=${on}`;
 
-/** Why an order wasn't made. One that closed without a reason was left open for six hours, with nobody finishing or paying for it. */
-export function endingText(state: 'cancelled' | 'closed', reason: string | null): string {
+/** Why an order isn't among the completed ones. One that closed without a reason was left open for six hours. */
+export function endingText({ state, reason, paid }: { readonly state: 'cancelled' | 'closed'; readonly reason: string | null; readonly paid: boolean }): string {
   if (reason) return `${state === 'cancelled' ? 'Cancelled' : 'Closed'}: ${reason}`;
-  return state === 'cancelled' ? 'Cancelled' : 'Closed by itself after 6 hours: not finished and not paid.';
+  if (state === 'cancelled') return 'Cancelled';
+  // Paid ones are completed now; those closed before that stay in the list for their 30 days.
+  return `Closed by itself after 6 hours: not ${paid ? 'marked finished' : 'finished and not paid'}.`;
 }

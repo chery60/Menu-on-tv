@@ -3,7 +3,7 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { ArrowDown, ArrowUp, Camera, ClipboardPaste, Pencil, Plus } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { editMenuAction, importMenuAction, removePhotoAction, uploadPhotoAction, startFromSampleAction } from '@/app/studio/menu/actions';
 import type { MenuResult } from '@/app/studio/menu/menu-result';
 import { primary, quiet } from '@/components/owner/ui';
@@ -38,6 +38,8 @@ interface MenuEditorProps {
   readonly previewScreen: PreviewScreen;
   /** Whether the server can read menu photos; without it, adding a menu starts from paste. */
   readonly canReadPhotos: boolean;
+  /** A quiet link beside the title, to what goes with a menu. */
+  readonly beside?: ReactNode;
 }
 
 function CategorySection({
@@ -157,7 +159,7 @@ function CategorySection({
 }
 
 /** The phone-first menu editor. Every change is saved at once and reaches the TVs within seconds. */
-export function MenuEditor({ initialMenu, clock, profile, previewScreen, canReadPhotos }: MenuEditorProps) {
+export function MenuEditor({ initialMenu, clock, profile, previewScreen, canReadPhotos, beside }: MenuEditorProps) {
   const { today } = clock;
   const [menu, setMenu] = useState(initialMenu);
   const [status, setStatus] = useState<SaveStatus>({ kind: 'idle' });
@@ -261,7 +263,10 @@ export function MenuEditor({ initialMenu, clock, profile, previewScreen, canRead
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="font-brand-mono text-[0.78rem] text-night-dim">{profile.name}</p>
-          <h1 className="mt-1 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">Menu.</h1>
+          <div className="flex items-end gap-5">
+            <h1 className="mt-1 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">Menu.</h1>
+            {beside}
+          </div>
           <p className="mt-1 text-night-soft">
             {dishes === 0
               ? 'Add what you sell. Changes reach your TVs within seconds.'

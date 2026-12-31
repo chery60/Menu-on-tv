@@ -98,6 +98,11 @@ export class PostgresOrdersRepository implements OrdersRepository {
     return new Map(rows.map((row) => [String(row.id), String(row.secret_hash)]));
   }
 
+  async byIds(restaurantId: string, orderIds: readonly string[], now: Date): Promise<readonly Order[]> {
+    const { rows } = await this.pool.query('SELECT body FROM orders WHERE restaurant_id = $1 AND id = ANY($2)', [restaurantId, orderIds]);
+    return rows.map((row) => tick(toOrder(row), now));
+  }
+
   async open(restaurantId: string, now: Date): Promise<readonly Order[]> {
     const { rows } = await this.pool.query('SELECT body FROM orders WHERE restaurant_id = $1 AND ended_at IS NULL ORDER BY placed_at, number', [restaurantId]);
     return rows.map((row) => tick(toOrder(row), now));

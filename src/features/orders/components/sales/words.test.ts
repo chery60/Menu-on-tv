@@ -66,7 +66,8 @@ it('notes money given back and late bills on a day, and nothing otherwise', () =
 });
 
 it('says why an order wasn’t made, also when it closed by itself', () => {
-  expect(endingText('cancelled', 'Guest left')).toBe('Cancelled: Guest left');
-  expect(endingText('closed', 'It wasn’t paid for in time.')).toBe('Closed: It wasn’t paid for in time.');
-  expect(endingText('closed', null)).toBe('Closed by itself after 6 hours: not finished and not paid.');
+  expect(endingText({ state: 'cancelled', reason: 'Guest left', paid: false })).toBe('Cancelled: Guest left');
+  expect(endingText({ state: 'closed', reason: 'It wasn’t paid for in time.', paid: false })).toBe('Closed: It wasn’t paid for in time.');
+  expect(endingText({ state: 'closed', reason: null, paid: false })).toBe('Closed by itself after 6 hours: not finished and not paid.');
+  expect(endingText({ state: 'closed', reason: null, paid: true })).toBe('Closed by itself after 6 hours: not marked finished.');
 });

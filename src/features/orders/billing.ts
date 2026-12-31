@@ -1,6 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { Restaurant } from '@/features/accounts/schema';
+import { stockFollows } from '@/features/stock/after-order';
 import { logger } from '@/lib/logger';
 import { takingsOf, type Bill } from './bill';
 import type { AmountToPay, BillPage, BillsPage } from './billing-contract';
@@ -52,6 +53,7 @@ export async function takePayment(restaurant: Restaurant, request: PayRequest, i
     },
     now,
   );
+  stockFollows(restaurant, request.orderIds);
   logger.info('bills.made', { orders: bill.orderNumbers.length, payments: request.payments.length, discount: bill.discount !== null, again: bill.id !== billId });
   return bill;
 }
