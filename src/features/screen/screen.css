@@ -897,6 +897,12 @@
   font-size: 17cqmin;
 }
 
+/* The L-bar's card is shorter by its ticker: a smaller plate leaves room for hours, a line and the time left. */
+.scr-layout-lbar .scr-promo-side .scr-plate-lg {
+  width: 22cqmin;
+  font-size: 12.5cqmin;
+}
+
 .scr-promo-side .scr-qr {
   width: 26cqmin;
   margin-bottom: 1cqmin;
