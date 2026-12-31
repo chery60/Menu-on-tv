@@ -384,8 +384,24 @@
 
 .scr-row .scr-price,
 .scr-row .scr-sizes,
-.scr-row .scr-sold-out {
+.scr-slot {
   flex: none;
+}
+
+/* "Sold out" covers the price, which keeps its place unseen: the row stays as tall as it was, so nothing under it moves. */
+.scr-slot {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+}
+
+.scr-slot > * {
+  grid-area: 1 / 1;
+}
+
+.scr-slot > :not(.scr-sold-out),
+.scr-row.is-sold-out .scr-badge {
+  visibility: hidden;
 }
 
 /* Half and full: side by side on a Spotlight, stacked in a menu row so the dish name keeps its width. */
@@ -438,7 +454,13 @@
 
 .scr-row .scr-hi.is-wrap,
 .scr[lang='hi'] .scr-row-label.is-wrap {
-  line-height: 1.3;
+  /* Lines open enough for the deepest marks (ड़ु) while the tops of a third line that is cut stay hidden. The margins give the extra back, so two lines still take 2.6em. */
+  line-height: 1.4;
+  margin-block: -0.3em -0.15em;
+  padding-bottom: 0.05em;
+  /* Both lines were counted, so both are kept: a name that fits on one can need two beside "Sold out", and no dish may move. */
+  box-sizing: border-box;
+  min-height: 3.05em;
 }
 
 .scr-row.is-sold-out .scr-hi {

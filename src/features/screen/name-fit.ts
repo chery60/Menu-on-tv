@@ -56,9 +56,9 @@ const badgeWidth = (badge: Badge): number => ROW_TEXT * (0.65 + 0.312 * BADGE_LA
 const priceWidth = (price: number): number => ROW_TEXT * (0.45 + [...formatRupees(price)].reduce((width, digit) => width + (digit === ',' ? 0.27 : 0.54), 0));
 
 function priceSlot(item: MenuItem): number {
-  if (item.soldOut) return ROW_TEXT * 3.6 + GAP;
-  if (item.sizes) return Math.max(...item.sizes.map((size) => ROW_TEXT * 0.336 * size.label.length + 0.6 + priceWidth(size.price))) + GAP;
-  return item.unpriced ? 0 : priceWidth(item.price) + GAP;
+  const tag = item.soldOut ? ROW_TEXT * 3.6 + GAP : 0;
+  if (item.sizes) return Math.max(tag, ...item.sizes.map((size) => ROW_TEXT * 0.336 * size.label.length + 0.6 + priceWidth(size.price) + GAP));
+  return item.unpriced ? tag : Math.max(tag, priceWidth(item.price) + GAP);
 }
 
 /** The lines a dish would like beyond its first, most important first. */
@@ -98,8 +98,23 @@ function rowFit(item: MenuItem, { narrow, wishes }: Measured, has: (line: Wish['
   return { narrow, twoLines: has('name'), hindiTwoLines: has('hindi'), badge, rows: nameLine + (has('hindi') ? HINDI_LINE_ROWS : 0) + (badge === 'below' ? LINE_ROWS : 0) };
 }
 
-/** A page with every name set as wide as it fits, and second lines for as many dishes as the page has room for. */
+/**
+ * A page with every name set as wide as it fits, and second lines for as many dishes as the page has room for.
+ * Lines are given as if every dish were for sale, so one that sells out keeps its height and no dish moves.
+ */
 export function fitNames(page: readonly MenuCategory[], frame: MenuFrame, rowWeight: number, bilingual: boolean): readonly MenuCategory[] {
+  const width = frame.width ?? COLUMN_WIDTH;
+  const forSale = page.map((category) => ({ ...category, items: category.items.map((item) => ({ ...item, soldOut: false })) }));
+  return fitForSale(forSale, frame, rowWeight, bilingual).map((category, c) => ({
+    ...category,
+    items: page[c].items.map((item, i) => {
+      const fit = category.items[i].fit!;
+      return { ...item, fit: item.soldOut ? { ...fit, narrow: measure(item, width, bilingual).narrow } : fit };
+    }),
+  }));
+}
+
+function fitForSale(page: readonly MenuCategory[], frame: MenuFrame, rowWeight: number, bilingual: boolean): readonly MenuCategory[] {
   const measured = page.map((category) => category.items.map((item) => measure(item, frame.width ?? COLUMN_WIDTH, bilingual)));
   const fitted = (granted: ReadonlySet<string>): readonly MenuCategory[] =>
     page.map((category, c) => ({ ...category, items: category.items.map((item, i) => ({ ...item, fit: rowFit(item, measured[c][i], (line) => granted.has(wishKey({ line, category: c, item: i }))) })) }));

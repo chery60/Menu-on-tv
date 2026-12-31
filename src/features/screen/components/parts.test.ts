@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +13,16 @@ function labelOf(item: MenuItem, bilingual = false): string {
   const html = renderToStaticMarkup(createElement(MenuColumns, { categories, frame: { columns: 2, rows: 12 }, bilingual }));
   return /<span class="(scr-row-label[^"]*)"/.exec(html)?.[1] ?? '';
 }
+
+describe('a dish that sells out', () => {
+  it('keeps its prices in place under "Sold out", so its row keeps its height', () => {
+    const draw = (item: MenuItem): string => renderToStaticMarkup(createElement(MenuColumns, { categories: [{ id: 'c', name: 'Snacks', items: [item] }], frame: { columns: 2, rows: 12 }, bilingual: false }));
+    expect(draw(dish('Samosa', { soldOut: true }))).toMatch(/<span class="scr-slot"><span class="scr-price ">.*<span class="scr-sold-out">Sold out<\/span><\/span>/);
+    expect(draw(dish('Chole', { ...halfFull, soldOut: true })).match(/class="scr-size"/g)).toHaveLength(2);
+    expect(draw(dish('Samosa', { soldOut: true, badges: ['new'] }))).not.toContain('scr-badge');
+    expect(draw(dish('Samosa'))).not.toContain('scr-slot');
+  });
+});
 
 describe('dish names on the TV', () => {
   it('sets a name too wide for its row in the narrow face, as DESIGN.md says', () => {
@@ -77,4 +88,12 @@ describe('promo slides on the TV (MT-26)', () => {
     expect(repeated).toContain('scr-promo-hi');
     expect(repeated).not.toContain('scr-promo-label');
   });
+});
+
+it('keeps both lines the page counted for a long Hindi name, so it stays as tall when "Sold out" makes it wrap', () => {
+  const css = readFileSync('src/features/screen/screen.css', 'utf8');
+  const rule = css.slice(css.indexOf('.scr-row .scr-hi.is-wrap,\n.scr[lang'));
+  const em = (property: string) => Number(new RegExp(`${property}: ([\\d.]+)`).exec(rule)?.[1]);
+  // The 0.2em above the letters comes from the rule for every Hindi name.
+  expect(em('min-height')).toBeCloseTo(2 * em('line-height') + 0.2 + em('padding-bottom'));
 });

@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { ALLERGENS } from '@/features/menu/allergens';
 import { factsLines, REFERENCE_LINE } from '../fssai';
 import { LAYOUT_IDS, type LayoutId, type MenuItem, type Restaurant, type ScreenLanguage } from '../types';
 import { ScreenStage } from './screen-stage';
@@ -46,6 +47,10 @@ describe('calories and allergens on the TV (MT-29 slice 3)', () => {
     expect(factsLines({})).toBe(0);
     expect(factsLines({ kcal: 320, serving: '250 ml', allergens: ['milk', 'gluten'] })).toBe(1);
     expect(factsLines({ kcal: 1240, serving: '2 pieces with chutney', allergens: ['milk', 'gluten', 'egg', 'soy'] })).toBe(2);
+    // Measured: these ran past the column on Split and L-bar.
+    expect(factsLines({ kcal: 1240, serving: '250 ml', allergens: ALLERGENS.slice(0, 6) })).toBe(2);
+    expect(factsLines({ kcal: 90, serving: '250 ml', allergens: ALLERGENS.slice(0, 7) })).toBe(2);
+    expect(factsLines({ kcal: 90, serving: '250 ml', allergens: ALLERGENS.slice(0, 6) })).toBe(1);
   });
 });
 
