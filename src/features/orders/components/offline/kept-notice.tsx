@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { Feedback, primary, quiet, textLink } from '@/components/owner/ui';
-import { paidSlip, useSales, useSnapshot, type KeptSale } from '../../offline';
+import { paidSlip, useSales, useSending, useSnapshot, type Arrival, type KeptSale } from '../../offline';
 import { billRows } from '../../print/slip';
 import { rupees } from '../guest/cart';
 import { Mark } from './owner-bar';
@@ -17,13 +17,19 @@ function titleOf({ sale: { kind, ref }, state }: KeptSale): string {
   return state.kind === 'sent' ? `Order ${ref} is now order ${state.number}.` : `Order ${ref} is saved.`;
 }
 
-function detailOf({ sale, state, tried }: KeptSale): string {
+/** It left this device a moment ago: the sale itself is gone, and we said what it is now. */
+const arrivedTitle = (reference: string, arrival: Arrival | undefined): string =>
+  !arrival ? `${reference} is sent.` : arrival.kind === 'payment' ? `Paid. Slip ${reference} is now bill ${arrival.number}.` : `Order ${reference} is now order ${arrival.number}.`;
+
+function detailOf({ sale, state }: KeptSale): string {
   const what = [whereOf(sale), amountOf(sale)].filter(Boolean).join(', ');
   if (state.kind === 'sent') return `${what}. We have it now.`;
   if (state.kind === 'look') return `${what}. See what to do below.`;
-  if (!tried) return `${what}. Saved on this device until the internet is back.`;
-  return sale.kind === 'payment' ? `${what}. Don’t take it again. It will be recorded once.` : `${what}. The kitchen may already have it. Check before you tell them.`;
+  return `${what}. Saved on this device until the internet is back.`;
 }
+
+/** It got no answer, so it may have reached us before the cut. */
+const triedText = ({ sale }: KeptSale): string => (sale.kind === 'payment' ? 'Don’t take it again. It will be recorded once.' : sale.told ? '' : 'The kitchen may already have it. Check before you tell them.');
 
 interface KeptNoticeProps {
   readonly reference: string;
@@ -40,6 +46,7 @@ export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: K
   const root = useRef<HTMLElement>(null);
   const snapshot = useSnapshot();
   const { all } = useSales();
+  const { arrived } = useSending();
   const { state, pending, paper, print } = usePaper();
   // The button that was tapped is gone: carry on from here, and have this read out.
   useEffect(() => {
@@ -51,11 +58,12 @@ export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: K
   // Takeaway pays before it leaves; a table goes on ordering.
   const isPayNext = payId !== null && !isAsking && kept?.sale.kind === 'order' && !kept.sale.table;
   return (
-    <section ref={root} tabIndex={-1} aria-labelledby="kept-title" className="border border-night bg-page p-5 outline-offset-2 sm:p-7">
+    <section ref={root} tabIndex={-1} aria-labelledby="kept-title" className="max-w-2xl border border-night bg-page p-5 outline-offset-2 sm:p-7">
       <h1 id="kept-title" className="font-display text-[1.7rem] leading-tight">
-        {kept ? titleOf(kept) : `${reference} isn’t waiting here any more.`}
+        {kept ? titleOf(kept) : arrivedTitle(reference, arrived.find(({ ref }) => ref === reference))}
       </h1>
-      <p className="mt-1">{kept ? detailOf(kept) : 'It is in Orders and Bills.'}</p>
+      <p className="mt-1">{kept ? detailOf(kept) : 'It’s in Orders and Bills now.'}</p>
+      {kept?.tried && kept.state.kind === 'waiting' && triedText(kept) ? <p className="mt-3 border-l-4 border-masala bg-masala-soft px-4 py-3 font-semibold">{triedText(kept)}</p> : null}
       {changePaise > 0 ? <p className="mt-3 text-xl font-bold">Give {rupees(changePaise)} change.</p> : null}
       {kept?.sale.kind === 'order' && !isAsking && kept.state.kind === 'waiting' ? (
         <p className="mt-3 flex items-center gap-2.5 font-semibold">

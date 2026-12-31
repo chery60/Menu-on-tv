@@ -188,7 +188,7 @@ export function CounterOrder({ menu, order, actions }: CounterOrderProps) {
           <p className="mt-2 text-sm text-night-soft">{missing}</p>
         ) : null}
         {menu.payFirst && !order ? <p className="mt-2 text-sm text-night-soft">Pay first is on, so the kitchen starts once it’s paid.</p> : null}
-        <Feedback state={state.status === 'error' && state !== past ? state : { status: 'idle' }} />
+        <Feedback state={state.status === 'error' && state !== past && !isCut ? state : { status: 'idle' }} />
       </OrderDesk>
     </div>
   );

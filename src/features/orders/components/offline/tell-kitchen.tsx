@@ -94,7 +94,11 @@ export function KitchenCard({ kept, canCancel }: { readonly kept: KeptSale; read
       </p>
       {tried ? <p className="mt-2 font-semibold">The kitchen may already have it. Check before you tell them.</p> : null}
       <TellKitchen kept={kept} />
-      {canCancel ? <CancelOrder kept={kept} /> : null}
+      {canCancel ? (
+        <div className="mt-2 -mb-2">
+          <CancelOrder kept={kept} />
+        </div>
+      ) : null}
     </li>
   );
 }
