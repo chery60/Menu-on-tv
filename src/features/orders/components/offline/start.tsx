@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { card, Feedback, primary, quiet } from '@/components/owner/ui';
-import { beingPaidHere, counterNow, readDraft, seenUntold, tabsHere, useInternet, useSales, useSending, useSnapshot } from '../../offline';
+import { beingPaidHere, counterNow, isLoose, readDraft, seenUntold, tabsHere, useInternet, useSales, useSending, useSnapshot } from '../../offline';
 import { plural } from '../guest/cart';
 import { useRun } from '../studio/use-run';
 import { KeptNotice } from './kept-notice';
@@ -75,13 +75,15 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
   const keptTab = tabs.find(({ orders }) => orders.some(({ secret }) => secret !== undefined && secret === kept?.id));
   const queue = kitchenQueue(all).filter(({ id }) => id !== kept?.id);
   const unkept = unkeptOf(noted, sending);
+  // One refused from its note was never saved.
+  const saved = all.filter(({ sale }) => !isLoose(sale.ref));
   const looks = needsLook.length + unreadable.length + unkept.length;
   const mustSignIn = banner?.kind === 'sign-in' || !snapshot;
 
   const untold = untoldOf(all);
   const cardOf =
     (list: string) =>
-    ({ id, sale }: (typeof all)[number]): Card => ({ id, ref: sale.ref, list });
+    ({ id, sale }: (typeof all)[number]): Card => ({ id, ref: isLoose(sale.ref) ? 'The payment' : sale.ref, list });
   const { status, onClickCapture } = useGoesOn(snapshot ? [...needsLook.map(cardOf(LOOK)), ...unreadable.map(({ id }) => ({ id, ref: 'It', list: LOOK })), ...kitchenQueue(all).map(cardOf(KITCHEN)), ...untold.map(({ id }) => ({ id, ref: '', list: UNTOLD }))] : [], all);
 
   const lookGroup =
@@ -159,7 +161,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
               <ToPay tabs={tabs} beingPaid={beingPaidHere(snapshot, all, noted)} all={all} isNarrow={hasWork} />
             </Group>
             <div className="divide-y divide-hairline border-y border-hairline">
-              {all.length > 0 ? <SavedHere sales={all} time={time} unpaid={unpaid} /> : null}
+              {saved.length > 0 ? <SavedHere sales={saved} time={time} unpaid={unpaid} /> : null}
               <WhatWorks isOpen={isCut && all.length === 0} canDiscount={snapshot.canDiscount} since={since} />
             </div>
           </div>

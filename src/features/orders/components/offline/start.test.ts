@@ -177,6 +177,16 @@ describe('someone who doesn’t use a pointer', () => {
     await said('KTP-2 is sorted out.');
   });
 
+  it('isn’t told a made-up reference, or that a payment without room was saved here', async () => {
+    keep(payment('p1', [{ orderId: 'o1' }]), 'QRT-4829104', refused);
+    open();
+    expect(screen.queryByText(/QRT-|Saved here/)).toBeNull();
+    tap('It’s sorted out');
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/won’t be in the takings/));
+    tap('It’s sorted out');
+    await said('The payment is sorted out.');
+  });
+
   it('stays with what was just kept once the kitchen was told', async () => {
     keep(order('a'), 'KTP-2');
     open('#kept=KTP-2');

@@ -1,4 +1,4 @@
-import { paymentsBehind, type KeptSale, type SaleDraft, type Sales, type Sending, type SlipHere, type useSnapshot } from '../../offline';
+import { isLoose, paymentsBehind, type KeptSale, type SaleDraft, type Sales, type Sending, type SlipHere, type useSnapshot } from '../../offline';
 import type { BillSlip } from '../../print/slip';
 import { METHOD_NAMES } from '../../bill';
 import { rupees } from '../guest/cart';
@@ -122,7 +122,7 @@ export function lookOf({ sale, state, takenBy }: KeptSale, time: string, isOwner
   if (state.kind !== 'look') return null;
   const isPayment = sale.kind === 'payment';
   const amount = amountOf(sale);
-  const took = isPayment ? `This device took ${waysOf(sale)} at ${time}, slip ${sale.ref}.` : `Order ${sale.ref}, ${whereOf(sale)}, ${amount}, taken at ${time}.`;
+  const took = isPayment ? `This device took ${waysOf(sale)} at ${time}${isLoose(sale.ref) ? '' : `, slip ${sale.ref}`}.` : `Order ${sale.ref}, ${whereOf(sale)}, ${amount}, taken at ${time}.`;
   const sortOut = isPayment ? `This ${amount} won’t be in the takings, and it goes from this device.` : `Order ${sale.ref} won’t be in your orders, and it goes from this device.`;
   const base = { title: state.message, took, sortOut };
   switch (state.refusal?.kind) {
@@ -231,7 +231,7 @@ export function paidHere({ all, paying, recorded }: Pick<Sales, 'all' | 'paying'
   const noted = [...recorded, ...paying].flatMap(({ sale, recordedAt }) => each(sale, { slip: BEING_PAID, leftAt: recordedAt ? Date.parse(recordedAt) : null }));
   const here = all.flatMap((kept) => {
     const leftAt = leftAtOf(kept);
-    return leftAt === undefined ? [] : each(kept.sale, { slip: kept.sale.ref, leftAt });
+    return leftAt === undefined ? [] : each(kept.sale, { slip: isLoose(kept.sale.ref) ? BEING_PAID : kept.sale.ref, leftAt });
   });
   return new Map([...known, ...noted, ...here].filter(([, { leftAt }]) => leftAt === null || readAt < leftAt));
 }

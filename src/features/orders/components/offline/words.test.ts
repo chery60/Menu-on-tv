@@ -178,6 +178,18 @@ describe('a payment without an answer that this device can’t keep', () => {
     expect(unkeptText(entry, { unpaid: [] }, [])).toBe('We don’t know if this payment reached us: ₹120 by cash.');
   });
 
+  it('names no slip once it is refused, as no paper has one', () => {
+    const loose = look({ ...paid, sale: { ...payment('p2', [{ orderId: 'o12' }]), ref: 'QRT-4829104' } }, 'Order 12 is already paid, bill 30.', { kind: 'paid', orderNumber: 12, billId: 'b30', billNumber: 30 });
+    expect(lookOf(loose, '1:05 pm')).toMatchObject({
+      title: 'Order 12 is already paid, bill 30.',
+      took: 'This device took ₹120 by cash at 1:05 pm.',
+      next: 'If the guest paid twice, give the money back. If part of the table is still unpaid, take it in Orders.',
+      step: { label: 'Open bill 30', href: '/studio/bills/b30' },
+    });
+    const discount = look(loose, 'No.', { kind: 'discount' });
+    expect([...paidHere({ all: [discount], paying: [], recorded: [] }, 0)]).toEqual([['o12', { slip: 'being-paid', leftAt: null }]]);
+  });
+
   it('is among the sales someone has to sign in for', () => {
     const facts: BannerFacts = { online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: true, unkept: ['p2'] }, sales: salesOf([], { paying: [entry] }), hasMenu: true, arrivedSeen: false };
     expect(bannerOf(facts)).toEqual({ kind: 'sign-in', text: 'Sign in to send 1 sale.' });

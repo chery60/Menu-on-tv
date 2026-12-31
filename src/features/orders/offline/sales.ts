@@ -167,8 +167,11 @@ function nextRef(): string {
   return ref;
 }
 
+const LOOSE_FROM = 1_000_000;
 /** A reference without room to note the last one: by chance, and far above any number `nextRef` gets to. */
-const looseRef = (): string => `${newLetters()}-${1_000_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9_000_000)}`;
+const looseRef = (): string => `${newLetters()}-${LOOSE_FROM + (crypto.getRandomValues(new Uint32Array(1))[0] % (10_000_000 - LOOSE_FROM))}`;
+/** Only for sending: no paper has it, and another tab gives the same payment another one. Never show it. */
+export const isLoose = (ref: string): boolean => Number(ref.split('-')[1]) >= LOOSE_FROM;
 
 /** The payment in a note, ready to be sent without being kept. Null when it is settled, refused, or kept after all. */
 export function saleFromNote(id: string): KeptSale | null {

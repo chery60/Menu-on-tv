@@ -91,7 +91,7 @@ export { CounterKeeper, useCounterMenu, useInternet, useSales, useSending, useSn
 export { isAnswer } from './noted';
 export { orKeep, type OrKept } from './or-keep';
 export { hasOfflinePage, OFFLINE_PAGE } from './page-cache';
-export { cancelSale, markTold, paymentsBehind, saveSale, seenUntold, sortOutSale, trySaleAgain, type KeptSale, type SaleDraft, type Sales, type Saved } from './sales';
+export { isLoose, cancelSale, markTold, paymentsBehind, saveSale, seenUntold, sortOutSale, trySaleAgain, type KeptSale, type SaleDraft, type Sales, type Saved } from './sales';
 export { amountSlip, beingPaidHere, menuAt, nameOf, orderSale, paidSlip, paymentSale, tabsHere, ticketsOf, type SlipHere, type TabHere, type TicketHere, type UnpaidHere } from './selling';
 export { catchUp, type Arrival, type Sending } from './sending';
 export { counterNow } from './snapshot';
