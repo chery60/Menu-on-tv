@@ -90,7 +90,7 @@ One drawer for the restaurant. Every cash payment and refund recorded on any dev
 ## Without internet
 - The device keeps names and roles, never PINs or anything made from one: four digits can be guessed in moments.
 - Whoever was in when it dropped carries on, and it doesn't lock. To switch, pick a name; the record says "picked without a PIN". You then have only what both of you may do. If nobody was in, you have a cashier's rights with no discounts.
-- Each sale keeps who made it. It's sent with that name and that person's rights, never the rights of whoever is in later. One it doesn't allow goes to "Needs a look". Sales already waiting from before this have no name and are still sent.
+- Each sale keeps who made it. It's sent with that name and that person's rights, never the rights of whoever is in later. One it doesn't allow goes to "Needs a look". Sales already waiting from before this have no name and are still sent. So is a sale from someone removed before it arrived: it reads "Not recorded", since the server can't check who they were. A discount an owner or manager allows keeps both names, who gave it and who allowed it.
 - **A shift can end only with internet and nothing waiting on this device.** A cash sale that arrives later from another device is added under the shift, "₹120 cash reached us later"; the count and the difference stay as they were.
 
 ## Data it touches
