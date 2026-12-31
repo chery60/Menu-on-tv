@@ -1,6 +1,6 @@
 # Pay by the owner's UPI
 
-Status: draft
+Status: approved
 Tracker: MT-93
 Surface: owner app (orders setup, the counter), guest's phone, printed slip
 
@@ -38,6 +38,7 @@ Two optional settings, with the ordering settings: the UPI ID and the name. Paym
 ## Rules and edge cases
 - **We never say a payment was checked,** on any page or slip. The guest's page says "Paid" only once staff recorded it.
 - **Only an owner** can see the setup or change the UPI ID, also by calling the action: whoever changes it gets the money.
+- **Not on the live site until sign-in codes are sent by email (MT-14).** The live site shows them on screen, so anyone who knows an owner’s email could put in their own UPI ID.
 - **A UPI ID** is letters, numbers, dots, hyphens or underscores, then @, then letters and numbers. An email address is refused: "That's an email address. A UPI ID looks like name@bank."
 - **No UPI ID:** everything stays as it is now, and guests pay at the counter.
 - **The total changes** (a dish ran out, staff added one): the link and QR follow. If the guest already paid the old amount, staff settle the difference; we can't see it.
