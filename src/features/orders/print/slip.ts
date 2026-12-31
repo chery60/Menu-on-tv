@@ -29,10 +29,13 @@ export interface BillSlip extends Pick<Bill, 'restaurant' | 'table' | 'orderNumb
   readonly payments?: BillPage['payments'];
   /** The payment was taken without internet: the reference on the paper the guest got then. */
   readonly slip?: string;
+  /** Orders taken without internet that have no number yet, by their references. */
+  readonly orderRefs?: readonly string[];
 }
 
 export const billSlip = ({ bill, payments, timeZone }: BillPage): BillSlip => ({ ...bill, at: bill.createdAt, payments, timeZone });
 
+const MADE_WITHOUT_INTERNET = 'Made without internet. The bill number comes later. Keep this slip to find it.';
 const RULE: SlipRow = { kind: 'rule' };
 const text = (value: string, more: { readonly size?: SlipSize; readonly bold?: boolean } = {}): SlipRow => ({ kind: 'text', text: value, ...more });
 const pair = (left: string, right: string, more: { readonly size?: SlipSize; readonly bold?: boolean } = {}): SlipRow => ({ kind: 'pair', left, right, ...more });
@@ -41,16 +44,19 @@ const timeText = (at: string, timeZone: string | undefined, withDay: boolean): s
   new Intl.DateTimeFormat('en-IN', { timeZone, ...(withDay ? { day: 'numeric', month: 'short', year: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' }).format(new Date(at));
 
 /** A bill, or the amount to pay. It carries no tax details (D7), so it is never called a tax invoice. */
-export function billRows({ restaurant, table, orderNumbers, lines, number, at, timeZone, totalPaise, subtotalPaise = totalPaise, discount = null, payments = [], slip }: BillSlip): readonly SlipRow[] {
-  const last = number === null ? 'This isn’t a bill. You get one when you pay.' : restaurant.footer;
+export function billRows({ restaurant, table, orderNumbers, orderRefs = [], lines, number, at, timeZone, totalPaise, subtotalPaise = totalPaise, discount = null, payments = [], slip }: BillSlip): readonly SlipRow[] {
+  // Paid without internet: the bill gets its number later, so the reference is what finds it.
+  const isPaidHere = number === null && slip !== undefined;
+  const orders = [...orderNumbers, ...orderRefs];
+  const last = isPaidHere ? [restaurant.footer, MADE_WITHOUT_INTERNET] : [number === null ? 'This isn’t a bill. You get one when you pay.' : restaurant.footer];
   return [
     text(restaurant.name, { size: 'large', bold: true }),
     ...[restaurant.address, restaurant.phone].filter(Boolean).map((value) => text(value)),
     RULE,
-    pair(number === null ? 'Amount to pay' : `Bill ${number}`, table ?? 'Takeaway', { bold: true }),
-    ...(slip ? [text(`Slip ${slip}`, { size: 'small' })] : []),
+    pair(isPaidHere ? `Paid, slip ${slip}` : number === null ? 'Amount to pay' : `Bill ${number}`, table ?? 'Takeaway', { bold: true }),
+    ...(slip && !isPaidHere ? [text(`Slip ${slip}`, { size: 'small' })] : []),
     text(timeText(at, timeZone, true), { size: 'small' }),
-    text(`${orderNumbers.length === 1 ? 'Order' : 'Orders'} ${orderNumbers.join(', ')}`, { size: 'small' }),
+    text(`${orders.length === 1 ? 'Order' : 'Orders'} ${orders.join(', ')}`, { size: 'small' }),
     RULE,
     ...lines.flatMap((line) => [
       pair(`${line.quantity} × ${line.name}${line.size ? ` (${line.size})` : ''}`, rupees(line.paise * line.quantity)),
@@ -60,17 +66,21 @@ export function billRows({ restaurant, table, orderNumbers, lines, number, at, t
     ...(discount ? [pair('Dishes', rupees(subtotalPaise)), pair(`Discount${discount.percent === null ? '' : ` ${discount.percent}%`}, ${discount.reason}`, rupees(-discount.paise))] : []),
     pair('Total', rupees(totalPaise), { size: 'large', bold: true }),
     ...payments.map((payment) => pair(`${payment.kind === 'refund' ? 'Given back, ' : 'Paid, '}${METHOD_NAMES[payment.method]}`, rupees(payment.kind === 'refund' ? -payment.paise : payment.paise))),
-    ...(last ? [RULE, text(last)] : []),
+    ...(last.some(Boolean) ? [RULE, ...last.filter(Boolean).map((value) => text(value))] : []),
   ];
 }
 
-/** A kitchen ticket: no price and no guest's name. `added`: these dishes joined an order that is already on paper. */
+/**
+ * A kitchen ticket: no price and no guest's name. `added`: these dishes joined an order that is already on paper. One
+ * taken without internet has its reference where the number goes, and beside the number once it has one.
+ */
 export function ticketRows(ticket: BoardTicket, lines: readonly BoardLine[], { added = false, again = false }: { readonly added?: boolean; readonly again?: boolean } = {}): readonly SlipRow[] {
   return [
     ...(ticket.test ? [text('Test order. Don’t make it.', { bold: true })] : []),
     ...(again ? [text('Printed again', { bold: true })] : []),
     ...(added ? [text(`Added to order ${ticket.number}`, { bold: true })] : []),
-    pair(String(ticket.number), where(ticket), { size: 'huge', bold: true }),
+    pair(ticket.number > 0 ? String(ticket.number) : (ticket.ref ?? ''), where(ticket), { size: 'huge', bold: true }),
+    ...(ticket.number > 0 && ticket.ref ? [text(ticket.ref, { size: 'large', bold: true })] : []),
     pair(ticket.covering ? `For ${ticket.station}` : ticket.station, timeText(ticket.queuedAt, undefined, false)),
     RULE,
     ...sameDishTogether(lines).flatMap((line): readonly SlipRow[] => [

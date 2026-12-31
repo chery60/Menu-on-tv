@@ -293,6 +293,15 @@ html:has(.kds) {
   line-height: 1;
 }
 
+/* On the paper from a cut, and what staff say out loud (MT-115). */
+.kds-ref {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
 .kds-where {
   display: grid;
   flex: 1;

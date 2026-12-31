@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowUp, Check, Clock, Undo2 } from 'lucide-react';
 import type { BoardLine, BoardTicket, KitchenBoard } from '../../contract';
 import { sameDishTogether } from '../../same-dish';
 import type { KitchenMove } from '../../schema';
+import { orderName } from '../order-name';
 import { heldUntil, minutesLate, agoText, openLines, reasonText, where } from './board-view';
 
 export type Place = 'next' | 'then' | 'cooking';
@@ -97,10 +98,13 @@ export function Ticket({ ticket, board, now, place, settled, nameStation, onMove
   const big = place === 'next' && dishes.length <= BIG_LINES;
   const className = ['kds-ticket', `is-${place}`, big ? 'is-big' : '', held ? 'is-held' : '', late > 0 ? 'is-late' : '', settled ? 'is-settled' : ''].filter(Boolean).join(' ');
   return (
-    <article className={className} aria-label={`Order ${ticket.number}, ${where(ticket)}`}>
+    <article className={className} aria-label={`${orderName(ticket)}, ${where(ticket)}`}>
       {place === 'next' ? <p className="kds-band">{settled ? 'Started' : held ? 'Next, but wait' : 'Make this next'}</p> : null}
       <header className="kds-ticket-head">
-        <span className="kds-number">{ticket.number}</span>
+        <span className="kds-number">
+          {ticket.number}
+          {ticket.ref ? <span className="kds-ref">{ticket.ref}</span> : null}
+        </span>
         <span className="kds-where">
           <strong>{where(ticket)}</strong>
           {ticket.pickupName ? <span>{ticket.pickupName}</span> : null}

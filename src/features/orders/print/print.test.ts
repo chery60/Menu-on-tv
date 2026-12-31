@@ -83,6 +83,32 @@ describe('what is on a slip', () => {
     expect(words(billRows(bill))).not.toContain('Slip');
   });
 
+  it('says a bill made without internet is paid, by its reference and its orders’, and that its number comes later', () => {
+    const rows = billRows({ ...bill, number: null, orderNumbers: [12], orderRefs: ['KTP-1'], slip: 'KTP-2' });
+    const printed = words(rows);
+    expect(printed).toContain('Paid, slip KTP-2 Table 4');
+    expect(printed).toContain('Orders 12, KTP-1');
+    expect(printed).toContain('Total ₹48.60');
+    expect(printed).not.toMatch(/isn’t a bill|Bill \d|tax|gst|invoice/i);
+    expect(rows.at(-1)).toEqual({ kind: 'text', text: 'Made without internet. The bill number comes later. Keep this slip to find it.' });
+  });
+
+  it('names an order from a cut by its reference on the amount to pay, which still isn’t a bill', () => {
+    const printed = words(billRows({ ...bill, number: null, orderNumbers: [], orderRefs: ['KTP-1'], payments: [], discount: null }));
+    expect(printed).toContain('Order KTP-1');
+    expect(printed).toContain('This isn’t a bill');
+  });
+
+  it('puts the reference where the number goes on a ticket, and under the number once there is one', () => {
+    const [ticket] = makeBoard([chai]).tickets;
+    const huge = (rows: readonly SlipRow[]) => rows.find((row) => row.kind === 'pair' && row.size === 'huge');
+    expect(huge(ticketRows({ ...ticket, number: 0, ref: 'KTP-1' }, ticket.lines))).toMatchObject({ left: 'KTP-1', right: 'Table 4' });
+    const later = ticketRows({ ...ticket, ref: 'KTP-1' }, ticket.lines);
+    expect(huge(later)).toMatchObject({ left: '13' });
+    expect(later).toContainEqual({ kind: 'text', text: 'KTP-1', size: 'large', bold: true });
+    expect(later).toContainEqual({ kind: 'note', text: 'No sugar' });
+  });
+
   it('says the amount to pay isn’t a bill', () => {
     const printed = words(billRows({ ...bill, number: null, payments: [], discount: null }));
     expect(printed).toContain('Amount to pay');

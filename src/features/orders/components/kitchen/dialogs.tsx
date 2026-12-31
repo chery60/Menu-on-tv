@@ -10,6 +10,7 @@ import { newOrderSecret } from '../guest/order-api';
 import { printSlip, usePrinter } from '../../print/printer';
 import { ticketRows } from '../../print/slip';
 import { PrinterError } from '../../print/transport';
+import { orderName } from '../order-name';
 import { CANCEL_REASONS, agoText, openLines, where } from './board-view';
 
 /** A kitchen dialog: big targets, and Esc, the X or a tap outside closes it. */
@@ -93,7 +94,7 @@ export function ProblemDialog({ ticket, onAct, onClose }: { readonly ticket: Boa
     if (onAct(ticket.id, move, text)) onClose();
   };
   return (
-    <KitchenDialog title={`Order ${ticket.number}, ${where(ticket)}`} onClose={onClose}>
+    <KitchenDialog title={`${orderName(ticket)}, ${where(ticket)}`} onClose={onClose}>
       {asking?.kind === 'cancel' ? (
         <CancelReasons number={ticket.number} onPick={(reason) => finish({ type: 'cancel', orderId: ticket.orderId, reason }, `Order ${ticket.number} cancelled.`)} onKeep={() => setAsking(null)} />
       ) : dish ? (
@@ -169,7 +170,10 @@ function ShelfRow({ order, shelf, now, onAct }: { readonly order: BoardOrder; re
   }
   return (
     <li className="kds-shelf-row">
-      <span className="kds-number">{number}</span>
+      <span className="kds-number">
+        {number}
+        {order.ref ? <span className="kds-ref">{order.ref}</span> : null}
+      </span>
       <span className="kds-where">
         <strong>{where(order)}</strong>
         {order.pickupName ? <span>{order.pickupName}</span> : null}

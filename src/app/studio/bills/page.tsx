@@ -69,6 +69,7 @@ async function BillsContent({ searchParams }: PageProps<'/studio/bills'>) {
                     {time.format(new Date(bill.createdAt))}
                     {bill.methods.length > 0 ? `, ${bill.methods.map((method) => METHOD_NAMES[method]).join(' and ')}` : ''}
                     {bill.refundedPaise > 0 ? `, ${rupees(bill.refundedPaise)} given back` : ''}
+                    {bill.slip ? `, slip ${bill.slip}` : ''}
                   </span>
                 </span>
                 <span className="tabular shrink-0 font-semibold">{rupees(bill.totalPaise)}</span>

@@ -59,6 +59,66 @@
   font-weight: 800;
 }
 
+.bill-huge {
+  align-items: baseline;
+  font-family: var(--font-archivo), sans-serif;
+  font-size: 9mm;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.bill-huge > :last-child {
+  flex: 0 1 auto;
+  font-size: 5mm;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.bill-dish {
+  display: flex;
+  gap: 3mm;
+  margin-top: 1.5mm;
+  font-size: 4.6mm;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.bill-dish > :first-child {
+  min-width: 6mm;
+  flex: none;
+}
+
+.bill-dish > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bill-under {
+  display: block;
+  font-size: 3.8mm;
+  font-weight: 500;
+}
+
+/* As large as the dish: it can be an allergy. */
+.bill-note {
+  margin: 1mm 0 1mm 9mm;
+  padding: 0.8mm 1.5mm;
+  border: 0.4mm solid #111;
+  font-size: 4.6mm;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* What goes to the browser's print window from a page that shows something else (MT-115). */
+.print-only {
+  display: none;
+}
+
+.print-only .bill + .bill {
+  break-before: page;
+}
+
 @media screen {
   .bill {
     width: 22rem;
@@ -78,6 +138,14 @@
 }
 
 @media print {
+  body:has(> .print-only) > :not(.print-only) {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block;
+  }
+
   html,
   body,
   .site {
