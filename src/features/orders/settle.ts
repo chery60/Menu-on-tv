@@ -27,7 +27,7 @@ export const isUnpaid = (order: Pick<Order, 'paidAt' | 'test' | 'state'>): boole
 const sameDish = (a: BillLine, b: BillLine): boolean => a.name === b.name && a.size === b.size && a.paise === b.paise && a.deal?.name === b.deal?.name;
 
 /** The dishes of these orders, the same ones together. No notes: a bill says nothing about the guest. */
-export function billLines(lines: readonly OrderLine[]): readonly BillLine[] {
+export function billLines(lines: readonly (BillLine & Partial<Pick<OrderLine, 'state'>>)[]): readonly BillLine[] {
   return lines
     .filter((line) => line.state !== 'unavailable')
     .map(({ name, size, quantity, paise, deal }): BillLine => ({ name, size, quantity, paise, ...(deal ? { deal: { name: deal.name, menuPaise: deal.menuPaise } } : {}) }))

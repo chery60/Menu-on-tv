@@ -9,13 +9,13 @@ import { logger } from '@/lib/logger';
 import { amendOrder } from './amend';
 import type { CounterMenu, CounterOrder, OrderChange } from './counter-contract';
 import { isKitchenOn, placePriced, timeZoneOf } from './guest';
-import { dealsServed, servedNow } from './guest-view';
 import { announceReady } from './kitchen';
 import { OrderingError } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
 import { dealsOnAir, priceCart } from './pricing';
 import type { Order, PlaceOrderInput } from './schema';
+import { dealsServed, servedNow } from './served';
 
 /** Orders staff take for a guest, and dishes they add to one (MT-111). No guest limit or pause stops them. */
 

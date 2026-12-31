@@ -1,16 +1,14 @@
 import { createHash } from 'node:crypto';
 import type { Restaurant } from '@/features/accounts/schema';
-import { showsAt } from '@/features/menu/dayparts';
-import { isSoldOut, todaysSpecial } from '@/features/menu/edit';
-import type { Menu, MenuCategoryData, MenuItemData } from '@/features/menu/schema';
-import { photoUrl } from '@/features/menu/to-screen';
-import { emojiFor } from '@/features/screen/visitor-menu';
+import { todaysSpecial } from '@/features/menu/edit';
+import type { Menu } from '@/features/menu/schema';
 import type { LocalClock } from '@/lib/local-date';
 import type { Deal } from './deals';
-import type { GuestCategory, GuestDish, GuestMenu, GuestOrder, GuestTable, OrderRefusal } from './contract';
+import type { GuestMenu, GuestOrder, GuestTable, OrderRefusal } from './contract';
 import { capRefusal, waitingFor } from './day';
 import { isAwaitingPayment, refundPaise } from './lifecycle';
 import { isOver, type Order, type OrderService, type PlaceOrderInput } from './schema';
+import { dealsServed, servedNow } from './served';
 import type { Device, Ordering, Place } from './settings';
 
 /** What a guest's phone and a kiosk see: the menu they can order from, and their own order. Pure. */
@@ -57,31 +55,6 @@ export function readService(ordering: Ordering, source: GuestSource, input: Pick
   return table ? { ok: true, service: 'dine-in', table } : { ok: false, refusal: { kind: 'table', message: 'Pick your table again.' } };
 }
 
-function guestDish(item: MenuItemData, today: string, fssai: boolean): GuestDish {
-  return {
-    id: item.id,
-    name: item.name,
-    nameHi: item.nameHi,
-    description: item.description,
-    prices: item.prices.map((price) => ({ size: item.prices.length === 1 ? '' : price.label, paise: price.paise })),
-    diet: item.diet,
-    badges: item.badges,
-    photo: item.photo ? photoUrl(item.photo) : null,
-    emoji: item.emoji || emojiFor(item.name, item.diet),
-    soldOut: isSoldOut(item, today),
-    kcal: fssai ? item.kcal : null,
-    serving: fssai ? item.serving : '',
-    allergens: fssai ? item.allergens : [],
-  };
-}
-
-const guestCategory = (category: MenuCategoryData, today: string, fssai: boolean): GuestCategory => ({
-  id: category.id,
-  name: category.name,
-  nameHi: category.nameHi,
-  dishes: category.items.filter((item) => !item.hidden).map((item) => guestDish(item, today, fssai)),
-});
-
 export const sourceIdOf = (source: GuestSource): string => (source.kind === 'kiosk' ? source.device.id : source.place.id);
 
 /** The kitchen has it and hasn't finished it. */
@@ -102,19 +75,6 @@ export interface GuestMenuParts {
   readonly deals: readonly Deal[];
   readonly clock: LocalClock;
   readonly businessDay: string;
-}
-
-/** What is served at this moment. */
-export const servedNow = (menu: Menu, clock: LocalClock, fssai: boolean): readonly GuestCategory[] =>
-  menu.categories
-    .filter((category) => showsAt(category.daypart ?? null, clock))
-    .map((category) => guestCategory(category, clock.today, fssai))
-    .filter((category) => category.dishes.length > 0);
-
-/** The deals whose every dish is served at this moment. */
-export function dealsServed(deals: readonly Deal[], categories: readonly GuestCategory[]): readonly Deal[] {
-  const served = new Set(categories.flatMap((category) => category.dishes.map((dish) => dish.id)));
-  return deals.filter((deal) => deal.dishes.every((dish) => served.has(dish.itemId)));
 }
 
 /** The same dishes, prices and sold-out marks as the TV shows at this moment, in paise. */
