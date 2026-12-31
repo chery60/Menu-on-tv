@@ -91,6 +91,7 @@ At a glance the owner can tell:
 
 **States.**
 - *Not saved* (storage full or blocked): the order and the payment stay as typed, and the message under the button begins "This order isn't saved."
+- *Full before a payment with internet starts* (accepted by HQ, 2026-12-31): there is no room even to note that payment. If its answer is then lost and someone closes the page, past "Recording. Keep this page open." and the browser's own question, this device forgets it. When we have the payment, it is in Bills. When we don't, the order is offered again and the guest could be asked twice. It takes a browser filled to the last byte, so there is no warning ahead of it. If a shop ever meets it, keep a little room aside for the note.
 - *No menu on this device:* it says so, and to open Orders once with internet. Nothing pretends to work.
 - *Sent:* "Paid. Slip KTP-2 is now bill 11."
 - *Cancelled:* "Order KTP-1 is cancelled. Tell the kitchen to stop."
