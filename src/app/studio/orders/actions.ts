@@ -277,5 +277,5 @@ export async function setStaffDiscountsAction(allowed: boolean): Promise<ActionS
 
 export async function saveUpiAction(upi: Upi | null): Promise<ActionState> {
   if (upi !== null && anyoneCanSignIn()) return guarded(OWNER_ONLY, 'orders.upi_failed', async () => failed(UPI_LOCKED));
-  return changeSetup('orders.upi_failed', upiSchema.nullable(), upi, (ordering, saved) => ({ ...ordering, upi: saved }), upi === null ? 'Removed. Guests pay at the counter.' : 'Saved. Scan the QR code to check whose account it is.');
+  return changeSetup('orders.upi_failed', upiSchema.nullable(), upi, (ordering, saved) => ({ ...ordering, upi: saved && { ...ordering.upi, ...saved } }), upi === null ? 'Removed. Guests pay at the counter.' : 'Saved. Scan the QR code to check whose account it is.');
 }
