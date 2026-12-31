@@ -43,9 +43,8 @@ function Steps({ people, you, pickOwn, makeCounter, onDone, onClose }: SetUpCoun
   const others = people.filter(({ userId }) => userId !== you);
   if (!hasOwn) {
     return (
-      <Sheet title="First, your own PIN" onClose={onClose}>
-        <p className="mb-4 text-night-soft">You open the counter with it too, if nobody else can.</p>
-        <div className="-mx-5 -mb-6 bg-night px-5 pt-5 pb-6 text-page">
+      <Sheet key="pin" title="First, your own PIN" onClose={onClose}>
+        <div className="-mx-5 -mt-4 -mb-6 bg-night px-5 pt-5 pb-6 text-page">
           <PickPin
             onPick={async (pin) => {
               const why = await pickOwn(pin);
@@ -58,7 +57,7 @@ function Steps({ people, you, pickOwn, makeCounter, onDone, onClose }: SetUpCoun
     );
   }
   return (
-    <Sheet title="Use this device as the counter" held={pending} onClose={onClose}>
+    <Sheet key="ready" title="Use this device as the counter" held={pending} onClose={onClose}>
       <p className="font-semibold">This signs you out here.</p>
       <p className="mt-1 text-night-soft">With your PIN you can do a manager’s work on it. For TVs, people and setup, use your own phone.</p>
       <h3 className="mt-5 font-semibold">Who can use it</h3>

@@ -58,7 +58,7 @@ describe('Who’s here?', () => {
     show(async () => ({ status: 'pick-own' }), onPickOwn);
     tap(/^Ravi/);
     ['4', '0', '7', '2'].forEach(tap);
-    expect(await screen.findByText(/^Pick your own PIN/)).toBeTruthy();
+    expect(await screen.findByText(/^Pick four digits/)).toBeTruthy();
     ['1', '2', '3', '4'].forEach(tap);
     expect(screen.getByText('Type it once more.')).toBeTruthy();
     ['1', '2', '3', '5'].forEach(tap);

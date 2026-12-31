@@ -24,7 +24,7 @@ export function PickPin({ onPick }: { readonly onPick: (pin: string) => Promise<
   return (
     <>
       <p role="status" className="mb-3 text-lg font-semibold">
-        {first === null ? 'Pick your own PIN: four digits only you know.' : 'Type it once more.'}
+        {first === null ? 'Pick four digits only you know.' : 'Type it once more.'}
       </p>
       <PinPad label={first === null ? 'Your own PIN' : 'Your own PIN, once more'} says={says} pending={pending} onPin={(pin) => void typed(pin)} />
     </>

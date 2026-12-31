@@ -9,9 +9,9 @@ import type { NameTag, PinAnswer } from './who-here';
 
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
-const net = vi.hoisted(() => ({ isOn: true, goTo: vi.fn() }));
-vi.mock('@/features/orders/offline', () => ({ readDraft: () => ({ cart: [{}] }), useInternet: () => net.isOn }));
-vi.mock('@/features/orders/components/offline/carry-on', () => ({ useWork: () => null, goTo: net.goTo }));
+const net = vi.hoisted(() => ({ isOn: true, canSell: true, goTo: vi.fn() }));
+vi.mock('@/features/orders/offline', () => ({ readDraft: () => ({ cart: [{}] }) }));
+vi.mock('@/features/orders/components/offline/carry-on', () => ({ useWork: () => null, useCut: () => ({ isCut: !net.isOn, canCarryOn: net.isOn ? null : net.canSell }), goTo: net.goTo }));
 
 const people: readonly NameTag[] = [
   { userId: 'a', name: 'Ravi', job: 'cashier', hasPin: true },
@@ -52,6 +52,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   net.isOn = true;
+  net.canSell = true;
   setLocked(false);
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -136,5 +137,16 @@ describe('the lock on a shared counter', () => {
     // The page under it was made for Ravi, so it stays covered until it has gone.
     expect(locked()).toBe(true);
     expect(actions.enter).not.toHaveBeenCalled();
+  });
+
+  it('lets only the person who was in go on in a cut, on a device that can’t sell without internet', () => {
+    net.isOn = false;
+    net.canSell = false;
+    render(createElement(Page));
+    tap(/^Switch person/);
+    expect(screen.getByText(/can’t sell without it yet/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: /^Farhan/ }) as HTMLButtonElement).disabled).toBe(true);
+    tap(/^Ravi/);
+    expect(locked()).toBe(false);
   });
 });

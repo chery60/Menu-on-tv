@@ -2,8 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
-import { goTo, useWork } from '@/features/orders/components/offline/carry-on';
-import { readDraft, useInternet } from '@/features/orders/offline';
+import { goTo, useCut, useWork } from '@/features/orders/components/offline/carry-on';
+import { readDraft } from '@/features/orders/offline';
 import { setLocked, useLocked } from './locked';
 import { SwitchCell } from './switch-cell';
 import { WhoHere, type NameTag, type PinAnswer } from './who-here';
@@ -43,10 +43,9 @@ const isHeld = (): boolean => document.querySelector('dialog[data-held]') !== nu
  */
 export function CounterLock({ restaurant, people, here, actions }: CounterLockProps) {
   const router = useRouter();
-  const isCut = useInternet() === false;
+  const { isCut, canCarryOn } = useCut();
   const place = useWork()?.place ?? null;
   const isLocked = useLocked() || here === null;
-  const [orderKept, setOrderKept] = useState(false);
   const [isReading, read] = useTransition();
   const lock = useRef<HTMLDialogElement>(null);
   const lastTap = useRef(0);
@@ -56,7 +55,6 @@ export function CounterLock({ restaurant, people, here, actions }: CounterLockPr
 
   const { leave } = actions;
   const cover = useCallback((): void => {
-    setOrderKept(isOrderKept());
     setLocked(true);
     void leave().catch(() => undefined);
   }, [leave]);
@@ -138,21 +136,25 @@ export function CounterLock({ restaurant, people, here, actions }: CounterLockPr
           <WhoHere
             restaurant={restaurant}
             people={people}
-            orderKept={orderKept}
+            orderKept={isOrderKept()}
             onPin={async (userId, pin) => {
               const answer = await actions.enter(userId, pin);
               if (answer.status === 'in') goIn(userId);
               return answer;
             }}
-            onName={
+            cut={
               isCut
-                ? (userId) => {
-                    actions.pickByName(userId);
-                    // The page can't be read again for someone else, and the one for selling needs nothing from us.
-                    if (userId === here?.userId) goIn(userId);
-                    else goTo(place);
+                ? {
+                    // Without the page for selling, the only one on this device is the one that was made for the first person.
+                    only: canCarryOn ? null : (here?.userId ?? ''),
+                    onName: (userId) => {
+                      actions.pickByName(userId);
+                      // The page can't be read again for someone else, and the one for selling needs nothing from us.
+                      if (userId === here?.userId) goIn(userId);
+                      else goTo(place);
+                    },
                   }
-                : undefined
+                : null
             }
             onPickOwn={async (userId, pin) => {
               const why = await actions.pickOwn(userId, pin);

@@ -12,7 +12,7 @@ export function RupeeBox({ id, value, onChange, describedBy, autoFocus = false }
       <span aria-hidden="true" className="absolute inset-y-0 left-4 grid place-items-center font-display text-[1.8rem]">
         ₹
       </span>
-      <input id={id} value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" maxLength={10} autoComplete="off" autoFocus={autoFocus} aria-describedby={describedBy} className={`${fieldBox} tabular h-18! w-full pl-12! font-display text-[2rem]!`} />
+      <input id={id} value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" maxLength={10} autoComplete="off" autoFocus={autoFocus} data-autofocus={autoFocus || undefined} aria-describedby={describedBy} className={`${fieldBox} tabular h-18! w-full pl-12! font-display text-[2rem]!`} />
     </div>
   );
 }

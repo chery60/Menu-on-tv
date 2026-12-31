@@ -85,6 +85,15 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **One question a screen** (`/studio/stock/add`): the question is the headline, common answers are 56px cells two across, and each answer is saved when it is given. Dishes with the ingredient in their name come first. The bar at the foot asks "How much in one?" for every ticked dish at once and checks it in words ("1.2 kg makes about 12."), and recipes start on the small unit, g or ml. More than 5 kg or 5 litres in one dish asks "Did you mean 120 ml in one?" and Save waits for the answer; the big amount can stay, for a catering tray.
 - **The low stock card** (`low-stock-card.tsx`) is on Today only while something is at its mark. Its button is outlined, because New order is Today's chilli button, and after a tap the same place says what happened, with Undo.
 
+## People and the shared counter (MT-118)
+
+- **Name tags by the till** (`src/features/accounts/components/who-here.tsx`): "Who's here?" is night, so a glance across the counter says nobody is in. Names are paper tags in the order people were added, always, because a hand learns the place. The pad has its own keys, 68px high, and the fourth digit sends. It fits a 360 by 640 phone and a 1024 by 600 tablet without scrolling.
+- **Switch takes Sign out's place** in the top bar on a counter, the person's name over it, and stays in the "No internet." row. The page stays under the lock, so a half-taken order is still there.
+- **A job is a sentence, never a grid:** "Takes orders and payments. Can't give money back or change prices." Tabs someone can't use aren't there; four share the phone's bar equally (`owner-tabs.tsx`).
+- **Count first, then the difference** (`src/features/shifts/components`): "₹50 short." is ink, the same as "It matches.", with the sum laid out like a bill. The page for counting has no way to be told what should be there. A kind word is for ₹100 or less.
+- **Who did it is quiet** (`who-did-it.tsx`): under or beside the bill in small ink, never in the rows a printer or a guest gets.
+- **What the keyboard reaches is never under a bar.** Every owner page has `data-owner`, and the page scrolls clear of the top bar and the tabs (`globals.css`).
+
 ## Kitchen display
 
 `/k/<link>` (`src/features/orders/components/kitchen`, `kitchen.css`). A cook with wet hands glances from two metres and knows what to make next.

@@ -111,9 +111,13 @@ Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of e
 - **It covers everything,** open sheets too, so it is a modal that Esc doesn't close. The page stays as it was under it. If the same person comes back they are where they were. For someone else the page is read again before it shows, so nobody sees another person's totals. It never locks while a payment is being recorded.
 - **A half-taken order** is kept in the browser already. The screen says so: "An order is half taken. It's kept." Someone who can't take orders gets "You can't open this", and the order waits for the next person who can.
 
-**Switch** (`switch-cell.tsx`) takes Sign out's place in the top bar on a counter: the person's name over "Switch", one cell, the bar's full height. It is there on every page and stays when the page scrolls. In a cut the bar's "No internet." row keeps it, next to "Keep selling". Then a name is enough: "No internet, so no PIN. The record says you were picked."
+**Switch** (`switch-cell.tsx`) takes Sign out's place in the top bar on a counter: the person's name over "Switch", one cell, the bar's full height. It is there on every page and stays when the page scrolls. In a cut the bar's "No internet." row keeps it, next to "Keep selling". Then a name is enough: "No internet, so no PIN. The record says you were picked." On a device that can't sell without internet yet, only the person who was in can go on, because the page under the lock was made for them.
 
-**Setting up the counter** asks for the owner's own PIN first, so the device never locks with nobody able to open it, and lists who still needs one.
+**The lock** (`counter-lock.tsx`, `locked.ts`) is a modal over the page, so Esc, Tab, Back and an open sheet don't get past it. The same person finds everything as they left it. For someone else, open sheets close and the page is read again before it shows; until then the pad says "You're in. Opening the page." It never locks by itself while a payment is on its way. While nobody is in, the server has to say so too (`here` is null), or a reload would open the page.
+
+**Your own first PIN** (`pick-pin.tsx`) is on the same pad: "Pick four digits only you know.", then "Type it once more." A refusal is a sentence: "1234 is too easy to guess."
+
+**Setting up the counter** (`set-up-counter.tsx`, in Orders setup) asks for the owner's own PIN first, so the device never locks with nobody able to open it, and lists who still needs one.
 
 **Tabs** someone can't use aren't there. Cashier and kitchen have Today, Orders, Stock and Restaurant: Stock takes Menu's place, since they record stock and can't edit the menu, and is there under the same rule as the link beside Menu's title. Its link back goes too. Four tabs share the phone's bar equally.
 
@@ -131,13 +135,20 @@ Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of e
 
 **A page someone can't open** (`cant-open.tsx`) keeps the tabs and says one sentence, "Only an owner can open Sales.", with "Go to Orders". Pages a manager can open say "Ask a manager or an owner.", and on a counter also have "Switch". An owner who came in by PIN reads: "Sales opens on your own phone, where you sign in with your number."
 
+**During a shift** (`start-shift.tsx`, `open-shift.tsx`, `cash-sheet.tsx`), from Bills
+- **Start:** "How much cash is in the drawer?" with "₹500, it's still there" as one tap. If cash was taken since the last shift the page says so, not how much, and the one tap goes: it has to be counted.
+- **Open:** "Put cash in" and "Take cash out", side by side, then what went in and out. The usual reasons are one tap each. Sales still on the device are said here, before anyone counts, in place of "End the shift".
+- **Someone else's shift, counted but not ended:** they see what was counted and say what stays. Nothing of the difference.
+
+**Every shift** (`shift-list.tsx`, `shift-view.tsx`), for owners and managers: a row a day with the difference in ink, then one shift as the cashier saw it, with every count, their own words for why, cash by person, and each discount, refund and cancellation with a name.
+
 **Ending a shift** (`shifts/components/`), from Bills
 1. **Count first.** One question, one large field: "Count the cash in the drawer." Under it: "All of it, with the ₹500 it started with. After you count, we show what was recorded." The button repeats the number: "I counted ₹4,270". Nothing on this page, or during the shift, shows a cashier how much cash was taken, and the component has no way to be told.
 2. **Then the result,** in ink, the same for short, extra and right: "₹50 short.", "₹30 extra.", "It matches." The sentence says both numbers, then the sum is written out like a bill, so the cashier can check it. No red, no warning mark, no "error". "Small differences happen on a busy day." is there for ₹100 or less, short or extra; above that nothing is said. "Count again" is there once and says both counts are kept.
 3. **What stays:** "How much stays in the drawer?", with "₹500, as at the start" as one tap. The line under it says what to take out. "End the shift" is the chilli button.
 - **"Do you know why?"** is an optional line, only when it doesn't match, so the cashier's side is on the record beside the number. HQ said yes on 1 January 2027: up to 120 characters, kept with the count it was typed under, never in a log.
 
-**Who did it** (`billing/who-did-it.tsx`) is under the bill on a phone and beside it on a computer: "Took ₹305 in cash. Ravi, 4:12 pm". Small, no colour, no pictures. It is in the part that never prints, and separate from the rows the printer gets. Only owners and managers have it; for the rest it isn't sent. Someone who left before they had a name reads "Someone who has left".
+**Who did it** (`billing/who-did-it.tsx`) is under the bill on a phone and beside it on a computer: "Took ₹305, cash. Ravi, 4:12 pm". Small, no colour, no pictures. It is in the part that never prints, and separate from the rows the printer gets. Only owners and managers have it; for the rest it isn't sent. An order's sheet ends with the same list, and Past orders has it as one small line, without what nobody recorded. Someone who left before they had a name reads "Someone who has left".
 
 **Keyboard and screen readers:** the pad says how many digits are in, never which. Focus goes to the pad after a name, and back to the page's title after switching. Messages are announced. Every target is 44px or more, and those on "Who's here?" 56px.
 

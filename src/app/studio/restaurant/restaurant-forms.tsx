@@ -174,7 +174,7 @@ export function NamePerson({ id, name, contact, letters }: { readonly id: string
             <label htmlFor="new-name" className={label}>
               Name
             </label>
-            <input id="new-name" name="name" required maxLength={letters} defaultValue={name ?? ''} autoComplete="off" autoFocus className={field} />
+            <input id="new-name" name="name" required maxLength={letters} defaultValue={name ?? ''} autoComplete="off" data-autofocus className={field} />
             <p className={hint}>Bills and orders say it, only to owners. Old bills keep the name from that day.</p>
             <div className={sheetFooter}>
               <button ref={save} type="submit" className={`${primary} w-full`} disabled={pending}>
