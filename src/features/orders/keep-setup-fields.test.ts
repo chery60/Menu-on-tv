@@ -34,6 +34,7 @@ const fileFromLater = {
         { id: 'd2', kind: 'kiosk', name: 'Door', stationIds: null, tokenHash: hashSecret('other'), createdAt: NOW.toISOString(), extra: 'x@door' },
       ],
       bill: { address: 'MG Road', phone: '', footer: '', extra: 'x@bill' },
+      upi: { id: 'chaipoint@okaxis', name: 'Chai Point', extra: 'x@upi' },
     },
     r2: { ...newOrdering(mint), extra: 'x@other-restaurant' },
   },
@@ -76,6 +77,7 @@ describe.each(STORES)('Orders setup fields this version doesn’t know, on %s', 
       stations: [{ extra: 'x@kitchen' }, { name: 'Cold bar', extra: 'x@bar' }],
       devices: [{ name: 'Hot pass', extra: 'x@pass' }, { extra: 'x@door' }, { name: 'Second' }],
       bill: { address: 'MG Road', extra: 'x@bill' },
+      upi: { id: 'chaipoint@okaxis', extra: 'x@upi' },
     });
   });
 
@@ -92,6 +94,14 @@ describe.each(STORES)('Orders setup fields this version doesn’t know, on %s', 
     const { saveBillDetailsAction } = await import('@/app/studio/orders/actions');
     expect(await saveBillDetailsAction({ address: 'Church Street', phone: '', footer: 'Thank you' })).toMatchObject({ status: 'ok' });
     expect((await stored()).restaurants.r1.bill).toEqual({ address: 'Church Street', phone: '', footer: 'Thank you', extra: 'x@bill' });
+  });
+
+  it('stay on the UPI ID when an owner changes it, and go with it when they take it off', async () => {
+    const { saveUpiAction } = await import('@/app/studio/orders/actions');
+    expect(await saveUpiAction({ id: 'new@okaxis', name: 'Chai' })).toMatchObject({ status: 'ok' });
+    expect((await stored()).restaurants.r1.upi).toEqual({ id: 'new@okaxis', name: 'Chai', extra: 'x@upi' });
+    expect(await saveUpiAction(null)).toMatchObject({ status: 'ok' });
+    expect((await stored()).restaurants.r1.upi).toBeNull();
   });
 
   it('never leave storage: nothing the rest of the app is given has them', async () => {
