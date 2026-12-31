@@ -1,6 +1,6 @@
 # Move an order to another table
 
-Status: draft
+Status: approved
 Tracker: MT-103 (the rest of it; a table's rounds and its one bill are in [MT-111](mt-111-counter-and-bills.md))
 Surface: owner app, guest's phone, kitchen display
 
