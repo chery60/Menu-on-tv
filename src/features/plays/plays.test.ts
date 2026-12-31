@@ -198,7 +198,7 @@ describe.each(STORES)('what TVs played, in %s', (store) => {
   });
 
   it('come as a file for a spreadsheet: 30 days, a row for each TV, hour and slide, and no formula runs', async () => {
-    const promo = await getPromosRepository().create(cafe.id, { ...COMBO, headline: '=1+1' }, new Date());
+    const promo = await getPromosRepository().create(cafe.id, { ...COMBO, headline: '  =1+1' }, new Date());
     const label = `promo:promo-${promo.id}`;
     await send([hour('2027-01-01T12:00', { [label]: [3, 21] }), hour('2027-01-01T12:00', { [label]: [4, 28] }, 'b')]);
     const stored = { restaurantId: cafe.id, screenId, linkId, linkMadeAt: new Date().toISOString(), run: run('c'), slides: { 'menu:0': [1, 18] as [number, number] } };
@@ -209,7 +209,7 @@ describe.each(STORES)('what TVs played, in %s', (store) => {
     expect(await rows()).toEqual([
       'Day,Hour,TV,Slide type,Slide,Plays,Seconds on screen',
       '2026-12-03,2026-12-03 04:00,"Counter TV",Menu,"Menu page 1",1,18',
-      '2027-01-01,2027-01-01 12:00,"Counter TV",Promo,"\'=1+1",7,49',
+      '2027-01-01,2027-01-01 12:00,"Counter TV",Promo,"\'  =1+1",7,49',
     ]);
   });
 
