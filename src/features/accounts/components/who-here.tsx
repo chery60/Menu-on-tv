@@ -2,19 +2,12 @@
 
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { JOB_NAMES, type Job } from './jobs';
+import { STOP_HERE_PATH, type NameTag, type PinAnswer } from '@/features/counter/contract';
+import { JOB_NAMES } from './jobs';
 import { PickPin } from './pick-pin';
 import { PinPad } from './pin-pad';
 
-export interface NameTag {
-  readonly userId: string;
-  readonly name: string;
-  readonly job: Job;
-  readonly hasPin: boolean;
-}
-
-/** What came of four digits. `in` closes the screen. `pick-own`: it was the first PIN an owner gave them. */
-export type PinAnswer = { readonly status: 'in' | 'pick-own' } | { readonly status: 'wrong'; readonly oneLeft: boolean } | { readonly status: 'locked' | 'device-locked'; readonly until: string };
+const NEXT = '&next=/studio/orders';
 
 interface WhoHereProps {
   readonly restaurant: string;
@@ -25,8 +18,8 @@ interface WhoHereProps {
   /** An order was being taken on this device. */
   readonly orderKept: boolean;
   readonly onPin: (userId: string, pin: string) => Promise<PinAnswer>;
-  /** Set in a cut: nobody can check a PIN, so a name is enough (MT-118). `only`: this device can't sell without internet, so just this person can go on, with the page they had. */
-  readonly cut?: { readonly only: string | null; readonly onName: (userId: string) => void } | null;
+  /** Set in a cut: nobody can check a PIN, so a name is enough (MT-118). `only`: this device can't sell without internet, so just this person can go on, with the page they had. `onName` answers why it couldn't note them, or null. */
+  readonly cut?: { readonly only: string | null; readonly onName: (userId: string) => string | null } | null;
   /** Their own PIN, typed twice. Null when it was taken; otherwise why not, in words. */
   readonly onPickOwn: (userId: string, pin: string) => Promise<string | null>;
 }
@@ -48,6 +41,7 @@ export function WhoHere({ restaurant, people, orderKept, isOpening = false, onPi
   const [userId, setUserId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [answered, setAnswered] = useState<Answered>(null);
+  const [notNoted, setNotNoted] = useState<string | null>(null);
   // A cut that starts while a pad is open closes it: nobody would answer.
   const person = cut ? null : (people.find((one) => one.userId === userId) ?? null);
   const mine = answered?.userId === userId ? answered : null;
@@ -88,7 +82,7 @@ export function WhoHere({ restaurant, people, orderKept, isOpening = false, onPi
         </h1>
         <p id="who-says" role="status" className="mt-2 mb-4 min-h-6 text-page/80">
           {orderKept ? 'An order is half taken. It’s kept. ' : ''}
-          {cut ? (cut.only === null ? 'No internet, so no PIN. The record says you were picked.' : 'No internet, and this device can’t sell without it yet. Wait for it to come back.') : isOpening && !person ? 'Opening the page.' : orderKept ? '' : 'Tap your name.'}
+          {cut && notNoted ? notNoted : cut ? (cut.only === null ? 'No internet, so no PIN. The record says you were picked.' : 'No internet, and this device can’t sell without it yet. Wait for it to come back.') : isOpening && !person ? 'Opening the page.' : orderKept ? '' : 'Tap your name.'}
         </p>
         <ul ref={tags} className="grid grid-cols-2 gap-2 lg:grid-cols-3">
           {people.map(({ userId: id, name, job, hasPin }) => (
@@ -98,7 +92,7 @@ export function WhoHere({ restaurant, people, orderKept, isOpening = false, onPi
                 data-person={id}
                 disabled={!canPick(id, hasPin)}
                 aria-pressed={id === userId}
-                onClick={() => (cut ? cut.onName(id) : pick(id))}
+                onClick={() => (cut ? setNotNoted(cut.onName(id)) : pick(id))}
                 className={`flex min-h-[4.75rem] w-full flex-col items-start justify-center gap-1 border-2 px-3 py-2 text-left touch-manipulation xl:min-h-24 xl:px-4 ${canPick(id, hasPin) ? (id === userId ? 'border-chilli bg-chilli text-night' : 'border-page bg-page text-night hover:bg-telly-soft') : 'border-page/40 text-page/80'}`}
               >
                 <span className="max-w-full font-display text-[1.05rem] leading-[1.25] break-words sm:text-[1.2rem] xl:text-[1.4rem]">{name}</span>
@@ -107,6 +101,14 @@ export function WhoHere({ restaurant, people, orderKept, isOpening = false, onPi
             </li>
           ))}
         </ul>
+        {/* It asks the server and sends a code, so it leads nowhere in a cut. */}
+        {cut ? (
+          <p className="mt-5 text-sm text-page/80">To stop using this as the counter, wait for the internet.</p>
+        ) : (
+          <a href={`${STOP_HERE_PATH}${NEXT}`} className="mt-3 inline-flex min-h-11 items-center text-sm text-page/80 underline decoration-1 underline-offset-4 hover:text-page">
+            Stop using this as the counter
+          </a>
+        )}
       </section>
 
       <section aria-label="PIN" className={`${person ? '' : 'max-md:hidden'} md:sticky md:top-8`}>

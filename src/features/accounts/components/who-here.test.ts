@@ -2,7 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WhoHere, type NameTag, type PinAnswer } from './who-here';
+import type { NameTag, PinAnswer } from '@/features/counter/contract';
+import { WhoHere } from './who-here';
 
 const people: readonly NameTag[] = [
   { userId: 'a', name: 'Ravi', job: 'cashier', hasPin: true },

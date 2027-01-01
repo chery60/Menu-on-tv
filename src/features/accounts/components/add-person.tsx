@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Busy, Feedback, field, hint, label, primary, quiet, type Notice } from '@/components/owner/ui';
 import { sheetFooter } from '@/features/menu/components/sheet';
+import { PERSON_NAME_LETTERS } from '../schema';
 import { JobCards } from './job-cards';
 import { NEW_JOBS, type Job } from './jobs';
 
@@ -40,7 +41,7 @@ export function AddPersonForm({ onAdd, pending = false, state = { status: 'idle'
         <label htmlFor="new-name" className={label}>
           Their name
         </label>
-        <input id="new-name" data-autofocus value={name} onChange={(event) => setName(event.target.value)} maxLength={30} autoComplete="off" className={field} />
+        <input id="new-name" data-autofocus value={name} onChange={(event) => setName(event.target.value)} maxLength={PERSON_NAME_LETTERS} autoComplete="off" className={field} />
         <p className={hint}>As you call them. Guests never see it.</p>
       </div>
       <JobCards jobs={NEW_JOBS} value={job} onPick={setJob} />

@@ -2,20 +2,23 @@ import Link from 'next/link';
 import { card, heading, quiet } from '@/components/owner/ui';
 
 interface CantOpenProps {
-  /** The page, as its title names it: "Sales". */
+  /** As it reads in a sentence: "Sales". */
   readonly page: string;
-  readonly opens: 'owner' | 'manager';
+  readonly opens: 'owner' | 'manager' | 'counter';
   /** An owner who came in with a PIN has a manager's rights on the counter. */
   readonly isOwnerByPin?: boolean;
 }
 
+const SAYS = {
+  owner: ['Only an owner can open', 'If you need something from it, ask them.'],
+  manager: ['Only a manager or an owner can open', 'If you need something from it, ask them.'],
+  counter: ['Only people who take orders and payments can open', 'If you need something from it, ask one of them.'],
+} as const;
+
 /** A page someone can't open: who can, and where to go instead (MT-118). Nothing went wrong, so nothing looks like it. */
 export function CantOpen({ page, opens, isOwnerByPin = false }: CantOpenProps) {
-  const [title, next] = isOwnerByPin
-    ? [`${page} opens on your own phone.`, 'Sign in there with your number. On the counter, a PIN is enough for the day’s work only.']
-    : opens === 'owner'
-      ? [`Only an owner can open ${page}.`, 'If you need something from it, ask them.']
-      : [`Only a manager or an owner can open ${page}.`, 'If you need something from it, ask them.'];
+  const [who, ask] = SAYS[opens];
+  const [title, next] = isOwnerByPin ? [`You can’t open ${page} with a PIN.`, 'Open it on your own phone, where you sign in with your number or email.'] : [`${who} ${page}.`, ask];
   return (
     <section className={`${card} max-w-xl`}>
       <h1 className={heading}>{title}</h1>

@@ -40,5 +40,13 @@ function set(next: Counter | null): void {
 
 export const lockCounter = (): void => set({ ...read(), isLocked: true });
 export const enterCounter = (userId: string): void => set({ isLocked: false, entered: userId });
+/** Someone was let in, on a page that loads afresh. This one stays covered until it has gone. */
+export function openNextPage(): void {
+  try {
+    window.sessionStorage.removeItem(KEY);
+  } catch {
+    // Blocked storage: then it wasn't noted either.
+  }
+}
 export const forgetCounter = (): void => set(null);
 export const useCounterState = (): Counter => useSyncExternalStore(follow, read, () => START);

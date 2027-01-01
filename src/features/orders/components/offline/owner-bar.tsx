@@ -74,7 +74,7 @@ function Row({ banner, untold, onChecked }: { readonly banner: Exclude<Banner, {
  * way on, in place of links that lead nowhere: the page below never moves. Anything else gets a row under it, but not
  * while someone is taking an order.
  */
-export function OwnerBar({ person, children }: { /** Who is in on a shared counter. It holds the lock, so it stays where it is when the internet goes. */ readonly person?: ReactNode; readonly children: ReactNode }) {
+export function OwnerBar({ corner, children }: { /** Sign out, or who is in on a shared counter. It holds the lock, so it stays where it is when the internet goes. */ readonly corner: ReactNode; readonly children: ReactNode }) {
   const online = useInternet();
   const sales = useSales();
   const sending = useSending();
@@ -106,7 +106,7 @@ export function OwnerBar({ person, children }: { /** Who is in on a shared count
             </div>
           ) : null}
         </div>
-        {person ? <div className="flex shrink-0">{person}</div> : null}
+        <div className="flex shrink-0">{corner}</div>
       </div>
       <div role="status">{banner && banner.kind !== 'cut' && !work ? <Row banner={banner} untold={untoldOf(sales.all)} onChecked={checked} /> : isChecked ? <span className="sr-only">Checked.</span> : null}</div>
     </>

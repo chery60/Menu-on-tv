@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
-import { may } from '@/features/accounts/permissions';
-import { requireRestaurant, type RestaurantAccess } from '@/features/accounts/session';
-import { Blocks, OwnersOnly, PageTop } from '@/features/orders/components/sales/page-parts';
+import { requirePermission, type RestaurantAccess } from '@/features/accounts/session';
+import { Blocks, PageTop } from '@/features/orders/components/sales/page-parts';
 import { TryAgain } from '@/features/orders/components/sales/try-again';
 import { PlaysView } from '@/features/plays/components/plays-view';
 import type { PlaysReport } from '@/features/plays/plays-contract';
@@ -40,8 +39,7 @@ async function load(access: RestaurantAccess): Promise<Loaded | null> {
 }
 
 async function PlaysContent() {
-  const access = await requireRestaurant('/studio/tvs/plays');
-  if (!may(access.role, 'tvs.plays')) return <OwnersOnly says="Only an owner can see what the TVs played." next={{ href: UP.href, name: 'See the TVs' }} />;
+  const access = await requirePermission('/studio/tvs/plays', 'tvs.plays');
   const loaded = await load(access);
   return (
     <div className="space-y-6 sm:space-y-8">

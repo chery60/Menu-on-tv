@@ -3,21 +3,21 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createElement, Fragment, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sheet } from '@/features/menu/components/sheet';
-import { CounterLock, LOCK_AFTER_MS } from './counter-lock';
+import { LOCK_AFTER_MS, type NameTag, type PinAnswer } from '@/features/counter/contract';
+import { CounterLock } from './counter-lock';
 import { enterCounter, forgetCounter } from './locked';
-import type { NameTag, PinAnswer } from './who-here';
 
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
-const net = vi.hoisted(() => ({ isOn: true, canSell: true, goTo: vi.fn() }));
-vi.mock('@/features/orders/offline', () => ({ readDraft: () => ({ cart: [{}] }) }));
+const net = vi.hoisted(() => ({ isOn: true, canSell: true, picked: false, goTo: vi.fn() }));
+vi.mock('@/features/orders/offline', () => ({ readDraft: () => ({ cart: [{}] }), useSnapshot: () => (net.picked ? { pickedAfter: ['a'] } : null) }));
 vi.mock('@/features/orders/components/offline/carry-on', () => ({ useWork: () => null, useCut: () => ({ isCut: !net.isOn, canCarryOn: net.isOn ? null : net.canSell }), goTo: net.goTo }));
 
 const people: readonly NameTag[] = [
   { userId: 'a', name: 'Ravi', job: 'cashier', hasPin: true },
   { userId: 'b', name: 'Farhan', job: 'manager', hasPin: true },
 ];
-const actions = { leave: vi.fn(async () => undefined), enter: vi.fn(async (): Promise<PinAnswer> => ({ status: 'in' })), pickOwn: vi.fn(async () => null), pickByName: vi.fn() };
+const actions = { leave: vi.fn(async () => undefined), enter: vi.fn(async (): Promise<PinAnswer> => ({ status: 'in' })), pickOwn: vi.fn(async () => null), pickByName: vi.fn(), tapped: vi.fn() };
 
 /** A page with something half typed, and a sheet that can be open over it. */
 function Page({ sheet = false, held = false, here = people[0] }: { readonly sheet?: boolean; readonly held?: boolean; /** Who the server made it for. */ readonly here?: NameTag | null }) {
@@ -55,6 +55,7 @@ afterEach(() => {
   cleanup();
   net.isOn = true;
   net.canSell = true;
+  net.picked = false;
   forgetCounter();
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -133,6 +134,7 @@ describe('the lock on a shared counter', () => {
     act(() => vi.advanceTimersByTime(LOCK_AFTER_MS - 60_000));
     fireEvent.pointerDown(document.body);
     act(() => vi.advanceTimersByTime(LOCK_AFTER_MS - 60_000));
+    expect(actions.tapped).toHaveBeenCalledOnce();
     expect(locked()).toBe(false);
     act(() => vi.advanceTimersByTime(80_000));
     expect(locked()).toBe(true);
@@ -162,6 +164,41 @@ describe('the lock on a shared counter', () => {
     // The page under it was made for Ravi, so it stays covered until it has gone.
     expect(locked()).toBe(true);
     expect(actions.enter).not.toHaveBeenCalled();
+  });
+
+  it('asks for a PIN again once the internet is back, from someone who was picked by name', () => {
+    net.isOn = false;
+    const { rerender } = render(createElement(Page));
+    tap(/^Switch person/);
+    tap(/^Ravi/);
+    net.picked = true;
+    rerender(createElement(Page));
+    expect(locked()).toBe(false);
+    net.isOn = true;
+    rerender(createElement(Page));
+    expect(locked()).toBe(true);
+  });
+
+  it('says so when it can’t note who was picked, and lets nobody in', () => {
+    net.isOn = false;
+    render(createElement(Page));
+    tap(/^Switch person/);
+    actions.pickByName.mockImplementationOnce(() => {
+      throw new Error('full');
+    });
+    tap(/^Farhan/);
+    expect(screen.getByText(/storage is full or blocked/)).toBeTruthy();
+    expect(net.goTo).not.toHaveBeenCalled();
+    expect(locked()).toBe(true);
+  });
+
+  it('has the way out for an owner, but not in a cut, when no code can come', () => {
+    const { rerender } = render(createElement(Page));
+    tap(/^Switch person/);
+    expect(screen.getByRole('link', { name: 'Stop using this as the counter' }).getAttribute('href')).toBe('/sign-in?counter=stop&next=/studio/orders');
+    net.isOn = false;
+    rerender(createElement(Page));
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it('lets only the person who was in go on in a cut, on a device that can’t sell without internet', () => {

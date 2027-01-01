@@ -72,8 +72,8 @@ export async function requireRestaurant(nextPath: string): Promise<RestaurantAcc
   return access;
 }
 
-/** The same for a page not everyone may open: someone who may not goes to `elsewhere`. */
-export async function requirePermission(nextPath: string, permission: Permission, elsewhere = '/studio/orders'): Promise<RestaurantAccess> {
+/** The same for a page not everyone may open: someone who may not goes to `elsewhere`, which is a page that says so. */
+export async function requirePermission(nextPath: string, permission: Permission, elsewhere = `/studio/closed?page=${encodeURIComponent(nextPath)}`): Promise<RestaurantAccess> {
   const access = await requireRestaurant(nextPath);
   if (!may(access.role, permission)) redirect(elsewhere);
   return access;

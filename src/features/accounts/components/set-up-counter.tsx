@@ -3,11 +3,11 @@
 import { useState } from 'react';
 import type { ActionState } from '@/app/studio/action-state';
 import { Busy, card, Feedback, heading, primary, quiet } from '@/components/owner/ui';
+import type { NameTag } from '@/features/counter/contract';
 import { Sheet, sheetFooter } from '@/features/menu/components/sheet';
 import { useRun } from '@/features/orders/components/studio/use-run';
 import { JOB_NAMES } from './jobs';
 import { PickPin } from './pick-pin';
-import type { NameTag } from './who-here';
 
 export interface SetUpCounterProps {
   readonly people: readonly NameTag[];
