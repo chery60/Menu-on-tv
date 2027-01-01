@@ -824,6 +824,33 @@ html:has(.od-panel[open]) {
   font-size: 1.125rem;
 }
 
+/* A happy hour: the price now, the menu's struck through, and the tag with its end, as on the TV. */
+.od-price-now {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.45rem;
+}
+
+.od-was {
+  color: var(--od-soft);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.od-price-now .od-badge {
+  border-color: var(--od-ink);
+  white-space: nowrap;
+}
+
+.od-combo {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--od-soft);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
 .od-dish-side {
   display: grid;
   gap: 0.5rem;
@@ -1139,6 +1166,9 @@ html:has(.od-panel[open]) {
 
 .od-panel-price {
   margin-top: 0.6rem;
+}
+
+.od-panel-price .od-price {
   font-size: 1.5rem;
 }
 
@@ -1184,8 +1214,12 @@ html:has(.od-panel[open]) {
   accent-color: var(--od-ink);
 }
 
-.od-sizes .od-price {
+.od-sizes .od-price-now {
   margin-left: auto;
+  justify-content: flex-end;
+}
+
+.od-sizes .od-price {
   font-size: 1.125rem;
 }
 

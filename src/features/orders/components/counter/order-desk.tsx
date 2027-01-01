@@ -94,7 +94,7 @@ export function OrderDesk({ menu, cart, priced, onCart, busy, order = null, remo
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         {/* What is tapped while an order is on its way isn't on it, and would be cleared with it. */}
         <div inert={busy || lock !== null} className={lock ? 'opacity-50' : ''}>
-          <DishPicker categories={menu.categories} cart={cart} onAdd={(dish, size) => onCart(addLine(cart, { itemId: dish.id, name: dish.name, size, quantity: 1, note: '' }))} />
+          <DishPicker menu={menu} cart={cart} onAdd={(dish, size) => onCart(addLine(cart, { itemId: dish.id, name: dish.name, size, quantity: 1, note: '' }))} />
         </div>
         <aside ref={aside} aria-label="This order" className={`${card} sticky top-20 hidden max-h-[calc(100dvh-var(--panel-top,5rem)-1rem)] overflow-y-auto p-0! lg:block`}>
           <div className="px-5 pt-5 pb-6">{contents}</div>

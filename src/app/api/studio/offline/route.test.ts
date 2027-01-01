@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import { loadBill, loadBills, loadAmount, takePayment } from '@/features/orders/billing';
-import { placeCounterOrder } from '@/features/orders/counter';
+import { changeCounterOrder, placeCounterOrder } from '@/features/orders/counter';
 import { offlineSnapshotSchema, SERVER_TIME_HEADER, type OfflineOrder, type OfflinePayment, type OfflineSale, type OfflineSnapshot, type SaleRefusal, type SentOrder, type SentPayment } from '@/features/orders/offline-contract';
 import type { OrdersRepository } from '@/features/orders/orders-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
@@ -191,6 +191,37 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         expect(await deal(60)).toBe(true);
         // The counter's menu may be a few seconds behind the clock when the deal ends.
         expect(await deal(90)).toBe(false);
+      });
+
+      it('doesn’t take the device’s word for what a dish costs without its combo', async () => {
+        const takeOffChai = async (seenTotalPaise: number): Promise<number> => {
+          const [combo] = (await getPromosRepository().list(cafe.id)).filter(({ template }) => template === 'combo');
+          const lines = sale('dosa, chai').lines.map((line, index) => ({ ...line, paise: [10_400, 2_600][index], deal: { id: combo.id, name: combo.headline, menuPaise: line.paise, alone: { id: 'made-up', name: 'Free', paise: 1 } } }));
+          const { data } = await send(sale('dosa', { lines, totalPaise: 13_000, told: false }));
+          const order = await stored(data.orderId);
+          return (await changeCounterOrder(cafe.restaurant, { orderId: order.id, key: generateToken(), add: [], remove: [order.lines[1].id], seenTotalPaise }, new Date())).totalPaise;
+        };
+        expect(await takeOffChai(12_000)).toBe(12_000);
+        await getPromosRepository().create(cafe.id, promoInputSchema.parse({ ...lunch, template: 'happy-hour', dishes: [{ itemId: 'dosa', size: '' }], dealPaise: 10_500, headline: 'Dosa hour' }), new Date());
+        pass(5);
+        expect(await takeOffChai(10_500)).toBe(10_500);
+      });
+
+      it('goes in at the combo price an older build took, though its dishes cost less in a happy hour', async () => {
+        const [combo] = await getPromosRepository().list(cafe.id);
+        for (const [itemId, dealPaise] of [['dosa', 10_500], ['chai', 2_000]] as const) {
+          await getPromosRepository().create(cafe.id, promoInputSchema.parse({ ...lunch, template: 'happy-hour', dishes: [{ itemId, size: '' }], dealPaise, headline: `${itemId} hour` }), new Date());
+        }
+        const lines = sale('dosa, chai').lines.map((line, index) => ({ ...line, paise: [10_400, 2_600][index], deal: { id: combo.id, name: combo.headline, menuPaise: line.paise } }));
+        const made = sale('dosa', { lines, totalPaise: 13_000 });
+        const { data } = await send(made);
+        expect(await stored(data.orderId)).toMatchObject({ totalPaise: 13_000, offline: { pricesDiffer: false } });
+        expect((await send(payment([{ secret: made.secret }], 13_000))).status).toBe(200);
+        expect(await bills()).toMatchObject([{ totalPaise: 13_000 }]);
+        // The same two dishes ordered now.
+        const order = cart(dishes('dosa', 'chai'), { service: 'takeaway' });
+        await expect(placeCounterOrder(cafe.restaurant, { ...order, seenTotalPaise: 13_000 }, new Date())).rejects.toThrow('Prices changed');
+        expect(await placeCounterOrder(cafe.restaurant, { ...order, secret: generateToken(), seenTotalPaise: 12_500 }, new Date())).toMatchObject({ totalPaise: 12_500 });
       });
 
       it('is marked when the deal was made after the sale, or paused before it', async () => {

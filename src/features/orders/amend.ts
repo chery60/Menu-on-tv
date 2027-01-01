@@ -43,8 +43,8 @@ function brokenUnits<L extends DealtLine>(before: readonly L[], left: readonly L
 }
 
 /**
- * The lines left after taking some off. A combo with a dish gone isn't a combo: as many of its other dishes go back to
- * the menu price, and combos that are still whole keep theirs. (When the kitchen runs out instead, the guest keeps the deal.)
+ * The lines left after taking some off. A combo with a dish gone isn't a combo: as many of its other dishes cost
+ * what they did alone when they were ordered, and combos that are still whole keep theirs. (When the kitchen runs out instead, the guest keeps the deal.)
  */
 export function withoutLines<L extends DealtLine>(lines: readonly L[], remove: readonly string[]): readonly L[] {
   const gone = lines.filter((line) => remove.includes(line.id));
@@ -55,11 +55,12 @@ export function withoutLines<L extends DealtLine>(lines: readonly L[], remove: r
       return left.flatMap((line): readonly L[] => {
         const units = broken.get(line.id) ?? 0;
         if (!line.deal || units === 0) return [line];
-        const atMenuPrice = { ...line, quantity: units, paise: line.deal.menuPaise, deal: undefined };
-        if (units === line.quantity) return [atMenuPrice];
+        const { menuPaise, alone } = line.deal;
+        const onItsOwn = { ...line, quantity: units, paise: alone?.paise ?? menuPaise, deal: alone && { id: alone.id, name: alone.name, menuPaise } };
+        if (units === line.quantity) return [onItsOwn];
         let copy = 2;
         while (lines.some((other) => other.id === `${line.id}+${copy}`)) copy += 1;
-        return [{ ...line, quantity: line.quantity - units }, { ...atMenuPrice, id: `${line.id}+${copy}` }];
+        return [{ ...line, quantity: line.quantity - units }, { ...onItsOwn, id: `${line.id}+${copy}` }];
       });
     },
     lines.filter((line) => !gone.includes(line)),

@@ -3,8 +3,7 @@
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { GuestMenu } from '../../contract';
-import { rupees } from '../guest/cart';
-import { DietMark, Hindi, Photo } from '../guest/parts';
+import { DietMark, Hindi, Photo, PriceNow } from '../guest/parts';
 import { showcase, slipPage } from './showcase';
 
 const DISHES_PER_SLIP = 6;
@@ -55,7 +54,7 @@ export function KioskStart({ menu, onStart }: { readonly menu: GuestMenu; readon
                   <DietMark diet={dish.diet} />
                   <span className="od-slip-name">{dish.name}</span>
                   <span className="od-leader" />
-                  <span className="od-price">{rupees(dish.prices[0]?.paise ?? 0)}</span>
+                  <PriceNow dish={dish} size={dish.prices[0]?.size ?? ''} menu={menu} />
                 </p>
                 <Hindi text={dish.nameHi} />
               </li>
