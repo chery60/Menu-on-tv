@@ -9,6 +9,7 @@ import { openLiveStream } from '../live-stream';
 import { bundleLanguage } from '../language';
 import { SIDE_ZONE_LAYOUTS, specialShowing, type SpecialShowing } from '../loop';
 import { isNewerBundle } from '../newer-bundle';
+import { keepForOffline } from '../offline-copy';
 import { ScreenPlayer } from './screen-player';
 
 /** Heartbeat interval: marks the TV online, checks the version, corrects the clock. */
@@ -16,6 +17,8 @@ const BEAT_MS = 60_000;
 const FIRST_BEAT_MS = 2_000;
 /** After a heartbeat that nobody answered. */
 const RETRY_BEAT_MS = 15_000;
+/** Heartbeats in a row, 15 s apart, that our server answers with "I don't know this link" before the TV says so: 5 minutes, so that a server with the wrong data for a moment stops nothing. */
+const UNKNOWN_BEATS = 20;
 /** New content that no slide change has brought up by now comes up anyway: a guest shouldn't order from the old menu (MT-23, MT-25). */
 const SWAP_DEADLINE_MS = 4_000;
 /** A special picked longer ago than this is no news. A TV without its live stream hears with its heartbeat, so a beat and the time to fetch. */
@@ -30,13 +33,15 @@ interface LivePlayerProps {
 /**
  * A restaurant TV's player. It plays the bundle it has, listens for "version changed" (server-sent
  * events, with the heartbeat as a safety net), and swaps new content in at the next slide change, or a few seconds later
- * when a slide is long. Only a new special doesn't wait (MT-25). Nothing stops it but our own server saying that someone
- * removed this TV: whatever else answers, or doesn't, it plays on with what it has and asks again.
+ * when a slide is long. Only a new special doesn't wait (MT-25). Nothing stops it for good but our own server saying that
+ * someone removed this TV. While our server says for minutes that it doesn't know the link, the TV says so and plays again
+ * once it does. Whatever else answers, or doesn't, it plays on and asks again.
  */
 export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const [bundle, setBundle] = useState(initialBundle);
   const [offline, setOffline] = useState(false);
   const [gone, setGone] = useState(false);
+  const [unknown, setUnknown] = useState(false);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [showing, setShowing] = useState<SpecialShowing>();
   const [pickup, onPickup] = usePickup();
@@ -87,8 +92,8 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     (): Promise<void> =>
       oneFetch(async () => {
         const answer = await ask(`${base}/bundle`, isBundle, { headers: { 'If-None-Match': `"${versionRef.current}"` } });
-        if (answer.from === 'us-removed') return setGone(true);
-        if (answer.from === 'nobody') return lostNetwork();
+        if (answer.from === 'removed') return setGone(true);
+        if (answer.from !== 'us') return lostNetwork();
         setOffline(false);
         const next = answer.data;
         const isNews = noteSpecial(next?.restaurant.specialSetAt);
@@ -129,6 +134,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   // Heartbeat: the safety net for dropped streams, plus screen health and clock correction.
   useEffect(() => {
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let unknownBeats = 0;
     const oneBeat = oneAtATime();
     const beat = (): Promise<void> => oneBeat(async () => {
       clearTimeout(retry);
@@ -138,13 +144,16 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: versionRef.current, slide: slideRef.current, sentAt }),
       });
-      if (answer.from === 'us-removed') return setGone(true);
-      if (answer.from === 'nobody' || !answer.data) {
+      if (answer.from === 'removed') return setGone(true);
+      unknownBeats = answer.from === 'unknown' ? unknownBeats + 1 : 0;
+      if (unknownBeats >= UNKNOWN_BEATS) setUnknown(true);
+      if (answer.from !== 'us' || !answer.data) {
         retry = setTimeout(() => void beat(), RETRY_BEAT_MS);
         return lostNetwork();
       }
       const { version, serverNow } = answer.data;
       setOffline(false);
+      setUnknown(false);
       clockOffsetRef.current = nextClockOffset(clockOffsetRef.current, { sentAt, serverNow, receivedAt: Date.now() });
       setClockOffsetMs(clockOffsetRef.current);
       if (version !== versionRef.current) void fetchBundle();
@@ -165,21 +174,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   }, [base, fetchBundle, lostNetwork]);
 
   // Offline playback: the service worker keeps this page, its assets and the last bundle.
-  useEffect(() => {
-    if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker
-      .register('/sw.js', { scope: '/s/' })
-      .then(() => navigator.serviceWorker.ready)
-      .then((registration) => {
-        // The standalone player's script, styles and fonts, or the Next.js chunks when it runs inside the site.
-        const assets = performance
-          .getEntriesByType('resource')
-          .map((entry) => entry.name)
-          .filter((url) => url.startsWith(window.location.origin) && /\/(_next\/static|player|fonts)\//.test(new URL(url).pathname));
-        registration.active?.postMessage({ type: 'cache', urls: [window.location.pathname, `${base}/bundle`, ...assets] });
-      })
-      .catch(() => undefined);
-  }, [base]);
+  useEffect(() => keepForOffline([`${base}/bundle`]), [base]);
 
   // Dishes that come up when the last promo ends, perhaps with no network: their photos have to be here by then.
   const { featured } = bundle.restaurant;
@@ -197,7 +192,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     [apply],
   );
 
-  if (gone) {
+  if (gone || unknown) {
     return (
       <div className="scr-message" role="alert">
         <p className="scr-message-title">This screen link no longer works.</p>

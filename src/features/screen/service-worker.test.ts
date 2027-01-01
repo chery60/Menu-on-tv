@@ -106,4 +106,34 @@ describe('a TV that loads its page while something else answers', () => {
     network = reply(text, 'text/html', mark, 404);
     expect(await load(PAGE)).toBe(text);
   });
+
+  const offline = async () => Promise.reject(new TypeError('Failed to fetch'));
+  it.each([
+    ['was removed', 'menuontv: this screen was removed'],
+    ['isn’t known, as one removed before our server kept a list of them', 'menuontv: this screen is not known here'],
+  ])('never plays its old menu again once our server says that it %s, in an outage either, and plays when it is back', async (_, words) => {
+    network = (url) => (url === PAGE ? page('old menu') : reply(MENU, 'application/json'))();
+    for (const url of [PAGE, BUNDLE]) await load(url);
+    for (const start of [reply(`card<!-- ${words} -->`, 'text/html', undefined, 404), offline, reply(`card<!-- ${words} -->`, 'text/html', undefined, 404), offline]) {
+      network = start;
+      expect(await load(PAGE)).toContain('card');
+    }
+    // The bundle goes to the player, which knows what to do with it, and is not saved over the menu.
+    network = reply(`{"details":["${words}"]}`, 'application/json', undefined, 404);
+    expect(await load(BUNDLE)).toContain(words);
+    network = offline;
+    expect(await load(BUNDLE)).toBe(MENU);
+    network = page('new menu');
+    expect(await load(PAGE)).toContain('new menu');
+  });
+
+  it('saves that word when the page asks, for a page that loaded before this worker ran', async () => {
+    saved.set(PAGE, await page('old menu')());
+    network = reply('card<!-- menuontv: this screen is not known here -->', 'text/html', undefined, 404);
+    const work: Promise<unknown>[] = [];
+    listeners.get('message')!({ data: { type: 'cache', urls: [PAGE] }, waitUntil: (done: Promise<unknown>) => work.push(done) });
+    await Promise.all(work);
+    network = offline;
+    expect(await load(PAGE)).toContain('card');
+  });
 });

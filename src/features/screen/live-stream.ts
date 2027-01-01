@@ -1,4 +1,4 @@
-import { saysRemoved } from '@/features/screens/tv-answer';
+import { linkAnswer } from '@/features/screens/tv-answer';
 import { fetchInTime } from './ask';
 
 /**
@@ -56,7 +56,7 @@ export async function probeStream(url: string): Promise<ProbeResult> {
     return await fetchInTime<ProbeResult>(url, {}, async (response) => {
       const seconds = Number(response.headers.get('Retry-After'));
       const isStream = response.ok && response.headers.get('Content-Type')?.includes('text/event-stream');
-      return { status: response.status, retryAfterSeconds: seconds > 0 ? seconds : null, is: (await saysRemoved(response)) ? 'removed' : isStream ? 'stream' : 'other' };
+      return { status: response.status, retryAfterSeconds: seconds > 0 ? seconds : null, is: (await linkAnswer(response)) === 'removed' ? 'removed' : isStream ? 'stream' : 'other' };
     });
   } catch {
     return { status: 0, retryAfterSeconds: null, is: 'other' };

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react';
 import { createElement } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScreenBundle } from '@/features/screens/bundle';
 import { LivePlayer } from './live-player';
 
@@ -105,6 +105,38 @@ it.each([
   await pass(MINUTE);
   expect(playing()).toBeUndefined();
   expect(document.body.textContent).toContain('This screen link no longer works.');
+});
+
+describe('when our server says that it doesn’t know this TV', () => {
+  const unknown = reply(404, '{"success":false,"details":["menuontv: this screen is not known here"]}');
+  const card = (): boolean => document.body.textContent!.includes('This screen link no longer works.');
+
+  it('plays on for minutes, then says that the link no longer works, and plays again by itself once it is known', async () => {
+    await start();
+    answer = unknown;
+    await pass(4 * MINUTE);
+    expect([playing(), card()]).toEqual(['v1', false]);
+    await pass(2 * MINUTE);
+    expect([playing(), card()]).toEqual([undefined, true]);
+    // Nobody answering changes nothing.
+    answer = hangs;
+    await pass(3 * MINUTE);
+    expect(card()).toBe(true);
+    answer = ours('v2');
+    await pass(MINUTE);
+    expect([playing(), card()]).toEqual(['v2', false]);
+  });
+
+  it('counts only minutes without a break', async () => {
+    await start();
+    for (const between of [ours('v1'), reply(502, 'Bad gateway'), ours('v1')]) {
+      answer = unknown;
+      await pass(4 * MINUTE);
+      answer = between;
+      await pass(MINUTE);
+    }
+    expect([playing(), card()]).toEqual(['v1', false]);
+  });
 });
 
 it('fetches again when the menu changes while a fetch is on its way', async () => {
