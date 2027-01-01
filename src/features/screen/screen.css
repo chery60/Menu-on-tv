@@ -166,6 +166,24 @@
   column-rule: var(--scr-hair) solid var(--scr-line);
 }
 
+/* A page that would put dishes past the edge of the TV (menu-fit.tsx). */
+.scr-columns.is-close {
+  --air: 1 !important;
+}
+
+.scr-columns.is-filled {
+  column-fill: auto;
+}
+
+/* The padding keeps the vowel marks above and below the letters whole. */
+.scr-row .scr-hi.is-one-line {
+  overflow: hidden;
+  margin-block: -0.15em;
+  padding-block: 0.15em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .scr-category {
   break-inside: avoid;
   margin-bottom: calc(2.6cqmin * var(--air, 1));
@@ -177,6 +195,7 @@
   align-items: baseline;
   gap: 1.6cqmin;
   padding-bottom: 0.6cqmin;
+  break-after: avoid;
   border-bottom: var(--scr-hair) solid var(--scr-line);
   font-family: var(--scr-display);
   font-stretch: var(--scr-narrow);
@@ -208,6 +227,7 @@
 }
 
 .scr-row {
+  break-inside: avoid;
   display: flex;
   align-items: center;
   gap: 1.4cqmin;

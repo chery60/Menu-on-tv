@@ -90,8 +90,11 @@ describe('paginateMenu', () => {
     expect(paginateMenu([], frame(2, 12))).toEqual([[]]);
   });
 
-  it('lets a single oversized category have a page of its own', () => {
-    expect(paginateMenu([category('big', 30)], frame(1, 10))).toHaveLength(1);
+  it('runs a category longer than a page over several, even, under the same heading', () => {
+    const pages = paginateMenu([category('big', 30)], frame(1, 10));
+    expect(pages.map((page) => page.map(({ name, items }) => [name, items.length]))).toEqual([8, 7, 8, 7].map((count) => [[category('big', 1).name, count]]));
+    // One that fits by running on into the next column stays on one page.
+    expect(paginateMenu([category('wide', 15)], frame(2, 10))).toHaveLength(1);
   });
 });
 

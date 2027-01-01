@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { Badge, Diet, LocalAd, MenuCategory, MenuItem, Promo } from '../types';
 import { formatRupees, menuRowSpacing, type MenuFrame } from '../loop';
+import { MenuFit } from './menu-fit';
 import { PromoCountdown } from './promo-countdown';
 import { PromoLine } from './promo-line';
 
@@ -95,7 +96,7 @@ export function MenuColumns({
   readonly rowWeight?: number;
 }) {
   return (
-    <div className="scr-columns" style={{ columnCount: frame.columns, '--air': menuRowSpacing(categories, frame, rowWeight) } as CSSProperties}>
+    <MenuFit style={{ columnCount: frame.columns, '--air': menuRowSpacing(categories, frame, rowWeight) } as CSSProperties}>
       {categories.map((category) => (
         <section key={category.id} className="scr-category">
           <h3 className="scr-cat-title">
@@ -113,7 +114,7 @@ export function MenuColumns({
           </ul>
         </section>
       ))}
-    </div>
+    </MenuFit>
   );
 }
 

@@ -149,13 +149,34 @@ function fillPages(categories: readonly MenuCategory[], frame: MenuFrame, rowWei
   return pages;
 }
 
+/** Half of the row a column has to spare: a category that just fits keeps to one page. */
+const SPARE_ROWS = 0.5;
+
+/** Whether dishes under one heading fit a page, running from one column into the next as the TV lays them out. */
+function fitsPage(items: readonly MenuItem[], frame: MenuFrame, rowWeight: number): boolean {
+  const sizes = items.map((item, index) => itemRows(item, rowWeight) + (index === 0 ? HEADING_ROWS : 0));
+  return columnsNeeded(sizes, frame.rows + SPARE_ROWS) <= frame.columns;
+}
+
+/** A category too long for a page of its own, in as few even parts as fit, each under the same heading. Any other stays whole. */
+function splitCategory(category: MenuCategory, frame: MenuFrame, rowWeight: number): readonly MenuCategory[] {
+  const { items } = category;
+  for (let parts = 1; ; parts += 1) {
+    const from = (part: number): number => Math.ceil((part * items.length) / parts);
+    const split = Array.from({ length: parts }, (_, part) => items.slice(from(part), from(part + 1)));
+    if (parts < items.length && !split.every((part) => fitsPage(part, frame, rowWeight))) continue;
+    return split.map((part, index) => ({ ...category, id: index === 0 ? category.id : `${category.id}-${index + 1}`, items: part }));
+  }
+}
+
 const LIMIT_STEP = 0.5;
 
 /**
  * Splits categories into pages of whole categories so that no column on any page holds more rows
- * than the frame allows. Uses as few pages as possible, then evens them out so no page is nearly empty.
+ * than the frame allows; a category longer than a page runs over several. Uses as few pages as possible, then evens them out so no page is nearly empty.
  */
-export function paginateMenu(categories: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): readonly (readonly MenuCategory[])[] {
+export function paginateMenu(menu: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): readonly (readonly MenuCategory[])[] {
+  const categories = menu.flatMap((category) => splitCategory(category, frame, rowWeight));
   let best = fillPages(categories, frame, rowWeight, frame.rows);
   if (best.length <= 1) return best.length > 0 ? best : [[]];
   for (let limit = frame.rows - LIMIT_STEP; limit >= LIMIT_STEP; limit -= LIMIT_STEP) {
