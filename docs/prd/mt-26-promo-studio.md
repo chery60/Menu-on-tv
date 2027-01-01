@@ -41,6 +41,22 @@ Every promo also has:
 - **Limits:** headline 30 and line 60 characters stay. Slice 4 checks the longest of each on all six layouts at 3 metres and wraps the headline to two lines before it ever trims.
 - **Slice 4, the TV:** each template keeps the promo frame (a framed cell with the accent rule) and changes only its content. Combo: one picture, the first dish's (HQ, 1 January 2027: one dish and one price read in a glance; it was "the plates side by side"), "₹45" big with "₹50" struck through beside it. Happy hour: the hours as a mono tag ("3 to 5 pm"). New item: the "New" badge. Festival: the festival's name as the tag; with two dishes, each on its own row with its menu price. Scan: the QR at a quarter of the screen's short side, with four modules of white round it, and "Scan with your phone camera". Countdown: a mono "Ends in 40 min" under the price, counting each minute, never seconds. A headline over 20 characters is set narrow and a step smaller, so 30 characters stay on two lines. Hindi gets taller lines. An old price too wide to sit beside the new one goes above it.
 
+### The size next to its price (HQ, 1 January 2027)
+**Why:** "Today's special: Masala chai ₹180" is the half, and nothing on the TV says so. A guest can order a full at the half's price.
+
+**Rule:** wherever one price of a dish with sizes shows alone, that size's name stands next to it. The price shown doesn't change: the first size for the special, featured dishes and "Goes well with", and the size the owner picked for a studio promo. The name is always the one from the menu, as typed, in every language setting; we don't translate "Half". It is small mono in the quiet ink, so the price still reads first. A size with no name shows nothing.
+
+| Where | How it looks | When there's no room |
+| --- | --- | --- |
+| Today's special, featured dishes, a new item, a festival with one dish | "Half" before the big price, on its baseline, at 3.2% or more | "Half" takes a line of its own over the price. The picture gives that height |
+| Happy hour on one size | "Full", then ₹320 struck through, then ₹250 | "Full" goes over both prices, which then sit as they do today |
+| "Goes well with" on Spotlight | "Half ₹180" at the right of the dish's row, the name at 2.4% | The dish's name takes a second line. If the slide is full, fewer dishes show, as today |
+| The moving line | "Today's special: Masala chai (Half), ₹180", as a festival with two dishes already reads | It moves, so there is always room |
+
+- **Languages.** "English and Hindi": both dish names, then the size once. "English, then Hindi": the same size name on both passes. A size typed in Hindi gets the taller line and is never smaller than an English one.
+- **Never twice.** A studio promo leaves the size out when its headline already has that word, whole, outside the dish's own name: "Full masala chai for less" drops "Full"; "Masala chai for less" keeps it. Only the headline counts, not the line, because "Full of flavour" says nothing about the size. In doubt it shows twice: a repeated word costs less than a wrong price.
+- **No change** for a dish with one price, a combo (its price is for the whole combo), a festival with two dishes, menu pages, or the big dish on Spotlight, which shows every size.
+
 ## Data it touches
 - **A new promos store** per restaurant, through `openDocumentStore`: template, dish and size ids, the typed deal price in paise (combo and happy hour only), headline, line, festival, link, schedule, countdown and paused. Locally a gitignored `data/promos.json` set by `PROMOS_DATA_FILE`, like the other stores; on Netlify, a row in the database.
 - Dish names, prices, photos and sold out are read from the menu every time, never copied into the promo.
@@ -68,6 +84,8 @@ Every promo also has:
 2. **Platform: promos on the TV.** After slice 1. Owns `src/features/menu/to-screen.ts`, `src/features/screens/live.ts`, `src/features/screen/types.ts` (a promo's end), `src/features/screen/loop.ts` (drops ended promos by the wall clock) and a new `src/features/screen/countdown.ts` (the time-left text), with their tests. Changes the featured-promo checks in `to-screen.test.ts`.
 3. **Design: the Promos page.** After slice 1. Owns `src/app/studio/promos/page.tsx`, new components in `src/features/promos/components/` and `src/components/owner/owner-frame.tsx`, which gains a Promos tab. DESIGN.md's "four tabs" becomes five in the same pull request.
 4. **Design: the six promo looks on the TV.** After slice 2. Owns `src/features/screen/components/parts.tsx` and `src/features/screen/screen.css`, and shows the countdown from slice 2. Checked with `npm run player` on a `/s/<token>` TV.
+5. **Platform: the size on a promo.** Adds an optional `size` to `Promo` in `src/features/screen/types.ts` and fills it in `src/features/menu/to-screen.ts` by the rule above, for the card and the moving line, with tests. A TV playing an older bundle has no `size` and shows what it does today.
+6. **Design: the size on the TV.** After slice 5. Owns `parts.tsx`, `screen-stage.tsx` and `screen.css`. "Goes well with" needs nothing from Platform: the dish already carries its sizes.
 
 ## How we'll know it works
 On a 375 px phone as the owner, with a TV on `/s/<token>` beside it (Split, then Full board):
@@ -88,3 +106,6 @@ On a 375 px phone as the owner, with a TV on `/s/<token>` beside it (Split, then
 15. Signed in as staff: Promos lists what's on air with no way to add, edit or remove, and calling the actions directly is refused.
 16. A headline typed in Hindi shows correctly on the TV.
 17. Design walks it as an owner on a 375 px phone and fixes what gets in the way.
+18. Give Masala chai Half ₹180 and Full ₹320 and make it today's special. On all six layouts, "Half" stands next to ₹180, on the card or in the moving line. Give it one price again: the card looks exactly as it did before.
+19. A happy hour on its Full at ₹250 shows "Full" with ₹250 and ₹320 struck through. Type "Full masala chai for less" as the headline: "Full" shows once. Type "Masala chai for less", with "Full of ginger" as the line: "Full" still stands next to the price.
+20. With a 16-letter size name, a five-digit price, two long names, the countdown and the ready strip, in every language setting: no word or price is cut or covered.
