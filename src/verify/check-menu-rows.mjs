@@ -2,8 +2,8 @@
 // Usage: node src/verify/check-menu-rows.mjs
 // A menu row as the TV draws it, measured in headless Chrome from the source (no build): the calories and the dotted
 // line sit right under the dish's last line, the longest serving stays in its column, a badge leaves air over Hindi vowel
-// marks, a dish that sells out moves no other, no row is taller than loop.ts counts it, and on Portrait's wide column the
-// Hindi and the sizes beside a name are whole. Chrome comes from CHROME_PATH, or the default macOS install.
+// marks, a dish that sells out moves no other, no row is taller than loop.ts counts it, on Portrait's wide column the
+// Hindi and the sizes beside a name are whole, and Portrait's words and ready numbers keep 5% from its top and bottom. Chrome comes from CHROME_PATH, or the default macOS install.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -24,6 +24,8 @@ const ROUNDING = 0.1;
 const MAX_GAP = 0.9; // between a dish's last line and its calories
 const MIN_AIR = 0.35; // between a badge and the tallest vowel mark under it
 const PX = 0.5;
+/** Of a Portrait TV's height. Its promo card and ready strip reach past this, with their borders and backgrounds only. */
+const SAFE_PERCENT = 5;
 
 const NAMES = [
   ['Amritsari dum biryani', 'अमृतसरी चावल'],
@@ -76,6 +78,7 @@ await site.listen();
 const { createElement } = createRequire(import.meta.url)('react');
 const { renderToStaticMarkup } = createRequire(import.meta.url)('react-dom/server');
 const { MenuColumns } = await site.ssrLoadModule('/src/features/screen/components/parts.tsx');
+const { ScreenStage } = await site.ssrLoadModule('/src/features/screen/components/screen-stage.tsx');
 const { itemRows } = await site.ssrLoadModule('/src/features/screen/loop.ts');
 const { fitNames, fitWideRows } = await site.ssrLoadModule('/src/features/screen/name-fit.ts');
 
@@ -138,6 +141,60 @@ async function measure(html) {
   });
 }
 
+/** In the page: how far each word, price, veg mark and code stands from the TV's top and bottom, by the ink of its letters. */
+async function measureEdges(html) {
+  const x = document.querySelector('#x');
+  x.innerHTML = html;
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  await document.fonts.ready;
+  const tv = x.firstElementChild.getBoundingClientRect();
+  const pen = (window.pen ??= document.createElement('canvas').getContext('2d'));
+  const seen = [...x.querySelectorAll('.scr-diet, .scr-qr')].map((mark) => [mark.className, mark.getBoundingClientRect().top, mark.getBoundingClientRect().bottom]);
+  const texts = document.createTreeWalker(x, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const text = texts.currentNode;
+    const element = text.parentElement;
+    // Our own name on a free TV has always stood in the margin: nothing a guest needs.
+    if (!text.data.trim() || element.closest('.scr-powered') || getComputedStyle(element).visibility === 'hidden') continue;
+    const { fontWeight, fontSize, fontFamily } = getComputedStyle(element);
+    pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+    const ink = pen.measureText(text.data);
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const lines = [...range.getClientRects()];
+    if (lines.length === 0) continue;
+    const spare = (lines[0].height - ink.fontBoundingBoxAscent - ink.fontBoundingBoxDescent) / 2;
+    seen.push([text.data, lines[0].top + spare + ink.fontBoundingBoxAscent - ink.actualBoundingBoxAscent, lines.at(-1).bottom - spare - ink.fontBoundingBoxDescent + ink.actualBoundingBoxDescent]);
+  }
+  return { numbers: x.querySelectorAll('.scr-ready-numbers li').length, seen: seen.map(([what, top, bottom]) => [what, ((top - tv.top) / tv.height) * 100, ((tv.bottom - bottom) / tv.height) * 100]) };
+}
+
+/** Portrait with ready numbers, with none, and with no strip, over a special and a code to scan, in each language. */
+async function checkPortraitEdges() {
+  const close = [];
+  let nearest = Infinity;
+  let numbersSeen = 0;
+  const items = DISHES.filter((_, i) => i % 7 === 0).slice(0, 24);
+  const special = { id: 'p', kind: 'special', label: 'Today’s special', headline: NAMES[4][0], headlineHi: NAMES[4][1], line: 'With raita and salad', price: 240, wasPrice: 320, emoji: 'x' };
+  const scan = { id: 'q', kind: 'scan', label: 'Scan me', headline: 'Order from your table', line: 'No app needed', emoji: 'x', qrUrl: 'https://example.com' };
+  const ready = (numbers, waitMinutes) => ({ waitMinutes, heardAt: Date.now(), numbers: numbers.map((number) => ({ number, readyAt: Date.now() - 1000 })) });
+  for (const language of ['en', 'en-hi', 'en-then-hi'])
+    for (const promo of [special, scan])
+      for (const fssai of [false, true])
+        for (const [state, pickup] of [['no strip', undefined], ['no numbers', ready([], null)], ['a wait', ready([], 12)], ['numbers', ready([57, 520, 1204], 12)]]) {
+          const restaurant = { id: 'r', name: 'Masala Mornings', tagline: 'Since 1987', taxNote: 'Prices include taxes', categories: [{ id: 'c', name: 'Mains', nameHi: 'मुख्य व्यंजन', items }], promos: [promo], ads: [], ticker: [], fssai };
+          const stage = renderToStaticMarkup(createElement(ScreenStage, { restaurant, layout: 'portrait', theme: 'paper', language, qrCodes: { q: '<svg viewBox="0 0 1 1"></svg>' }, pickup, still: true }));
+          const { numbers, seen } = await evaluate(`(${measureEdges})(${JSON.stringify(`<div style="position:relative;width:1080px;height:1920px">${stage}</div>`)})`);
+          numbersSeen += numbers;
+          for (const [what, top, bottom] of seen) {
+            nearest = Math.min(nearest, top, bottom);
+            if (Math.min(top, bottom) < SAFE_PERCENT) close.push(`${language} ${state} "${what}" ${Math.min(top, bottom).toFixed(2)}%`);
+          }
+        }
+  if (numbersSeen === 0) close.push('no ready number was drawn');
+  check(close, `Portrait's words, prices, marks and ready numbers keep ${SAFE_PERCENT}% from the top and bottom (the nearest is at ${nearest.toFixed(2)}%)`);
+}
+
 const found = { trimmed: [], cut: [], gap: [], past: [], leader: [], air: [], moved: [], tall: [] };
 let rows = 0;
 let beside = 0;
@@ -185,6 +242,7 @@ try {
   check(found.cut, 'a name and the Hindi beside it are whole, clear of the price and "Sold out"');
   check(found.tall, 'no row is taller than it was counted when pages were made');
   check(found.moved, 'a row is as tall sold out as for sale');
+  await checkPortraitEdges();
 } finally {
   socket.close();
   chrome.kill();
