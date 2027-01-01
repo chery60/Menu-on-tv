@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { markLocked } from '@/features/counter/cookie';
 
 /**
  * Whether this tab is waiting for a PIN, and who came in last (MT-118). Beside the pages, not in one: Back shows an earlier
@@ -38,7 +39,11 @@ function set(next: Counter | null): void {
   listeners.forEach((changed) => changed());
 }
 
-export const lockCounter = (): void => set({ ...read(), isLocked: true });
+/** Whoever is let in by name in a cut stays nobody to the server. Only a right PIN takes the mark away. */
+export function lockCounter(): void {
+  markLocked(true);
+  set({ ...read(), isLocked: true });
+}
 export const enterCounter = (userId: string): void => set({ isLocked: false, entered: userId });
 /** Someone was let in, on a page that loads afresh. This one stays covered until it has gone. */
 export function openNextPage(): void {

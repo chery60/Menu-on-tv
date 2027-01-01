@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useSyncExternalStore, useTransition } from 'react';
 import type { CounterPage, PinAnswer } from '@/features/counter/contract';
 import { goTo, useCut, useWork } from '@/features/orders/components/offline/carry-on';
-import { useSnapshot } from '@/features/orders/offline';
+import { useSending, useSnapshot } from '@/features/orders/offline';
 import { isOrderKept, LockDialog, useLockWhenIdle } from './lock-dialog';
 import { enterCounter, lockCounter, openNextPage, useCounterState } from './locked';
 import { SwitchCell } from './switch-cell';
@@ -66,6 +66,8 @@ export function CounterLock({ restaurant, people, here, actions }: CounterPage &
   const { isCut, canCarryOn } = useCut();
   const place = useWork()?.place ?? null;
   const wasPicked = useSnapshot()?.pickedAfter !== undefined;
+  /** The server said so. Who was picked may be gone from this device before the page is there. */
+  const isNobodyIn = useSending().isSignedOut;
   const { isLocked, entered } = useCounterState();
   /** The page was made for someone else than who came in: it stays covered until it was read for them. */
   const isTheirs = entered === null || here?.userId === entered;
@@ -84,10 +86,10 @@ export function CounterLock({ restaurant, people, here, actions }: CounterPage &
     if (isLocked && !isCut) left.current = leave().catch(() => undefined);
   }, [isLocked, isCut, leave]);
 
-  // Picked by name while there was no internet: that is over, and a PIN can be checked again.
+  // Picked by name while there was no internet: that is over, and a PIN can be checked again. Or whoever was in went out elsewhere.
   useEffect(() => {
-    if (!isCut && wasPicked) lockCounter();
-  }, [isCut, wasPicked]);
+    if (!isCut && (wasPicked || isNobodyIn)) lockCounter();
+  }, [isCut, wasPicked, isNobodyIn]);
 
   const readFor = useCallback(
     (userId: string): void => {

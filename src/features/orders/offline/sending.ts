@@ -59,6 +59,9 @@ function report(changes: Partial<Sending>): void {
   window.dispatchEvent(new Event(CHANGED));
 }
 
+/** Someone came in with a PIN, before we have asked again. */
+export const noteCameIn = (): void => report({ isSignedOut: false });
+
 type Answer =
   /** `at`: when, by the server's clock. */
   | { readonly kind: 'sent'; readonly serverId: string; readonly number: number; readonly untold: readonly number[]; readonly at: string }

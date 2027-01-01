@@ -236,6 +236,25 @@ describe('once there is internet', () => {
     expect(tab.readSales().needsLook).toHaveLength(1);
   });
 
+  it('doesn’t lock on someone who came in while an answer for nobody was on its way', async () => {
+    keepSnapshot(NOBODY_IN);
+    document.cookie = 'mt_counter_locked=1; path=/';
+    await tab.catchUp();
+    expect(tab.readSending().isSignedOut).toBe(true);
+    let answer = (): void => undefined;
+    menu = () => new Promise((resolve) => (answer = () => resolve(nobodyIn)));
+    const before = asked.length;
+    const asking = tab.catchUp();
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(before));
+    visit = () => ({ status: 200, body: { success: true, data: { status: 'in' } } });
+    const { enter } = await import('@/features/counter/client');
+    expect(await enter('ravi', '4072')).toEqual({ status: 'in' });
+    expect([tab.readSending().isSignedOut, document.cookie]).toEqual([false, '']);
+    answer();
+    await asking;
+    expect(tab.readSending().isSignedOut).toBe(false);
+  });
+
   it('never gives back the rights of someone who went out while their copy was on its way', async () => {
     keepSnapshot(MANAGER_IN);
     menu = () => {

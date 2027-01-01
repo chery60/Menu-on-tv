@@ -9,8 +9,8 @@ import { enterCounter, forgetCounter } from './locked';
 
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
-const net = vi.hoisted(() => ({ isOn: true, canSell: true, picked: false, goTo: vi.fn() }));
-vi.mock('@/features/orders/offline', () => ({ readDraft: () => ({ cart: [{}] }), useSnapshot: () => (net.picked ? { pickedAfter: ['a'] } : null) }));
+const net = vi.hoisted(() => ({ isOn: true, canSell: true, picked: false, isOut: false, goTo: vi.fn() }));
+vi.mock('@/features/orders/offline', () => ({ readDraft: () => ({ cart: [{}] }), useSnapshot: () => (net.picked ? { pickedAfter: ['a'] } : null), useSending: () => ({ isSignedOut: net.isOut }) }));
 vi.mock('@/features/orders/components/offline/carry-on', () => ({ useWork: () => null, useCut: () => ({ isCut: !net.isOn, canCarryOn: net.isOn ? null : net.canSell }), goTo: net.goTo }));
 
 const people: readonly NameTag[] = [
@@ -56,6 +56,8 @@ afterEach(() => {
   net.isOn = true;
   net.canSell = true;
   net.picked = false;
+  net.isOut = false;
+  document.cookie = 'mt_counter_locked=; path=/; max-age=0';
   forgetCounter();
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -177,6 +179,34 @@ describe('the lock on a shared counter', () => {
     net.isOn = true;
     rerender(createElement(Page));
     expect(locked()).toBe(true);
+  });
+
+  it('locks once the server says nobody is in, also when the note of who was picked was gone before this was there', async () => {
+    // The sender put them out while the page was loading, and the page was still made for whoever had been in.
+    const { rerender } = render(createElement(Page));
+    expect(locked()).toBe(false);
+    net.isOut = true;
+    rerender(createElement(Page));
+    expect(screen.getByRole<HTMLDialogElement>('dialog', { name: 'Who’s here?' }).open).toBe(true);
+    expect(document.activeElement?.closest('dialog')).toBeTruthy();
+    // A right PIN clears it before the page opens.
+    actions.enter.mockImplementationOnce(async () => {
+      net.isOut = false;
+      return { status: 'in' };
+    });
+    await comeIn(/^Ravi/);
+    expect(locked()).toBe(false);
+  });
+
+  it('marks every request from here as nobody’s while it is locked, and also after a name was picked in a cut', () => {
+    net.isOn = false;
+    render(createElement(Page));
+    expect(document.cookie).toBe('');
+    tap(/^Switch person/);
+    expect(document.cookie).toBe('mt_counter_locked=1');
+    tap(/^Ravi/);
+    expect(locked()).toBe(false);
+    expect(document.cookie).toBe('mt_counter_locked=1');
   });
 
   it('says so when it can’t note who was picked, and lets nobody in', () => {

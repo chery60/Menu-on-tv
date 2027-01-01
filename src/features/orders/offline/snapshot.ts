@@ -152,7 +152,10 @@ export async function refreshSnapshot(): Promise<Refreshed> {
   } catch {
     return 'no-answer';
   }
+  const isSomeoneElse = (): boolean => read(PERSON_KEY) !== person;
   if (response.status === 401) {
+    // Someone came in while this was on its way. It was about nobody, and isn't any more.
+    if (isSomeoneElse()) return 'kept';
     noteSignedOut(body?.code);
     return 'signed-out';
   }
@@ -166,7 +169,6 @@ export async function refreshSnapshot(): Promise<Refreshed> {
   // Signed out while this was on its way, here or in another tab.
   const isSignedOut = (): boolean => forgottenMark() !== mark;
   if (isSignedOut()) return 'signed-out';
-  const isSomeoneElse = (): boolean => read(PERSON_KEY) !== person;
   if (isSomeoneElse()) return 'kept';
 
   const aheadMs = Math.round(time - (Date.now() - (performance.now() - askedAt) / 2));
