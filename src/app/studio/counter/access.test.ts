@@ -1,0 +1,247 @@
+import { NextRequest } from 'next/server';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAccountsRepository } from '@/features/accounts/repository';
+import type { Role } from '@/features/accounts/roles';
+import { enter, goOut, makeFirstPin, setOwnPin, type At } from '@/features/counter/run';
+import { getCounterRepository } from '@/features/counter/repository';
+import { getMenusRepository } from '@/features/menu/repository';
+import { getOrderingRepository } from '@/features/orders/ordering-repository';
+import { openCafe, pass, setClock, START, type Cafe } from '@/features/orders/verify-harness';
+import { closeStorage, openStorage, startPostgres, stopPostgres, STORES } from '@/features/orders/verify-storage';
+
+/** Who a request from a shared counter is, and what that lets them do (MT-118, checks 6, 7 and 20), on both kinds of storage. */
+
+vi.mock('server-only', () => ({}));
+vi.mock('next/cache', () => ({ refresh: vi.fn() }));
+vi.mock('next/server', async (original) => ({ ...(await original<{ NextRequest: typeof NextRequest }>()), connection: async () => undefined, after: () => undefined }));
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<typeof import('next/navigation')>()),
+  redirect: (to: string) => {
+    throw new Error(`Sent to ${to}`);
+  },
+}));
+vi.mock('@/lib/document-store', async (original) => (await import('@/features/orders/verify-storage')).switchable(await original<typeof import('@/lib/document-store')>()));
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers({ host: 'localhost:3000' }),
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined),
+    set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
+  }),
+}));
+const { currentAccess, requirePermission } = await import('@/features/accounts/session');
+const { signOutAction } = await import('@/app/sign-in/actions');
+const { editMenuAction } = await import('@/app/studio/menu/actions');
+const { setOrderingModeAction, saveBillDetailsAction } = await import('@/app/studio/orders/actions');
+const { addAtCounterAction, changePersonAction } = await import('@/app/studio/restaurant/actions');
+const { GET: OFFLINE } = await import('@/app/api/studio/offline/route');
+const { proxy } = await import('@/proxy');
+
+const IDLE = { status: 'idle' } as const;
+const NOBODY = 'Nobody is in here. Tap your name first, then try again.';
+const form = (fields: Record<string, string>): FormData => {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(fields)) data.set(name, value);
+  return data;
+};
+let phones = 9_500_000_000;
+
+beforeAll(startPostgres, 60_000);
+afterAll(stopPostgres);
+
+describe.each(STORES)('someone at the shared counter, on %s', (store) => {
+  let cafe: Cafe;
+  let at: At;
+  let owner: string;
+  const now = (): Date => new Date();
+  const accounts = () => getAccountsRepository();
+
+  const add = async (name: string, role: Role, restaurantId = cafe.id): Promise<{ readonly userId: string; readonly session: string }> => {
+    const phone = { channel: 'phone', value: `+91${(phones += 1)}` } as const;
+    await accounts().addPerson(restaurantId, phone, role, now(), name);
+    const started = await accounts().startSignIn(phone, now());
+    const verified = started.status === 'sent' && (await accounts().verifySignIn(started.challengeId, started.code, now()));
+    if (!verified || verified.status !== 'signed-in') throw new Error('expected to sign in');
+    return { userId: verified.userId, session: verified.token };
+  };
+  const comeIn = async (userId: string, pin = '4826'): Promise<void> => {
+    await setOwnPin(cafe.id, userId, pin);
+    expect(await enter(at, userId, pin, now())).toEqual({ status: 'in' });
+  };
+  const addCategory = (name: string) => editMenuAction({ type: 'add-category', name, nameHi: '' });
+  const pause = () => setOrderingModeAction('paused');
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    setClock(START);
+    await openStorage(store);
+    for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => undefined);
+    cafe = await openCafe();
+    owner = (await accounts().team(cafe.id)).members[0].userId;
+    await accounts().changePerson(cafe.id, owner, { name: 'Meera' });
+    const token = await getOrderingRepository().addCounter(cafe.id, now());
+    at = (await getOrderingRepository().findCounter(token)) as At;
+    jar.clear();
+    jar.set('mt_counter', token);
+  }, 60_000);
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    await closeStorage();
+  });
+
+  it('can do nothing until someone is in, and is sent to the names', async () => {
+    expect(await currentAccess()).toBeNull();
+    expect(await pause()).toEqual({ status: 'error', message: NOBODY });
+    expect(await addCategory('Snacks')).toMatchObject({ ok: false, message: NOBODY });
+    const offline = await OFFLINE(new Request('http://localhost:3000/api/studio/offline'));
+    expect(offline.status).toBe(401);
+    expect(await offline.json()).toEqual({ success: false, error: NOBODY });
+    await expect(requirePermission('/studio/orders?pay=1', 'orders.see')).rejects.toThrow('Sent to /studio/counter?next=%2Fstudio%2Forders%3Fpay%3D1');
+  });
+
+  it('is whoever is in, by their job from their next tap, whoever else signed in here', async () => {
+    const ravi = await add('Ravi', 'cashier');
+    const asha = await add('Asha', 'manager');
+    jar.set('mt_session', cafe.token);
+    await comeIn(ravi.userId);
+    expect(await currentAccess()).toMatchObject({ user: { id: ravi.userId }, role: 'cashier', name: 'Ravi', restaurant: { id: cafe.id }, counterId: at.counterId });
+    expect(await addCategory('Snacks')).toMatchObject({ ok: false, message: 'You can’t do that with your job. Ask an owner or a manager.' });
+    await accounts().changePerson(cafe.id, ravi.userId, { role: 'manager' });
+    expect(await addCategory('Snacks')).toMatchObject({ ok: true });
+    await comeIn(asha.userId, '7305');
+    expect(await currentAccess()).toMatchObject({ user: { id: asha.userId } });
+    await goOut(at);
+    expect(await pause()).toEqual({ status: 'error', message: NOBODY });
+  });
+
+  it('gives an owner a manager’s rights, and their own again on their own phone', async () => {
+    await comeIn(owner);
+    expect(await currentAccess()).toMatchObject({ user: { id: owner }, role: 'manager' });
+    expect(await addCategory('Snacks')).toMatchObject({ ok: true });
+    expect(await saveBillDetailsAction({} as never)).toMatchObject({ status: 'error', message: expect.stringMatching(/Only an owner/) });
+    expect(await changePersonAction(IDLE, form({ id: owner, name: 'Mine' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/Only an owner/) });
+    expect(((await (await OFFLINE(new Request('http://localhost:3000/api/studio/offline'))).json()) as { data: object }).data).toMatchObject({ isOwner: false, canDiscount: true, canSortOut: true });
+    jar.clear();
+    jar.set('mt_session', cafe.token);
+    const access = await currentAccess();
+    expect(access).toMatchObject({ user: { id: owner }, role: 'owner' });
+    expect(access).not.toHaveProperty('counterId');
+  });
+
+  it('is nobody once they left the restaurant, also when they are at another one or come back', async () => {
+    const ravi = await add('Ravi', 'staff');
+    await comeIn(ravi.userId);
+    const elsewhere = await openCafe();
+    await accounts().removePerson(cafe.id, ravi.userId);
+    pass(1);
+    const phone = (await accounts().read()).users.find(({ id }) => id === ravi.userId)?.phone ?? '';
+    await accounts().addPerson(elsewhere.id, { channel: 'phone', value: phone }, 'owner', now(), 'Ravi');
+    expect(await currentAccess()).toBeNull();
+    await accounts().addPerson(cafe.id, { channel: 'phone', value: phone }, 'staff', now(), 'Ravi');
+    expect(await currentAccess()).toBeNull();
+    expect(await pause()).toEqual({ status: 'error', message: NOBODY });
+  });
+
+  it('stays in with each action, and not because a page or the offline copy was read', async () => {
+    await comeIn(owner);
+    pass(14);
+    expect(await pause()).toMatchObject({ status: 'ok' });
+    pass(14);
+    expect(await addCategory('Snacks')).toMatchObject({ ok: true });
+    pass(14);
+    await requirePermission('/studio/orders', 'orders.see');
+    expect((await OFFLINE(new Request('http://localhost:3000/api/studio/offline'))).status).toBe(200);
+    pass(1);
+    expect(await currentAccess()).toBeNull();
+    expect(await pause()).toEqual({ status: 'error', message: NOBODY });
+  });
+
+  it('saves what they did when noting the tap fails', async () => {
+    await comeIn(owner);
+    vi.spyOn(getCounterRepository().constructor.prototype as { update: () => Promise<never> }, 'update').mockRejectedValue(new Error('No answer.'));
+    expect(await pause()).toMatchObject({ status: 'ok' });
+  });
+
+  it('goes out with "Sign out", and the counter stays a counter', async () => {
+    await comeIn(owner);
+    await expect(signOutAction()).rejects.toThrow('Sent to /sign-in');
+    expect(await currentAccess()).toBeNull();
+    expect(await getOrderingRepository().findCounter(jar.get('mt_counter') ?? '')).toEqual(at);
+  });
+
+  it('is only whoever is signed in once the owner stopped the counter, or with a key that isn’t one', async () => {
+    await comeIn(owner);
+    jar.set('mt_session', cafe.token);
+    for (const key of ['x', 'a'.repeat(43)]) {
+      jar.set('mt_counter', key);
+      expect(await currentAccess()).toMatchObject({ role: 'owner' });
+      jar.delete('mt_session');
+      expect(await pause()).toMatchObject({ message: 'You’ve been signed out. Sign in again, then try again.' });
+      await expect(requirePermission('/studio', 'orders.see')).rejects.toThrow('Sent to /sign-in?next=%2Fstudio');
+      jar.set('mt_session', cafe.token);
+    }
+  });
+
+  it('opens the owner app’s address with the counter’s cookie alone', () => {
+    const open = (cookie: string) => proxy(new NextRequest('http://localhost:3000/studio/orders', { headers: { cookie } })).headers.get('location');
+    expect(open('')).toContain('/sign-in');
+    expect(open('mt_counter=x')).toBeNull();
+    expect(open('mt_session=x')).toBeNull();
+  });
+
+  describe('added only for the counter', () => {
+    const asOwner = async <T,>(run: () => Promise<T>): Promise<T> => {
+      const before = [...jar];
+      jar.clear();
+      jar.set('mt_session', cafe.token);
+      const result = await run();
+      jar.clear();
+      for (const [name, value] of before) jar.set(name, value);
+      return result;
+    };
+    const addAt = (name: string, role: string) => asOwner(() => addAtCounterAction(IDLE, form({ name, role })));
+    const idOf = async (name: string): Promise<string> => (await accounts().team(cafe.id)).members.find((member) => member.name === name)?.userId ?? '';
+
+    it('gets a first PIN, comes in with it, and never becomes an owner', async () => {
+      const added = await addAt('Kiran', 'cashier');
+      expect(added).toMatchObject({ status: 'ok', pin: expect.stringMatching(/^\d{4}$/) });
+      expect(added.message).not.toContain(added.pin);
+      const kiran = await idOf('Kiran');
+      expect((await accounts().team(cafe.id)).members.find(({ userId }) => userId === kiran)).toMatchObject({ role: 'cashier', phone: null, email: null });
+      expect(await enter(at, kiran, added.pin ?? '', now())).toEqual({ status: 'pick-own' });
+      expect(await currentAccess()).toBeNull();
+      await comeIn(kiran);
+      expect(await currentAccess()).toMatchObject({ role: 'cashier', name: 'Kiran' });
+      expect(await asOwner(() => changePersonAction(IDLE, form({ id: kiran, role: 'owner' })))).toMatchObject({ status: 'error', message: expect.stringMatching(/only use the counter/) });
+      expect(await asOwner(() => changePersonAction(IDLE, form({ id: kiran, role: 'manager' })))).toMatchObject({ status: 'ok' });
+      expect(await currentAccess()).toMatchObject({ role: 'manager' });
+    });
+
+    it('needs a name nobody here has yet and one of the three jobs, and is an owner’s to add', async () => {
+      expect(await addAt('Kiran', 'kitchen')).toMatchObject({ status: 'ok' });
+      for (const [name, role] of [['kiran', 'kitchen'], ['MEERA', 'cashier'], ['', 'cashier'], ['Z'.repeat(31), 'cashier'], ['Tara', 'owner'], ['Tara', 'staff'], ['Tara', '']]) expect(await addAt(name, role)).toMatchObject({ status: 'error' });
+      expect((await accounts().team(cafe.id)).members).toHaveLength(2);
+      await comeIn(owner);
+      expect(await addAtCounterAction(IDLE, form({ name: 'Tara', role: 'cashier' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/Only an owner/) });
+    });
+
+    it('is there, and says so, when the PIN couldn’t be made', async () => {
+      vi.spyOn(getCounterRepository().constructor.prototype as { update: () => Promise<never> }, 'update').mockRejectedValueOnce(new Error('No answer.'));
+      const added = await addAt('Kiran', 'cashier');
+      expect(added).toEqual({ status: 'ok', message: 'Kiran is added, but has no PIN yet. Make one below.' });
+      expect(await makeFirstPin(cafe.id, await idOf('Kiran'))).toMatch(/^\d{4}$/);
+    });
+  });
+
+  it('reads no other restaurant’s menu or people', async () => {
+    const elsewhere = await openCafe();
+    await comeIn(owner);
+    const before = JSON.stringify(await getMenusRepository().get(elsewhere.id, now()));
+    await addCategory('Snacks');
+    expect(JSON.stringify(await getMenusRepository().get(elsewhere.id, now()))).toBe(before);
+  });
+});

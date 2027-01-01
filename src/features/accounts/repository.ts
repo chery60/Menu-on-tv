@@ -56,6 +56,8 @@ export interface Access {
   readonly role: Role | null;
   /** What this restaurant calls them, or null when nobody has said yet (MT-118). */
   readonly name: string | null;
+  /** They are in with a PIN at this shared counter, not signed in. */
+  readonly counterId?: string;
 }
 
 /** Someone with what they are, instead of how it is saved. */
@@ -67,7 +69,8 @@ export interface TeamMember extends WithRole<Member> {
 }
 
 export type AddPersonResult = 'added' | 'invited' | 'already';
-export type ChangePersonResult = 'changed' | 'last-owner' | 'unknown';
+/** `no-sign-in`: someone added only at the counter can't be an owner, who needs a number or an email to sign in with. */
+export type ChangePersonResult = 'changed' | 'last-owner' | 'no-sign-in' | 'unknown';
 export type RemovePersonResult = 'removed' | 'last-owner' | 'unknown';
 
 function emptyFile(): AccountsFile {
@@ -108,6 +111,16 @@ function withRole<T extends Member | Invite>({ role, job, ...person }: T): WithR
 function firstMembership(file: AccountsFile, userId: string): Member | null {
   return file.members.filter((member) => member.userId === userId).sort((a, b) => a.addedAt.localeCompare(b.addedAt))[0] ?? null;
 }
+
+function toAccess(file: AccountsFile, userId: string, membership: Member | null): Access | null {
+  const user = file.users.find((entry) => entry.id === userId);
+  if (!user) return null;
+  const restaurant = membership ? knownRestaurant(file, membership.restaurantId) : null;
+  return { user: userSchema.parse(user), restaurant, role: restaurant && membership ? roleOf(membership) : null, name: restaurant ? (membership?.name ?? null) : null };
+}
+
+const countPeople = (file: AccountsFile, restaurantId: string): number => [...file.members, ...file.invites].filter((person) => person.restaurantId === restaurantId).length;
+const tooManyPeople = (): AccountsLimitError => new AccountsLimitError(`A restaurant can have up to ${MAX_PEOPLE} people.`);
 
 const isLastOwner = (file: AccountsFile, { restaurantId, role }: Member): boolean => role === 'owner' && file.members.filter((member) => member.restaurantId === restaurantId && member.role === 'owner').length <= 1;
 
@@ -209,11 +222,14 @@ export class FileAccountsRepository {
     const file = await this.store.read();
     const session = file.sessions.find((entry) => secretMatches(token, entry.tokenHash));
     if (!session || !isLive(session.expiresAt, now)) return null;
-    const user = file.users.find((entry) => entry.id === session.userId);
-    if (!user) return null;
-    const membership = firstMembership(file, user.id);
-    const restaurant = membership ? knownRestaurant(file, membership.restaurantId) : null;
-    return { user: userSchema.parse(user), restaurant, role: restaurant && membership ? roleOf(membership) : null, name: restaurant ? (membership?.name ?? null) : null };
+    return toAccess(file, session.userId, firstMembership(file, session.userId));
+  }
+
+  /** The same for someone at one restaurant, who joined it at that moment. Null for someone who left, also when they came back since. */
+  async memberAccess(restaurantId: string, userId: string, since: string): Promise<Access | null> {
+    const file = await this.store.read();
+    const membership = file.members.find((member) => member.restaurantId === restaurantId && member.userId === userId && member.addedAt === since);
+    return membership ? toAccess(file, userId, membership) : null;
   }
 
   async endSession(token: string): Promise<void> {
@@ -300,11 +316,10 @@ export class FileAccountsRepository {
   async addPerson(restaurantId: string, identifier: Identifier, role: Role, now: Date, name?: string): Promise<AddPersonResult> {
     let result: AddPersonResult = 'already';
     await this.store.update((file) => {
-      const people = file.members.filter((member) => member.restaurantId === restaurantId).length + file.invites.filter((invite) => invite.restaurantId === restaurantId).length;
       const user = file.users.find((entry) => matchesUser(entry, identifier));
       if (user && file.members.some((member) => member.userId === user.id && member.restaurantId === restaurantId)) return file;
       if (file.invites.some((invite) => invite.restaurantId === restaurantId && invite.destination === identifier.value)) return file;
-      if (people >= MAX_PEOPLE) throw new AccountsLimitError(`A restaurant can have up to ${MAX_PEOPLE} people.`);
+      if (countPeople(file, restaurantId) >= MAX_PEOPLE) throw tooManyPeople();
       if (user) {
         result = 'added';
         return { ...file, members: [...file.members, { restaurantId, userId: user.id, ...storedAs(role), name, addedAt: now.toISOString() }] };
@@ -314,6 +329,25 @@ export class FileAccountsRepository {
       return { ...file, invites: [...file.invites, invite] };
     });
     return result;
+  }
+
+  /**
+   * Adds someone who only uses the shared counter: no number or email, so no way to sign in, and never an owner. Gives back
+   * their user id, or null when someone here has that name already: the counter shows nothing else.
+   */
+  async addAtCounter(restaurantId: string, name: string, role: Exclude<Role, 'owner'>, now: Date): Promise<string | null> {
+    let added: string | null = null;
+    await this.store.update((file) => {
+      added = null;
+      const sameName = (person: Member | Invite): boolean => person.restaurantId === restaurantId && person.name?.toLowerCase() === name.toLowerCase();
+      if (file.members.some(sameName) || file.invites.some(sameName)) return file;
+      if (countPeople(file, restaurantId) >= MAX_PEOPLE) throw tooManyPeople();
+      const addedAt = now.toISOString();
+      const user: User = { id: randomUUID(), phone: null, email: null, createdAt: addedAt };
+      added = user.id;
+      return { ...file, users: [...file.users, user], members: [...file.members, { restaurantId, userId: user.id, ...storedAs(role), name, addedAt }] };
+    });
+    return added;
   }
 
   /**
@@ -333,6 +367,10 @@ export class FileAccountsRepository {
       }
       if (role !== undefined && role !== 'owner' && target && isLastOwner(file, target)) {
         result = 'last-owner';
+        return file;
+      }
+      if (role === 'owner' && target && !file.users.some((user) => user.id === id && (user.phone ?? user.email))) {
+        result = 'no-sign-in';
         return file;
       }
       result = 'changed';

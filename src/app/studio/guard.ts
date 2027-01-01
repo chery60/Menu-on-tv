@@ -2,7 +2,8 @@ import 'server-only';
 import { refresh } from 'next/cache';
 import { AccountsLimitError } from '@/features/accounts/repository';
 import { may, refusalOf, type Permission } from '@/features/accounts/permissions';
-import { currentAccess, hasRestaurant, type RestaurantAccess } from '@/features/accounts/session';
+import { currentAccess, hasRestaurant, isSharedCounter, type RestaurantAccess } from '@/features/accounts/session';
+import { tapped } from '@/features/counter/who-is-in';
 import { MenuEditError } from '@/features/menu/edit';
 import { PhotoRejectedError } from '@/features/menu/photos';
 import { OrderingError } from '@/features/orders/lifecycle';
@@ -18,6 +19,8 @@ import type { ActionState } from './action-state';
  */
 
 export const SIGN_IN_AGAIN = 'You’ve been signed out. Sign in again, then try again.';
+/** At a shared counter that nobody is in at (MT-118). */
+export const NOBODY_IN = 'Nobody is in here. Tap your name first, then try again.';
 export const TRY_AGAIN = 'Something went wrong. Try again.';
 
 export const failed = (message: string): ActionState => ({ status: 'error', message });
@@ -26,9 +29,16 @@ export type Gate = { readonly ok: true; readonly access: RestaurantAccess } | { 
 
 export async function gate(permission: Permission): Promise<Gate> {
   const access = await currentAccess();
-  if (!hasRestaurant(access)) return { ok: false, message: SIGN_IN_AGAIN, status: 401 };
+  if (!hasRestaurant(access)) return { ok: false, message: (await isSharedCounter()) ? NOBODY_IN : SIGN_IN_AGAIN, status: 401 };
   if (!may(access.role, permission)) return { ok: false, message: refusalOf(permission), status: 403 };
   return { ok: true, access };
+}
+
+/** `gate` for an action. Someone tapped, so whoever is in at a shared counter stays in. A page or a route can run by itself, and doesn't count. */
+export async function actionGate(permission: Permission): Promise<Gate> {
+  const checked = await gate(permission);
+  if (checked.ok && checked.access.counterId) await tapped({ restaurantId: checked.access.restaurant.id, counterId: checked.access.counterId }, new Date());
+  return checked;
 }
 
 /** The message for an error the owner can act on, or null for a fault, which is logged. */
@@ -39,7 +49,7 @@ export function userMessage(error: unknown): string | null {
 
 /** Runs a form action for a signed-in member who may do it, and refreshes the page when it worked, unless the page is about to be left. */
 export async function guarded<T extends ActionState>(permission: Permission, event: string, run: (access: RestaurantAccess) => Promise<T | ActionState>, leaving = false): Promise<T | ActionState> {
-  const checked = await gate(permission);
+  const checked = await actionGate(permission);
   if (!checked.ok) return failed(checked.message);
   try {
     const result = await run(checked.access);

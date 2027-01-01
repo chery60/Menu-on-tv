@@ -9,6 +9,7 @@ import { byPrd, EVERY_ROLE } from '@/features/accounts/prd-table';
 import { FileAccountsRepository, getAccountsRepository } from '@/features/accounts/repository';
 import type { Role } from '@/features/accounts/roles';
 import { currentAccess, hasRestaurant } from '@/features/accounts/session';
+import { enter, goOut, setOwnPin } from '@/features/counter/run';
 import { menuEditSchema } from '@/features/menu/schema';
 import { kitchenMoveSchema } from '@/features/orders/schema';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
@@ -37,10 +38,18 @@ vi.mock('next/navigation', async (original) => ({
   usePathname: () => '/studio',
   useSearchParams: () => new URLSearchParams(),
 }));
-const session = vi.hoisted(() => ({ token: null as string | null }));
+/** `counter`: this browser is the shared counter, by this key. */
+const session = vi.hoisted(() => ({ token: null as string | null, counter: null as string | null }));
 vi.mock('next/headers', () => ({
   headers: async () => new Headers({ host: 'localhost:3000' }),
-  cookies: async () => ({ get: (name: string) => (session.token && name === 'mt_session' ? { name, value: session.token } : undefined), set: () => undefined, delete: () => undefined }),
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = { mt_session: session.token, mt_counter: session.counter }[name];
+      return value ? { name, value } : undefined;
+    },
+    set: () => undefined,
+    delete: () => undefined,
+  }),
 }));
 /** `allows` null: the real table answers. */
 const table = vi.hoisted(() => ({ asked: [] as string[], allows: null as string[] | null }));
@@ -97,7 +106,7 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'tvs.change': ['createScreen', 'updateScreen', 'connectTv', 'rotateLink', 'disconnectTv', 'removeScreen', 'keepLook', 'answerSpecialNudge', 'setReadyNumbers'].map((name) => `action ${name}Action`),
   'tvs.plays': ['page /studio/tvs/plays', 'route GET /studio/tvs/plays/file'],
   'restaurant.see': ['page /studio/restaurant'],
-  'restaurant.change': ['updateRestaurant', 'addPerson', 'changePerson', 'removePerson', 'setFssai', 'cancelInvite', 'newPin', 'pickMyPin'].map((name) => `action ${name}Action`),
+  'restaurant.change': ['updateRestaurant', 'addPerson', 'changePerson', 'removePerson', 'addAtCounter', 'setFssai', 'cancelInvite', 'newPin', 'pickMyPin'].map((name) => `action ${name}Action`),
 };
 
 /** These ask for no permission, and why. */
@@ -365,6 +374,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   session.token = null;
+  session.counter = null;
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -412,6 +422,44 @@ describe('the permission table and the app', () => {
       table.asked = [];
     }
     expect(isOpen).toEqual(asking.map(([entry, permission]) => [entry, byPrd(role, permission as Permission)]));
+  });
+
+  describe('at the shared counter, where the owner is signed in too', () => {
+    const at = async () => (await getOrderingRepository().findCounter(session.counter ?? '')) as { readonly restaurantId: string; readonly counterId: string };
+
+    beforeEach(async () => {
+      table.allows = null;
+      const { userId } = (await getAccountsRepository().team(cafe.id)).members[0];
+      await getAccountsRepository().changePerson(cafe.id, userId, { name: 'Meera' });
+      session.counter = await getOrderingRepository().addCounter(cafe.id, new Date());
+      await setOwnPin(cafe.id, userId, '4826');
+      expect(await enter(await at(), userId, '4826', new Date())).toEqual({ status: 'in' });
+    });
+
+    it('gives the owner no more than a manager', async () => {
+      const isOpen = [];
+      for (const [entry] of asking) isOpen.push([entry, !(await isTurnedAway(entryOf(entry)))]);
+      expect(isOpen).toEqual(asking.map(([entry, permission]) => [entry, byPrd('manager', permission as Permission)]));
+    });
+
+    it('opens nothing while nobody is in, and says so', async () => {
+      await goOut(await at());
+      const before = await saved();
+      for (const [wanted] of asking) {
+        const entry = entryOf(wanted);
+        const { [entry.name]: run } = await load(entry.file);
+        if (wanted.startsWith('action')) {
+          expect([wanted, await (run as (...args: readonly unknown[]) => Promise<unknown>)(...argsFor(entry))]).toMatchObject([wanted, { message: 'Nobody is in here. Tap your name first, then try again.' }]);
+        } else if (wanted.startsWith('route')) {
+          const response = await (run as (request: Request) => Promise<Response>)(new Request('http://localhost:3000/', { method: entry.name, headers: { origin: 'http://localhost:3000' } }));
+          expect([wanted, response.status]).toEqual([wanted, 401]);
+        } else {
+          expect([wanted, (await openPage(entry)).isRefused]).toEqual([wanted, true]);
+        }
+      }
+      expect(table.asked).toEqual([]);
+      expect(await saved()).toBe(before);
+    });
   });
 
   const actionNames = [...new Set(asking.filter(([entry]) => entry.startsWith('action')).map(([entry]) => entry.split(' ')[1]))];

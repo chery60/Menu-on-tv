@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { markdownPathFor } from '@/config/site';
 import { SESSION_COOKIE } from '@/features/accounts/cookie';
+import { COUNTER_COOKIE } from '@/features/counter/cookie';
 import { checkBasicAuth } from '@/lib/basic-auth';
 
 const TRACKER_REALM = 'MenuOnTV team';
@@ -10,7 +11,7 @@ function isTrackerPath(pathname: string): boolean {
   return pathname === '/tracker' || pathname.startsWith('/tracker/') || pathname.startsWith('/api/tracker');
 }
 
-/** The owner app. Without a session cookie, go straight to sign-in; pages and actions still check the session itself. */
+/** The owner app. Without a session's or a shared counter's cookie, go straight to sign-in; pages and actions still check who it is. */
 function isOwnerAppPath(pathname: string): boolean {
   return pathname === '/studio' || pathname.startsWith('/studio/');
 }
@@ -57,7 +58,7 @@ export function proxy(request: NextRequest): NextResponse {
     return guardTracker(request);
   }
 
-  if (isOwnerAppPath(pathname) && !request.cookies.has(SESSION_COOKIE)) {
+  if (isOwnerAppPath(pathname) && !request.cookies.has(SESSION_COOKIE) && !request.cookies.has(COUNTER_COOKIE)) {
     const signIn = new URL('/sign-in', request.url);
     signIn.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(signIn);

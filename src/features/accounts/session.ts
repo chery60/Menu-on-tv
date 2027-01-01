@@ -3,6 +3,9 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { cache } from 'react';
+import { COUNTER_COOKIE } from '@/features/counter/cookie';
+import { goOut } from '@/features/counter/run';
+import { whoIsIn, type AtCounter } from '@/features/counter/who-is-in';
 import { hashSecret } from '@/features/screens/tokens';
 import { SESSION_COOKIE } from './cookie';
 import { getAccountsRepository, type Access } from './repository';
@@ -19,8 +22,28 @@ export interface RestaurantAccess extends Access {
   readonly role: Role;
 }
 
-/** Who is signed in on this request, read once per request. */
+/** The shared counter this browser is, and who is in there (MT-118). Null for any other browser. */
+const counterHere = cache(async (): Promise<AtCounter | null> => {
+  const token = (await cookies()).get(COUNTER_COOKIE)?.value;
+  if (!token || !TOKEN_SHAPE.test(token)) return null;
+  // Who is in goes by the clock.
+  await connection();
+  return whoIsIn(token, new Date());
+});
+
+export const isSharedCounter = async (): Promise<boolean> => (await counterHere()) !== null;
+
+/** Whoever is in at a counter. Anyone can pick up a shared tablet, so an owner may do no more there than a manager. */
+async function accessAt({ counterId, restaurantId, person }: AtCounter): Promise<Access | null> {
+  const access = person && (await getAccountsRepository().memberAccess(restaurantId, person.userId, person.since));
+  return access && { ...access, role: access.role === 'owner' ? 'manager' : access.role, counterId };
+}
+
+/** Who this request comes from, read once per request: whoever is in at a shared counter, and elsewhere whoever is signed in. */
 export const currentAccess = cache(async (): Promise<Access | null> => {
+  // Before the session: someone who signed in on the counter's browser would stay in whatever "Switch" says.
+  const counter = await counterHere();
+  if (counter) return accessAt(counter);
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token || !TOKEN_SHAPE.test(token)) return null;
   // Sessions expire by the clock, so this is request-time work, never part of a prerender.
@@ -32,10 +55,13 @@ export function hasRestaurant(access: Access | null): access is RestaurantAccess
   return Boolean(access?.restaurant && access.role);
 }
 
-/** For owner app pages: someone signed in with a restaurant, or a redirect to sign in or to set one up. */
+/** Where someone nobody knows yet says who they are: their name and PIN at a shared counter, and elsewhere a sign-in. */
+export const entrance = async (nextPath: string): Promise<string> => `${(await isSharedCounter()) ? '/studio/counter' : '/sign-in'}?next=${encodeURIComponent(nextPath)}`;
+
+/** For owner app pages: someone with a restaurant, or a redirect to come in or to set one up. */
 export async function requireRestaurant(nextPath: string): Promise<RestaurantAccess> {
   const access = await currentAccess();
-  if (!access) redirect(`/sign-in?next=${encodeURIComponent(nextPath)}`);
+  if (!access) redirect(await entrance(nextPath));
   if (!hasRestaurant(access)) redirect('/studio/setup');
   return access;
 }
@@ -73,10 +99,12 @@ export async function sessionHash(): Promise<string | undefined> {
   return token && hashSecret(token);
 }
 
-/** Signs this browser out: the cookie goes too, so a failed write can't leave someone signed in. */
+/** Signs this browser out: the cookie goes too, so a failed write can't leave someone signed in. At a shared counter whoever is in goes out. */
 export async function endSession(): Promise<void> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   store.delete(SESSION_COOKIE);
   if (token && TOKEN_SHAPE.test(token)) await getAccountsRepository().endSession(token);
+  const counter = await counterHere();
+  if (counter) await goOut(counter);
 }
