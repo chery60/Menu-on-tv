@@ -95,7 +95,7 @@
   right: -1.1cqmin;
 }
 
-/* The name trims only if it alone is wider than the screen; the tagline gives way first. */
+/* The tagline gives way first. Then the name trims, so the tax note beside it stays whole. */
 .scr-name {
   flex: 0 1 auto;
   min-width: 0;
