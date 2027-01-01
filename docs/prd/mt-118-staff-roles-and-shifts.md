@@ -24,7 +24,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 | Pause and resume ordering or one table (`setOrderingModeAction`, `pausePlaceAction`); call a number (MT-40) | Yes | Yes | Yes | Yes | Yes |
 | Take an order, add dishes, take off dishes nobody started (`placeCounterOrderAction`, `changeOrderAction`), `/orders/new`; move to another table (MT-103) | Yes | Yes | Yes | No | Yes |
 | Cancel an unpaid order (`moveOrderAction`), or all waiting ones at a table (`cancelWaitingAction`) | Yes | Yes | Yes | No | Yes |
-| Cancel a paid order, or take any dish off one, so money is due back (`moveOrderAction`, `changeOrderAction`) | Yes | Yes | No | No | Yes |
+| Cancel a paid order, so money is due back (`moveOrderAction`) | Yes | Yes | No | No | Yes |
 | **Money** | | | | | |
 | Take a payment (`takePaymentAction`; "paid" in `moveOrderAction`); the amount to pay; print a slip (`billSlipAction`) | Yes | Yes | Yes | No | Yes |
 | Give a discount | Yes | Yes | If allowed | No | If allowed |
@@ -52,6 +52,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 | Restaurant details, calories on TVs, people, roles, PINs, invites (`restaurant/actions.ts`) | Yes | No | No | No | No |
 | See the Restaurant page | Yes | Yes | Yes | Yes | Yes |
 
+- **Nobody takes dishes off a paid order,** whatever their role, as today. It's cancelled, or the kitchen marks a dish as run out.
 - **"Ran out" on a paid order stays with the kitchen,** though it makes money due back: only the cook knows. Giving that money back is the manager's, and both say who.
 - **Someone refused is not someone signed out.** The offline route tells a device which of the two it is, so a person without the right never costs it a kept order or a sale.
 - **The server enforces "Sort out a sale" itself.** Hiding the button isn't enough.
