@@ -21,20 +21,39 @@ interface Beat {
 export const isBundle = (data: Partial<ScreenBundle> | undefined): data is ScreenBundle => typeof data?.version === 'string' && Array.isArray(data.restaurant?.categories) && Array.isArray(data.restaurant.promos);
 export const isBeat = (data: Partial<Beat> | undefined): data is Beat => typeof data?.version === 'string' && Number.isFinite(data.serverNow);
 
-/** Asks our server for something, and says whether that is what came. Never throws. */
-export async function ask<T>(url: string, isOurs: (data: Partial<T> | undefined) => data is T, init: RequestInit = {}): Promise<Asked<T>> {
-  const limit = new AbortController();
-  const timer = setTimeout(() => limit.abort(), ASK_LIMIT_MS);
+/** Fetches `url`, reads the answer with `read` and hangs up. Throws when that isn't done within ASK_LIMIT_MS. */
+export async function fetchInTime<T>(url: string, init: RequestInit, read: (response: Response) => T | Promise<T>): Promise<T> {
+  // Old TV browsers have fetch but not AbortController: there the request is left behind, and another may be sent.
+  const controller = typeof AbortController === 'undefined' ? null : new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let response: Response | undefined;
+  const answered = fetch(url, { ...init, cache: 'no-store', ...(controller ? { signal: controller.signal } : {}) }).then((got) => {
+    response = got;
+    return read(got);
+  });
+  const tooLate = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('No answer in time')), ASK_LIMIT_MS);
+  });
   try {
-    const response = await fetch(url, { ...init, cache: 'no-store', signal: limit.signal });
-    if (response.headers.get(TV_ANSWER) === 'removed') return { from: 'us-removed' };
-    if (response.status === 304) return { from: 'us' };
-    const { data } = (await response.json()) as { readonly data?: Partial<T> };
-    return response.ok && isOurs(data) ? { from: 'us', data } : { from: 'nobody' };
-  } catch {
-    return { from: 'nobody' };
+    return await Promise.race([answered, tooLate]);
   } finally {
     clearTimeout(timer);
+    if (controller) controller.abort();
+    else void response?.body?.cancel().catch(() => undefined);
+  }
+}
+
+/** Asks our server for something, and says whether that is what came. Never throws. */
+export async function ask<T>(url: string, isOurs: (data: Partial<T> | undefined) => data is T, init: RequestInit = {}): Promise<Asked<T>> {
+  try {
+    return await fetchInTime<Asked<T>>(url, init, async (response) => {
+      if (response.headers.get(TV_ANSWER) === 'removed') return { from: 'us-removed' };
+      if (response.status === 304) return { from: 'us' };
+      const { data } = (await response.json()) as { readonly data?: Partial<T> };
+      return response.ok && isOurs(data) ? { from: 'us', data } : { from: 'nobody' };
+    });
+  } catch {
+    return { from: 'nobody' };
   }
 }
 

@@ -213,6 +213,12 @@ describe('probeStream', () => {
     for (const status of [200, 404, 410]) expect(await what(status, { 'Content-Type': 'text/html' })).toBe('other');
   });
 
+  it('works in an old TV browser that can’t cancel a request', async () => {
+    vi.stubGlobal('AbortController', undefined);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { headers: { 'Content-Type': 'text/event-stream' } })));
+    expect((await probeStream('/api/s/token/events')).is).toBe('stream');
+  });
+
   it('answers 0 when there is no network', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
     expect(await probeStream('/api/s/token/events')).toEqual({ status: 0, retryAfterSeconds: null, is: 'other' });

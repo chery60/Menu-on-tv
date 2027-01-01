@@ -1,5 +1,5 @@
 import { TV_ANSWER } from '@/features/screens/tv-answer';
-import { ASK_LIMIT_MS } from './ask';
+import { fetchInTime } from './ask';
 
 /**
  * A TV's live updates (MT-23): a server-sent event stream that says when the menu changed. A browser gives up on an
@@ -50,18 +50,14 @@ export function retryDelay(failures: number, retryAfterSeconds: number | null = 
 
 /** Asks the stream's address what it answers now, then hangs up: the status and Retry-After an EventSource hides. */
 export async function probeStream(url: string): Promise<ProbeResult> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ASK_LIMIT_MS);
   try {
-    const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
-    const seconds = Number(response.headers.get('Retry-After'));
-    const isStream = response.ok && response.headers.get('Content-Type')?.includes('text/event-stream');
-    return { status: response.status, retryAfterSeconds: seconds > 0 ? seconds : null, is: response.headers.get(TV_ANSWER) === 'removed' ? 'removed' : isStream ? 'stream' : 'other' };
+    return await fetchInTime<ProbeResult>(url, {}, (response) => {
+      const seconds = Number(response.headers.get('Retry-After'));
+      const isStream = response.ok && response.headers.get('Content-Type')?.includes('text/event-stream');
+      return { status: response.status, retryAfterSeconds: seconds > 0 ? seconds : null, is: response.headers.get(TV_ANSWER) === 'removed' ? 'removed' : isStream ? 'stream' : 'other' };
+    });
   } catch {
     return { status: 0, retryAfterSeconds: null, is: 'other' };
-  } finally {
-    clearTimeout(timer);
-    controller.abort();
   }
 }
 
