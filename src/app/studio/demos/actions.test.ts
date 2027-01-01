@@ -112,7 +112,7 @@ describe('a rep’s demos', () => {
   it('show ready numbers on their TVs while the demo is the rep’s, and never once it is handed over', async () => {
     const rep = await beRep('ravi@team.in');
     const { id } = await getRepsRepository().start(rep, 'Sharma Sweets', new Date());
-    const { screen } = await getScreensRepository().createScreen(id, { name: 'Counter TV', layout: 'split', theme: 'paper' }, new Date());
+    const { screen } = await getScreensRepository().createScreen(id, { name: 'Counter TV', layout: 'split', theme: 'paper', language: 'en' }, new Date());
     const areOn = async () => (await getScreensRepository().listScreens(id))[0].readyNumbers === true;
     expect(await setReadyNumbersAction(screen.id, true)).toMatchObject({ status: 'ok' });
     expect(await areOn()).toBe(true);
