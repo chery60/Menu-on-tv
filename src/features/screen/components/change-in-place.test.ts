@@ -43,7 +43,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (!url.endsWith('/bundle')) return Response.json({ success: true, data: { version: served.version, serverNow: Date.now() } });
     const has = (init?.headers as Record<string, string>)['If-None-Match'];
-    return has === `"${served.version}"` ? new Response(null, { status: 304 }) : Response.json({ success: true, data: served });
+    return has === `"${served.version}"` ? new Response(null, { status: 304 }) : Response.json({ success: true, data: { ...served, servedAt: Date.now() } });
   });
   vi.stubGlobal(
     'EventSource',
@@ -188,6 +188,114 @@ describe('a change in the middle of a slide', () => {
       seen.add(playing());
     }
     expect([...seen]).toEqual([before.version]);
+  });
+
+  describe('taken back on a slow line', () => {
+    /** Every answer about the content reaches the TV this much later. */
+    const slowDown = (ms: number): void => {
+      const quick = fetch;
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        const response = await quick(url, init);
+        if (url.endsWith('/bundle')) await new Promise((resolve) => setTimeout(resolve, ms));
+        return response;
+      });
+    };
+
+    it('never comes up when a slide ends while the TV is asking again', async () => {
+      const before = bundle();
+      await open(before, 2);
+      slowDown(2_500);
+      await until(10.5);
+      await hear(bundle({ price: 35 }));
+      await until(11.5);
+      await hear(before);
+      const seen = new Set<string>();
+      // The new price is here at 13 s, the side zone changes at 15 s, and the TV knows better at 15.5 s.
+      for (let second = 12; second < 40; second += 0.5) {
+        await until(second);
+        seen.add(playing());
+      }
+      expect([...seen]).toEqual([before.version]);
+    });
+
+    it('goes again within 4 seconds of the answer when it did come up', async () => {
+      const before = bundle();
+      await open(before, 2);
+      slowDown(5_000);
+      await hear(bundle({ price: 35 }));
+      await until(3);
+      await hear(before);
+      await until(16.5);
+      expect(playing()).toBe(before.version);
+      expect(document.body.textContent).not.toContain('35');
+    });
+  });
+
+  it('fetches the content on screen again when a change was taken back, so the offline copy isn’t the change', async () => {
+    const before = bundle();
+    await open(before, 2);
+    const quick = fetch;
+    const saved: string[] = [];
+    // The service worker saves whole answers only, never a "nothing new".
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const response = await quick(url, init);
+      if (url.endsWith('/bundle') && response.status === 200) saved.push((await response.clone().json()).data.version);
+      return response;
+    });
+    const change = bundle({ price: 35 });
+    await hear(change);
+    await until(3);
+    await hear(before);
+    await until(5);
+    expect(saved).toEqual([change.version, before.version]);
+  });
+
+  it('never puts up the service worker’s saved copy of a change that was taken back', async () => {
+    const before = bundle();
+    await open(before, 2);
+    const quick = fetch;
+    let saved: unknown;
+    let isDown = false;
+    // With no answer from the server, the service worker hands over the last content it saved, as it was.
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (!url.endsWith('/bundle')) return quick(url, init);
+      if (isDown) return Response.json(saved);
+      const response = await quick(url, init);
+      if (response.status === 200) saved = await response.clone().json();
+      return response;
+    });
+    await hear(bundle({ price: 35 }));
+    await until(3);
+    isDown = true;
+    await hear(before);
+    await until(12);
+    expect(playing()).toBe(before.version);
+  });
+
+  it('brings a change up that was made again when something on the way always sends the whole answer', async () => {
+    const before = bundle();
+    await open(before, 2);
+    const quick = fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => quick(url, url.endsWith('/bundle') ? { ...init, headers: { 'If-None-Match': '' } } : init));
+    const change = bundle({ price: 35 });
+    await hear(change);
+    // Not at 3 s, when the heartbeat asks: two answers never leave the server at the same millisecond.
+    await until(3.5);
+    await act(async () => announce(before.version));
+    await hear(change);
+    await until(8);
+    expect(playing()).toBe(change.version);
+  });
+
+  it('brings a change up that was taken back and then made again', async () => {
+    const before = bundle();
+    await open(before, 2);
+    const change = bundle({ price: 35 });
+    await hear(change);
+    await hear(before);
+    await hear(change);
+    await until(6.5);
+    expect(playing()).toBe(change.version);
   });
 });
 
