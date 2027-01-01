@@ -91,6 +91,8 @@ describe('a change in the middle of a slide', () => {
     await until(6.2);
     expect(playing()).toBe(next.version);
     expect(document.body.textContent).toContain('35');
+    // On every part of the screen: the dish and the promos all cost 30 before.
+    expect(document.body.textContent).not.toContain('30');
     expect(slides()).toEqual(before.slides);
     expect(slides().every((slide, index) => slide === before.slides[index])).toBe(true);
     expect(bars().every((bar, index) => bar === before.bars[index])).toBe(true);
@@ -167,6 +169,25 @@ describe('a change in the middle of a slide', () => {
     await hear(before);
     await until(14);
     expect(playing()).toBe(before.version);
+  });
+
+  it('never puts up a price that was taken back while the TV was still fetching it', async () => {
+    const before = bundle();
+    await open(before, 2);
+    const quick = fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const response = await quick(url, init);
+      if (url.endsWith('/bundle')) await new Promise((resolve) => setTimeout(resolve, 500));
+      return response;
+    });
+    await hear(bundle({ price: 35 }));
+    await hear(before);
+    const seen = new Set<string>();
+    for (let second = 3; second < 14; second += 1) {
+      await until(second);
+      seen.add(playing());
+    }
+    expect([...seen]).toEqual([before.version]);
   });
 });
 

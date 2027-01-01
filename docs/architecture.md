@@ -50,7 +50,7 @@ The player is the part competitors get wrong (every vendor warns about TV browse
 - **Only we stop a TV.** A TV takes an answer only when it is what it asked for (`src/features/screen/ask.ts`, `public/sw.js`), and every request has a time limit. Our server says two things about a link that doesn't play, in the header `X-MenuOnTV-Screen` and in the body (`src/features/screens/tv-answer.ts`). **Removed**, known from the hashes of removed links, kept for a year: the TV stops for good. **Unknown**, for any other link: a TV that loads its page shows that the link doesn't work, one that is playing shows it after 5 minutes of nothing else, and both keep asking and play again by themselves. So a server with the wrong data costs minutes, and a link removed long ago shows no old prices. Any other 404 stops nothing.
 - **A link is a screen.** `/s/<token>` where the token is 32 random bytes, stored only as a hash. Rotating the token from the phone kills the old link. A 6-character pairing code and a QR are the second path, for TVs where typing a long link is painful.
 - **Wall-clock loop.** `slideAt(slides, Date.now())` decides what's on screen. Two TVs in one shop agree without talking, and a reload lands on the right slide.
-- **Bundle, then play.** The player fetches one JSON bundle (menu, promos, approved ads, layout, theme, dayparts, version) and plays it. Updates swap the bundle between slides, never mid-slide.
+- **Bundle, then play.** The player fetches one JSON bundle (menu, promos, approved ads, layout, theme, dayparts, version) and plays it. An update comes up at the next slide, or within 4 seconds when no slide ends sooner. Then it changes in place: nothing slides in again, and the time bars carry on.
 - **Offline first.** A service worker caches the player shell, the last bundle and its media. With no network the TV keeps playing; a small dot in the corner tells staff.
 - **Updates in seconds.** Server-sent events push "version changed". A 60-second heartbeat poll is the safety net for sockets that drop silently on cheap TVs.
 - **Light.** Under 100 KB of JavaScript, motion in CSS only, no client router. Built (ADR-005): `/s/<token>` is a route handler that answers plain HTML loading `/player/player.js` (11.8 KB gzipped) and `/player/player.css`; the owner app and the site's demo keep the same components inside Next.js.
@@ -63,7 +63,7 @@ An end-to-end run in Chrome against a production build (`next start`), three TVs
 | Check | Result |
 | --- | --- |
 | TV pairs from a 6-character code | Playing 2.0 seconds after the owner entered the code |
-| "Sold out" reaches every TV | 2.3 and 9.3 seconds: the stream announces within about 3 seconds, then each TV waits for its next slide |
+| "Sold out" reaches every TV | 2.3 and 9.3 seconds: the stream announces within about 3 seconds, then each TV waited for its next slide. Since January 2027 it waits 4 seconds at most |
 | A TV whose clock runs 90 seconds fast | In step with the others after its first heartbeat (6 of 6 samples agree) |
 | Reload with no network | Keeps playing the last menu from the service worker; a staff-only dot shows it is offline |
 | Disconnect a TV, or make it a new link | The old link shows "connect again" within 1.5 to 2.5 seconds |
