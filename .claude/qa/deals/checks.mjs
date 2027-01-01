@@ -235,9 +235,8 @@ const CHECKS = {
     await a.tap(['Add Bhel puri']);
     await openOrder(a);
     await a.shot('added-after-the-end');
-    const then = await orderText(a);
-    note(`a guest who adds a dish after the end, without having opened the order: ${then.includes('Prices changed') ? 'the order says the prices changed' : 'the order does NOT say the prices changed'}; the total is ₹${await total(a)}, the button "${await placeButton(a)}"`);
-    same('its total', await total(a), 80);
+    same('added after the end: its total', await total(a), 80);
+    yes(`a guest who adds a dish after the end, before opening the order, is told (the button says "${await placeButton(a)}")`, (await orderText(a)).includes('Prices changed while you were choosing'));
     await b.go(TABLE, 2_500);
     await openOrder(b);
     await b.shot('reloaded');
@@ -469,9 +468,9 @@ const CHECKS = {
     await deals(happy(20, ['masala-chai'], '12:00', '18:00'));
     const g = await phone('guest'), c = await Device.open('counter');
     await c.go(COUNTER, 2_500);
-    const tree = JSON.stringify(await g.page.accessibility.snapshot({ interestingOnly: false }));
-    const said = [...tree.matchAll(/"role":"StaticText","name":"([^"]+)"/g)].map((m) => m[1].trim()).filter(Boolean).join(' ');
-    yes(`the phone says it in one breath (${/.{0,60}until 6 pm.{0,20}/.exec(said)?.[0] ?? said.slice(0, 200)})`, /₹\s?20 instead of ₹\s?30 until 6 pm/.test(said));
+    const { nodes } = await (await g.page.createCDPSession()).send('Accessibility.getFullAXTree');
+    const said = nodes.filter((n) => !n.ignored && n.role?.value === 'StaticText').map((n) => n.name.value).join('|');
+    yes(`the phone says it in one breath (${/.{0,60}until 6 pm.{0,20}/.exec(said)?.[0] ?? said.slice(0, 200)})`, /₹20[\s|]+instead of[\s|]+₹30[\s|]+until 6 pm/.test(said));
     const tile = (await c.page.accessibility.snapshot()).children.flatMap(function all(n) { return [n, ...(n.children ?? []).flatMap(all)]; }).find((n) => n.role === 'button' && /Masala chai/.test(n.name));
     yes(`the counter's tile (${tile?.name})`, /₹20 instead of ₹30 until 6 pm/.test(tile?.name ?? ''));
     const look = await g.page.evaluate(() => {

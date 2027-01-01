@@ -62,7 +62,9 @@ describe.each(STORES)('deal prices, on %s', (store) => {
   /** The same words on all three, and the counter's tile says the same prices. */
   const reads = async (id: string, said: string): Promise<void> => {
     const [phone, kiosk, counter] = await lists();
-    expect([beside(phone, id), beside(kiosk, id)], id).toEqual([said, said]);
+    // Two combos are two lines, with nothing between them in the text.
+    const both = said.replace(/(with [^|]+) \| (?=₹)/, '$1');
+    expect([beside(phone, id), beside(kiosk, id)], id).toEqual([both, both]);
     expect(tile(counter, id).replace(/\s/g, ''), `${id} at the counter`).toBe(said.replace(/[\s|]/g, ''));
   };
   /** Ordered on each at exactly this total, and paid at it. Anything else is refused with "total". */
