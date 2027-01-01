@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ScreenBundle } from '@/features/screens/bundle';
+import { ask, isBeat, isBundle, oneAtATime } from '../ask';
 import { nextClockOffset } from '../clock';
 import { openLiveStream } from '../live-stream';
 import { bundleLanguage } from '../language';
@@ -11,6 +12,8 @@ import { ScreenPlayer } from './screen-player';
 /** Heartbeat interval: marks the TV online, checks the version, corrects the clock. */
 const BEAT_MS = 60_000;
 const FIRST_BEAT_MS = 2_000;
+/** After a heartbeat that nobody answered. */
+const RETRY_BEAT_MS = 15_000;
 /** If no slide boundary comes within this long, apply a new bundle anyway. */
 const SWAP_DEADLINE_MS = 20_000;
 
@@ -20,14 +23,11 @@ interface LivePlayerProps {
   readonly pairUrl: string;
 }
 
-interface Envelope<T> {
-  readonly success: boolean;
-  readonly data?: T;
-}
-
 /**
  * A restaurant TV's player. It plays the bundle it has, listens for "version changed" (server-sent
- * events, with the heartbeat as a safety net), and swaps new content in between slides, never mid-slide.
+ * events, with the heartbeat as a safety net), and swaps new content in between slides, never mid-slide. Nothing stops it
+ * but our own server saying that someone removed this TV: whatever else answers, or doesn't, it plays on with what it has
+ * and asks again.
  */
 export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const [bundle, setBundle] = useState(initialBundle);
@@ -39,6 +39,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const pendingRef = useRef<ScreenBundle | null>(null);
   const slideRef = useRef<string | null>(null);
   const deadlineRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [oneFetch] = useState(oneAtATime);
   const base = `/api/s/${encodeURIComponent(token)}`;
 
   const apply = useCallback((next: ScreenBundle): void => {
@@ -50,20 +51,20 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     setBundle(next);
   }, []);
 
-  const fetchBundle = useCallback(async (): Promise<void> => {
-    try {
-      const response = await fetch(`${base}/bundle`, { headers: { 'If-None-Match': `"${versionRef.current}"` }, cache: 'no-store' });
-      if (response.status === 404) return setGone(true);
-      setOffline(false);
-      if (response.status === 304 || !response.ok) return;
-      const body = (await response.json()) as Envelope<ScreenBundle>;
-      if (!body.data || !isNewerBundle(body.data, { version: versionRef.current, servedAt: servedAtRef.current })) return;
-      pendingRef.current = body.data;
-      deadlineRef.current ??= setTimeout(() => pendingRef.current && apply(pendingRef.current), SWAP_DEADLINE_MS);
-    } catch {
-      setOffline(true);
-    }
-  }, [apply, base]);
+  const fetchBundle = useCallback(
+    (): Promise<void> =>
+      oneFetch(async () => {
+        const answer = await ask(`${base}/bundle`, isBundle, { headers: { 'If-None-Match': `"${versionRef.current}"` } });
+        if (answer.from === 'us-removed') return setGone(true);
+        if (answer.from === 'nobody') return setOffline(true);
+        setOffline(false);
+        const next = answer.data;
+        if (!next || !isNewerBundle(next, { version: versionRef.current, servedAt: servedAtRef.current })) return;
+        pendingRef.current = next;
+        deadlineRef.current ??= setTimeout(() => pendingRef.current && apply(pendingRef.current), SWAP_DEADLINE_MS);
+      }),
+    [apply, base, oneFetch],
+  );
 
   // At start, offline too: after a reload the service worker may hold a newer bundle than the one in this page.
   useEffect(() => {
@@ -85,26 +86,26 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
 
   // Heartbeat: the safety net for dropped streams, plus screen health and clock correction.
   useEffect(() => {
-    const beat = async (): Promise<void> => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const oneBeat = oneAtATime();
+    const beat = (): Promise<void> => oneBeat(async () => {
+      clearTimeout(retry);
       const sentAt = Date.now();
-      try {
-        const response = await fetch(`${base}/beat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ version: versionRef.current, slide: slideRef.current, sentAt }),
-          cache: 'no-store',
-        });
-        if (response.status === 404) return setGone(true);
-        const body = (await response.json()) as Envelope<{ version: string; serverNow: number }>;
-        if (!body.data) return;
-        const { version, serverNow } = body.data;
-        setOffline(false);
-        setClockOffsetMs((current) => nextClockOffset(current, { sentAt, serverNow, receivedAt: Date.now() }));
-        if (version !== versionRef.current) void fetchBundle();
-      } catch {
-        setOffline(true);
+      const answer = await ask(`${base}/beat`, isBeat, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version: versionRef.current, slide: slideRef.current, sentAt }),
+      });
+      if (answer.from === 'us-removed') return setGone(true);
+      if (answer.from === 'nobody' || !answer.data) {
+        retry = setTimeout(() => void beat(), RETRY_BEAT_MS);
+        return setOffline(true);
       }
-    };
+      const { version, serverNow } = answer.data;
+      setOffline(false);
+      setClockOffsetMs((current) => nextClockOffset(current, { sentAt, serverNow, receivedAt: Date.now() }));
+      if (version !== versionRef.current) void fetchBundle();
+    });
     const first = setTimeout(() => void beat(), FIRST_BEAT_MS);
     const every = setInterval(() => void beat(), BEAT_MS);
     const markOffline = (): void => setOffline(true);
@@ -113,6 +114,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     window.addEventListener('online', markOnline);
     return () => {
       clearTimeout(first);
+      clearTimeout(retry);
       clearInterval(every);
       window.removeEventListener('offline', markOffline);
       window.removeEventListener('online', markOnline);
@@ -135,6 +137,14 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
       })
       .catch(() => undefined);
   }, [base]);
+
+  // Dishes that come up when the last promo ends, perhaps with no network: their photos have to be here by then.
+  const { featured } = bundle.restaurant;
+  useEffect(() => {
+    featured?.forEach(({ photo }) => {
+      if (photo) new Image().src = photo;
+    });
+  }, [featured]);
 
   const onBoundary = useCallback(
     (slide: string): void => {

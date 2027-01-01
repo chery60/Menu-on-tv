@@ -109,10 +109,12 @@ export function screenRestaurant(profile: ScreenProfile, menu: Menu, clock: Loca
   const special = specialPromo(menu, categories, clock.today);
   const made = studio ? studio.promos.flatMap((promo) => studioPromo(promo, menu, categories, clock, studio.timeZone) ?? []) : [];
   // Promos made in the studio replace the automatic featured dishes while any is on air; today's special stays first.
-  const rest = made.length > 0 ? made : featuredPromos(categories, special?.itemId);
+  const featured = featuredPromos(categories, special?.itemId);
+  const rest = made.length > 0 ? made : featured;
   const promos = special ? [special.promo, ...rest] : rest;
+  const canAllEnd = promos.length > 0 && promos.every(({ endsAt }) => endsAt !== undefined);
   const ticker = promos.length > 0 ? promos.map(tickerLine) : [profile.name, profile.tagline].filter(Boolean);
-  return { name: profile.name, tagline: profile.tagline, categories, promos, ads: [], ticker, ...(special ? { specialId: special.itemId } : {}), ...(profile.fssai ? { fssai: true } : {}) };
+  return { name: profile.name, tagline: profile.tagline, categories, promos, ...(canAllEnd && featured.length > 0 ? { featured } : {}), ads: [], ticker, ...(special ? { specialId: special.itemId } : {}), ...(profile.fssai ? { fssai: true } : {}) };
 }
 
 const tickerLine = (promo: Promo): string => `${promo.label}: ${promo.headline}${promo.price !== undefined ? `, ₹${formatRupees(promo.price)}` : ''}`;

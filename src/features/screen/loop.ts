@@ -246,11 +246,12 @@ export function mainSlides(layout: LayoutId, restaurant: Restaurant, rowWeight =
  */
 export function sideLoop(restaurant: Restaurant, timing: LoopTiming = DEFAULT_TIMING): readonly Slide[] {
   const slides = sideSlides(restaurant.promos, restaurant.ads, timing);
-  const welcome = { kind: 'promo' as const, promo: { id: 'welcome', kind: 'special' as const, label: 'Welcome', headline: restaurant.name, line: restaurant.tagline, emoji: '🍽️' }, durationMs: durations(timing).promo };
-  if (slides.length === 0) return [welcome];
-  // When every slide can end, the welcome card waits behind them for a TV that loses its network before the next bundle.
+  const welcome: Promo = { id: 'welcome', kind: 'special', label: 'Welcome', headline: restaurant.name, line: restaurant.tagline, emoji: '🍽️' };
+  const alone = sideSlides(restaurant.featured ?? [welcome], [], timing);
+  if (slides.length === 0) return alone;
+  // When every slide can end, the featured dishes wait behind them for a TV that has no network by then.
   const canAllEnd = slides.every((slide) => slide.kind === 'promo' && slide.promo.endsAt !== undefined);
-  return canAllEnd ? [...slides, { ...welcome, fallback: true }] : slides;
+  return canAllEnd ? [...slides, ...alone.map((slide) => ({ ...slide, fallback: true }))] : slides;
 }
 
 export function loopLength(slides: readonly Slide[]): number {

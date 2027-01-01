@@ -1,0 +1,87 @@
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** public/sw.js, run as a TV's browser does: what it saves, and what it plays when our server isn't there (MT-21). */
+
+const ORIGIN = 'https://menuontv.in';
+const PAGE = `${ORIGIN}/s/token`;
+const BUNDLE = `${ORIGIN}/api/s/token/bundle`;
+const PLAYER = `${ORIGIN}/player/player.js`;
+const PHOTO = `${ORIGIN}/api/photos/chai`;
+
+let saved: Map<string, Response>;
+let network: (url: string) => Promise<Response>;
+let listeners: Map<string, (event: unknown) => void>;
+
+const reply = (body: string, type: string, mark?: string, status = 200) => async (): Promise<Response> => new Response(status === 304 ? null : body, { status, headers: { 'Content-Type': type, ...(mark ? { 'X-MenuOnTV-Screen': mark } : {}) } });
+const page = (menu: string) => reply(`<script id="screen-data">${menu}</script>`, 'text/html');
+const MENU = '{"data":{"restaurant":{"categories":[]}}}';
+
+/** What the TV gets for an address. */
+async function load(url: string): Promise<string> {
+  let answer: Promise<Response> | undefined;
+  listeners.get('fetch')!({ request: { url, method: 'GET', mode: url === PAGE ? 'navigate' : 'cors' }, respondWith: (response: Promise<Response>) => (answer = response) });
+  const settled = answer!;
+  await vi.advanceTimersByTimeAsync(10_000);
+  return (await settled).text();
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  saved = new Map();
+  listeners = new Map();
+  const cache = { match: async (url: string) => saved.get(url)?.clone(), put: async (url: string, response: Response) => void saved.set(url, response) };
+  runInNewContext(readFileSync('public/sw.js', 'utf8'), {
+    self: { addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener), location: { origin: ORIGIN }, skipWaiting: () => undefined },
+    caches: { open: async () => cache },
+    fetch: (request: string | { readonly url: string }) => network(typeof request === 'string' ? request : request.url),
+    URL,
+    setTimeout,
+    Promise,
+    Error,
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const WRONG: readonly [string, () => Promise<Response>][] = [
+  ['a sign-in page', reply('sign in', 'text/html')],
+  ['another server’s “no such TV”', reply('no longer works', 'text/html', undefined, 404)],
+  ['somebody else’s JSON', reply('{}', 'application/json')],
+  ['an error', reply('bad gateway', 'text/html', undefined, 502)],
+  ['a dropped connection', async () => Promise.reject(new TypeError('Failed to fetch'))],
+  ['nothing at all', () => new Promise(() => undefined)],
+];
+
+describe('a TV that loads its page while something else answers', () => {
+  it.each(WRONG)('plays its saved copy through %s, and keeps it', async (_, wrong) => {
+    const good: Record<string, () => Promise<Response>> = { [PAGE]: page('menu'), [BUNDLE]: reply(MENU, 'application/json'), [PLAYER]: reply('player', 'application/javascript; charset=utf-8') };
+    network = (url) => good[url]();
+    for (const url of Object.keys(good)) await load(url);
+    network = wrong;
+    for (const [url, text] of [[PAGE, 'menu'], [BUNDLE, MENU], [PLAYER, 'player']]) expect(await load(url)).toContain(text);
+    network = (url) => (url === PAGE ? page('new menu')() : good[url]());
+    expect(await load(PAGE)).toContain('new menu');
+  });
+
+  it('never saves a wrong answer, from the page’s list or for a photo', async () => {
+    network = reply('sign in', 'text/html');
+    await load(PHOTO);
+    const work: Promise<unknown>[] = [];
+    listeners.get('message')!({ data: { type: 'cache', urls: [PAGE, BUNDLE, PLAYER] }, waitUntil: (done: Promise<unknown>) => work.push(done) });
+    await Promise.all(work);
+    expect([...saved.keys()]).toEqual([]);
+    network = reply('photo', 'image/webp');
+    expect(await load(PHOTO)).toBe('photo');
+    expect([...saved.keys()]).toEqual([PHOTO]);
+  });
+
+  it('shows that the TV was removed when our server says so', async () => {
+    network = page('menu');
+    await load(PAGE);
+    network = reply('no longer works', 'text/html', 'removed', 404);
+    expect(await load(PAGE)).toBe('no longer works');
+  });
+});

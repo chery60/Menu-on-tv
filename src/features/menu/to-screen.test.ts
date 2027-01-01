@@ -238,6 +238,13 @@ describe('promos from the studio on the TV', () => {
     expect(scan).not.toHaveProperty('price');
   });
 
+  it('bring the featured dishes along only while every one of them can end, for a TV with no internet by then', () => {
+    const ends = made({ endsAt: '2026-10-19T21:00' });
+    expect(play([ends]).featured).toEqual(plain.promos);
+    expect(play([ends, made()])).not.toHaveProperty('featured');
+    expect(play([])).not.toHaveProperty('featured');
+  });
+
   it('show the first dish’s photo', () => {
     const chai = items.find((item) => item.id === dish('Masala chai'));
     const withPhoto = { ...menu, categories: menu.categories.map((category) => ({ ...category, items: category.items.map((item) => (item.id === chai?.id ? { ...item, photo: PHOTO } : item)) })) };

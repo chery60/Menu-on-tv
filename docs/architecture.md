@@ -47,6 +47,7 @@ The rest of this document is the design for v0 onwards; the player section marks
 
 The player is the part competitors get wrong (every vendor warns about TV browsers), so it gets the strictest rules.
 
+- **Only we stop a TV.** A TV takes an answer only when it is what it asked for (`src/features/screen/ask.ts`, `public/sw.js`), and every request has a time limit. "Connect again" shows only when our server says that someone removed this TV (`X-MenuOnTV-Screen: removed`), which it knows from the hashes of removed links, kept for a year. A plain 404 stops nothing: the server that doesn't know a link may be the one that is wrong.
 - **A link is a screen.** `/s/<token>` where the token is 32 random bytes, stored only as a hash. Rotating the token from the phone kills the old link. A 6-character pairing code and a QR are the second path, for TVs where typing a long link is painful.
 - **Wall-clock loop.** `slideAt(slides, Date.now())` decides what's on screen. Two TVs in one shop agree without talking, and a reload lands on the right slide.
 - **Bundle, then play.** The player fetches one JSON bundle (menu, promos, approved ads, layout, theme, dayparts, version) and plays it. Updates swap the bundle between slides, never mid-slide.
@@ -66,6 +67,7 @@ An end-to-end run in Chrome against a production build (`next start`), three TVs
 | A TV whose clock runs 90 seconds fast | In step with the others after its first heartbeat (6 of 6 samples agree) |
 | Reload with no network | Keeps playing the last menu from the service worker; a staff-only dot shows it is offline |
 | Disconnect a TV, or make it a new link | The old link shows "connect again" within 1.5 to 2.5 seconds |
+| A sign-in page, an error, another server or nothing at all answers in our place | Keeps playing, and has new content within a minute of our server coming back |
 | JavaScript a TV downloads | 139 KB gzipped (463 KB unpacked), 7 files, on 18 October. Since 20 October: one file, 12 KB over the wire (ADR-005) |
 
 Two findings from the run changed the code: rate limits on screen routes count each TV link, not each address, because a restaurant's TVs share one router; and a TV restoring a saved pairing code checks it with the server before showing it.

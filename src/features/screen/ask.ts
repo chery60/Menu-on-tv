@@ -1,0 +1,59 @@
+import type { ScreenBundle } from '@/features/screens/bundle';
+import { TV_ANSWER } from '@/features/screens/tv-answer';
+
+/** No request a TV makes waits longer than this. Without a limit, ones that never get an answer fill the browser's connections to us, and everything else waits behind them. */
+export const ASK_LIMIT_MS = 15_000;
+
+export type Asked<T> =
+  /** Our server's answer. `data` is missing when nothing changed. */
+  | { readonly from: 'us'; readonly data?: T }
+  /** Our server knows this TV, and it was removed. */
+  | { readonly from: 'us-removed' }
+  /** No answer, or not ours: whatever it says, the TV keeps playing. */
+  | { readonly from: 'nobody' };
+
+interface Beat {
+  readonly version: string;
+  readonly serverNow: number;
+}
+
+/** What each answer of ours always has. Loose, so a TV still understands a newer or an older build. */
+export const isBundle = (data: Partial<ScreenBundle> | undefined): data is ScreenBundle => typeof data?.version === 'string' && Array.isArray(data.restaurant?.categories) && Array.isArray(data.restaurant.promos);
+export const isBeat = (data: Partial<Beat> | undefined): data is Beat => typeof data?.version === 'string' && Number.isFinite(data.serverNow);
+
+/** Asks our server for something, and says whether that is what came. Never throws. */
+export async function ask<T>(url: string, isOurs: (data: Partial<T> | undefined) => data is T, init: RequestInit = {}): Promise<Asked<T>> {
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), ASK_LIMIT_MS);
+  try {
+    const response = await fetch(url, { ...init, cache: 'no-store', signal: limit.signal });
+    if (response.headers.get(TV_ANSWER) === 'removed') return { from: 'us-removed' };
+    if (response.status === 304) return { from: 'us' };
+    const { data } = (await response.json()) as { readonly data?: Partial<T> };
+    return response.ok && isOurs(data) ? { from: 'us', data } : { from: 'nobody' };
+  } catch {
+    return { from: 'nobody' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Runs one piece of work at a time. One that comes while another is running waits for it, and only the last to come runs: it has the news of all. */
+export function oneAtATime(): (work: () => Promise<void>) => Promise<void> {
+  let isRunning = false;
+  let next: (() => Promise<void>) | null = null;
+  return async (work) => {
+    next = work;
+    if (isRunning) return;
+    isRunning = true;
+    try {
+      while (next) {
+        const now = next;
+        next = null;
+        await now();
+      }
+    } finally {
+      isRunning = false;
+    }
+  };
+}
