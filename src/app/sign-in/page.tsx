@@ -19,8 +19,10 @@ interface SignInPageProps {
 async function SignInContent({ searchParams }: SignInPageProps) {
   const [query, access] = await Promise.all([searchParams, currentAccess()]);
   const next = safeNextPath(query.next);
+  // "Stop using this as the counter" (`STOP_HERE_PATH`), also while someone is in.
+  if (query.counter === 'stop' && (await isSharedCounter())) return <SignInForm next={next} />;
   if (access) redirect(hasRestaurant(access) ? next : '/studio/setup');
-  // Nobody signs in there: a PIN is what lets them in.
+  // Nobody works there by signing in: a PIN is what lets them in.
   if (await isSharedCounter()) redirect(await entrance(next));
   return <SignInForm next={next} />;
 }

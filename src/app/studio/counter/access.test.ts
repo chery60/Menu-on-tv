@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import type { Role } from '@/features/accounts/roles';
+import { STOP_HERE_PATH } from '@/features/counter/contract';
 import { enter, goOut, makeFirstPin, setOwnPin, type At } from '@/features/counter/run';
 import { getCounterRepository } from '@/features/counter/repository';
 import { getMenusRepository } from '@/features/menu/repository';
@@ -31,7 +32,8 @@ vi.mock('next/headers', () => ({
   }),
 }));
 const { currentAccess, requirePermission } = await import('@/features/accounts/session');
-const { signOutAction } = await import('@/app/sign-in/actions');
+const { signOutAction, verifySignInAction } = await import('@/app/sign-in/actions');
+const { default: SignInPage } = await import('@/app/sign-in/page');
 const { editMenuAction } = await import('@/app/studio/menu/actions');
 const { setOrderingModeAction, saveBillDetailsAction } = await import('@/app/studio/orders/actions');
 const { addAtCounterAction, changePersonAction } = await import('@/app/studio/restaurant/actions');
@@ -184,6 +186,64 @@ describe.each(STORES)('someone at the shared counter, on %s', (store) => {
       await expect(requirePermission('/studio', 'orders.see')).rejects.toThrow('Sent to /sign-in?next=%2Fstudio');
       jar.set('mt_session', cafe.token);
     }
+  });
+
+  describe('with "Stop using this as the counter"', () => {
+    /** A code to the phone of someone who works there, typed on the counter itself. */
+    const signInHere = async (userId: string) => {
+      pass(1);
+      const phone = (await accounts().read()).users.find(({ id }) => id === userId)?.phone ?? '';
+      const started = await accounts().startSignIn({ channel: 'phone', value: phone }, now());
+      if (started.status !== 'sent') throw new Error('expected a code');
+      return verifySignInAction({ status: 'idle' }, form({ challengeId: started.challengeId, code: started.code }));
+    };
+    const key = () => jar.get('mt_counter') ?? '';
+
+    it('is an ordinary browser with that owner signed in, whoever was in, and the key opens nothing', async () => {
+      const ravi = await add('Ravi', 'cashier');
+      await comeIn(ravi.userId);
+      const before = key();
+      await expect(signInHere(owner)).rejects.toThrow('Sent to /studio');
+      expect(jar.has('mt_counter')).toBe(false);
+      expect(await getOrderingRepository().findCounter(before)).toBeNull();
+      const access = await currentAccess();
+      expect(access).toMatchObject({ user: { id: owner }, role: 'owner' });
+      expect(access).not.toHaveProperty('counterId');
+      jar.set('mt_counter', before);
+      jar.delete('mt_session');
+      expect(await currentAccess()).toBeNull();
+    });
+
+    it('stays the counter for anyone else, who isn’t signed in by it, and whoever is in stays in', async () => {
+      const ravi = await add('Ravi', 'cashier');
+      const others = [await add('Asha', 'manager'), await add('Old', 'staff'), await add('Elsewhere', 'owner', (await openCafe()).id)];
+      await comeIn(ravi.userId);
+      const sessions = (await accounts().read()).sessions.length;
+      for (const { userId } of others) {
+        expect(await signInHere(userId)).toEqual({ status: 'error', message: 'Only an owner of this restaurant can stop this counter. Ask one to sign in here.', needsNewCode: true });
+        expect(jar.has('mt_session')).toBe(false);
+        expect(await getOrderingRepository().findCounter(key())).toEqual(at);
+      }
+      expect((await accounts().read()).sessions).toHaveLength(sessions);
+      expect(await currentAccess()).toMatchObject({ user: { id: ravi.userId } });
+    });
+
+    it('asks for a sign-in only when it was tapped', async () => {
+      const open = async (query: Record<string, string>) => {
+        const page = SignInPage({ searchParams: Promise.resolve(query) }) as { props: { children: { props: { children: { props: { children: { type: (props: object) => Promise<unknown>; props: object } } } } } } };
+        const content = page.props.children.props.children.props.children;
+        return content.type(content.props);
+      };
+      await expect(open({})).rejects.toThrow('Sent to /studio/counter?next=%2Fstudio');
+      const way = Object.fromEntries(new URL(STOP_HERE_PATH, 'http://localhost').searchParams);
+      expect(await open(way)).toMatchObject({ props: { next: '/studio' } });
+      await comeIn(owner);
+      expect(await open(way)).toMatchObject({ props: { next: '/studio' } });
+      // No way around the PIN for a browser that is no counter, and nothing new for one that is signed in.
+      jar.clear();
+      jar.set('mt_session', cafe.token);
+      await expect(open(way)).rejects.toThrow('Sent to /studio');
+    });
   });
 
   it('opens the owner app’s address with the counter’s cookie alone', () => {
