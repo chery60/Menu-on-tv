@@ -10,14 +10,20 @@ import { enterCounter, lockCounter, useCounterState } from './locked';
 import { SwitchCell } from './switch-cell';
 import { WhoHere } from './who-here';
 
-/** A page from the server: only there can a PIN be checked. */
-// eslint-disable-next-line @next/next/no-location-assign-relative-destination
-const toNames = (): void => window.location.assign('/studio/counter?next=/studio/orders');
+/** A page from the server, which knows everybody who can come in. */
+const NAMES = '/studio/counter?next=/studio/orders';
+const NAMES_MS = 15_000;
+/** `counter-sw.js` brings them back here when a page fails, so if only this one is broken they would go round for ever. */
+const namesWork = (): Promise<boolean> =>
+  fetch(NAMES, { cache: 'no-store', signal: AbortSignal.timeout(NAMES_MS) }).then(
+    ({ status }) => status < 500,
+    () => false,
+  );
 
 /**
  * Who is at a shared counter on the page for selling without internet: by what this device kept, and by name alone (MT-118).
  * With internet it asks for a PIN. An order or a payment that is open stays under the lock; with nothing open, the names
- * come from the server, which knows the people who don't sell too. Nothing on any other device.
+ * come from the server, which knows the people who don't sell too, or stay here if that page fails. Nothing on any other device.
  */
 export function WhoSells() {
   const online = useInternet();
@@ -27,20 +33,31 @@ export function WhoSells() {
   const lock = useRef<HTMLDialogElement>(null);
   const left = useRef<Promise<unknown>>(Promise.resolve());
   const [isOpening, setIsOpening] = useState(false);
+  const [areNamesBroken, setAreNamesBroken] = useState(false);
   const people = snapshot?.counter?.people ?? [];
   const here = people.find(({ id }) => id === snapshot?.personId);
   // They are here now, so the next one starts at the names again.
   if (isOpening && here) setIsOpening(false);
   const isShown = isHere && people.length > 0 && (isLocked || !here);
   const mustLeave = isShown && isLocked && online === true;
-  const isLeaving = isShown && online === true && !isOpening && place === null;
+  const isLeaving = isShown && online === true && !isOpening && !areNamesBroken && place === null;
   useLockWhenIdle(here !== undefined && !isShown, noteTap);
   useEffect(() => {
     // Whoever was in goes out first, or the names would send them straight on to Orders.
     if (mustLeave) left.current = leave().catch(() => undefined);
   }, [mustLeave]);
   useEffect(() => {
-    if (isLeaving) void left.current.finally(toNames);
+    if (!isLeaving) return;
+    let isOn = true;
+    void left.current.then(namesWork).then((work) => {
+      if (!isOn) return;
+      if (!work) setAreNamesBroken(true);
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      else window.location.assign(NAMES);
+    });
+    return () => {
+      isOn = false;
+    };
   }, [isLeaving]);
   if (!isShown) return here ? <SwitchCell name={here.name} onSwitch={lockCounter} /> : null;
 

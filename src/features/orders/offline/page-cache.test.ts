@@ -121,9 +121,16 @@ describe('the worker', () => {
     vi.useRealTimers();
   });
 
-  it('leaves a server’s own answer alone, an error too, and fails as before without a copy', async () => {
-    const failing = worker(async () => new Response('broken', { status: 500 }), { '/studio/offline': PAGE });
-    expect((await failing('/studio/orders'))?.status).toBe(500);
+  it.each([500, 502, 503])('sends a page our server answers with %i to the page for a cut', async (status) => {
+    const load = worker(async () => new Response('broken', { status }), { '/studio/offline': PAGE });
+    expect((await load('/studio/orders/new'))?.headers.get('location')).toBe('/studio/offline');
+    expect(await (await load('/studio/offline'))?.text()).toBe(PAGE);
+  });
+
+  it('leaves every other answer alone, and everything on a device without the page for a cut', async () => {
+    const answering = (status: number, stored: Record<string, string>) => worker(async () => new Response(null, { status }), stored)('/studio/orders');
+    for (const status of [200, 302, 401, 403, 404]) expect((await answering(status, { '/studio/offline': PAGE }))?.status).toBe(status);
+    expect((await answering(500, {}))?.status).toBe(500);
     await expect(worker(cut, {})('/studio/orders')).rejects.toThrow('Failed to fetch');
   });
 

@@ -152,12 +152,14 @@ describe('after a refusal', () => {
   it('says that it is getting it, and keeps the button when it can’t', async () => {
     await refused();
     let fail: (error: Error) => void = () => undefined;
-    vi.stubGlobal('fetch', vi.fn(() => new Promise((_, reject) => (fail = reject))));
+    const answer = new Promise((_, reject) => (fail = reject));
+    vi.stubGlobal('fetch', vi.fn(() => answer));
     tap('Show what changed');
     await screen.findByRole('button', { name: 'Getting what changed', hidden: true });
     expect(screen.getByText('Getting what changed.').closest('[role=status]')).toBeTruthy();
     fail(new TypeError('offline'));
-    await screen.findByText('We can’t get it now. Check the internet, then try again.');
+    // It asks twice before it says so.
+    await screen.findByText('We can’t get it now. Check the internet, then try again.', undefined, { timeout: 4_000 });
     expect(isMain('Show what changed')).toBe(true);
     expect(screen.getByText(REFUSAL)).toBeTruthy();
     expect(router.refresh).not.toHaveBeenCalled();
