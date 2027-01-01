@@ -31,7 +31,18 @@ describe('the veg or non-veg mark a dish is read with', () => {
     expect(headingAfter(veg, 'Kosha specials', false)).toBeNull();
     expect(headingAfter(veg, 'Chicken roll 120', true)).toBeNull();
     expect(headingAfter(veg, 'Chicken rolls', false)).toEqual({ diet: 'nonveg', dietGuessed: true });
-    expect(headingAfter(headingDiet('Non-veg'), 'Kosha specials', false)).toEqual({ diet: 'nonveg' });
+  });
+
+  it('makes "Non-veg" a guess after a line it can’t place, and ends it at one that says veg', () => {
+    const nonveg = headingDiet('Non-veg');
+    expect(headingAfter(nonveg, 'Chicken roll 120', true)).toEqual({ diet: 'nonveg' });
+    expect(headingAfter(nonveg, 'Kosha specials', false)).toEqual({ diet: 'nonveg', dietGuessed: true });
+    for (const line of ['Pure veg', 'Veg items', 'Veg momos']) expect(headingAfter(nonveg, line, false), line).toBeNull();
+  });
+
+  it('doesn’t read the "n" of "cheese n veg" as non-veg', () => {
+    for (const name of ['Cheese n veg sandwich', 'Rice n veggies']) expect(readDiet(null, name, null).diet, name).toBe('veg');
+    for (const name of ['N.Veg roll', 'N-veg roll', 'Nveg roll', 'N. Veg roll']) expect(wordDiet(name), name).toBe('nonveg');
   });
 
   it('lets a description make a dish less certain, never veg', () => {

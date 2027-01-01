@@ -171,7 +171,7 @@ describe('pasted text', () => {
     expect(marks('Veg / non-veg\nManchurian 180\n\nEgg and paneer rolls\nKathi roll 90')).toEqual(['Manchurian: veg, guessed', 'Kathi roll: veg, guessed']);
   });
 
-  it.each(['Non veg', 'Non–veg', 'Non  Veg', 'Non veg rolls', '2. Non veg', 'Chicken rolls', 'Seafood', 'नॉन वेज', 'Nonn vej', 'Kosha specials', 'Call 98765 43210', '-----'])('never lets "Veg" speak for the dishes after a line like “%s”', (line) => {
+  it.each(['Non veg', 'Non–veg', 'Non  Veg', 'Non veg rolls', '2. Non veg', 'Chicken rolls', 'Seafood', 'नॉन वेज', 'Nonn vej', 'Kosha specials', 'Samudri (8 pcs)', 'Samudri 2026 wale specials', 'Call 98765 43210', '-----'])('never lets "Veg" speak for the dishes after a line like “%s”', (line) => {
     const [first, ...others] = parseMenuText(`Veg\nPaneer roll 80\n${line}\nHouse roll 120\nKolkata roll 130`);
     const rest = others.filter((item) => item.prices.length > 0);
     for (const unplaced of others.filter((item) => item.prices.length === 0)) expect(unplaced.diet === 'nonveg' || unplaced.dietGuessed).toBe(true);
@@ -184,7 +184,12 @@ describe('pasted text', () => {
     const silent = (text: string) => parseMenuText(text).filter((item) => item.diet === 'veg' && !item.dietGuessed && item.prices.length > 0).map((item) => item.name);
     expect(silent('Veg\nHouse roll 80\nChicken roll 120\nKolkata roll 130')).toEqual(['House roll']);
     expect(silent('Veg\nHouse roll 80\n\nTawa roll 90')).toEqual(['House roll', 'Tawa roll']);
-    expect(silent('Item,Price\nVeg,\nHouse roll,80\nNon–veg,\nKolkata roll,130')).toEqual(['House roll']);
+    for (const row of ['Non–veg,', 'Samudri,', 'Samudri,Price', 'Samudri,-']) expect(silent(`Item,Price\nVeg,\nHouse roll,80\n${row}\nKolkata roll,130`), row).toEqual(['House roll']);
+    expect(silent('Item,Note,Price\nVeg,,\nHouse roll,,80\n,Samudri,\nKolkata roll,,130')).toEqual(['House roll']);
+  });
+
+  it('never lets "Non veg" speak for sure after a heading it can’t place', () => {
+    for (const line of ['Pure veg', 'Veg items', 'Veg momos', 'Kosha specials']) expect(parseMenuText(`Non veg\nChicken roll 120\n${line}\nHouse roll 80`).at(-1)?.dietGuessed, line).toBe(true);
   });
 
   it('reads isVeg, and lets the sheet’s other columns only cast doubt', () => {
