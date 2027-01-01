@@ -176,6 +176,53 @@ describe.each(STORES)('deal prices, on %s', (store) => {
     await costs(80, 'lassi', 'chai');
   });
 
+  // Happy hours count first. A combo then counts only if it is cheaper than its dishes at the prices they have by then, and the one that saves the most goes first (HQ, 1 January 2027).
+  it('leave out a combo that is lower than the menu but not than the happy hour', async () => {
+    await happy(20, ['chai']);
+    await combo(95, ['lassi'], ['chai']);
+    await reads('lassi', '₹70');
+    await costs(90, 'lassi', 'chai');
+    await costs(110, 'lassi', '2 chai');
+  });
+
+  it('leave out a combo that costs the same as its dishes do now', async () => {
+    await happy(20, ['chai']);
+    await combo(90, ['lassi'], ['chai']);
+    await reads('chai', '₹20 instead of ₹30 until 6 pm');
+    await costs(90, 'lassi', 'chai');
+  });
+
+  it('count a combo once for each pair, and the rest at their own price now', async () => {
+    await happy(20, ['chai']);
+    await combo(70, ['lassi'], ['chai']);
+    await costs(110, 'lassi', '3 chai');
+    await costs(140, '2 lassi', 'chai');
+    await costs(160, '2 lassi', '3 chai');
+  });
+
+  it('with two combos that share a dish, give it to the one that saves more at the prices now', async () => {
+    await combo(80, ['lassi'], ['chai']);
+    await combo(65, ['idli'], ['chai']);
+    // On the menu alone: 25 saved with idli, 20 with lassi.
+    await costs(135, 'idli', 'lassi', 'chai');
+    await costs(145, 'idli', 'lassi', '2 chai');
+    await happy(50, ['idli']);
+    // Now 15 with idli, 20 with lassi.
+    await reads('chai', '₹30 | ₹80 with Lassi | ₹65 with Idli');
+    await costs(130, 'idli', 'lassi', 'chai');
+    await costs(145, 'idli', 'lassi', '2 chai');
+  });
+
+  it('with sizes, a combo is held against the price of the size it is for', async () => {
+    await happy(60, ['thali', 'Half']);
+    await combo(99, ['thali', 'Half'], ['chai']);
+    await combo(160, ['thali', 'Full'], ['chai']);
+    await reads('chai', '₹30 | ₹160 with Thali (Full)');
+    await costs(90, 'thali Half', 'chai');
+    await costs(160, 'thali Full', 'chai');
+    await costs(220, 'thali Half', 'thali Full', 'chai');
+  });
+
   it('go back beside "Sold out", and a combo with a sold-out dish isn’t named', async () => {
     await happy(20, ['chai']);
     await combo(150, ['dosa'], ['idli']);
