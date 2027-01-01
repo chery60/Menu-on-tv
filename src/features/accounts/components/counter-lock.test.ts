@@ -161,6 +161,16 @@ describe('the lock on a shared counter', () => {
     expect(screen.getByRole('dialog').textContent).not.toMatch(/No internet|the internet/);
   });
 
+  it('goes on to the page for selling when our server fails, also for who was in: a live page that is read again would ask for the name once more', () => {
+    net.isOn = false;
+    net.isOurs = true;
+    render(createElement(Page));
+    tap(/^Switch person/);
+    tap(/^Ravi/);
+    expect(actions.pickByName).toHaveBeenCalledWith('a');
+    expect(net.goTo).toHaveBeenCalledOnce();
+  });
+
   it('takes a name without a PIN in a cut, and leaves the first person’s page for anyone else', () => {
     net.isOn = false;
     render(createElement(Page));

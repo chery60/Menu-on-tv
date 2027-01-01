@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useSyncExternalStore, useTransition } from 'react';
 import type { CounterPage, PinAnswer } from '@/features/counter/contract';
 import { goTo, useCut, useWork } from '@/features/orders/components/offline/carry-on';
-import { useSending, useSnapshot } from '@/features/orders/offline';
+import { useIsOurFault, useSending, useSnapshot } from '@/features/orders/offline';
 import { isOrderKept, LockDialog, useLockWhenIdle } from './lock-dialog';
 import { enterCounter, lockCounter, openNextPage, useCounterState } from './locked';
 import { SwitchCell } from './switch-cell';
@@ -64,6 +64,7 @@ function startAtTitle(): () => void {
 export function CounterLock({ restaurant, people, here, actions }: CounterPage & { readonly actions: CounterActions }) {
   const router = useRouter();
   const { isCut, canCarryOn } = useCut();
+  const isOurFault = useIsOurFault();
   const place = useWork()?.place ?? null;
   const wasPicked = useSnapshot()?.pickedAfter !== undefined;
   /** The server said so. Who was picked may be gone from this device before the page is there. */
@@ -129,7 +130,8 @@ export function CounterLock({ restaurant, people, here, actions }: CounterPage &
       return NOT_NOTED;
     }
     // The page can't be read again for someone else, and the one for selling needs nothing from us.
-    if (userId === here?.userId) goIn(userId);
+    // While our server fails it may still send pages, and the next one would ask for the name again: to our server nobody is in.
+    if (userId === here?.userId && !(isOurFault && canCarryOn)) goIn(userId);
     else {
       openNextPage();
       goTo(place);
