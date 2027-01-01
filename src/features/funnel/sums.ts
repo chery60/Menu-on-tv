@@ -45,7 +45,7 @@ export interface FirstScreenRow {
   readonly restaurantId: string;
   readonly name: string;
   readonly channel: string;
-  /** From sign-up to the first heartbeat we recorded; null while not on air, or when it was on before the funnel shipped and nobody measured it. */
+  /** From sign-up to the first heartbeat we recorded; null while not on air, or when nobody measured it: it was on before the funnel shipped, or a demo was on before its owner first signed in. */
   readonly ms: number | null;
   /** The furthest counted step reached: where it stopped, if it isn't on air. */
   readonly reached: FunnelStep;
@@ -92,7 +92,7 @@ interface History {
   readonly test: boolean;
   /** Epoch milliseconds. Every restaurant has signed-up and set-up. */
   readonly steps: Partial<Record<FunnelStep, number>>;
-  /** From sign-up to the first recorded heartbeat. */
+  /** From sign-up to the first recorded heartbeat; null for a demo on air before its owner first signed in. */
   readonly toFirstScreenMs: number | null;
   readonly active: Readonly<Record<string, DayMarks>>;
 }
@@ -132,8 +132,11 @@ function histories(sources: FunnelSources): readonly History[] {
         return first === undefined ? [] : [[step, first]];
       }),
     ) as History['steps'];
-    const onAirAt = recorded?.steps['on-air'];
-    return { restaurantId: restaurant.id, name: restaurant.name, channel: restaurant.field?.repId ?? recorded?.channel ?? OWN_CHANNEL, test: recorded?.test ?? false, steps, toFirstScreenMs: onAirAt === undefined ? null : Date.parse(onAirAt) - (steps['signed-up'] ?? 0), active: recorded?.active ?? {} };
+    const onAirAt = recorded?.steps['on-air'] === undefined ? undefined : Date.parse(recorded.steps['on-air']);
+    const signedUpAt = steps['signed-up'] ?? 0;
+    // A rep put this demo on air before its owner first signed in, so the owner's own time was never measured.
+    const isBeforeOwner = onAirAt !== undefined && restaurant.field !== undefined && (onAirAt < signedUpAt || !sources.accounts.members.some(({ restaurantId }) => restaurantId === restaurant.id));
+    return { restaurantId: restaurant.id, name: restaurant.name, channel: restaurant.field?.repId ?? recorded?.channel ?? OWN_CHANNEL, test: recorded?.test ?? false, steps, toFirstScreenMs: onAirAt === undefined || isBeforeOwner ? null : onAirAt - signedUpAt, active: recorded?.active ?? {} };
   });
 }
 

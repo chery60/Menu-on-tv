@@ -41,6 +41,7 @@ Top to bottom, the same order on a phone and a computer:
 
 ## Rules and edge cases
 - Restaurants set up before this ships get the milestones that can be read from data they already have (when they signed up, set up, connected a TV, and that a TV of theirs was on air), and no others. Nobody measured how long the first screen took them, so they have no time there and stay out of the median.
+- A rep's demo that was on air before its new owner first signed in has no time to first screen either, and stays out of the median.
 - MenuOnTV's own test and demo restaurants are left out: drafts that were never handed over (MT-35) and restaurants the team marks as test in the funnel page.
 - **What counts as taking an order or a payment:** an order from a guest, a kiosk or the counter, a payment, and a sale made without internet when it arrives. Test orders don't. Reading a page never counts as anything.
 - Recording never makes an owner's action, an order or a TV's heartbeat fail.
