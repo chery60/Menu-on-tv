@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
-import { inHindi, itemInHindi, languageAt, promoInHindi, rowWeightFor } from '../language';
+import { itemInHindi, languageAt, pagesInHindi, promoInHindi, rowWeightFor } from '../language';
 import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt, type SpecialShowing } from '../loop';
 import { themeStyle } from '../themes';
 import type { LayoutId, MenuCategory, MenuItem, Restaurant, ScreenLanguage, ThemeId } from '../types';
@@ -131,8 +131,7 @@ export function ScreenStage({
   const rowWeight = rowWeightFor(language);
   const frame = useMemo(() => menuFrame(layout, restaurant.fssai), [layout, restaurant.fssai]);
   const pages = useMemo(() => paginateMenu(restaurant.categories, frame, rowWeight), [restaurant, frame, rowWeight]);
-  // The Hindi pass shows the same pages with Hindi names in place, so no dish moves between passes.
-  const hindiPages = useMemo(() => (language === 'en-then-hi' ? paginateMenu(inHindi(restaurant).categories, frame, rowWeight) : pages), [language, restaurant, frame, rowWeight, pages]);
+  const hindiPages = useMemo(() => pagesInHindi(pages), [pages]);
   const loops = useMemo(() => [mainSlides(layout, restaurant, rowWeight, timing), sideLoop(restaurant, timing)], [layout, restaurant, rowWeight, timing]);
   const starts = useMemo(() => [0, sideLoopStart(restaurant, timing)], [restaurant, timing]);
   const { positions, syncing } = useLoopPositions(still ? NO_LOOPS : loops, clockOffsetMs, starts);

@@ -135,8 +135,10 @@ export function MenuColumns({
     <div className="scr-columns" style={{ columnCount: frame.columns, '--air': menuRowSpacing(categories, frame, rowWeight) } as CSSProperties}>
       {categories.map((category, index) => (
         <section key={category.id} className={['scr-category', isRunning ? 'is-running' : starts.includes(index) ? 'starts-column' : ''].filter(Boolean).join(' ')}>
-          <h3 className="scr-cat-title">
-            <span className="scr-cat-name">{category.name}</span>
+          <h3 className={`scr-cat-title${frame.columns > 1 ? ' is-stacked' : ''}`}>
+            <span className="scr-cat-name" lang={DEVANAGARI.test(category.name) ? 'hi' : undefined}>
+              {category.name}
+            </span>
             {bilingual && category.nameHi ? (
               <span className="scr-hi" lang="hi">
                 {category.nameHi}

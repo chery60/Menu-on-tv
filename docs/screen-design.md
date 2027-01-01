@@ -20,6 +20,7 @@ These are not suggestions. Layouts compute sizes from the screen's height, so an
 | --- | --- | --- |
 | Item names and prices | At least 3.2% of screen height (about 35 px on a 1080p TV) | Roughly one inch of letter height per 10 feet of viewing distance |
 | Category headings | About 1.6x item size, in the display face | Guests scan by category first |
+| Long headings, and two languages | A heading is never cut. It takes another line when its column is too narrow. With both languages on, the Hindi goes under the English at 80% of its size, on every heading, as it does on the dishes; on Portrait, one wide column, it sits beside the English where both fit. Each line is counted when the menu is split into pages (`heading-fit.ts`), for the longer of the two languages when they take turns | A guest finds the dish by its heading, and the first dishes line up across the columns |
 | Promo price | 12 to 18% of screen height | The single biggest thing on a promo slide |
 | Items per menu column | 10 at most; overflow becomes a second menu slide | Long lists turn into wallpaper |
 | A long category | Runs over as many pages as it needs, in even parts, with its heading on each | A dish the owner typed is never missing from the TV |

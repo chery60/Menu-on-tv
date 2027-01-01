@@ -49,6 +49,8 @@ export interface MenuCategory {
   readonly name: string;
   readonly nameHi?: string;
   readonly items: readonly MenuItem[];
+  /** Standard rows its heading takes on this layout, when it's more than one line (heading-fit.ts). */
+  readonly headingRows?: number;
 }
 
 export type PromoKind = 'combo' | 'happy-hour' | 'new' | 'special' | 'festival' | 'scan';
