@@ -6,7 +6,7 @@ import type { CounterPage, PinAnswer } from '@/features/counter/contract';
 import { goTo, useCut, useWork } from '@/features/orders/components/offline/carry-on';
 import { useIsOurFault, useSending, useSnapshot } from '@/features/orders/offline';
 import { isOrderKept, LockDialog, useLockWhenIdle } from './lock-dialog';
-import { enterCounter, lockCounter, openNextPage, useCounterState } from './locked';
+import { enterCounter, lockCounter, mustTell, openNextPage, useCounterState } from './locked';
 import { SwitchCell } from './switch-cell';
 import { WhoHere } from './who-here';
 
@@ -82,15 +82,14 @@ export function CounterLock({ restaurant, people, here, actions }: CounterPage &
   const asked = useRef<string | null>(null);
 
   const { leave, tapped } = actions;
-  // Also once the internet is back, for a lock that was made without it.
-  useEffect(() => {
-    if (isLocked && !isCut) left.current = leave().catch(() => undefined);
-  }, [isLocked, isCut, leave]);
-
   // Picked by name while there was no internet: that is over, and a PIN can be checked again. Or whoever was in went out elsewhere.
   useEffect(() => {
     if (!isCut && (wasPicked || isNobodyIn)) lockCounter();
   }, [isCut, wasPicked, isNobodyIn]);
+  // After that one, which may lock a page that was covered already. Also once the internet is back, for a lock that was made without it.
+  useEffect(() => {
+    if (isLocked && !isCut && mustTell()) left.current = leave().catch(() => undefined);
+  }, [isLocked, isCut, leave]);
 
   const readFor = useCallback(
     (userId: string): void => {

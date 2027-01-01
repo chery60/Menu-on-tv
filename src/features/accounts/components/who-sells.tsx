@@ -6,7 +6,7 @@ import { usePlace } from '@/features/orders/components/offline/use-place';
 import { pickByName, useInternet, useSnapshot } from '@/features/orders/offline';
 import { NOT_NOTED } from './counter-lock';
 import { isOrderKept, LockDialog, useLockWhenIdle } from './lock-dialog';
-import { enterCounter, lockCounter, useCounterState } from './locked';
+import { enterCounter, lockCounter, mustTell, useCounterState } from './locked';
 import { SwitchCell } from './switch-cell';
 import { WhoHere } from './who-here';
 
@@ -37,7 +37,7 @@ export function WhoSells() {
   useLockWhenIdle(here !== undefined && !isShown, noteTap);
   useEffect(() => {
     // Whoever was in goes out first, or the names would send them straight on to Orders.
-    if (mustLeave) left.current = leave().catch(() => undefined);
+    if (mustLeave && mustTell()) left.current = leave().catch(() => undefined);
   }, [mustLeave]);
   useEffect(() => {
     if (isLeaving) void left.current.finally(toNames);

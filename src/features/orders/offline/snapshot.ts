@@ -3,7 +3,7 @@ import { markLocked } from '@/features/counter/cookie';
 import type { ApiResponse } from '@/lib/api-response';
 import { FORGET_MS } from '../lifecycle';
 import { NOBODY_IN, offlineSnapshotSchema, SERVER_TIME_HEADER, type OfflineSend, type OfflineSnapshot } from '../offline-contract';
-import { forgottenMark, isForgetting, PICKED_KEY, SNAPSHOT_KEY } from './forget';
+import { forgottenMark, isForgetting, LOCKED_KEY, PICKED_KEY, SNAPSHOT_KEY } from './forget';
 import { parsed, read, remembering, remove, StorageError, write } from './storage';
 
 /** The menu, tables and unpaid orders this device takes along, and how far its clock is from ours (MT-115). */
@@ -109,6 +109,7 @@ const NO_RIGHTS = { canDiscount: false, isOwner: false, canSortOut: false };
 /** We said nobody is signed in: the menu stays, to sell from in a cut, but not what only someone signed in may see or do. Without its tag, so the next sign-in gets all of it again. */
 function keepOnlyMenu(): void {
   remove(PICKED_KEY);
+  remove(LOCKED_KEY);
   // It was a shared counter until an owner stopped it. What is still sold on it says so; the names go.
   trim(({ snapshot }) => ({ etag: null, snapshot: { ...snapshot, unpaid: [], ...NO_RIGHTS, personId: undefined, counter: snapshot.counter && { ...snapshot.counter, people: [] } } }));
 }
@@ -185,6 +186,8 @@ export async function refreshSnapshot(): Promise<Refreshed> {
       keepWithoutRights();
       return 'kept';
     }
+    // Someone signed in here as on any device: it isn't a counter any more.
+    if (fresh && !fresh.counter) remove(LOCKED_KEY);
     write(CLOCK_KEY, JSON.stringify({ aheadMs, savedAt: new Date(time).toISOString() }));
   } catch (error) {
     if (error instanceof StorageError) return 'kept';

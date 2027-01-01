@@ -5,6 +5,8 @@ import { read, remove, StorageError, write } from './storage';
 export const SNAPSHOT_KEY = 'menuontv.counter.snapshot';
 /** Who was picked by name at a shared counter in a cut, by user id, the last one last (MT-118). */
 export const PICKED_KEY = 'menuontv.counter.picked';
+/** The screen waits for a PIN at a shared counter, in every tab of this browser (MT-118). */
+export const LOCKED_KEY = 'menuontv.counter.locked';
 const DRAFT_KEY = 'menuontv.counter.draft';
 const FORGOTTEN_KEY = 'menuontv.counter.forgotten';
 /** Longer than signing out takes, so a refresh in the middle of it doesn't bring the menu back. */
@@ -59,6 +61,7 @@ export const isForgetting = (): boolean => Math.abs(Date.now() - Number(forgotte
 export function forgetSnapshot(): void {
   clearDrafts();
   remove(PICKED_KEY);
+  remove(LOCKED_KEY);
   // Before the mark: it makes room for it.
   remove(SNAPSHOT_KEY);
   try {
