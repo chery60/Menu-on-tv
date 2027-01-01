@@ -29,6 +29,8 @@ interface CallNumberProps {
   readonly owed: Readonly<Record<string, number>>;
   /** The server's clock when it read all this. */
   readonly now: number;
+  /** Whether any TV shows ready numbers. Without one there is no button, but a sheet already open stays, with what was typed. */
+  readonly hasTv: boolean;
   /** Whether a TV that shows ready numbers is on. If not, someone has to call the number out. */
   readonly isTvOn: boolean;
   /** The page's one action: no New order, and nothing to turn on. */
@@ -38,6 +40,7 @@ interface CallNumberProps {
 
 export function CallNumber({ isMain = false, ...sheet }: CallNumberProps) {
   const [isOpen, setIsOpen] = useState(false);
+  if (!sheet.hasTv && !isOpen) return null;
   return (
     <>
       <button type="button" className={isMain ? primary : `${quiet} h-12`} onClick={() => setIsOpen(true)}>
@@ -51,13 +54,13 @@ export function CallNumber({ isMain = false, ...sheet }: CallNumberProps) {
 /** Says so when nothing reached us: it isn't kept for later, since the guest will have gone. */
 const reached = (action: () => Promise<ActionState>) => (): Promise<ActionState> => action().catch(() => NO_INTERNET);
 
-function CallSheet({ showing, owed, now, isTvOn, actions, onClose }: Omit<CallNumberProps, 'isMain'> & { readonly onClose: () => void }) {
+function CallSheet({ showing, owed, now, hasTv, isTvOn, actions, onClose }: Omit<CallNumberProps, 'isMain'> & { readonly onClose: () => void }) {
   const [typed, setTyped] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const call = useRun();
   /** The number last put up, until something else happens. */
   const [called, setCalled] = useState('');
-  const said = !called ? '' : isTvOn ? `${called} shows on the TV in a few seconds.` : `${called} shows if the TV comes on within 15 minutes.`;
+  const said = !called || !hasTv ? '' : isTvOn ? `${called} shows on the TV in a few seconds.` : `${called} shows if the TV comes on within 15 minutes.`;
   useFresh(call.pending, undefined, true);
   const type = (text: string): void => {
     setCalled('');
@@ -71,12 +74,18 @@ function CallSheet({ showing, owed, now, isTvOn, actions, onClose }: Omit<CallNu
     });
   return (
     <Sheet title="Call a number" onClose={onClose}>
-      <div role="status">{isTvOn ? null : <p className="mb-5 border border-night/30 bg-telly-soft px-4 py-3">No TV with ready numbers is on right now. Turn it on, or call the number out.</p>}</div>
+      <div role="status">
+        {isTvOn ? null : (
+          <p className="mb-5 border border-night/30 bg-telly-soft px-4 py-3">
+            {hasTv ? 'No TV with ready numbers is on right now. Turn it on, or call the number out.' : 'Ready numbers were turned off for the TV. Call the number out, or ask an owner to turn them on.'}
+          </p>
+        )}
+      </div>
       <div className="grid gap-6 sm:grid-cols-2">
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (!call.pending && typed) show();
+            if (!call.pending && typed && hasTv) show();
           }}
         >
           <label htmlFor="call-number" className={label}>
@@ -107,7 +116,7 @@ function CallSheet({ showing, owed, now, isTvOn, actions, onClose }: Omit<CallNu
               <Delete className="size-6" aria-hidden="true" />
             </button>
           </div>
-          <button type="submit" className={`${primary} mt-2 w-full`} disabled={call.pending || !typed}>
+          <button type="submit" className={`${primary} mt-2 w-full`} disabled={call.pending || !typed || !hasTv}>
             <Busy pending={call.pending}>Show on TV</Busy>
           </button>
           {/* Its room is kept, so the list under it doesn't move as someone taps. */}
@@ -115,14 +124,14 @@ function CallSheet({ showing, owed, now, isTvOn, actions, onClose }: Omit<CallNu
             <Feedback state={call.pending ? { status: 'idle' } : call.state.status === 'error' && !said ? call.state : { status: 'ok', message: said }} />
           </div>
         </form>
-        <OnTv isTvOn={isTvOn} showing={showing} owed={owed} now={now} actions={actions} onChange={() => setCalled('')} />
+        {hasTv ? <OnTv isTvOn={isTvOn} showing={showing} owed={owed} now={now} actions={actions} onChange={() => setCalled('')} /> : null}
       </div>
     </Sheet>
   );
 }
 
 /** `onChange`: what was said about a number may not hold any more. */
-function OnTv({ showing, owed, now, isTvOn, actions, onChange }: Omit<CallNumberProps, 'isMain'> & { readonly onChange: () => void }) {
+function OnTv({ showing, owed, now, isTvOn, actions, onChange }: Omit<CallNumberProps, 'isMain' | 'hasTv'> & { readonly onChange: () => void }) {
   const { pending, state, run } = useRun();
   const [last, setLast] = useState<(Showing & { /** As it was then: a collected order isn't in `owed` any more. */ readonly unpaid: number }) | null>(null);
   const here = useRef<HTMLHeadingElement>(null);

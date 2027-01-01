@@ -44,7 +44,7 @@ Guests waiting at the counter. Staff, who stop shouting numbers. The owner choos
 - *Place:* a quiet button beside New order, only when a TV shows ready numbers. With none, the page is as it is now. With ordering off it is the page's one action for staff; for an owner that is "Turn on ordering".
 - *The sheet:* the number at the top, large; a keypad of our own under it with 56px keys, so the phone's keyboard doesn't cover the list; "Show on TV" in chilli. A computer's number keys and Enter work too. Letters and a fifth digit do nothing.
 - *On the TV now:* newest first, each with when it was called and "Collected". One of our orders says "Order", and what isn't paid. After Collected, "57 is off the TV." with Undo, since a tap in a rush lands on the wrong row.
-- *States:* none yet; a TV was turned off meanwhile; fifty up; no internet: "The TV can't get this until the internet is back." What was typed stays.
+- *States:* none yet; ready numbers were turned off for the last TV meanwhile, when the open sheet stays and says so; fifty up; no internet: "The TV can't get this until the internet is back." What was typed stays.
 - *On a computer:* keypad left, list right.
 
 **The switches** (owners)

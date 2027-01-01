@@ -132,3 +132,10 @@ it('keeps both lines the page counted for a long Hindi name, so it stays as tall
   // The row holds both lines open. The 0.2em above the letters comes from the rule for every Hindi name.
   expect(held).toBeCloseTo(2 * em('line-height') + 0.2 + em('padding-bottom') - above - below);
 });
+
+it('gives an English name no Hindi lines on the Hindi pass: two of them are taller than what its row holds, so the dishes below moved when it sold out', () => {
+  const css = readFileSync('src/features/screen/screen.css', 'utf8');
+  const forHindi = css.match(/^\.scr\[lang='hi'\] \.scr-row-label.*$/gm)!;
+  expect(forHindi.length).toBeGreaterThan(0);
+  for (const selector of forHindi) expect(selector).toContain(':not(.is-long)');
+});

@@ -27,7 +27,7 @@ afterEach(cleanup);
 const button = (name: string | RegExp): HTMLElement => screen.getByRole('button', { name });
 const tap = (name: string | RegExp): Promise<void> => act(async () => void fireEvent.click(button(name)));
 const number = (): string => (screen.getByLabelText('Number') as HTMLInputElement).value;
-const props = (showing: readonly { number: number; readyAt: number; orderId: string | null }[] = []) => ({ showing, owed: { o12: 34_000 }, now: NOW, isTvOn: true, actions });
+const props = (showing: readonly { number: number; readyAt: number; orderId: string | null }[] = []) => ({ showing, owed: { o12: 34_000 }, now: NOW, hasTv: true, isTvOn: true, actions });
 async function open(showing?: Parameters<typeof props>[0]) {
   const { rerender } = render(createElement(CallNumber, props(showing)));
   await tap('Call a number');
@@ -68,6 +68,22 @@ it('says so when no TV that shows numbers is on, and promises nothing', async ()
   rerender(createElement(CallNumber, props()));
   expect(screen.getByText('7 shows on the TV in a few seconds.')).toBeTruthy();
   expect(screen.queryByText(/No TV with|if the TV comes on/)).toBeNull();
+});
+
+it('stays open with what was typed when ready numbers are turned off meanwhile, says so, and has no button after', async () => {
+  const { rerender } = render(createElement(CallNumber, props()));
+  await tap('Call a number');
+  await tap('5');
+  rerender(createElement(CallNumber, { ...props(), hasTv: false, isTvOn: false }));
+  expect(screen.getByText('Ready numbers were turned off for the TV. Call the number out, or ask an owner to turn them on.')).toBeTruthy();
+  expect(number()).toBe('5');
+  expect(button('Show on TV')).toHaveProperty('disabled', true);
+  expect(screen.queryByText(/Waiting for the TV/)).toBeNull();
+  const sheet = screen.getByRole('dialog');
+  await tap('Close');
+  // jsdom has no dialogs, so the browser's own event is sent by hand.
+  fireEvent(sheet, new Event('close'));
+  expect(screen.queryByRole('button', { name: 'Call a number' })).toBeNull();
 });
 
 it('keeps the number and says why when there is no internet', async () => {

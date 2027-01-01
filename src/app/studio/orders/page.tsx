@@ -81,7 +81,6 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   const now = new Date();
   const [setup, origin, desk, screens] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin(), loadPickupDesk(restaurant.id, now), getScreensRepository().listScreens(restaurant.id)]);
   const withNumbers = screens.filter(({ readyNumbers }) => readyNumbers);
-  const showsNumbers = withNumbers.length > 0;
   const isTvOn = withNumbers.some(({ links }) => links.some(({ lastSeenAt }) => tvStatus(lastSeenAt, now.getTime()).online));
   const isOwner = may(role, 'orders.set-up');
   const hasDisplay = setup.devices.some((device) => device.kind === 'kitchen');
@@ -92,9 +91,11 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   const liveOrders = (
     <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} moveToTable={moveToTableAction} places={setup.tables.map(({ id, name }) => ({ id, name }))} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={may(role, 'bills.discount') || setup.staffDiscounts} can={{ take: may(role, 'orders.take'), pay: may(role, 'bills.take-payment'), cancel: may(role, 'orders.cancel'), cancelPaid: may(role, 'orders.cancel-paid'), giveBack: may(role, 'bills.give-back') }} upi={setup.upi} payFor={payFor} isOff={setup.mode === 'off'} />
   );
-  const callNumber = showsNumbers ? (
+  // Without a TV for it there is no button, but it stays on the page: someone may be typing in its sheet.
+  const callNumber = (
     <CallNumber
       isMain={setup.mode === 'off' && !isOwner && !hasOrders}
+      hasTv={withNumbers.length > 0}
       isTvOn={isTvOn}
       showing={desk.showing}
       // Also with ordering off: an order already in the kitchen can be ready and not paid.
@@ -102,7 +103,7 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
       now={now.getTime()}
       actions={{ callNumberAction, collectNumberAction, moveOrderAction }}
     />
-  ) : null;
+  );
 
   if (setup.mode === 'off') {
     const everSetUp = setup.tables.length > 0 || setup.devices.length > 0;
@@ -110,10 +111,9 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
       <>
         <Title>{callNumber}</Title>
         <div className="space-y-6 sm:space-y-8">
+          {isOwner && !hasOrders ? null : <p className={`${card} text-night-soft`}>{isOwner ? 'Ordering is off. No new orders come in.' : 'Ordering is off. Only an owner can turn it on.'}</p>}
           {hasOrders ? liveOrders : null}
-          {!isOwner ? (
-            <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p>
-          ) : everSetUp ? (
+          {!isOwner ? null : everSetUp ? (
             <>
               <OrderingOff turnOn={setOrderingModeAction} />
               <MorePages role={role} hasSetup={false} />
