@@ -556,6 +556,12 @@
   line-height: 1.2;
 }
 
+/* Words stay whole: a long one goes narrow, then smaller (word-fit.ts), and breaks only when nothing else helps. */
+.scr-promo-copy {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
 .scr-promo-label {
   background: var(--scr-accent);
   color: var(--scr-on-accent);
@@ -573,6 +579,14 @@
   line-height: 0.95;
   letter-spacing: -0.03em;
   text-wrap: balance;
+}
+
+.scr-promo-headline.is-narrow {
+  font-stretch: var(--scr-narrow);
+}
+
+.scr:not([lang='hi']) .scr-promo-headline.is-narrow {
+  letter-spacing: -0.015em;
 }
 
 .scr-promo-line {
@@ -638,7 +652,7 @@
 }
 
 .scr-promo-takeover {
-  grid-template-columns: 1fr 1.15fr;
+  grid-template-columns: 1fr minmax(0, 1.15fr);
   gap: 5cqmin;
 }
 
@@ -671,6 +685,7 @@
 
 /* Side and hero promos are framed cells with the accent along the top, the one action on the screen. */
 .scr-promo-side {
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto;
   align-content: center;
   justify-items: center;
@@ -679,6 +694,10 @@
   border-top: 1cqmin solid var(--scr-accent);
   background: var(--scr-panel);
   text-align: center;
+}
+
+.scr-promo-side .scr-promo-copy {
+  width: 100%;
 }
 
 .scr-promo-side .scr-promo-headline {
@@ -705,7 +724,7 @@
 }
 
 .scr-promo-hero {
-  grid-template-columns: 0.9fr 1.1fr;
+  grid-template-columns: 0.9fr minmax(0, 1.1fr);
   gap: 4cqmin;
   padding: 3cqmin;
   border: var(--scr-hair) solid var(--scr-line);
