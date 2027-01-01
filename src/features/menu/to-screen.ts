@@ -1,6 +1,6 @@
 import { playingUntil } from '@/features/promos/schedule';
 import { FESTIVALS, type Promo as StudioPromo, type PromoTemplate } from '@/features/promos/schema';
-import { promoDishes, promoStatus } from '@/features/promos/status';
+import { promoDishes, promoStatus, type PromoDish } from '@/features/promos/status';
 import { formatRupees } from '@/features/screen/loop';
 import type { Badge, MenuCategory, MenuItem, Promo, Restaurant } from '@/features/screen/types';
 import { emojiFor } from '@/features/screen/visitor-menu';
@@ -59,6 +59,9 @@ function toScreenCategory(category: MenuCategoryData, today: string, fssai: bool
   };
 }
 
+/** What a slide of one dish charges: its first size's price, with that size's name so a half isn't read as a full. */
+const firstPrice = ({ price, sizes }: MenuItem): Pick<Promo, 'price' | 'size'> => ({ price, ...(sizes?.[0].label ? { size: sizes[0].label } : {}) });
+
 /**
  * Bestsellers, new dishes and chef's picks become promo slides; with none marked, the first few dishes do.
  * `skipId` leaves out today's special, which has its own slide.
@@ -76,7 +79,7 @@ export function featuredPromos(categories: readonly MenuCategory[], skipId?: str
       headline: item.name,
       ...(item.nameHi ? { headlineHi: item.nameHi } : {}),
       line: item.description ?? category.name,
-      price: item.price,
+      ...firstPrice(item),
       emoji: item.emoji,
       ...(item.photo ? { photo: item.photo } : {}),
     };
@@ -96,7 +99,7 @@ function specialPromo(menu: Menu, categories: readonly MenuCategory[], today: st
     headline: item.name,
     ...(item.nameHi ? { headlineHi: item.nameHi } : {}),
     line: item.description ?? category.name,
-    price: item.price,
+    ...firstPrice(item),
     emoji: item.emoji,
     ...(item.photo ? { photo: item.photo } : {}),
   };
@@ -121,9 +124,9 @@ export function screenRestaurant(profile: ScreenProfile, menu: Menu, clock: Loca
 }
 
 /** "Combo: Chai and samosa, ₹45", or each dish's price on a festival with two: the ticker is the only place Ticker shows a promo. */
-function tickerLine({ label, headline, price, dishPrices = [] }: Promo): string {
+function tickerLine({ label, headline, price, size, dishPrices = [] }: Promo): string {
   const prices = price !== undefined ? [`₹${formatRupees(price)}`] : dishPrices.map((dish) => `${dish.label} ₹${formatRupees(dish.price)}`);
-  return [`${label}: ${headline}`, ...prices].join(', ');
+  return [`${label}: ${headline}${size ? ` (${size})` : ''}`, ...prices].join(', ');
 }
 
 /** The owner's promos from the promo studio (MT-26), with the outlet's time zone their times are in. */
@@ -134,6 +137,21 @@ export interface StudioPromos {
 
 const TEMPLATE_LABELS: Readonly<Record<PromoTemplate, string>> = { combo: 'Combo', 'happy-hour': 'Happy hour', new: 'New', festival: 'Festival', scan: 'Scan me' };
 const NO_DISH_EMOJI: Readonly<Record<PromoTemplate, string>> = { combo: '🍽️', 'happy-hour': '🍽️', new: '🍽️', festival: '🎉', scan: '📱' };
+
+/** Its words in lower case with a space round each. "Full-on" and "today’s" are one word, so neither says "full" or "s". */
+const spacedWords = (text: string): string => ` ${(text.normalize('NFC').toLowerCase().match(/[\p{L}\p{M}\p{N}'’-]+/gu) ?? []).join(' ')} `;
+
+/** Whether a typed headline says this size in whole words, outside the dish's own name. */
+function saysSize(headline: string, { name, nameHi }: MenuItemData, size: string): boolean {
+  const rest = [name, nameHi].reduce((words, own) => words.replaceAll(spacedWords(own), ' | '), spacedWords(headline));
+  return rest.includes(spacedWords(size));
+}
+
+/** The size to name beside a promo's one price: the owner's pick on a dish with sizes, unless the headline says it. */
+function promoSize({ headline }: StudioPromo, [dish, second]: readonly PromoDish[]): string | undefined {
+  if (!dish?.size || second || dish.item.prices.length < 2 || saysSize(headline, dish.item, dish.size)) return undefined;
+  return dish.size;
+}
 
 /**
  * A studio promo as a slide while it is on air and every dish is on the screen now (in stock, its category's
@@ -151,6 +169,7 @@ function studioPromo(promo: StudioPromo, menu: Menu, categories: readonly MenuCa
   const price = deal !== null ? rupees(deal) : found.dishes.length === 1 ? rupees(found.dishes[0].paise) : undefined;
   // A festival with two dishes shows each one's menu price, named with its size so a half isn't read as a full.
   const dishPrices = promo.template === 'festival' && found.dishes.length > 1 ? found.dishes.map((dish) => ({ label: dish.size ? `${dish.item.name} (${dish.size})` : dish.item.name, price: rupees(dish.paise) })) : null;
+  const size = promoSize(promo, found.dishes);
   const until = playingUntil(promo, clock);
   return {
     id: `promo-${promo.id}`,
@@ -159,6 +178,7 @@ function studioPromo(promo: StudioPromo, menu: Menu, categories: readonly MenuCa
     headline: promo.headline,
     line: promo.line,
     ...(price !== undefined ? { price } : {}),
+    ...(size ? { size } : {}),
     ...(deal !== null ? { wasPrice: rupees(found.menuPaise) } : {}),
     ...(dishPrices ? { dishPrices } : {}),
     ...(promo.template === 'happy-hour' && promo.daypart ? { hours: describeHours(promo.daypart) } : {}),
