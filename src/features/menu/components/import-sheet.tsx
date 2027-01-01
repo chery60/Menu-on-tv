@@ -86,11 +86,13 @@ interface DishRowProps {
   readonly check: Check;
   /** The mark of a dish of this name that is on the menu already: saving changes its price, and nothing else. */
   readonly known?: MenuItemData['diet'];
+  /** The dish "Show next" brought into sight last. */
+  readonly isShown: boolean;
   readonly onChange: (next: Partial<Row>) => void;
   readonly onRemove: () => void;
 }
 
-function DishRow({ row, check, known, onChange, onRemove }: DishRowProps) {
+function DishRow({ row, check, known, isShown, onChange, onRemove }: DishRowProps) {
   const named = row.name.trim() || `line ${row.line}`;
   const sized = row.sizes.length > 1 || row.sizes[0].label !== '';
   const problem = problemOf(row, check);
@@ -98,7 +100,7 @@ function DishRow({ row, check, known, onChange, onRemove }: DishRowProps) {
   const doubt = (field: ImportedField): { readonly className: string; readonly 'aria-describedby'?: string } => (row.unsure.includes(field) ? { className: doubtful, 'aria-describedby': noteId } : { className: '' });
   const setSize = (index: number, next: Partial<SizeDraft>) => onChange({ sizes: row.sizes.map((size, at) => (at === index ? { ...size, ...next } : size)) });
   return (
-    <li id={`import-row-${row.key}`} className={`rounded-card border p-2.5 ${problem ? 'border-masala bg-masala-soft' : 'border-hairline bg-page'}`}>
+    <li id={`import-row-${row.key}`} className={`rounded-card border p-2.5 ${problem ? 'border-masala bg-masala-soft' : isShown ? 'border-night bg-page' : 'border-hairline bg-page'}`}>
       <div className="flex items-center gap-1.5">
         {known ? (
           <span className="grid size-11 shrink-0 place-items-center">
@@ -295,6 +297,8 @@ function Preview({ initial, menu, onImport, onBack }: PreviewProps) {
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** The dishes "Show next" has been to. A right guess needs no tap, so having seen it is what counts. */
+  const [shown, setShown] = useState<readonly number[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLParagraphElement>(null);
 
@@ -309,7 +313,10 @@ function Preview({ initial, menu, onImport, onBack }: PreviewProps) {
   const unnamed = usedGroups.some((index) => !draft.groups[index].trim());
   const dishes = draft.rows.length;
   const updates = draft.rows.filter(knownAs).length;
-  const guesses = draft.rows.filter((row) => row.dietGuessed && !knownAs(row)).length;
+  const guessed = draft.rows.filter((row) => row.dietGuessed && !knownAs(row));
+  const guesses = guessed.length;
+  /** Top to bottom, as the groups stand on the page. */
+  const toCheck = guessed.filter((row) => !shown.includes(row.key)).sort((a, b) => a.group - b.group);
   const adds = dishes - updates;
   const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
   const action = dishes === 0 ? 'No dishes left' : updates === 0 ? `Add ${plural(adds, 'dish', 'dishes')}` : adds === 0 ? `Update ${plural(updates, 'price', 'prices')}` : `Add ${plural(adds, 'dish', 'dishes')}, update ${updates}`;
@@ -322,6 +329,14 @@ function Preview({ initial, menu, onImport, onBack }: PreviewProps) {
   const change = (key: number, next: Partial<Row>): void => edit((rows) => rows.map((row) => (row.key === key ? { ...row, ...next, flag: null, unsure: [] } : row)));
   const remove = (key: number): void => edit((rows) => rows.filter((row) => row.key !== key));
   const rename = (index: number, name: string): void => setDraft((current) => ({ ...current, groups: current.groups.map((group, at) => (at === index ? name : group)) }));
+
+  const showNext = (): void => {
+    const { key } = toCheck[0];
+    const row = document.getElementById(`import-row-${key}`);
+    row?.querySelector('button')?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'center' });
+    setShown((current) => [...current, key]);
+  };
 
   const save = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
@@ -376,7 +391,7 @@ function Preview({ initial, menu, onImport, onBack }: PreviewProps) {
                 {draft.rows
                   .filter((row) => row.group === index)
                   .map((row) => (
-                    <DishRow key={row.key} row={row} check={checkOf(row)} known={knownAs(row)} onChange={(next) => change(row.key, next)} onRemove={() => remove(row.key)} />
+                    <DishRow key={row.key} row={row} check={checkOf(row)} known={knownAs(row)} isShown={shown.at(-1) === row.key} onChange={(next) => change(row.key, next)} onRemove={() => remove(row.key)} />
                   ))}
               </ul>
             </section>
@@ -388,6 +403,12 @@ function Preview({ initial, menu, onImport, onBack }: PreviewProps) {
           <p role="alert" className="mb-2 text-sm font-semibold text-masala">
             {error}
           </p>
+        ) : null}
+        {toCheck.length > 0 ? (
+          <button type="button" onClick={showNext} className="-mt-2 mb-1 flex h-11 w-full items-center justify-between gap-3 text-sm">
+            <span>{plural(toCheck.length, 'veg mark', 'veg marks')} to check</span>{' '}
+            <span className="font-semibold underline underline-offset-4">Show next</span>
+          </button>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" className={primary} disabled={saving || dishes === 0}>
