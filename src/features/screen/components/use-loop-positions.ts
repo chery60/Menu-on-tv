@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { slideAt, type Slide, type SlideAt } from '../loop';
 
 /** Re-render only when a slide ends, so cheap TVs do no work between slides. */
@@ -36,8 +36,7 @@ export function useLoopPositions(loops: readonly (readonly Slide[])[], clockOffs
     return () => clearTimeout(timer);
   }, [loops, clockOffsetMs]);
 
-  return {
-    positions: loops.map((loop) => (loop.length > 0 && now !== null ? slideAt(loop, now) : null)),
-    syncing: ticks <= 1,
-  };
+  // The same slide objects until the next look at the clock, so a render in between isn't taken for a slide change.
+  const positions = useMemo(() => loops.map((loop) => (loop.length > 0 && now !== null ? slideAt(loop, now) : null)), [loops, now]);
+  return { positions, syncing: ticks <= 1 };
 }
