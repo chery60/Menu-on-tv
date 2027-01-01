@@ -91,7 +91,7 @@ describe('whether there is internet', () => {
     calls.length = 0;
     await act(() => checkInternet());
     expect(result.current).toBe(true);
-    expect(calls).toHaveLength(1);
+    expect(calls).toEqual(['HEAD /order-sw.js', 'HEAD /api/studio/offline']);
   });
 });
 

@@ -1,11 +1,12 @@
 import { z } from 'zod';
-import { MOST_CUT_DISCOUNTS, type CutDiscount, type VisitRequest } from '@/features/counter/contract';
+import { MOST_CUT_DISCOUNTS, type CutDiscount } from '@/features/counter/contract';
 import { NOT_ALLOWED, offPaise, saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
 import { keepLostPayments, noteRecorded } from './noted';
 import { allowedHere, changeSale, forgetSent, isStuck, markSent, NOTE_PREFIX, readSales, rememberNoted, saleFromNote, type KeptSale, type SaleDraft, type Sales } from './sales';
 import { counterNow, forgetOldNotes, forgetPerson, isPicked, noteSignedOut, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
 import { StorageError } from './storage';
+import { visitCounter } from './visit-counter';
 
 /** Sends what this device sold without internet, one tab at a time and each sale once (MT-115). What an answer means is in `offline-contract.ts`. */
 
@@ -277,27 +278,13 @@ const sendInTurn = async (): Promise<boolean> =>
     return false;
   });
 
-/** `no-answer` when we weren't reached or had a fault: a café's Wi-Fi page says 200 as well. A 401 is ours too: an owner stopped this counter. */
-async function visitCounter(asked: VisitRequest): Promise<'done' | 'refused' | 'no-answer'> {
-  try {
-    const response = await fetch('/api/studio/counter/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked), redirect: 'error', signal: AbortSignal.timeout(POST_MS) });
-    if (response.status === 401) return 'done';
-    // It wasn't noted, and the next try may work. What we can't read never will, and must not keep everyone out.
-    if (response.status >= 500) return 'no-answer';
-    const isDone = envelopeSchema.safeParse(await response.json()).data?.success;
-    return isDone === undefined ? 'no-answer' : isDone ? 'done' : 'refused';
-  } catch {
-    return 'no-answer';
-  }
-}
-
 /** What the server knows of, by its key. After a reload it is told again, which changes nothing. */
 const told = new Set<string>();
 
 /**
  * At a shared counter, before anyone comes in or goes out and before anything is asked or sent: the payments taken and the
  * orders cancelled in the cut, and a live payment whose answer was lost. The server notes who was in. Only that counts for
- * a discount, and without it the name isn't confirmed. False when we weren't reached for all of it: ask for nothing and let nobody in
+ * a discount, and without it the name isn't confirmed. False when all of it didn't arrive: ask for nothing and let nobody in
  * yet, or it would be put to the wrong person or to nobody.
  */
 export async function tellCut(): Promise<boolean> {
@@ -310,9 +297,9 @@ export async function tellCut(): Promise<boolean> {
     .sort((a, b) => b.offPaise - a.offPaise);
   for (let from = 0; from < untold.length; from += MOST_CUT_DISCOUNTS) {
     const discounts = untold.slice(from, from + MOST_CUT_DISCOUNTS);
-    const answer = await visitCounter({ what: 'back', discounts });
-    // What was heard stays noted. The rest goes with the next try.
-    if (answer === 'no-answer') return false;
+    const answer = await visitCounter({ what: 'back', discounts }, POST_MS);
+    // What was heard stays noted, and the rest goes with the next try. What we can't read (`refused`) never will, and must not keep everyone out.
+    if (answer === 'no-answer' || answer === 'fault') return false;
     if (answer === 'done') discounts.forEach(({ key }) => told.add(key));
   }
   return true;
@@ -326,7 +313,7 @@ function toTell({ sale, secretHash }: { readonly sale: SaleDraft; readonly secre
 
 /** Whoever was picked by name in a cut has to come in with their PIN now. Until then nobody is in, also not the one who was before. */
 async function endPick(): Promise<void> {
-  if (isPicked() && (await visitCounter({ what: 'leave' })) === 'done') forgetPerson();
+  if (isPicked() && (await visitCounter({ what: 'leave' }, POST_MS)) === 'done') forgetPerson();
 }
 
 /** False when we weren't reached. */
@@ -339,6 +326,8 @@ async function refresh(): Promise<boolean> {
       return refreshSnapshot();
     })
     .finally(() => clearTimeout(slow));
+  // If it keeps failing, they go on as in a cut.
+  if (answer === 'fault' && !(await checkInternet())) return false;
   if (answer === 'no-answer') {
     wait(FIRST_WAIT_MS);
     await checkInternet();

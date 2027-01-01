@@ -178,7 +178,9 @@ describe('once there is internet', () => {
     isDown = false;
     await enter('ravi', '9072');
     const cash = { what: 'back', discounts: [{ key: 'cash', offPaise: 0 }] };
-    expect(visits.slice(1)).toEqual([cash, cash, { what: 'enter', userId: 'ravi', pin: '9072' }]);
+    // Without the look whether our server works at all, which has nothing to say.
+    const said = visits.filter((one) => (one as { discounts?: object[] }).discounts?.length !== 0);
+    expect(said.slice(1)).toEqual([cash, cash, { what: 'enter', userId: 'ravi', pin: '9072' }]);
     expect((visits[0] as { discounts: object[] }).discounts).toHaveLength(MOST_CUT_DISCOUNTS);
   });
 
@@ -264,4 +266,102 @@ describe('once there is internet', () => {
     await tab.catchUp();
     expect(rights()).toEqual([undefined, false, false, false, undefined]);
   });
+});
+
+describe('while there is internet, but our server answers everything with a fault', () => {
+  const fault = (): Reply => ({ status: 500, body: { success: false, error: 'Something went wrong. Try again.' } });
+  const works = (): Reply => ({ status: 200, body: { success: true, data: null } });
+  const breakDown = (): void => void ([menu, visit, sale] = [fault, fault, fault]);
+  const line = () => [tab.hasInternet(), tab.isOurFault()];
+  /** It works from now on, for as long as we ask for. */
+  const mend = async (): Promise<void> => {
+    visit = works;
+    await tab.catchUp();
+    vi.advanceTimersByTime(60_000);
+  };
+
+  it('is a cut: they go on by name, and once it works each sale goes once, told of first', async () => {
+    keepSnapshot(MANAGER_IN);
+    breakDown();
+    await tab.catchUp();
+    expect(line()).toEqual([false, true]);
+    tab.pickByName('ravi');
+    await tab.saveSale(order('a'));
+    await tab.saveSale(payment('k', [{ secret: secret('a') }]));
+    await tab.catchUp();
+    expect([...line(), rights()[0], posts]).toEqual([false, true, 'ravi', []]);
+
+    menu = () => nobodyIn;
+    await mend();
+    await tab.catchUp();
+    expect(line()).toEqual([true, false]);
+    expect(visits.slice(-2)).toEqual([{ what: 'back', discounts: [{ key: 'k', offPaise: 0 }] }, { what: 'leave' }]);
+    expect(rights()[0]).toBeUndefined();
+    menu = () => fresh(CASHIER_IN);
+    sale = () => ({ status: 200, body: { success: true, data: posts.at(-1)?.sale.kind === 'order' ? { orderId: 'o1', number: 1, servedUntold: false } : { billId: 'b1', number: 1, servedUntold: [] } } });
+    vi.advanceTimersByTime(60_000);
+    await tab.catchUp();
+    expect(posts.map(({ sale: sent, madeById }) => [sent.kind, madeById])).toEqual([['order', 'ravi'], ['payment', 'ravi']]);
+  }, 20_000);
+
+  it.each(['enter', 'pickOwn'] as const)('is noticed at once when a PIN can’t be checked (%s)', async (call) => {
+    keepSnapshot(NOBODY_IN);
+    tab.setInternet(true);
+    breakDown();
+    const client = await import('@/features/counter/client');
+    await expect(client[call]('ravi', '9072')).rejects.toThrow();
+    await vi.waitFor(() => expect(line()).toEqual([false, true]), { timeout: 8_000 });
+  }, 20_000);
+
+  it('isn’t our fault in a real cut, nor on a café’s Wi-Fi page', async () => {
+    keepSnapshot(MANAGER_IN);
+    menu = () => Promise.reject(new TypeError('Failed to fetch'));
+    visit = () => ({ status: 200, body: {} });
+    await tab.catchUp();
+    expect(line()).toEqual([false, false]);
+  }, 20_000);
+
+  it('takes more than one short fault', async () => {
+    keepSnapshot(MANAGER_IN);
+    menu = fault;
+    visit = () => (visits.length === 1 ? fault() : works());
+    await tab.catchUp();
+    expect(line()).toEqual([true, false]);
+  }, 20_000);
+
+  it('stays one while it comes and goes, and is over once it worked for a whole minute', async () => {
+    keepSnapshot(MANAGER_IN);
+    breakDown();
+    await tab.catchUp();
+    menu = () => fresh(MANAGER_IN);
+    const seen: unknown[] = [];
+    window.addEventListener('menuontv-internet', () => seen.push(line()));
+    for (const answer of [works, works, works, fault, works, works, works, works]) {
+      visit = answer;
+      vi.advanceTimersByTime(15_000);
+      await tab.catchUp();
+    }
+    expect([line(), seen]).toEqual([[false, true], []]);
+    vi.advanceTimersByTime(15_000);
+    await tab.catchUp();
+    expect([line(), seen]).toEqual([[true, false], [[true, false]]]);
+  }, 20_000);
+
+  it('is a cut on a device that isn’t a shared counter too, which asks for its menu and for nothing else', async () => {
+    keepSnapshot({ personId: 'owner' });
+    breakDown();
+    await tab.catchUp();
+    expect([...line(), visits]).toEqual([false, true, []]);
+    expect(new Set(asked)).toEqual(new Set(['GET /api/studio/offline', 'HEAD /api/studio/offline']));
+  }, 20_000);
+
+  it('keeps a live payment it answered with an error, with the same key: we may have saved it all the same', async () => {
+    keepSnapshot({ personId: 'owner' });
+    vi.stubGlobal('caches', { match: async () => new Response('the page for a cut'), open: async () => ({}), has: async () => true });
+    breakDown();
+    const broke = Object.assign(new Error('Broke'), { digest: '1' });
+    const done = await tab.orKeep(() => Promise.reject(broke), payment('k', [{ orderId: 'o47' }]));
+    expect(done).toMatchObject({ kept: true, sale: { tried: true, sale: { key: 'k' } } });
+    expect(tab.readSales().waiting).toHaveLength(1);
+  }, 20_000);
 });

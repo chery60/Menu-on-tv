@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { checkInternet } from '@/features/orders/offline/internet';
 import { sendSoon } from '@/features/orders/offline/sales';
 import { noteCameIn, tellCut } from '@/features/orders/offline/sending';
 import { forgetPerson } from '@/features/orders/offline/snapshot';
@@ -15,7 +16,15 @@ const TAPS_MS = 60_000;
 const post = (path: string, body?: VisitRequest): Promise<Response> =>
   fetch(path, { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(WAIT_MS), ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
 
-async function visit<T>(asked: VisitRequest, data: z.ZodType<T>): Promise<T> {
+/** Nobody can check a PIN now. If it stays like that it is a cut, and a name is enough: found out at once, or they stand in front of a lock until the next look. */
+function noAnswer(error: unknown): never {
+  void checkInternet();
+  throw error;
+}
+
+const visit = <T>(asked: VisitRequest, data: z.ZodType<T>): Promise<T> => askVisit(asked, data).catch(noAnswer);
+
+async function askVisit<T>(asked: VisitRequest, data: z.ZodType<T>): Promise<T> {
   const response = await post(VISIT, asked);
   // An owner stopped this counter: the page asks again who is there, and goes to sign-in.
   if (response.status === 401) window.location.reload();
@@ -32,7 +41,7 @@ function cameIn(): void {
 
 /** Otherwise what was taken before they came in would be put to them. */
 async function toldCut(): Promise<void> {
-  if (!(await tellCut())) throw new Error('There was no answer.');
+  if (!(await tellCut())) noAnswer(new Error('There was no answer.'));
 }
 
 export async function enter(userId: string, pin: string): Promise<PinAnswer> {

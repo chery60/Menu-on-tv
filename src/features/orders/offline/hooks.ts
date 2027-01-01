@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { CounterMenu } from '../counter-contract';
 import { PICKED_KEY, SNAPSHOT_KEY } from './forget';
-import { checkInternet, followInternet, hasInternet } from './internet';
+import { checkInternet, followInternet, hasInternet, isOurFault } from './internet';
 import { keepOfflinePage } from './page-cache';
 import { SEND_SOON, salesFrom, salesText, type Sales } from './sales';
 import { menuAt } from './selling';
@@ -14,14 +14,19 @@ import { follow, read } from './storage';
 const REFRESH_MS = 20_000;
 /** While there is no internet: how often we look whether it is back. */
 const LOOK_MS = 5_000;
+/** While our server fails: it has enough to do. */
+const LOOK_AFTER_FAULT_MS = 15_000;
 const PAGE_MS = 10 * 60_000;
 const MINUTE = 60_000;
 const NO_SALES = '[]';
 
 const onServer = (): null => null;
 
-/** True, false, or null for the first moments, until we know. */
+/** True, false, or null for the first moments, until we know. False as well while our server fails: nothing live works then. */
 export const useInternet = (): boolean | null => useSyncExternalStore(followInternet, hasInternet, onServer);
+
+/** `useInternet` is false because our server fails: nobody has to look at the router. */
+export const useIsOurFault = (): boolean => useSyncExternalStore(followInternet, isOurFault, () => false);
 
 /** The menu, tables, unpaid orders and bill details on this device, with the time they are from in `savedAt`. Null when it has none. */
 export function useSnapshot(): SnapshotHere | null {
@@ -97,7 +102,7 @@ export function CounterKeeper(): null {
         if (hasInternet()) void keepPage();
       } finally {
         clearTimeout(timer);
-        if (isOn && !document.hidden) timer = setTimeout(look, hasInternet() === false ? LOOK_MS : nextIn(REFRESH_MS));
+        if (isOn && !document.hidden) timer = setTimeout(look, isOurFault() ? LOOK_AFTER_FAULT_MS : hasInternet() === false ? LOOK_MS : nextIn(REFRESH_MS));
       }
     };
     const now = (): void => void look();

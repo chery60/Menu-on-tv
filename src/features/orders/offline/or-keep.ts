@@ -1,5 +1,5 @@
 import { checkInternet, pause } from './internet';
-import { isAnswer, whileNoted } from './noted';
+import { whileNoted } from './noted';
 import { hasOfflinePage } from './page-cache';
 import { saveSale, type KeptSale, type SaleDraft } from './sales';
 import { readSnapshot } from './snapshot';
@@ -18,7 +18,7 @@ const canGoOn = async (): Promise<boolean> => readSnapshot() !== null && (await 
 const isOk = (result: unknown): boolean => typeof result === 'object' && result !== null && 'status' in result && result.status === 'ok';
 
 /**
- * Runs a live action. If it gets no answer and the internet is gone, keeps exactly what was sent, with the same secret
+ * Runs a live action. If it gets no answer or an error of ours, and the internet is gone or our server keeps failing, keeps exactly what was sent, with the same secret
  * or key, so it counts once even if we had it after all. Otherwise it answers or throws as the action does.
  * A payment is noted on this device meanwhile, in case the page goes. An order has its draft for that (`sendDraft`).
  */
@@ -35,7 +35,7 @@ async function waitOrKeep<T>(action: () => Promise<T>, sale: SaleDraft): Promise
     await Promise.race([running, pause(NO_ANSWER_MS)]);
     const before = answer();
     if (before && 'result' in before) return { kept: false, result: before.result };
-    if (before && isAnswer(before.error)) throw before.error;
+    // Also after an error of ours: it may be saved all the same, and while our server keeps failing the next try ends like this one.
     if (!(await checkInternet()) && (await canGoOn())) {
       const late = answer();
       if (late && 'result' in late) return { kept: false, result: late.result };

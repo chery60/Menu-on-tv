@@ -56,6 +56,7 @@ it('gives back an answer, a refusal too, and keeps nothing', async () => {
   line = 'cut';
   const refusal = { status: 'error', message: 'Samosa just sold out.' };
   expect(await outcome(tab.orKeep(async () => refusal, order('a')))).toEqual({ kept: false, result: refusal });
+  line = 'up';
   const answered = Object.assign(new Error('Something broke on our side'), { digest: '123' });
   expect(await outcome(tab.orKeep(() => Promise.reject(answered), order('a')))).toBe('threw Something broke on our side');
   expect(kept()).toBe(0);
