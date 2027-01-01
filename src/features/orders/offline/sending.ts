@@ -274,11 +274,13 @@ const sendInTurn = async (): Promise<boolean> =>
     return false;
   });
 
-/** `no-answer` when we weren't reached: a café's Wi-Fi page says 200 as well. A 401 is ours too: an owner stopped this counter. */
+/** `no-answer` when we weren't reached or had a fault: a café's Wi-Fi page says 200 as well. A 401 is ours too: an owner stopped this counter. */
 async function visitCounter(asked: VisitRequest): Promise<'done' | 'refused' | 'no-answer'> {
   try {
     const response = await fetch('/api/studio/counter/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked), redirect: 'error', signal: AbortSignal.timeout(POST_MS) });
     if (response.status === 401) return 'done';
+    // It wasn't noted, and the next try may work. What we can't read never will, and must not keep everyone out.
+    if (response.status >= 500) return 'no-answer';
     const isDone = envelopeSchema.safeParse(await response.json()).data?.success;
     return isDone === undefined ? 'no-answer' : isDone ? 'done' : 'refused';
   } catch {

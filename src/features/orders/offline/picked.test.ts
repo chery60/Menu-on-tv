@@ -149,10 +149,13 @@ describe('once there is internet', () => {
     expect(posts).toMatchObject([{ madeById: 'asha' }]);
   });
 
-  it('lets nobody in and asks for nothing until it has been heard, or what it has would be put to the wrong person', async () => {
+  it.each([
+    ['there is no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['we fail to note it', () => ({ status: 500, body: { success: false, error: 'Something went wrong. Try again.' } })],
+  ])('lets nobody in and asks for nothing when %s, or what it has would be put to the wrong person', async (_what, answer) => {
     keepSnapshot(MANAGER_IN);
     await tab.saveSale(payment('k', [{ orderId: 'o47' }]));
-    visit = () => Promise.reject(new TypeError('Failed to fetch'));
+    visit = answer;
     await tab.catchUp();
     expect(asked.filter((one) => one.startsWith('GET /api/studio/offline'))).toEqual([]);
     const { enter, pickOwn } = await import('@/features/counter/client');
