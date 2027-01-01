@@ -381,6 +381,9 @@ export function loopLength(slides: readonly Slide[]): number {
   return slides.reduce((total, slide) => total + slide.durationMs, 0);
 }
 
+/** A promo's end changes the loop at any moment: a slide that would come up for less than this stays down, as it would flash by. */
+export const MIN_SHOWN_MS = 3_000;
+
 const isFallback = (slide: Slide): boolean => slide.kind === 'promo' && slide.fallback === true;
 
 /**
@@ -395,24 +398,58 @@ export function liveSlides(slides: readonly Slide[], nowMs: number): readonly Sl
   return fallback.length > 0 ? fallback : slides;
 }
 
-/** Which slide is on screen at wall-clock time `nowMs` in a loop counted from `startMs`. Deterministic, so screens stay in sync. */
-export function slideAt(slides: readonly Slide[], nowMs: number, startMs = 0): SlideAt {
-  if (slides.length === 0) throw new Error('A screen loop needs at least one slide.');
-  const playing = liveSlides(slides, Math.floor(nowMs));
+/** The slide whose turn it is at `nowMs`, by the length of each turn alone. */
+function turnAt(slides: readonly Slide[], nowMs: number, startMs: number): SlideAt {
+  const playing = liveSlides(slides, nowMs);
   const total = loopLength(playing);
-  const position = (((Math.floor(nowMs) - startMs) % total) + total) % total;
+  const position = (((nowMs - startMs) % total) + total) % total;
   let start = 0;
   for (let index = 0; index < playing.length; index += 1) {
     const slide = playing[index];
     if (position < start + slide.durationMs) {
       const elapsedMs = position - start;
-      return { index, slide, elapsedMs, endsAt: Math.floor(nowMs) - elapsedMs + slide.durationMs };
+      return { index, slide, elapsedMs, endsAt: nowMs - elapsedMs + slide.durationMs };
     }
     start += slide.durationMs;
   }
   // Unreachable: position is always inside the loop.
   const last = playing.length - 1;
-  return { index: last, slide: playing[last], elapsedMs: 0, endsAt: Math.floor(nowMs) + playing[last].durationMs };
+  return { index: last, slide: playing[last], elapsedMs: 0, endsAt: nowMs + playing[last].durationMs };
+}
+
+const promoEnd = (slide: Slide): number => (slide.kind === 'promo' ? (slide.promo.endsAt ?? Infinity) : Infinity);
+
+/** The same slide, up from `from` until `endsAt`. */
+const upFor = (at: SlideAt, from: number, endsAt: number, nowMs: number): SlideAt => ({ ...at, slide: { ...at.slide, durationMs: endsAt - from }, elapsedMs: nowMs - from, endsAt });
+
+/**
+ * Which slide is on screen at wall-clock time `nowMs` in a loop counted from `startMs`. Deterministic, so screens stay in sync.
+ * A promo leaves at its end, in the middle of its turn too. When a promo's end changes the loop, the slide that is up plays
+ * out, and none comes up for less than MIN_SHOWN_MS.
+ */
+export function slideAt(slides: readonly Slide[], nowMs: number, startMs = 0): SlideAt {
+  if (slides.length === 0) throw new Error('A screen loop needs at least one slide.');
+  const now = Math.floor(nowMs);
+  const lastEnd = Math.max(...slides.map(promoEnd).filter((end) => end <= now));
+  if (lastEnd > -Infinity) {
+    const before = slideAt(slides, lastEnd - 1, startMs);
+    if (now < before.endsAt) return { ...before, elapsedMs: before.elapsedMs + now - (lastEnd - 1) };
+    const first = turnAt(slides, before.endsAt, startMs);
+    if (first.endsAt - before.endsAt < MIN_SHOWN_MS) {
+      // Too little of this turn is left: the next slide comes up now.
+      const next = turnAt(slides, first.endsAt, startMs);
+      const until = Math.min(next.endsAt, promoEnd(next.slide));
+      if (now < until) return upFor(next, before.endsAt, until, now);
+    }
+  }
+  const turn = turnAt(slides, now, startMs);
+  const from = now - turn.elapsedMs;
+  const end = promoEnd(turn.slide);
+  if (end <= now || end >= turn.endsAt) return turn;
+  const isAlone = liveSlides(slides, now).length === 1;
+  // Its last turn would be over in a moment, so it left with the slide before.
+  if (!isAlone && end - from < MIN_SHOWN_MS) return slideAt(slides.map((slide) => (slide === turn.slide && slide.kind === 'promo' ? { ...slide, promo: { ...slide.promo, endsAt: from } } : slide)), now, startMs);
+  return upFor(turn, from, end, now);
 }
 
 /** A short name for what a slide shows, for heartbeats and the owner's screen status. */

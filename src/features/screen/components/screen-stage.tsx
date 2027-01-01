@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { Pickup } from '@/features/pickup/on-tv';
 import { inHindi, itemInHindi, languageAt, promoInHindi, rowWeightFor } from '../language';
 import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, SIDE_ZONE_LAYOUTS, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt, type SpecialShowing } from '../loop';
@@ -157,7 +157,8 @@ export function ScreenStage({
 
   // By when each slide ends, not its index: a loop of one slide still changes slides. The side zone's by the clock too, so a
   // change doesn't wait for a special's first showing to end.
-  useEffect(() => {
+  // Before the TV paints, so new content never lets the old content's next slide show first.
+  useLayoutEffect(() => {
     onBoundary?.(mainLabel, [{ slide: main.slide, endsAt: main.endsAt }, ...(SIDE_ZONE_LAYOUTS.includes(layout) ? [{ slide: side.slide, endsAt: side.endsAt }] : [])]);
   }, [mainLabel, main.slide, main.endsAt, side.slide, side.endsAt, sideByClock.endsAt, layout, onBoundary]);
 
