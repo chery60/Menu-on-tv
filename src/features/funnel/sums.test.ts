@@ -86,6 +86,36 @@ describe('the funnel', () => {
     expect(counts(funnelReport(demo(made), { now: NOW, days: 7, channel: 'u5' }))).toMatchObject({ 'signed-up': 1, 'set-up': 1 });
   });
 
+  it('leaves a demo on air before its new owner first signed in out of the time to first screen, and times one on air after that (MT-35)', () => {
+    const made = '2026-11-13T04:00:00.000Z';
+    const onAir = Date.parse('2026-11-13T05:00:00.000Z');
+    const withDemo = (signedInAt: number | null) => {
+      const at = signedInAt === null ? '' : new Date(signedInAt).toISOString();
+      const { funnel, accounts } = sources;
+      return funnelReport(
+        {
+          ...sources,
+          funnel: { ...funnel, restaurants: { ...funnel.restaurants, r5: entry({ steps: { 'on-air': new Date(onAir).toISOString() } }) } },
+          accounts: {
+            users: signedInAt === null ? accounts.users : [...accounts.users, user('u8', at)],
+            restaurants: [...accounts.restaurants, { ...restaurant('r5', 'Sharma Sweets', made), field: { repId: 'rep-1', handedOverAt: made } }],
+            members: signedInAt === null ? accounts.members : [...accounts.members, member('r5', 'u8', at)],
+          },
+        },
+        { now: NOW, days: 7 },
+      );
+    };
+    const timeOf = (report: ReturnType<typeof funnelReport>) => report.restaurants.find(({ restaurantId }) => restaurantId === 'r5')?.ms;
+    for (const signedInAt of [null, onAir + 30 * MINUTE]) {
+      const report = withDemo(signedInAt);
+      // Chai Point's 18 minutes alone.
+      expect([timeOf(report), report.medianToFirstScreenMs]).toEqual([null, 18 * MINUTE]);
+      expect(report.onAir.map(({ restaurantId }) => restaurantId)).toContain('r5');
+    }
+    const later = withDemo(onAir - 10 * MINUTE);
+    expect([timeOf(later), later.medianToFirstScreenMs]).toEqual([10 * MINUTE, 14 * MINUTE]);
+  });
+
   it('is empty for a period with no restaurants', () => {
     const report = funnelReport({ funnel: { version: 1, signups: {}, restaurants: {} }, accounts: { users: [], restaurants: [], members: [] }, screens: [] }, { now: NOW, days: 30 });
     expect(counts(report)).toEqual({ 'signed-up': 0, 'set-up': 0, menu: 0, look: 0, tv: 0, 'on-air': 0, paid: null });
