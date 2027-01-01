@@ -194,6 +194,8 @@ interface PanelProps {
   readonly onDestination: (value: Destination) => void;
   /** Null when it can't be told. */
   readonly totalPaise: number | null;
+  /** What a price did while this order was being taken. */
+  readonly news: string | null;
   /** Why nothing in it can change: it may have been sent. Null when it can. */
   readonly lock: string | null;
   /** The way to start again, above the dishes: whoever opens an order someone left sees it first. */
@@ -206,7 +208,7 @@ interface PanelProps {
 export const addedLine = (before: Cart, after: Cart): number => after.findIndex((line) => line.quantity > (before.find((old) => lineKey(old) === lineKey(line))?.quantity ?? 0));
 
 /** The order being taken: its dishes, where it goes, the total and the send button. */
-export function OrderPanel({ menu, cart, priced, onCart, busy, order, removed, onRemove, destination, onDestination, totalPaise, lock, clear, children }: PanelProps) {
+export function OrderPanel({ menu, cart, priced, onCart, busy, order, removed, onRemove, destination, onDestination, totalPaise, news, lock, clear, children }: PanelProps) {
   const lines = useRef<HTMLUListElement>(null);
   const shown = useRef(cart);
   useEffect(() => {
@@ -235,7 +237,7 @@ export function OrderPanel({ menu, cart, priced, onCart, busy, order, removed, o
         )}
       </div>
       <div data-order-foot className={sheetFooter}>
-        <div role="status">{lock ? <p className={`${lockBox} mb-3 text-[0.95rem] leading-snug`}>{lock}</p> : null}</div>
+        <div role="status">{lock ?? news ? <p className={`${lockBox} mb-3 text-[0.95rem] leading-snug`}>{lock ?? news}</p> : null}</div>
         {totalPaise === null ? null : (
           <p className="mb-3 flex items-baseline justify-between gap-3">
             <span className="font-semibold">Total</span>

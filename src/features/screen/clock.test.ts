@@ -19,4 +19,12 @@ describe('clock correction', () => {
   it('keeps the current offset for differences too small to matter', () => {
     expect(nextClockOffset(1_000, { sentAt: 0, serverNow: 1_000 + CLOCK_TOLERANCE_MS - 1 + 50, receivedAt: 100 })).toBe(1_000);
   });
+
+  it('doesn’t move a clock that is right because one answer was slow', () => {
+    // 0.89 s on the way there and none back: halfway is 0.44 s out, and the clock could still be right.
+    expect(nextClockOffset(0, { sentAt: 0, serverNow: 890, receivedAt: 890 })).toBe(0);
+    expect(nextClockOffset(0, { sentAt: 0, serverNow: 0, receivedAt: 890 })).toBe(0);
+    // Further out than the answer was slow: the clock is wrong.
+    expect(nextClockOffset(0, { sentAt: 0, serverNow: 1_500, receivedAt: 890 })).toBe(1_055);
+  });
 });

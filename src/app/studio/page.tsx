@@ -7,8 +7,8 @@ import { editMenuAction } from '@/app/studio/menu/actions';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { OpenLater } from '@/components/owner/open-later';
 import { card, heading, kicker, quiet } from '@/components/owner/ui';
-import type { Restaurant } from '@/features/accounts/schema';
-import { requireRestaurant } from '@/features/accounts/session';
+import { may } from '@/features/accounts/permissions';
+import { requirePermission, type RestaurantAccess } from '@/features/accounts/session';
 import { screenProfile } from '@/features/menu/to-screen';
 import { MenuPreview } from '@/features/menu/components/menu-preview';
 import { PricesCard } from '@/features/menu/components/price-sheet';
@@ -20,15 +20,16 @@ import { GuidedPath, PathSteps } from '@/features/onboarding/components/guided-p
 import { SpecialNudge } from '@/features/onboarding/components/special-nudge';
 import { firstScreenPath } from '@/features/onboarding/path';
 import { displaysOn } from '@/features/orders/board';
-import { loadBills } from '@/features/orders/billing';
+import { billsFor } from '@/features/orders/billing';
 import { rightNow } from '@/features/orders/components/studio/order-groups';
 import { RightNowCard } from '@/features/orders/components/studio/right-now-card';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
 import type { Ordering } from '@/features/orders/settings';
-import { loadOrdersToday } from '@/features/orders/studio';
+import { ordersTodayFor } from '@/features/orders/studio';
 import { getScreensRepository } from '@/features/screens/repository';
 import { tvStatus } from '@/features/screens/status';
+import { ShiftStillOpen } from '@/features/shifts/components/shift-still-open';
 import { LowStockToday } from '@/features/stock/components/low-stock-today';
 import { typedAddress } from '@/config/site';
 import { localClock } from '@/lib/local-date';
@@ -44,23 +45,25 @@ interface StudioPageProps {
 }
 
 /** Only for a restaurant that takes orders; one that only shows its menu on a TV never sees it. */
-async function RightNowToday({ restaurant, ordering, isOwner, now }: { readonly restaurant: Restaurant; readonly ordering: Ordering; readonly isOwner: boolean; readonly now: Date }) {
-  const [orders, bills, checkIns] = await Promise.all([loadOrdersToday(restaurant, now), loadBills(restaurant, null, now), getOrdersRepository().checkIns(restaurant.id)]);
-  return <RightNowCard isOwner={isOwner} now={rightNow(orders)} takenPaise={bills.takings.keptPaise} paused={ordering.mode === 'paused'} kitchenOn={displaysOn(ordering, checkIns, now.getTime()).length > 0} />;
+async function RightNowToday({ access, ordering, now }: { readonly access: RestaurantAccess; readonly ordering: Ordering; readonly now: Date }) {
+  const [orders, bills, checkIns] = await Promise.all([ordersTodayFor(access, now), may(access.role, 'bills.totals') ? billsFor(access, null, now) : null, getOrdersRepository().checkIns(access.restaurant.id)]);
+  return <RightNowCard now={rightNow(orders)} takenPaise={bills?.takings?.keptPaise} canTakeOrders={may(access.role, 'orders.take')} paused={ordering.mode === 'paused'} kitchenOn={displaysOn(ordering, checkIns, now.getTime()).length > 0} />;
 }
 
 async function TodayContent() {
-  const { restaurant, role } = await requireRestaurant('/studio');
+  const access = await requirePermission('/studio', 'orders.see');
+  const { restaurant, role } = access;
   const now = new Date();
   const [screens, menu, ordering, origin] = await Promise.all([
-    getScreensRepository().listScreens(restaurant.id),
+    may(role, 'tvs.see') ? getScreensRepository().listScreens(restaurant.id) : [],
     getMenusRepository().get(restaurant.id, now),
     getOrderingRepository().get(restaurant.id),
     requestOrigin(),
   ]);
   const clock = localClock(now, restaurant.outlets[0].timeZone);
   const { today } = clock;
-  const isOwner = role === 'owner';
+  const changesTvs = may(role, 'tvs.change');
+  const editsMenu = may(role, 'menu.edit');
   const takesOrders = ordering.mode !== 'off';
   const dishes = menu.categories.reduce((total, category) => total + category.items.length, 0);
   const hasMenu = dishes > 0;
@@ -70,7 +73,7 @@ async function TodayContent() {
   const [first] = screens;
   const profile = screenProfile(restaurant);
   const path = firstScreenPath({ dishes, look: restaurant.look, screen: first ?? null, hasTv, takesOrders });
-  const place = isOwner ? path.place : 'none';
+  const place = changesTvs ? path.place : 'none';
   const pathProps = {
     path,
     playing: { menu, clock, profile },
@@ -81,20 +84,21 @@ async function TodayContent() {
     checkAddress: typedAddress(origin, '/tv-check'),
   };
   // Asked once, while a TV is showing the menu. Someone who has already picked a special knows about it.
-  const asksForSpecial = isOwner && hasMenu && onAir > 0 && !restaurant.specialNudgeAnswered && !menu.special;
+  const asksForSpecial = editsMenu && hasMenu && onAir > 0 && !restaurant.specialNudgeAnswered && !menu.special;
 
   return (
     <div className="space-y-6 sm:space-y-8">
       <div>
         <p className={kicker}>{restaurant.city}</p>
         <h1 className="mt-1 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[1.15] break-words">{restaurant.name}.</h1>
-        {isOwner ? null : <p className="mt-2 text-night-soft">You’re signed in as staff: you can take orders and payments, mark dishes sold out and edit the menu.</p>}
+        {role === 'staff' ? <p className="mt-2 text-night-soft">You’re signed in as staff: you can take orders and payments, mark dishes sold out and edit the menu.</p> : null}
       </div>
 
       {takesOrders ? (
         <>
-          <RightNowToday restaurant={restaurant} ordering={ordering} isOwner={isOwner} now={now} />
-          <LowStockToday restaurant={restaurant} now={now} />
+          <RightNowToday access={access} ordering={ordering} now={now} />
+          {may(role, 'shifts.run') ? <ShiftStillOpen restaurant={restaurant} now={now} /> : null}
+          {may(role, 'stock.record') ? <LowStockToday restaurant={restaurant} now={now} /> : null}
         </>
       ) : null}
 
@@ -104,7 +108,7 @@ async function TodayContent() {
 
       {place === 'alone' ? null : (
         <>
-          {hasMenu ? (
+          {hasMenu && editsMenu ? (
             <div className={`grid gap-5 ${asksForSpecial ? '' : 'md:grid-cols-2'}`}>
               {asksForSpecial ? null : <TodaysSpecial menu={menu} clock={clock} onSave={editMenuAction} />}
               <PricesCard menu={menu} onSave={editMenuAction} />
@@ -131,7 +135,7 @@ async function TodayContent() {
                     <ArrowRight className="size-4" aria-hidden="true" />
                   </Link>
                   <Link href="/studio/tvs" className={quiet}>
-                    {isOwner ? 'Manage TVs' : 'See TVs'}
+                    {changesTvs ? 'Manage TVs' : 'See TVs'}
                   </Link>
                 </div>
               </div>

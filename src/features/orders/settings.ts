@@ -34,6 +34,14 @@ const deviceSchema = z.object({
   createdAt: z.string(),
 });
 
+/** A browser that is the shared counter (MT-118). In a list of its own: an older version refuses a kind of device it doesn't know (ADR-017). */
+const counterSchema = z.object({
+  id,
+  /** The browser's cookie carries the key; only its hash is kept. */
+  tokenHash: z.string().regex(/^[a-f0-9]{64}$/),
+  createdAt: z.string(),
+});
+
 export const orderingSchema = z.object({
   mode: z.enum(['off', 'on', 'paused']),
   dineIn: z.boolean(),
@@ -48,6 +56,7 @@ export const orderingSchema = z.object({
   /** Minutes by category id; a category without one takes the default. */
   prepMinutes: z.record(z.string(), z.number().int().min(1).max(ORDERING_LIMITS.prepMinutes)),
   devices: z.array(deviceSchema).max(ORDERING_LIMITS.devices),
+  counters: z.array(counterSchema).max(ORDERING_LIMITS.counters).default([]),
   /** A test order has been Ready once. Kept here because orders are deleted after 30 days. */
   testOrderDone: z.boolean(),
   /** What the owner puts on every bill, and whether staff may give a discount. Settings saved before there were bills have neither. */
@@ -70,6 +79,7 @@ export const storedOrderingSchema = orderingSchema
     tables: z.array(placeSchema.loose()).max(ORDERING_LIMITS.tables),
     stations: z.array(stationSchema.loose()).min(1).max(ORDERING_LIMITS.stations),
     devices: z.array(deviceSchema.loose()).max(ORDERING_LIMITS.devices),
+    counters: z.array(counterSchema.loose()).max(ORDERING_LIMITS.counters).default([]),
     bill: billDetailsSchema.loose().default(NO_DETAILS),
     upi: upiSchema.loose().nullable().default(null),
   })
@@ -80,6 +90,7 @@ export const orderingFileSchema = z.looseObject({ version: z.literal(1), restaur
 export type Place = z.infer<typeof placeSchema>;
 export type Station = z.infer<typeof stationSchema>;
 export type Device = z.infer<typeof deviceSchema>;
+export type SharedCounter = z.infer<typeof counterSchema>;
 export type Ordering = z.infer<typeof orderingSchema>;
 export interface OrderingFile {
   readonly version: 1;
@@ -109,6 +120,7 @@ export function newOrdering(mint: Mint): Ordering {
     stations: [{ id: mint.id(), name: 'Kitchen', categoryIds: [] }],
     prepMinutes: {},
     devices: [],
+    counters: [],
     testOrderDone: false,
     bill: NO_DETAILS,
     staffDiscounts: false,
@@ -220,6 +232,13 @@ export function setPrepMinutes(ordering: Ordering, categoryId: string, minutes: 
   const rest = Object.fromEntries(Object.entries(ordering.prepMinutes).filter(([entry]) => entry !== categoryId));
   return { ...ordering, prepMinutes: minutes === null ? rest : { ...rest, [categoryId]: minutes } };
 }
+
+export function addCounter(ordering: Ordering, counter: SharedCounter): Ordering {
+  if (ordering.counters.length >= ORDERING_LIMITS.counters) throw new OrderingError(`You can have up to ${ORDERING_LIMITS.counters} counters. Stop one first.`);
+  return { ...ordering, counters: [...ordering.counters, counter] };
+}
+
+export const removeCounter = (ordering: Ordering, counterId: string): Ordering => ({ ...ordering, counters: ordering.counters.filter(({ id }) => id !== counterId) });
 
 export type DeviceInput = Pick<Device, 'kind' | 'name'> & { readonly stationIds: readonly string[] | null };
 

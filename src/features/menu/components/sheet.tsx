@@ -31,6 +31,8 @@ export function Sheet({ title, onClose, held = false, children }: { readonly tit
   return (
     <dialog
       ref={ref}
+      // A shared counter doesn't lock over an answer that is on its way (MT-118).
+      data-held={held || undefined}
       onCancel={(event) => {
         if (held) event.preventDefault();
       }}

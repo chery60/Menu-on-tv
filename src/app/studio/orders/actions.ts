@@ -1,13 +1,15 @@
 'use server';
 
 import { z } from 'zod';
+import { may, MOVE_NEEDS, refusalOf } from '@/features/accounts/permissions';
 import { anyoneCanSignIn } from '@/features/accounts/send-code';
 import { revokeSession, sessionHash, type RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
 import { MENU_LIMITS } from '@/features/menu/schema';
 import { billDetailsSchema, type BillDetails } from '@/features/orders/bill';
-import { loadBill, takePayment } from '@/features/orders/billing';
+import { billFor, takePayment } from '@/features/orders/billing';
 import type { BillSlipState, PaymentState } from '@/features/orders/billing-contract';
+import { personOf } from '@/features/orders/done-by';
 import { billSlip } from '@/features/orders/print/slip';
 import { changeCounterOrder, placeCounterOrder, wasPlaced } from '@/features/orders/counter';
 import { orderChangeSchema, type CounterState, type OrderChange } from '@/features/orders/counter-contract';
@@ -25,9 +27,9 @@ import { getScreensRepository, type ClaimResult } from '@/features/screens/repos
 import { isPairingCode } from '@/features/screens/tokens';
 import { requestOrigin } from '@/lib/origin';
 import type { ActionState } from '../action-state';
-import { EVERYONE, failed, guarded, OWNER_ONLY, OWNERS_ONLY } from '../guard';
+import { failed, guarded } from '../guard';
 
-/** Ordering's changes (MT-110). Owners set it up; staff also pause, resume and move orders. The types say what a page sends; a browser can send anything, so each action reads its own input. */
+/** Ordering's changes (MT-110). The types say what a page sends; a browser can send anything, so each action reads its own input. */
 
 const id = z.string().min(1).max(64);
 const minutesMessage = `Use 1 to ${ORDERING_LIMITS.prepMinutes} minutes.`;
@@ -57,7 +59,7 @@ const done = (message: string): ActionState => ({ status: 'ok', message });
 
 /** Reads the input, changes the owner's own ordering settings and says so. */
 function changeSetup<T>(event: string, schema: z.ZodType<T>, input: unknown, change: (ordering: Ordering, input: T) => Ordering, message: string): Promise<ActionState> {
-  return guarded(OWNER_ONLY, event, async ({ restaurant }) => {
+  return guarded('orders.set-up', event, async ({ restaurant }) => {
     const parsed = schema.safeParse(input);
     if (!parsed.success) return problem(parsed.error);
     await getOrderingRepository().update(restaurant.id, (ordering) => change(ordering, parsed.data));
@@ -76,16 +78,16 @@ const MODE_MESSAGES: Readonly<Record<OrderingMode, string>> = {
 };
 
 export async function setOrderingModeAction(mode: OrderingMode): Promise<ActionState> {
-  return guarded(EVERYONE, 'orders.mode_failed', async ({ restaurant, role }) => {
+  return guarded('orders.pause', 'orders.mode_failed', async ({ restaurant, role }) => {
     const parsed = z.enum(['off', 'on', 'paused']).safeParse(mode);
     if (!parsed.success) return problem(parsed.error);
     let allowed = true;
     await getOrderingRepository().update(restaurant.id, (ordering) => {
-      const changed = setMode(ordering, parsed.data, role === 'owner');
+      const changed = setMode(ordering, parsed.data, may(role, 'orders.set-up'));
       allowed = changed !== null;
       return changed ?? ordering;
     });
-    return allowed ? done(MODE_MESSAGES[parsed.data]) : failed(OWNERS_ONLY);
+    return allowed ? done(MODE_MESSAGES[parsed.data]) : failed(refusalOf('orders.set-up'));
   });
 }
 
@@ -110,7 +112,7 @@ export async function replaceLinkAction(placeId: string): Promise<ActionState> {
 }
 
 export async function pausePlaceAction(placeId: string, paused: boolean): Promise<ActionState> {
-  return guarded(EVERYONE, 'orders.pause_place_failed', async ({ restaurant }) => {
+  return guarded('orders.pause', 'orders.pause_place_failed', async ({ restaurant }) => {
     const parsed = z.object({ placeId: id, paused: z.boolean() }).safeParse({ placeId, paused });
     if (!parsed.success) return problem(parsed.error);
     await getOrderingRepository().update(restaurant.id, (ordering) => pausePlace(ordering, parsed.data.placeId, parsed.data.paused));
@@ -119,10 +121,10 @@ export async function pausePlaceAction(placeId: string, paused: boolean): Promis
 }
 
 export async function cancelWaitingAction(placeId: string): Promise<ActionState> {
-  return guarded(EVERYONE, 'orders.cancel_waiting_failed', async ({ restaurant }) => {
+  return guarded('orders.cancel', 'orders.cancel_waiting_failed', async ({ restaurant, ...access }) => {
     const parsed = id.safeParse(placeId);
     if (!parsed.success) return problem(parsed.error);
-    const count = await cancelWaiting(restaurant, parsed.data, new Date());
+    const count = await cancelWaiting(restaurant, parsed.data, new Date(), personOf(access));
     return done(count === 0 ? 'No orders were waiting.' : `Cancelled ${count} ${count === 1 ? 'order' : 'orders'}.`);
   });
 }
@@ -136,7 +138,7 @@ export async function removeStationAction(stationId: string): Promise<ActionStat
 }
 
 export async function setPrepMinutesAction(categoryId: string, minutes: number | null): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'orders.prep_minutes_failed', async ({ restaurant }) => {
+  return guarded('orders.set-up', 'orders.prep_minutes_failed', async ({ restaurant }) => {
     const parsed = z.object({ categoryId: id, minutes: z.number({ error: minutesMessage }).int({ error: minutesMessage }).min(1, { error: minutesMessage }).max(ORDERING_LIMITS.prepMinutes, { error: minutesMessage }).nullable() }).safeParse({ categoryId, minutes });
     if (!parsed.success) return problem(parsed.error);
     const menu = await getMenusRepository().get(restaurant.id, new Date());
@@ -162,7 +164,7 @@ export async function useThisDeviceAction(device: { kind: DeviceKind; name: stri
     return { status: 'ok', url: `${await requestOrigin()}${DEVICE_PATHS[input.kind]}${token}` };
   };
   // The page opens the device's own next. Refreshing it first would send a signed-out owner to sign-in instead.
-  return guarded(OWNER_ONLY, 'orders.use_device_failed', run, true);
+  return guarded('orders.set-up', 'orders.use_device_failed', run, { leaving: true });
 }
 
 const CLAIM_MESSAGES: Readonly<Record<ClaimResult, ActionState>> = {
@@ -175,7 +177,7 @@ const CLAIM_MESSAGES: Readonly<Record<ClaimResult, ActionState>> = {
 };
 
 export async function pairDeviceAction(device: { code: string; kind: DeviceKind; name: string; stationIds: readonly string[] | null }): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'orders.pair_device_failed', async ({ restaurant }) => {
+  return guarded('orders.set-up', 'orders.pair_device_failed', async ({ restaurant }) => {
     const parsed = deviceSchema.extend({ code: z.string().max(20) }).safeParse(device);
     if (!parsed.success) return problem(parsed.error);
     const code = parsed.data.code.toUpperCase().replace(/[\s-]/g, '');
@@ -198,23 +200,25 @@ export async function removeDeviceAction(deviceId: string): Promise<ActionState>
 }
 
 export async function sendTestOrderAction(): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'orders.test_order_failed', async ({ restaurant }) => {
+  const run = async ({ restaurant }: RestaurantAccess): Promise<ActionState> => {
     await sendTestOrder(restaurant, new Date());
     return done('Test order sent. Look at your kitchen display, then tap Start and Done.');
-  });
+  };
+  return guarded('orders.set-up', 'orders.test_order_failed', run, { changesNothing: true });
 }
 
 export async function moveOrderAction(move: KitchenMove): Promise<ActionState> {
-  return guarded(EVERYONE, 'orders.move_failed', async ({ restaurant }) => {
-    const parsed = kitchenMoveSchema.safeParse(move);
+  const parsed = kitchenMoveSchema.safeParse(move);
+  // Someone signed out hears that first, whatever they sent.
+  return guarded(parsed.success ? MOVE_NEEDS[parsed.data.type] : 'orders.see', 'orders.move_failed', async ({ restaurant, role, ...access }) => {
     if (!parsed.success) return failed('That didn’t work. Reload the page and try again.');
-    await moveOrders(restaurant, parsed.data, new Date());
+    await moveOrders(restaurant, parsed.data, may(role, 'orders.cancel-paid'), new Date(), personOf(access));
     return { status: 'ok' };
   });
 }
 
 export async function moveToTableAction(move: TableMove): Promise<ActionState> {
-  return guarded(EVERYONE, 'orders.move_table_failed', async ({ restaurant }) => {
+  return guarded('orders.take', 'orders.move_table_failed', async ({ restaurant }) => {
     const parsed = tableMoveSchema.safeParse(move);
     return parsed.success ? done(await moveToTable(restaurant, parsed.data, new Date())) : problem(parsed.error);
   });
@@ -223,12 +227,12 @@ export async function moveToTableAction(move: TableMove): Promise<ActionState> {
 const sentOrder = ({ id: orderId, number, totalPaise, table }: Order, madeAt: string, now: Date): CounterState => ({ status: 'ok', sent: { orderId, number, totalPaise, table: table?.name ?? null, again: madeAt !== now.toISOString() } });
 
 export async function placeCounterOrderAction(order: PlaceOrderInput): Promise<CounterState> {
-  return guarded(EVERYONE, 'orders.counter_failed', async ({ restaurant }): Promise<CounterState> => {
+  return guarded('orders.take', 'orders.counter_failed', async ({ restaurant, ...access }): Promise<CounterState> => {
     const parsed = placeOrderSchema.safeParse(order);
     const now = new Date();
     if (!parsed.success) return { ...problem(parsed.error), ...((await wasPlaced(restaurant, order, now)) ? {} : { notPlaced: true }) };
     try {
-      const placed = await placeCounterOrder(restaurant, parsed.data, now);
+      const placed = await placeCounterOrder(restaurant, parsed.data, now, personOf(access));
       return sentOrder(placed, placed.placedAt, now);
     } catch (error) {
       // It looks for the order before anything else, so any other refusal says there is none.
@@ -240,28 +244,28 @@ export async function placeCounterOrderAction(order: PlaceOrderInput): Promise<C
 }
 
 export async function changeOrderAction(change: OrderChange): Promise<CounterState> {
-  return guarded(EVERYONE, 'orders.change_failed', async ({ restaurant }): Promise<CounterState> => {
+  return guarded('orders.take', 'orders.change_failed', async ({ restaurant, ...access }): Promise<CounterState> => {
     const parsed = orderChangeSchema.safeParse(change);
     if (!parsed.success) return problem(parsed.error);
     const now = new Date();
-    const changed = await changeCounterOrder(restaurant, parsed.data, now);
+    const changed = await changeCounterOrder(restaurant, parsed.data, now, personOf(access));
     return sentOrder(changed, changed.updatedAt, now);
   });
 }
 
 export async function takePaymentAction(request: PayRequest): Promise<PaymentState> {
-  return guarded(EVERYONE, 'bills.payment_failed', async ({ restaurant, role }): Promise<PaymentState> => {
+  return guarded('bills.take-payment', 'bills.payment_failed', async ({ restaurant, role, ...access }): Promise<PaymentState> => {
     const parsed = payRequestSchema.safeParse(request);
     if (!parsed.success) return problem(parsed.error);
-    const { id: billId, number, totalPaise } = await takePayment(restaurant, parsed.data, role === 'owner', new Date());
+    const { id: billId, number, totalPaise } = await takePayment(restaurant, parsed.data, may(role, 'bills.discount'), new Date(), personOf(access));
     return { status: 'ok', bill: { billId, number, totalPaise } };
   });
 }
 
 export async function billSlipAction(billId: string): Promise<BillSlipState> {
-  return guarded(EVERYONE, 'bills.slip_failed', async ({ restaurant }): Promise<BillSlipState> => {
+  return guarded('bills.take-payment', 'bills.slip_failed', async (access): Promise<BillSlipState> => {
     const parsed = z.string().min(1).max(64).safeParse(billId);
-    const found = parsed.success ? await loadBill(restaurant, parsed.data) : null;
+    const found = parsed.success ? await billFor(access, parsed.data, new Date()) : null;
     if (!found) return { status: 'error', message: 'That bill isn’t here.' };
     return { status: 'ok', slip: billSlip(found) };
   });
@@ -276,6 +280,6 @@ export async function setStaffDiscountsAction(allowed: boolean): Promise<ActionS
 }
 
 export async function saveUpiAction(upi: Upi | null): Promise<ActionState> {
-  if (upi !== null && anyoneCanSignIn()) return guarded(OWNER_ONLY, 'orders.upi_failed', async () => failed(UPI_LOCKED));
+  if (upi !== null && anyoneCanSignIn()) return guarded('orders.set-up', 'orders.upi_failed', async () => failed(UPI_LOCKED));
   return changeSetup('orders.upi_failed', upiSchema.nullable(), upi, (ordering, saved) => ({ ...ordering, upi: saved && { ...ordering.upi, ...saved } }), upi === null ? 'Removed. Guests pay at the counter.' : 'Saved. Scan the QR code to check whose account it is.');
 }

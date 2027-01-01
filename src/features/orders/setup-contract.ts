@@ -1,12 +1,13 @@
 import type { BillDetails } from './bill';
 import type { ActionState } from '@/app/studio/action-state';
+import type { DoneBy } from './done-by';
 import type { TableMove } from './move-table';
 import type { KitchenMove, Order, OrderService, OrderSource, OrderState } from './schema';
 import type { Upi } from './upi';
 
 /**
  * What the owner app's Orders page reads and calls (MT-110). Types only.
- * `loadOrderingSetup(restaurant, now)` and `loadOrdersToday(restaurant, now)` live in `src/features/orders/studio.ts`;
+ * `loadOrderingSetup(restaurant, now)` and `ordersTodayFor(access, now)` live in `src/features/orders/studio.ts`;
  * the actions live in `src/app/studio/orders/actions.ts` and have the shape of `OrderingActions`.
  */
 
@@ -14,7 +15,7 @@ export const DEVICE_KINDS = ['kitchen', 'kiosk'] as const;
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
 export type OrderingMode = 'off' | 'on' | 'paused';
 
-export const ORDERING_LIMITS = { tables: 100, tableName: 40, stations: 8, stationName: 24, devices: 12, deviceName: 40, prepMinutes: 120, startNumber: 9000, maxWaiting: 200 } as const;
+export const ORDERING_LIMITS = { tables: 100, tableName: 40, stations: 8, stationName: 24, devices: 12, counters: 12, deviceName: 40, prepMinutes: 120, startNumber: 9000, maxWaiting: 200 } as const;
 
 /** Orders that may wait at once: the fewest an owner can set, and what a new restaurant starts with. */
 export const MIN_WAITING = 5;
@@ -113,6 +114,23 @@ export interface OrderRow {
   readonly offline?: Order['offline'];
   /** "2 × Masala dosa (Large)", with the note when there is one. */
   readonly dishes: readonly { readonly text: string; readonly note: string; readonly unavailable: boolean }[];
+  /** Only for someone who may see it (`bills.who`). */
+  readonly who?: OrderWho;
+}
+
+/** Who did what to an order (MT-118). What isn't there didn't happen; null: it did, and nobody recorded who. */
+export interface OrderWho {
+  /** For an order staff took at the counter. */
+  readonly placedBy?: DoneBy | null;
+  /** Set when someone had to say yes to it: it came from a shared counter that had been stopped. */
+  readonly allowed?: DoneBy | null;
+  readonly paidBy?: DoneBy | null;
+  /** The last one who gave money back. The bill has each. */
+  readonly refundedBy?: DoneBy | null;
+  /** Cancelled, or closed by the clock. */
+  readonly cancelledBy?: DoneBy | null;
+  /** Dishes the kitchen ran out of, and those staff took off: "2 × Masala dosa (Large)". */
+  readonly dishesOff: readonly { readonly text: string; readonly by: DoneBy | null }[];
 }
 
 export interface OrdersToday {
@@ -122,7 +140,8 @@ export interface OrdersToday {
   readonly done: readonly OrderRow[];
   /** Completed orders only, never test orders. */
   readonly completedCount: number;
-  readonly completedPaise: number;
+  /** Only for someone who may see what a day came to (`bills.totals`). */
+  readonly completedPaise?: number;
   /** Orders nobody has started: what the owner's limit counts. */
   readonly waiting: number;
 }

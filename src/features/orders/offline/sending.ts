@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
+import { MOST_CUT_DISCOUNTS, type VisitRequest } from '@/features/counter/contract';
+import { NOT_ALLOWED, offPaise, saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
 import { keepLostPayments, noteRecorded } from './noted';
-import { changeSale, forgetSent, isStuck, markSent, NOTE_PREFIX, readSales, rememberNoted, saleFromNote, type KeptSale, type SaleDraft, type Sales } from './sales';
-import { counterNow, forgetOldNotes, keepOnlyMenu, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
+import { allowedHere, changeSale, forgetSent, isStuck, markSent, NOTE_PREFIX, readSales, rememberNoted, saleFromNote, type KeptSale, type SaleDraft, type Sales } from './sales';
+import { counterNow, forgetOldNotes, forgetPerson, isPicked, noteSignedOut, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
 import { StorageError } from './storage';
 
 /** Sends what this device sold without internet, one tab at a time and each sale once (MT-115). What an answer means is in `offline-contract.ts`. */
@@ -25,6 +26,8 @@ export interface Arrival {
   readonly number: number;
 }
 
+type Kind = KeptSale['sale']['kind'];
+
 export interface Sending {
   readonly isSending: boolean;
   /** How many this tab is sending, or last sent in one go. */
@@ -33,11 +36,15 @@ export interface Sending {
   readonly arrived: readonly Arrival[];
   /** We were reached, but nobody is signed in here: ask someone to, and it goes on by itself. */
   readonly isSignedOut: boolean;
+  /** Someone is signed in whose job doesn't sell (MT-118). What is here stays, and goes once someone signs in whose job does. */
+  readonly isNotAllowed: boolean;
+  /** The kinds of sale whoever is signed in may not send. Those stay, and the others go. */
+  readonly notAllowed: readonly Kind[];
   /** The keys of payments in `useSales().paying` that nobody waits for any more and there is no room to keep: say so. They are sent all the same. */
   readonly unkept: readonly string[];
 }
 
-export const NOTHING_SENT: Sending = { isSending: false, total: 0, arrived: [], isSignedOut: false, unkept: [] };
+export const NOTHING_SENT: Sending = { isSending: false, total: 0, arrived: [], isSignedOut: false, isNotAllowed: false, notAllowed: [], unkept: [] };
 const CHANGED = 'menuontv-sending';
 let sending = NOTHING_SENT;
 
@@ -55,11 +62,12 @@ function report(changes: Partial<Sending>): void {
 type Answer =
   /** `at`: when, by the server's clock. */
   | { readonly kind: 'sent'; readonly serverId: string; readonly number: number; readonly untold: readonly number[]; readonly at: string }
-  | { readonly kind: 'look'; readonly message: string; readonly refusal: z.infer<typeof saleRefusalSchema> | null }
-  | { readonly kind: 'signed-out' | 'elsewhere' | 'fault' | 'no-answer' }
+  | { readonly kind: 'look'; readonly message: string; readonly refusal: z.infer<typeof saleRefusalSchema> | null; readonly isStopped?: true }
+  | { readonly kind: 'signed-out'; readonly code: unknown }
+  | { readonly kind: 'not-allowed' | 'elsewhere' | 'fault' | 'no-answer' }
   | { readonly kind: 'busy'; readonly waitMs: number };
 
-const envelopeSchema = z.object({ success: z.boolean(), data: z.unknown().optional(), error: z.string().optional(), refusal: z.unknown().optional() });
+const envelopeSchema = z.object({ success: z.boolean(), data: z.unknown().optional(), error: z.string().optional(), refusal: z.unknown().optional(), code: z.unknown().optional() });
 
 function sentAnswer(sale: KeptSale['sale'], data: unknown, at: string): Answer {
   if (sale.kind === 'order') {
@@ -70,14 +78,18 @@ function sentAnswer(sale: KeptSale['sale'], data: unknown, at: string): Answer {
   return bill ? { kind: 'sent', serverId: bill.billId, number: bill.number, untold: bill.servedUntold, at } : { kind: 'fault' };
 }
 
+const lookAnswer = (message: string, refusal: z.infer<typeof saleRefusalSchema> | null): Answer => (refusal?.kind === 'stopped-counter' ? { kind: 'look', message, refusal: null, isStopped: true } : { kind: 'look', message, refusal });
+
 function waitFrom(retryAfter: string | null): number {
   const seconds = retryAfter ? Number(retryAfter) : NaN;
   const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter ?? '') - Date.now();
   return Math.min(Math.max(ms || FIRST_WAIT_MS, 1_000), LONGEST_WAIT_MS);
 }
 
-async function post({ restaurantId, sale, takenBy, isAllowed }: KeptSale): Promise<Answer> {
-  const send: OfflineSend = { version: 1, restaurantId, sentAt: counterNow().toISOString(), discountByStaff: takenBy === 'staff' && !isAllowed, sale };
+async function post(kept: KeptSale): Promise<Answer> {
+  const { restaurantId, sale, takenBy, madeById, cancelledById, pickedAfter, isCancelPicked, counterId } = kept;
+  const yes = allowedHere(kept);
+  const send: OfflineSend = { version: 1, restaurantId, sentAt: counterNow().toISOString(), discountByStaff: takenBy === 'staff' && !yes, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, allowedById: yes?.personId, sale };
   let response: Response;
   let body: unknown;
   try {
@@ -93,11 +105,11 @@ async function post({ restaurantId, sale, takenBy, isAllowed }: KeptSale): Promi
     case 409:
     case 422:
       // Without our envelope it isn't our answer.
-      return envelope ? { kind: 'look', message: envelope.error ?? NO_REASON, refusal: saleRefusalSchema.safeParse(envelope.refusal).data ?? null } : { kind: 'fault' };
+      return envelope ? lookAnswer(envelope.error ?? NO_REASON, saleRefusalSchema.safeParse(envelope.refusal).data ?? null) : { kind: 'fault' };
     case 401:
-      return { kind: 'signed-out' };
+      return { kind: 'signed-out', code: envelope?.code };
     case 403:
-      return { kind: 'elsewhere' };
+      return { kind: envelope?.code === NOT_ALLOWED ? 'not-allowed' : 'elsewhere' };
     case 429:
     case 503:
       return { kind: 'busy', waitMs: waitFrom(response.headers.get('retry-after')) };
@@ -121,11 +133,12 @@ function missingOrders({ sale }: Unsent, sales: Sales): readonly ('waiting' | 's
   });
 }
 
-/** What can go in one go: also a payment without room to be kept, but not one whose order is stuck. */
-const canGo = (sales: Sales): readonly Unsent[] => [...sales.waiting, ...sales.paying.filter(({ id }) => sending.unkept.includes(id))].filter((unsent) => !missingOrders(unsent, sales).includes('stuck'));
+/** What can go in one go: also a payment without room to be kept, but not one whose order is stuck, nor a kind this person may not send. */
+const canGo = (sales: Sales, held: readonly Kind[]): readonly Unsent[] =>
+  [...sales.waiting, ...sales.paying.filter(({ id }) => sending.unkept.includes(id))].filter((unsent) => !held.includes(unsent.sale.kind) && !missingOrders(unsent, sales).includes('stuck'));
 /** The next to go. Orders first; a payment follows once its orders have arrived. */
-const nextToGo = (sales: Sales, gone: ReadonlySet<string>): Unsent | undefined => {
-  const left = canGo(sales).filter((unsent) => !gone.has(unsent.id) && missingOrders(unsent, sales).length === 0);
+const nextToGo = (sales: Sales, gone: ReadonlySet<string>, held: readonly Kind[]): Unsent | undefined => {
+  const left = canGo(sales, held).filter((unsent) => !gone.has(unsent.id) && missingOrders(unsent, sales).length === 0);
   return left.find(({ sale }) => sale.kind === 'order') ?? left[0];
 };
 
@@ -143,8 +156,8 @@ function waitAfterFault(): void {
   faults += 1;
 }
 
-/** `fault`: this one may be the trouble, so the others still get their turn. `stop`: they have to wait too. */
-type Outcome = 'done' | 'fault' | 'stop';
+/** `fault`: this one may be the trouble, so the others still get their turn. `not-allowed`: so does the other kind. `stop`: they have to wait too. */
+type Outcome = 'done' | 'fault' | 'not-allowed' | 'stop';
 type Sent = Extract<Answer, { readonly kind: 'sent' }>;
 type Look = Extract<Answer, { readonly kind: 'look' }>;
 
@@ -194,9 +207,11 @@ async function sendAs(kept: KeptSale, { onSent, onLook }: { readonly onSent: (an
       wait(answer.waitMs * (1 + Math.random() / 2));
       return 'stop';
     case 'signed-out':
-      keepOnlyMenu();
+      noteSignedOut(answer.code);
       report({ isSignedOut: true });
       return 'stop';
+    case 'not-allowed':
+      return 'not-allowed';
     case 'elsewhere':
       waitAfterFault();
       return 'stop';
@@ -207,20 +222,27 @@ async function sendAs(kept: KeptSale, { onSent, onLook }: { readonly onSent: (an
   }
 }
 
+const noteHeld = (held: readonly Kind[]): void => void (held.join() !== sending.notAllowed.join() && report({ notAllowed: held }));
+
 /** One go at everything that is waiting, each once. True when something arrived. */
 async function sendAll(): Promise<boolean> {
   const gone = new Set<string>();
   let hadFault = false;
+  // Asked again each time: someone else may be signed in, or their job may have changed.
+  let held: readonly Kind[] = [];
   // Read once for each one that goes: another tab may have saved more meanwhile.
   let sales = readSales();
-  let sale = nextToGo(sales, gone);
-  if (!sale) return false;
+  let next = nextToGo(sales, gone, held);
+  if (!next) {
+    noteHeld(held);
+    return false;
+  }
   report({ isSending: true, total: 0, arrived: [] });
   try {
-    while (sale) {
-      report({ total: gone.size + canGo(sales).filter((unsent) => !gone.has(unsent.id)).length });
-      gone.add(sale.id);
-      const { id } = sale;
+    while (next) {
+      report({ total: gone.size + canGo(sales, held).filter((unsent) => !gone.has(unsent.id)).length });
+      const { id, sale } = next;
+      gone.add(id);
       const isKept = sales.waiting.some((kept) => kept.id === id);
       const outcome = await (isKept ? sendKept(id) : sendNoted(id)).catch((error: unknown): Outcome => {
         if (!(error instanceof StorageError)) throw error;
@@ -229,13 +251,15 @@ async function sendAll(): Promise<boolean> {
       });
       if (outcome === 'stop') return sending.arrived.length > 0;
       if (outcome === 'fault') hadFault = true;
+      if (outcome === 'not-allowed') held = [...held, sale.kind];
       sales = readSales();
-      sale = nextToGo(sales, gone);
+      next = nextToGo(sales, gone, held);
     }
     if (hadFault) waitAfterFault();
     else faults = 0;
     return sending.arrived.length > 0;
   } finally {
+    noteHeld(held);
     report({ isSending: false });
   }
 }
@@ -248,20 +272,60 @@ const sendInTurn = async (): Promise<boolean> =>
     return false;
   });
 
+/** False when we weren't reached: a café's Wi-Fi page says 200 as well. A 401 is ours too: an owner stopped this counter. */
+async function visitCounter(asked: VisitRequest): Promise<boolean> {
+  try {
+    const response = await fetch('/api/studio/counter/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked), redirect: 'error', signal: AbortSignal.timeout(POST_MS) });
+    return response.status === 401 || envelopeSchema.safeParse(await response.json()).data?.success === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The payments the server knows of. After a reload it is told again, which changes nothing. */
+const told = new Set<string>();
+
+/**
+ * At a shared counter, before anyone comes in or goes out and before anything is asked or sent: the payments taken in the
+ * cut, and a live one whose answer was lost. The server notes who was in. Only that counts for a discount, and without it
+ * the name on a payment isn't confirmed.
+ */
+export async function tellCut(): Promise<void> {
+  const counterId = readSnapshot()?.counter?.id;
+  if (!counterId) return;
+  const { waiting, needsLook, paying } = readSales();
+  const discounts = [...waiting, ...needsLook, ...paying]
+    .flatMap(({ sale, counterId: madeAt }) => (madeAt === counterId && sale.kind === 'payment' && !told.has(sale.key) ? [{ key: sale.key, offPaise: offPaise(sale) }] : []))
+    .sort((a, b) => b.offPaise - a.offPaise)
+    .slice(0, MOST_CUT_DISCOUNTS);
+  if (discounts.length > 0 && (await visitCounter({ what: 'back', discounts }))) discounts.forEach(({ key }) => told.add(key));
+}
+
+/** Whoever was picked by name in a cut has to come in with their PIN now. Until then nobody is in, also not the one who was before. */
+async function endPick(): Promise<void> {
+  if (isPicked() && (await visitCounter({ what: 'leave' }))) forgetPerson();
+}
+
 /** False when we weren't reached. */
 async function refresh(): Promise<boolean> {
   const slow = setTimeout(checkInternet, SLOW_MS);
-  const answer = await refreshSnapshot().finally(() => clearTimeout(slow));
+  const answer = await tellCut()
+    .then(endPick)
+    .then(refreshSnapshot)
+    .finally(() => clearTimeout(slow));
   if (answer === 'no-answer') {
     wait(FIRST_WAIT_MS);
     await checkInternet();
     return false;
   }
   setInternet(true);
-  report({ isSignedOut: answer === 'signed-out' });
+  report({ isSignedOut: answer === 'signed-out', isNotAllowed: answer === 'not-allowed' });
   if (answer === 'current') await forgetSent();
   return true;
 }
+
+/** Nobody here may send, so asking for the menu now and then is all there is to do. */
+const isHeld = (): boolean => sending.isSignedOut || sending.isNotAllowed;
 
 async function catchUpNow(): Promise<void> {
   forgetOldNotes();
@@ -273,7 +337,7 @@ async function catchUpNow(): Promise<void> {
     await pause(Math.random() * SPREAD_MS);
   }
   // The clock is learned again before anything goes: devices put theirs right when the internet returns.
-  if (!(await refresh()) || sending.isSignedOut || performance.now() < notBefore) return;
+  if (!(await refresh()) || isHeld() || performance.now() < notBefore) return;
   if (readSnapshot() && (await sendInTurn())) await refresh();
 }
 
@@ -285,4 +349,4 @@ export const catchUp = (): Promise<void> =>
   }));
 
 /** How long until there is something to do again, at most `ms`. */
-export const nextIn = (ms: number): number => (nextToGo(readSales(), new Set()) && !sending.isSignedOut ? Math.min(Math.max(notBefore - performance.now(), 1_000), ms) : ms);
+export const nextIn = (ms: number): number => (nextToGo(readSales(), new Set(), sending.notAllowed) && !isHeld() ? Math.min(Math.max(notBefore - performance.now(), 1_000), ms) : ms);

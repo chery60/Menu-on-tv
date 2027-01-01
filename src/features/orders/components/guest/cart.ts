@@ -1,6 +1,7 @@
 import { formatPaise } from '@/features/menu/money';
 import type { GuestDish, GuestMenu } from '../../contract';
 import { applyDeals } from '../../deals';
+import type { Combo } from '../../list-prices';
 import { ORDER_LIMITS, type OrderService, type PlaceOrderInput } from '../../schema';
 
 /**
@@ -126,5 +127,8 @@ export function rupees(paise: number): string {
   const [whole, part] = formatPaise(paise).split('.');
   return `₹${Number(whole).toLocaleString('en-IN')}${part ? `.${part}` : ''}`;
 }
+
+/** "₹59 with Samosa", or "Half: ₹99 with Coke" when it is for one size. */
+export const comboText = ({ size, paise, others }: Combo): string => `${size ? `${size}: ` : ''}${rupees(paise)} with ${others}`;
 
 export const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;

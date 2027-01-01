@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { accountsFileSchema } from '@/features/accounts/schema';
+import { counterFileSchema } from '@/features/counter/schema';
+import { storedOrderSchema } from './schema';
 import { orderingFileSchema } from './settings';
 
 /** Everything we save again has to keep what a newer version put in it (ADR-017), so every object in it, however deep, has to be a loose one. */
@@ -23,6 +25,8 @@ describe('what we save again', () => {
   it.each([
     ['Orders setup', orderingFileSchema],
     ['the accounts file', accountsFileSchema],
+    ['an order', storedOrderSchema],
+    ['PINs and who is in at the counter', counterFileSchema],
   ])('%s keeps fields it doesn’t know at every level', (_, schema) => {
     expect(dropsFieldsAt(schema)).toEqual([]);
   });

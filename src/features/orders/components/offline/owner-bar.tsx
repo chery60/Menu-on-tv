@@ -8,7 +8,7 @@ import { useRun } from '../studio/use-run';
 import { CarryOn, useCut, useWork } from './carry-on';
 import { onDevice } from './on-device';
 import { focusOn, isLost } from './use-goes-on';
-import { bannerOf, untoldOf, type Banner } from './words';
+import { bannerOf, isCounterHere, signInStep, untoldOf, type Banner } from './words';
 
 const SHOWN_MS = 20_000;
 type Arrived = Sending['arrived'];
@@ -40,7 +40,7 @@ export const Mark = ({ tone }: { readonly tone: 'chilli' | 'masala' | 'chutney' 
 const TONES = { 'sign-in': 'chilli', look: 'masala', untold: 'masala', sending: 'night', waiting: 'night', sent: 'chutney', elsewhere: 'night' } as const;
 const action = `${textLink} inline-flex min-h-11 items-center`;
 
-function Row({ banner, untold, onChecked }: { readonly banner: Exclude<Banner, { readonly kind: 'cut' }>; readonly untold: ReturnType<typeof untoldOf>; readonly onChecked: () => void }) {
+function Row({ banner, untold, isCounter, onChecked }: { readonly isCounter: boolean; readonly banner: Exclude<Banner, { readonly kind: 'cut' }>; readonly untold: ReturnType<typeof untoldOf>; readonly onChecked: () => void }) {
   const { pending, state, run } = useRun();
   const { kind, text } = banner;
   return (
@@ -52,7 +52,7 @@ function Row({ banner, untold, onChecked }: { readonly banner: Exclude<Banner, {
         </p>
         {kind === 'sign-in' ? (
           <Link href="/sign-in?next=%2Fstudio%2Forders" className={action}>
-            Sign in
+            {signInStep(isCounter)}
           </Link>
         ) : kind === 'look' || kind === 'waiting' ? (
           <a href={OFFLINE_PAGE} className={action}>
@@ -74,14 +74,16 @@ function Row({ banner, untold, onChecked }: { readonly banner: Exclude<Banner, {
  * way on, in place of links that lead nowhere: the page below never moves. Anything else gets a row under it, but not
  * while someone is taking an order.
  */
-export function OwnerBar({ children }: { readonly children: ReactNode }) {
+export function OwnerBar({ corner, children }: { /** Sign out, or who is in on a shared counter. It holds the lock, so it stays where it is when the internet goes. */ readonly corner: ReactNode; readonly children: ReactNode }) {
   const online = useInternet();
   const sales = useSales();
   const sending = useSending();
   const arrivedSeen = useArrivedSeen(sending.arrived);
   const { canCarryOn } = useCut();
   const work = useWork();
-  const banner = bannerOf({ online, sending, sales, hasMenu: useSnapshot() !== null, arrivedSeen });
+  const snapshot = useSnapshot();
+  const isCounter = isCounterHere(snapshot);
+  const banner = bannerOf({ online, sending, sales, hasMenu: snapshot !== null, arrivedSeen, isCounter });
   const isCut = banner?.kind === 'cut';
   const [isChecked, setIsChecked] = useState(false);
   const checked = (): void => {
@@ -93,9 +95,9 @@ export function OwnerBar({ children }: { readonly children: ReactNode }) {
   };
   return (
     <>
-      <div className="mx-auto h-14 max-w-[1100px] border-x border-hairline sm:h-16">
-        <div className={isCut ? 'hidden' : 'flex h-full items-stretch'}>{children}</div>
-        <div role="status">
+      <div className="mx-auto flex h-14 max-w-[1100px] items-stretch border-x border-hairline sm:h-16">
+        <div className={isCut ? 'hidden' : 'flex min-w-0 flex-1 items-stretch'}>{children}</div>
+        <div role="status" className={isCut ? 'min-w-0 flex-1' : undefined}>
           {isCut ? (
             <div className="flex h-14 items-center justify-between gap-2 px-4 sm:h-16 sm:px-6">
               <strong className="flex items-center gap-2 text-[0.95rem] font-bold whitespace-nowrap sm:text-base">
@@ -106,8 +108,9 @@ export function OwnerBar({ children }: { readonly children: ReactNode }) {
             </div>
           ) : null}
         </div>
+        <div className="flex shrink-0">{corner}</div>
       </div>
-      <div role="status">{banner && banner.kind !== 'cut' && !work ? <Row banner={banner} untold={untoldOf(sales.all)} onChecked={checked} /> : isChecked ? <span className="sr-only">Checked.</span> : null}</div>
+      <div role="status">{banner && banner.kind !== 'cut' && !work ? <Row banner={banner} untold={untoldOf(sales.all)} isCounter={isCounter} onChecked={checked} /> : isChecked ? <span className="sr-only">Checked.</span> : null}</div>
     </>
   );
 }

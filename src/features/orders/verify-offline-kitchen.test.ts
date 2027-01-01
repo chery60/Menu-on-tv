@@ -11,7 +11,7 @@ import { billRows } from './print/slip';
 import type { Order } from './schema';
 import type { OrderingActions } from './setup-contract';
 import { loadOrdersToday } from './studio';
-import { boardOf, cancelOf, cart, changeOrdering, dishes, editMenu, linesOf, MINUTE, openCafe, pass, placed, PRICES, setClock, setPrice, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
+import { boardOf, cancelOf, cart, changeOrdering, dishes, editMenu, linesOf, MINUTE, openCafe, pass, placed, PRICES, setClock, setPrice, START, statusOf, tap, ticketOf, userOf, type Cafe } from './verify-harness';
 import { breakStorage, closeStorage, openStorage, startPostgres, stopPostgres, storedOrders, STORES } from './verify-storage';
 
 /**
@@ -81,7 +81,7 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
   });
 
   const body = (sale: object, change: object = {}) => ({ version: 1, restaurantId: cafe.id, sentAt: iso(Date.now()), sale, ...change });
-  const send = (sale: object, off = 0) => post(body(sale, { sentAt: iso(Date.now() + off) }));
+  const send = async (sale: object, off = 0) => post(body(sale, { sentAt: iso(Date.now() + off), madeById: await userOf(session.token) }));
   /** Sends one that must be recorded. */
   const record = async (sale: object, off = 0): Promise<SentOrder & SentPayment> => {
     const reply = await send(sale, off);

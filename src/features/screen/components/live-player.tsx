@@ -3,16 +3,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePickup } from '@/features/pickup/use-pickup';
 import type { ScreenBundle } from '@/features/screens/bundle';
+import { ask, isBeat, isBundle, oneAtATime } from '../ask';
 import { nextClockOffset } from '../clock';
 import { openLiveStream } from '../live-stream';
 import { bundleLanguage } from '../language';
 import { SIDE_ZONE_LAYOUTS, specialShowing, type SpecialShowing } from '../loop';
 import { isNewerBundle } from '../newer-bundle';
+import type { Shown } from '../play-count';
+import { usePlayCount } from '../use-play-count';
 import { ScreenPlayer } from './screen-player';
 
 /** Heartbeat interval: marks the TV online, checks the version, corrects the clock. */
 const BEAT_MS = 60_000;
 const FIRST_BEAT_MS = 2_000;
+/** After a heartbeat that nobody answered. */
+const RETRY_BEAT_MS = 15_000;
 /** If no slide boundary comes within this long, apply a new bundle anyway. */
 const SWAP_DEADLINE_MS = 20_000;
 /** A special picked longer ago than this is no news. A TV without its live stream hears with its heartbeat, so a beat and the time to fetch. */
@@ -24,15 +29,11 @@ interface LivePlayerProps {
   readonly pairUrl: string;
 }
 
-interface Envelope<T> {
-  readonly success: boolean;
-  readonly data?: T;
-}
-
 /**
  * A restaurant TV's player. It plays the bundle it has, listens for "version changed" (server-sent
  * events, with the heartbeat as a safety net), and swaps new content in between slides. Only a new special cuts a slide
- * short, in the side zone (MT-25).
+ * short, in the side zone (MT-25). Nothing stops it but our own server saying that someone removed this TV: whatever else
+ * answers, or doesn't, it plays on with what it has and asks again.
  */
 export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const [bundle, setBundle] = useState(initialBundle);
@@ -51,7 +52,9 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   /** True until a TV that starts, or was cut off, has caught up: what it hears first is old news. */
   const catchingUpRef = useRef(true);
   const deadlineRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [oneFetch] = useState(oneAtATime);
   const base = `/api/s/${encodeURIComponent(token)}`;
+  const plays = usePlayCount(token);
 
   const apply = useCallback((next: ScreenBundle): void => {
     pendingRef.current = null;
@@ -74,25 +77,26 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     return !catchingUpRef.current && Math.abs(Date.now() + clockOffsetRef.current - setAt) < NEWS_MS;
   }, []);
 
-  const fetchBundle = useCallback(async (): Promise<void> => {
-    try {
-      const response = await fetch(`${base}/bundle`, { headers: { 'If-None-Match': `"${versionRef.current}"` }, cache: 'no-store' });
-      if (response.status === 404) return setGone(true);
-      setOffline(false);
-      const next = response.ok ? ((await response.json()) as Envelope<ScreenBundle>).data : undefined;
-      const isNews = noteSpecial(next?.restaurant.specialSetAt);
-      if (next || response.status === 304) catchingUpRef.current = false;
-      if (!next || !isNewerBundle(next, { version: versionRef.current, servedAt: servedAtRef.current })) return;
-      if (isNews && SIDE_ZONE_LAYOUTS.includes(next.layout)) {
-        setShowing(specialShowing(next.restaurant, Date.now() + clockOffsetRef.current, next.timing));
-        return apply(next);
-      }
-      pendingRef.current = next;
-      deadlineRef.current ??= setTimeout(() => pendingRef.current && apply(pendingRef.current), SWAP_DEADLINE_MS);
-    } catch {
-      lostNetwork();
-    }
-  }, [apply, base, lostNetwork, noteSpecial]);
+  const fetchBundle = useCallback(
+    (): Promise<void> =>
+      oneFetch(async () => {
+        const answer = await ask(`${base}/bundle`, isBundle, { headers: { 'If-None-Match': `"${versionRef.current}"` } });
+        if (answer.from === 'us-removed') return setGone(true);
+        if (answer.from === 'nobody') return lostNetwork();
+        setOffline(false);
+        const next = answer.data;
+        const isNews = noteSpecial(next?.restaurant.specialSetAt);
+        catchingUpRef.current = false;
+        if (!next || !isNewerBundle(next, { version: versionRef.current, servedAt: servedAtRef.current })) return;
+        if (isNews && SIDE_ZONE_LAYOUTS.includes(next.layout)) {
+          setShowing(specialShowing(next.restaurant, Date.now() + clockOffsetRef.current, next.timing));
+          return apply(next);
+        }
+        pendingRef.current = next;
+        deadlineRef.current ??= setTimeout(() => pendingRef.current && apply(pendingRef.current), SWAP_DEADLINE_MS);
+      }),
+    [apply, base, lostNetwork, noteSpecial, oneFetch],
+  );
 
   // At start, offline too: after a reload the service worker may hold a newer bundle than the one in this page.
   useEffect(() => {
@@ -116,28 +120,33 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
 
   // Heartbeat: the safety net for dropped streams, plus screen health and clock correction.
   useEffect(() => {
-    const beat = async (): Promise<void> => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const oneBeat = oneAtATime();
+    const beat = (): Promise<void> => oneBeat(async () => {
+      clearTimeout(retry);
       const sentAt = Date.now();
-      try {
-        const response = await fetch(`${base}/beat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ version: versionRef.current, slide: slideRef.current, sentAt }),
-          cache: 'no-store',
-        });
-        if (response.status === 404) return setGone(true);
-        const body = (await response.json()) as Envelope<{ version: string; serverNow: number }>;
-        if (!body.data) return;
-        const { version, serverNow } = body.data;
-        setOffline(false);
-        clockOffsetRef.current = nextClockOffset(clockOffsetRef.current, { sentAt, serverNow, receivedAt: Date.now() });
-        setClockOffsetMs(clockOffsetRef.current);
-        if (version !== versionRef.current) void fetchBundle();
-        else catchingUpRef.current = false;
-      } catch {
-        lostNetwork();
+      const counts = plays.unsent();
+      const answer = await ask(`${base}/beat`, isBeat, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version: versionRef.current, slide: slideRef.current, sentAt, counts }),
+      });
+      if (answer.from === 'us-removed') {
+        plays.forget();
+        return setGone(true);
       }
-    };
+      if (answer.from === 'nobody' || !answer.data) {
+        retry = setTimeout(() => void beat(), RETRY_BEAT_MS);
+        return lostNetwork();
+      }
+      const { version, serverNow, hourStart = Number.NaN } = answer.data;
+      setOffline(false);
+      plays.answered(counts, { serverNow, hourStart, isCounted: answer.data.counts !== undefined });
+      clockOffsetRef.current = nextClockOffset(clockOffsetRef.current, { sentAt, serverNow, receivedAt: Date.now() });
+      setClockOffsetMs(clockOffsetRef.current);
+      if (version !== versionRef.current) void fetchBundle();
+      else catchingUpRef.current = false;
+    });
     const first = setTimeout(() => void beat(), FIRST_BEAT_MS);
     const every = setInterval(() => void beat(), BEAT_MS);
     const markOnline = (): void => void beat();
@@ -145,11 +154,12 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     window.addEventListener('online', markOnline);
     return () => {
       clearTimeout(first);
+      clearTimeout(retry);
       clearInterval(every);
       window.removeEventListener('offline', lostNetwork);
       window.removeEventListener('online', markOnline);
     };
-  }, [base, fetchBundle, lostNetwork]);
+  }, [base, fetchBundle, lostNetwork, plays]);
 
   // Offline playback: the service worker keeps this page, its assets and the last bundle.
   useEffect(() => {
@@ -168,12 +178,21 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
       .catch(() => undefined);
   }, [base]);
 
+  // Dishes that come up when the last promo ends, perhaps with no network: their photos have to be here by then.
+  const { featured } = bundle.restaurant;
+  useEffect(() => {
+    featured?.forEach(({ photo }) => {
+      if (photo) new Image().src = photo;
+    });
+  }, [featured]);
+
   const onBoundary = useCallback(
-    (slide: string): void => {
+    (slide: string, shown: readonly Shown[]): void => {
       slideRef.current = slide;
+      plays.shown(shown);
       if (pendingRef.current) apply(pendingRef.current);
     },
-    [apply],
+    [apply, plays],
   );
 
   if (gone) {

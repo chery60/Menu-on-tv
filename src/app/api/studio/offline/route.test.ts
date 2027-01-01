@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import { loadBill, loadBills, loadAmount, takePayment } from '@/features/orders/billing';
-import { placeCounterOrder } from '@/features/orders/counter';
+import { changeCounterOrder, placeCounterOrder } from '@/features/orders/counter';
 import { offlineSnapshotSchema, SERVER_TIME_HEADER, type OfflineOrder, type OfflinePayment, type OfflineSale, type OfflineSnapshot, type SaleRefusal, type SentOrder, type SentPayment } from '@/features/orders/offline-contract';
 import type { OrdersRepository } from '@/features/orders/orders-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
@@ -9,12 +9,13 @@ import { unpaidTabs } from '@/features/orders/components/studio/order-groups';
 import { billRows, billSlip } from '@/features/orders/print/slip';
 import type { Order } from '@/features/orders/schema';
 import { loadOrdersToday } from '@/features/orders/studio';
-import { boardOf, cart, changeOrdering, dishes, editMenu, linesOf, MINUTE, openCafe, pass, PRICES, setClock, setPrice, sellOut, START, tap, ticketOf, type Cafe } from '@/features/orders/verify-harness';
+import { boardOf, cart, changeOrdering, dishes, editMenu, linesOf, MINUTE, openCafe, pass, PRICES, setClock, setPrice, sellOut, START, tap, ticketOf, userOf, type Cafe } from '@/features/orders/verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, storedOrders, storedText, STORES } from '@/features/orders/verify-storage';
 import { getPromosRepository } from '@/features/promos/repository';
 import { promoInputSchema } from '@/features/promos/schema';
 import { generateToken, hashSecret } from '@/features/screens/tokens';
 import { BusyError } from '@/lib/lanes';
+import { RateLimiter } from '@/lib/rate-limit';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ refresh: vi.fn() }));
@@ -61,7 +62,7 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
   });
   const post = (body: unknown, headers: Record<string, string> = FROM_OUR_PAGE): Promise<Response> => POST(new Request('http://internal/api/studio/offline', { method: 'POST', headers, body: JSON.stringify(body) }));
   const send = async <T extends OfflineSale>(made: T, change: object = {}): Promise<Answer<T extends OfflineOrder ? SentOrder : SentPayment>> => {
-    const response = await post({ version: 1, restaurantId: cafe.id, sentAt: deviceTime(), sale: made, ...change });
+    const response = await post({ version: 1, restaurantId: cafe.id, sentAt: deviceTime(), madeById: await userOf(session.token), sale: made, ...change });
     return { status: response.status, ...(await response.json()) };
   };
   const snapshot = async (): Promise<OfflineSnapshot> => offlineSnapshotSchema.parse((await (await GET(new Request('http://internal/api'))).json()).data);
@@ -191,6 +192,37 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
         expect(await deal(60)).toBe(true);
         // The counter's menu may be a few seconds behind the clock when the deal ends.
         expect(await deal(90)).toBe(false);
+      });
+
+      it('doesn’t take the device’s word for what a dish costs without its combo', async () => {
+        const takeOffChai = async (seenTotalPaise: number): Promise<number> => {
+          const [combo] = (await getPromosRepository().list(cafe.id)).filter(({ template }) => template === 'combo');
+          const lines = sale('dosa, chai').lines.map((line, index) => ({ ...line, paise: [10_400, 2_600][index], deal: { id: combo.id, name: combo.headline, menuPaise: line.paise, alone: { id: 'made-up', name: 'Free', paise: 1 } } }));
+          const { data } = await send(sale('dosa', { lines, totalPaise: 13_000, told: false }));
+          const order = await stored(data.orderId);
+          return (await changeCounterOrder(cafe.restaurant, { orderId: order.id, key: generateToken(), add: [], remove: [order.lines[1].id], seenTotalPaise }, new Date())).totalPaise;
+        };
+        expect(await takeOffChai(12_000)).toBe(12_000);
+        await getPromosRepository().create(cafe.id, promoInputSchema.parse({ ...lunch, template: 'happy-hour', dishes: [{ itemId: 'dosa', size: '' }], dealPaise: 10_500, headline: 'Dosa hour' }), new Date());
+        pass(5);
+        expect(await takeOffChai(10_500)).toBe(10_500);
+      });
+
+      it('goes in at the combo price an older build took, though its dishes cost less in a happy hour', async () => {
+        const [combo] = await getPromosRepository().list(cafe.id);
+        for (const [itemId, dealPaise] of [['dosa', 10_500], ['chai', 2_000]] as const) {
+          await getPromosRepository().create(cafe.id, promoInputSchema.parse({ ...lunch, template: 'happy-hour', dishes: [{ itemId, size: '' }], dealPaise, headline: `${itemId} hour` }), new Date());
+        }
+        const lines = sale('dosa, chai').lines.map((line, index) => ({ ...line, paise: [10_400, 2_600][index], deal: { id: combo.id, name: combo.headline, menuPaise: line.paise } }));
+        const made = sale('dosa', { lines, totalPaise: 13_000 });
+        const { data } = await send(made);
+        expect(await stored(data.orderId)).toMatchObject({ totalPaise: 13_000, offline: { pricesDiffer: false } });
+        expect((await send(payment([{ secret: made.secret }], 13_000))).status).toBe(200);
+        expect(await bills()).toMatchObject([{ totalPaise: 13_000 }]);
+        // The same two dishes ordered now.
+        const order = cart(dishes('dosa', 'chai'), { service: 'takeaway' });
+        await expect(placeCounterOrder(cafe.restaurant, { ...order, seenTotalPaise: 13_000 }, new Date())).rejects.toThrow('Prices changed');
+        expect(await placeCounterOrder(cafe.restaurant, { ...order, secret: generateToken(), seenTotalPaise: 12_500 }, new Date())).toMatchObject({ totalPaise: 12_500 });
       });
 
       it('is marked when the deal was made after the sale, or paused before it', async () => {
@@ -545,13 +577,16 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       const [one, two] = [await live('dosa'), await live('dosa')];
       const discounted = ({ id }: Order) => payment([{ orderId: id }], 12_000, { discount: { kind: 'percent', value: 10, reason: 'Friend' }, payments: [{ method: 'cash', paise: 10_800 }] });
       const [held, allowed] = [discounted(one), discounted(two)];
-      expect(await send(held, { discountByStaff: true })).toMatchObject({ status: 409, refusal: { kind: 'discount' } });
+      await signInStaff();
+      const theirs = { madeById: await userOf(session.token) };
+      session.token = cafe.token;
+      expect(await send(held, theirs)).toMatchObject({ status: 409, refusal: { kind: 'discount' } });
       expect(await bills()).toEqual([]);
-      const first = await send(held, { discountByStaff: false });
+      const first = await send(held, { ...theirs, allowedById: await userOf(cafe.token) });
       expect(first.status).toBe(200);
-      expect(await send(held, { discountByStaff: true })).toEqual(first);
+      expect(await send(held, theirs)).toEqual(first);
       await changeOrdering(cafe, { staffDiscounts: true });
-      expect((await send(allowed, { discountByStaff: true })).status).toBe(200);
+      expect((await send(allowed, theirs)).status).toBe(200);
     });
 
     it('taken in the evening and sent the next morning is on the evening’s day', async () => {
@@ -775,8 +810,12 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       const response = await post({ version: 1, restaurantId: cafe.id, sentAt: deviceTime(), sale: made });
       expect([response.status, response.headers.get('retry-after')]).toEqual([503, '2']);
       expect((await send(made)).status).toBe(200);
-      let last = response;
-      for (let sent = 0; sent < 1_200; sent += 1) last = await post('nonsense');
+      // A minute's sending is used up on the limiter itself: 1,200 requests, each with a session to look up, took up to 5 seconds.
+      const taken = vi.spyOn(RateLimiter.prototype, 'take');
+      await post('nonsense');
+      const [limiter, [restaurant, now]] = [taken.mock.contexts[0] as RateLimiter, taken.mock.calls[0]];
+      while (limiter.take(restaurant, now).remaining > 0);
+      const last = await post('nonsense');
       expect([last.status, Number(last.headers.get('retry-after')) > 0]).toEqual([429, true]);
     });
 

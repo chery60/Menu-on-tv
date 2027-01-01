@@ -1,4 +1,5 @@
 import 'server-only';
+import { may } from '@/features/accounts/permissions';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { onceEach } from './board';
 import { businessDay, countsOn, daysBetween, daysOn, eachDay, isDay, orderingDay, type OrderingDay } from './day';
@@ -9,6 +10,7 @@ import { getOrdersRepository } from './orders-store';
 import type { PastDay, PastDayOrders, PastDays, PastOrder } from './past-orders-contract';
 import { sameDishTogether } from './same-dish';
 import { isOver, type Order } from './schema';
+import { readWho, whoOf, type ShowWho } from './who';
 
 /** The orders of the last 30 days, to look one up (MT-94). They are deleted after that. A day adds up as Orders added it up while it was today. */
 
@@ -26,9 +28,9 @@ function totalsOf(day: string, orders: readonly EndedOrder[]): PastDay {
   return { day, completedCount: completed.length, completedPaise: completed.reduce((sum, order) => sum + order.totalPaise, 0), notMadeCount: orders.length - completed.length };
 }
 
-/** Null for anyone but an owner. */
+/** Null for someone who may not see them. */
 export async function loadPastDays({ restaurant, role }: RestaurantAccess, now: Date): Promise<PastDays | null> {
-  if (role !== 'owner') return null;
+  if (!may(role, 'sales.see')) return null;
   const { timeZone } = restaurant.outlets[0];
   const today = businessDay(now, timeZone);
   const days = eachDay(daysOn(today, 1 - PAST_DAYS), today).map((day) => orderingDay(day, timeZone));
@@ -41,22 +43,22 @@ export async function loadPastDays({ restaurant, role }: RestaurantAccess, now: 
   return { today, days: totals.slice(oldest < 0 ? -1 : oldest).reverse() };
 }
 
-/** `asked` is as the address has it. Null for anyone but an owner, and for a day whose orders are gone. */
+/** `asked` is as the address has it. Null for someone who may not see them, and for a day whose orders are gone. */
 export async function loadPastDay({ restaurant, role }: RestaurantAccess, asked: unknown, now: Date): Promise<PastDayOrders | null> {
-  if (role !== 'owner') return null;
+  if (!may(role, 'sales.see')) return null;
   const { timeZone } = restaurant.outlets[0];
   const today = businessDay(now, timeZone);
   const day = typeof asked === 'string' && isDay(asked) && asked <= today ? asked : today;
   const age = daysBetween(day, today);
   if (age >= PAST_DAYS) return null;
-  const orders = await ordersOn(restaurant.id, orderingDay(day, timeZone), now);
+  const [orders, show] = await Promise.all([ordersOn(restaurant.id, orderingDay(day, timeZone), now), may(role, 'bills.who') ? readWho(restaurant.id) : null]);
   return {
     ...totalsOf(day, orders.map(asEnded)),
     today,
     timeZone,
     previous: age === PAST_DAYS - 1 ? null : daysOn(day, -1),
     next: day === today ? null : daysOn(day, 1),
-    orders: orders.toSorted((a, b) => b.placedAt.localeCompare(a.placedAt) || b.number - a.number).flatMap(toPast),
+    orders: orders.toSorted((a, b) => b.placedAt.localeCompare(a.placedAt) || b.number - a.number).flatMap((order) => toPast(order, show)),
   };
 }
 
@@ -66,7 +68,7 @@ async function ordersOn(restaurantId: string, day: OrderingDay, now: Date): Prom
 }
 
 /** No guest's name and no note. */
-function toPast(order: Order): readonly PastOrder[] {
+function toPast(order: Order, show: ShowWho | null): readonly PastOrder[] {
   const { id, number, source, service, table, placedAt, state, reason, totalPaise, paidAt, payment, lines } = order;
   if (state !== 'completed' && state !== 'cancelled' && state !== 'closed') return [];
   return [
@@ -84,6 +86,7 @@ function toPast(order: Order): readonly PastOrder[] {
       paid: paidAt !== null,
       billId: payment?.billId ?? null,
       dishes: sameDishTogether(lines.map((line) => ({ ...line, note: '' }))).map((dish) => ({ text: dishText(dish), unavailable: dish.state === 'unavailable' })),
+      ...(show ? { who: whoOf(order, show) } : {}),
     },
   ];
 }

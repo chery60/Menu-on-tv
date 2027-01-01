@@ -53,6 +53,15 @@ describe('changing an order that is already placed', () => {
     expect(withoutLines(lines, [])).toEqual(lines);
   });
 
+  it('puts a dish that was in a happy hour back to that price, as if it had been ordered alone', () => {
+    const alone = { id: 'dosas', name: 'Dosa hour', paise: 10_500 };
+    const lines = [line({ paise: 9_600, quantity: 2, deal: { ...combo, menuPaise: 12_000, alone } }), chai({ paise: 2_400, deal: { ...combo, menuPaise: 3_000 } }), chai({ id: 'o1:y-1', paise: 2_400, deal: { ...combo, menuPaise: 3_000 } })];
+    const once = withoutLines(lines, ['o1:y-1']);
+    expect(once).toMatchObject([{ quantity: 1, paise: 9_600, deal: { id: 'combo', alone } }, { quantity: 1, paise: 10_500 }, { paise: 2_400 }]);
+    expect(once[1].deal).toEqual({ id: 'dosas', name: 'Dosa hour', menuPaise: 12_000 });
+    expect(withoutLines(once, ['o1:x-1']).map(({ paise }) => paise)).toEqual([10_500, 10_500]);
+  });
+
   it('keeps the price of the combos that are still whole', () => {
     const dosa = line({ paise: 7_500, quantity: 3, deal: { ...combo, menuPaise: 10_000 } });
     const first = chai({ paise: 7_500, quantity: 2, deal: { ...combo, menuPaise: 10_000 } });

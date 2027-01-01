@@ -2,6 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { formatPerson } from '@/features/accounts/identifier';
 import { getAccountsRepository } from '@/features/accounts/repository';
+import { may } from '@/features/accounts/permissions';
 import type { Restaurant } from '@/features/accounts/schema';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
@@ -37,8 +38,8 @@ export async function loadStock({ restaurant, role }: RestaurantAccess, now: Dat
   await catchUpQuietly(restaurant, now);
   const { book, menu, levels } = await read(restaurant, now);
   const ingredients = stockIngredients(book, menu, levels);
-  if (role !== 'owner') return { role: 'staff', ingredients };
-  return { role, ingredients: ingredients.map((ingredient) => withPrice(book, ingredient)), dishes: stockDishes(book, menu) };
+  if (!may(role, 'stock.set-up')) return { role: 'staff', ingredients };
+  return { role: 'owner', ingredients: ingredients.map((ingredient) => withPrice(book, ingredient)), dishes: stockDishes(book, menu) };
 }
 
 /** Null for one that isn't tracked here. */
@@ -51,8 +52,8 @@ export async function loadIngredient(access: RestaurantAccess, ingredientId: str
   const from = daysOn(businessDay(now, restaurant.outlets[0].timeZone), 1 - HISTORY_DAYS);
   const [history, nameOf] = await Promise.all([getStockLedger().history(restaurant.id, ingredientId, from), namesFor(access)]);
   const movements = toMovements(history, nameOf);
-  if (role !== 'owner') return { role: 'staff', ingredient, movements };
-  return { role, ingredient: withPrice(book, ingredient), dishes: stockDishes(book, menu), movements };
+  if (!may(role, 'stock.set-up')) return { role: 'staff', ingredient, movements };
+  return { role: 'owner', ingredient: withPrice(book, ingredient), dishes: stockDishes(book, menu), movements };
 }
 
 /** For Today: what we know now, without looking for missed orders first. */
@@ -67,7 +68,7 @@ const ROLE_NAMES = { owner: 'Owner', staff: 'Staff' } as const;
 
 /** Owners see their people as People shows them, and staff only what someone's job was. */
 async function namesFor({ restaurant, role, user }: RestaurantAccess): Promise<NameOf> {
-  if (role !== 'owner') return (by) => (by.userId === user.id ? 'You' : ROLE_NAMES[by.role]);
+  if (!may(role, 'restaurant.change')) return (by) => (by.userId === user.id ? 'You' : ROLE_NAMES[by.role]);
   const { members } = await getAccountsRepository().team(restaurant.id);
   return (by) => {
     const member = members.find(({ userId }) => userId === by.userId);

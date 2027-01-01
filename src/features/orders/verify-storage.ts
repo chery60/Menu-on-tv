@@ -13,7 +13,7 @@ import type { Bill, BillPayment } from './bill';
 export const STORES = ['the JSON file', 'Postgres'] as const;
 export type StoreName = (typeof STORES)[number];
 
-const FILES = ['ACCOUNTS', 'MENUS', 'PROMOS', 'SCREENS', 'ORDERING', 'ORDERS', 'STOCK', 'STOCK_LEVELS'];
+const FILES = ['ACCOUNTS', 'MENUS', 'PROMOS', 'SCREENS', 'ORDERING', 'ORDERS', 'STOCK', 'STOCK_LEVELS', 'SHIFTS', 'COUNTER', 'FUNNEL'];
 
 type Pool = DocumentPool & { end(): Promise<void> };
 let database: NetlifyDB | null = null;

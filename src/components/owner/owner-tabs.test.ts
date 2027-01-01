@@ -5,11 +5,19 @@
  * and Promos one tap from every owner page. MT-110 added Orders after Today, so there are six, and the widest label
  * gets the widest column. Widths on a 375px phone are measured in a browser walk.
  */
+import { createElement, Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import type { Job } from '@/features/accounts/components/jobs';
+import { CornerHere, TabsHere } from './frame-here';
 import { OwnerFrame, type OwnerSection } from './owner-frame';
 
 vi.mock('@/app/sign-in/actions', () => ({ signOutAction: async () => undefined }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+// Who is here comes later, from the server. This is the bar until then, or for who the last page had.
+vi.mock('@/features/accounts/session', () => ({ currentAccess: () => new Promise(() => undefined) }));
+vi.mock('@/features/counter/studio', () => ({ loadCounter: () => new Promise(() => undefined) }));
+const draw = (...nodes: readonly ReactNode[]): void => void (document.body.innerHTML = renderToStaticMarkup(createElement(Fragment, null, ...nodes)));
 
 const TABS = [
   { id: 'today', label: 'Today', href: '/studio' },
@@ -47,5 +55,21 @@ describe('the owner app’s tabs', () => {
     const list = frame('orders').phone.querySelector('ul');
     expect(list?.children).toHaveLength(6);
     expect(list?.className).toContain('grid-cols-[repeat(5,minmax(0,1fr))_minmax(0,1.3fr)]');
+  });
+
+  it.each(['cashier', 'kitchen'] satisfies readonly Job[])('gives a %s four, with Stock in Menu’s place (MT-118)', (job) => {
+    draw(createElement(TabsHere, { current: 'menu', job }), createElement(TabsHere, { current: 'menu', job, isPhone: true }));
+    for (const nav of Array.from(document.querySelectorAll<HTMLElement>('nav[aria-label="Owner app"]'))) {
+      expect(links(nav).map(({ label, href }) => [label, href])).toEqual([['Today', '/studio'], ['Orders', '/studio/orders'], ['Stock', '/studio/stock'], ['Restaurant', '/studio/restaurant']]);
+      expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Stock');
+    }
+  });
+
+  it('has the person and Switch in Sign out’s place on a shared counter (MT-118)', () => {
+    draw(createElement(CornerHere, { counter: { restaurant: 'Masala Mornings', people: [], here: { userId: 'a', name: 'Ravi' } } }));
+    expect(document.body.textContent).toContain('Ravi');
+    expect(document.body.textContent).not.toContain('Sign out');
+    draw(createElement(CornerHere, { counter: null }));
+    expect(document.querySelector('button')?.textContent).toBe('Sign out');
   });
 });

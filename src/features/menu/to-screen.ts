@@ -59,6 +59,9 @@ function toScreenCategory(category: MenuCategoryData, today: string, fssai: bool
   };
 }
 
+/** What a slide of one dish charges: its first size's price, with that size's name so a half isn't read as a full. */
+const firstPrice = ({ price, sizes }: MenuItem): Pick<Promo, 'price' | 'size'> => ({ price, ...(sizes?.[0].label ? { size: sizes[0].label } : {}) });
+
 /**
  * Bestsellers, new dishes and chef's picks become promo slides; with none marked, the first few dishes do.
  * `skipId` leaves out today's special, which has its own slide.
@@ -76,7 +79,7 @@ export function featuredPromos(categories: readonly MenuCategory[], skipId?: str
       headline: item.name,
       ...(item.nameHi ? { headlineHi: item.nameHi } : {}),
       line: item.description ?? category.name,
-      price: item.price,
+      ...firstPrice(item),
       emoji: item.emoji,
       ...(item.photo ? { photo: item.photo } : {}),
     };
@@ -96,7 +99,7 @@ function specialPromo(menu: Menu, categories: readonly MenuCategory[], today: st
     headline: item.name,
     ...(item.nameHi ? { headlineHi: item.nameHi } : {}),
     line: item.description ?? category.name,
-    price: item.price,
+    ...firstPrice(item),
     emoji: item.emoji,
     ...(item.photo ? { photo: item.photo } : {}),
   };
@@ -112,16 +115,18 @@ export function screenRestaurant(profile: ScreenProfile, menu: Menu, clock: Loca
   const special = specialPromo(menu, categories, clock.today);
   const made = studio ? studio.promos.flatMap((promo) => studioPromo(promo, menu, categories, clock, studio.timeZone) ?? []) : [];
   // Promos made in the studio replace the automatic featured dishes while any is on air; today's special stays first.
-  const rest = made.length > 0 ? made : featuredPromos(categories, special?.itemId);
+  const featured = featuredPromos(categories, special?.itemId);
+  const rest = made.length > 0 ? made : featured;
   const promos = special ? [special.promo, ...rest] : rest;
+  const canAllEnd = promos.length > 0 && promos.every(({ endsAt }) => endsAt !== undefined);
   const ticker = promos.length > 0 ? promos.map(tickerLine) : [profile.name, profile.tagline].filter(Boolean);
-  return { name: profile.name, tagline: profile.tagline, categories, promos, ads: [], ticker, ...(special ? { specialId: special.itemId } : {}), ...(special?.setAt !== undefined ? { specialSetAt: special.setAt } : {}), ...(profile.fssai ? { fssai: true } : {}) };
+  return { name: profile.name, tagline: profile.tagline, categories, promos, ...(canAllEnd && featured.length > 0 ? { featured } : {}), ads: [], ticker, ...(special ? { specialId: special.itemId } : {}), ...(special?.setAt !== undefined ? { specialSetAt: special.setAt } : {}), ...(profile.fssai ? { fssai: true } : {}) };
 }
 
 /** "Combo: Chai and samosa, ₹45", or each dish's price on a festival with two: the ticker is the only place Ticker shows a promo. */
-function tickerLine({ label, headline, price, dishPrices = [] }: Promo): string {
+function tickerLine({ label, headline, price, size, dishPrices = [] }: Promo): string {
   const prices = price !== undefined ? [`₹${formatRupees(price)}`] : dishPrices.map((dish) => `${dish.label} ₹${formatRupees(dish.price)}`);
-  return [`${label}: ${headline}`, ...prices].join(', ');
+  return [`${label}: ${headline}${size ? ` (${size})` : ''}`, ...prices].join(', ');
 }
 
 /** The owner's promos from the promo studio (MT-26), with the outlet's time zone their times are in. */
@@ -149,6 +154,8 @@ function studioPromo(promo: StudioPromo, menu: Menu, categories: readonly MenuCa
   const price = deal !== null ? rupees(deal) : found.dishes.length === 1 ? rupees(found.dishes[0].paise) : undefined;
   // A festival with two dishes shows each one's menu price, named with its size so a half isn't read as a full.
   const dishPrices = promo.template === 'festival' && found.dishes.length > 1 ? found.dishes.map((dish) => ({ label: dish.size ? `${dish.item.name} (${dish.size})` : dish.item.name, price: rupees(dish.paise) })) : null;
+  // Said even when the headline has the word: "Half price chai" doesn't name the size.
+  const size = found.dishes.length === 1 && found.dishes[0].item.prices.length > 1 ? found.dishes[0].size : undefined;
   const until = playingUntil(promo, clock);
   return {
     id: `promo-${promo.id}`,
@@ -157,6 +164,7 @@ function studioPromo(promo: StudioPromo, menu: Menu, categories: readonly MenuCa
     headline: promo.headline,
     line: promo.line,
     ...(price !== undefined ? { price } : {}),
+    ...(size ? { size } : {}),
     ...(deal !== null ? { wasPrice: rupees(found.menuPaise) } : {}),
     ...(dishPrices ? { dishPrices } : {}),
     ...(promo.template === 'happy-hour' && promo.daypart ? { hours: describeHours(promo.daypart) } : {}),

@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { card, heading, quiet } from '@/components/owner/ui';
-import { requireRestaurant, type RestaurantAccess } from '@/features/accounts/session';
+import { may } from '@/features/accounts/permissions';
+import { requirePermission, type RestaurantAccess } from '@/features/accounts/session';
 import { PageTop } from '@/features/orders/components/sales/page-parts';
 import { TryAgain } from '@/features/orders/components/sales/try-again';
 import { RecipesCard } from '@/features/stock/components/recipes-card';
@@ -31,12 +32,14 @@ async function load(access: RestaurantAccess) {
 }
 
 async function StockContent() {
-  const access = await requireRestaurant('/studio/stock');
+  const access = await requirePermission('/studio/stock', 'stock.record');
+  // Whoever can't open Menu has Stock as a tab, with nothing above it.
+  const up = may(access.role, 'menu.edit') ? MENU : null;
   const stock = await load(access);
   if (!stock) {
     return (
       <>
-        <PageTop title="Stock." up={MENU} />
+        <PageTop title="Stock." up={up} />
         <TryAgain says="We couldn’t read your stock." />
       </>
     );
@@ -47,7 +50,7 @@ async function StockContent() {
     if (isOwner) redirect(SET_UP);
     return (
       <>
-        <PageTop title="Stock." up={MENU} />
+        <PageTop title="Stock." up={up} />
         <section className={card}>
           <h2 className={heading}>An owner sets up stock.</h2>
           <p className="mt-2 text-night-soft">Then you can see what’s left here, and say what was bought, wasted and counted.</p>
@@ -56,7 +59,7 @@ async function StockContent() {
     );
   }
   return (
-    <StockBoard title="Stock." up={MENU} ingredients={stock.ingredients} record={recordStockAction}>
+    <StockBoard title="Stock." up={up} ingredients={stock.ingredients} record={recordStockAction}>
       <div className={isOwner ? 'grid items-start gap-6 lg:grid-cols-2 lg:gap-8' : 'max-w-2xl'}>
         <div className="min-w-0">
           <StockList ingredients={stock.ingredients} isOwner={isOwner} />

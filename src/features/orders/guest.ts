@@ -2,6 +2,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import type { Restaurant } from '@/features/accounts/schema';
+import { recordActivity } from '@/features/funnel/record';
 import { getMenusRepository } from '@/features/menu/repository';
 import { getPromosRepository } from '@/features/promos/repository';
 import { hashSecret } from '@/features/screens/tokens';
@@ -102,7 +103,7 @@ export async function placeGuestOrder(guest: Guest, input: PlaceOrderInput, now:
 }
 
 /** Prices the order from the menu and today's deals, and places it if that is the total they saw. */
-export async function placePriced(restaurant: Restaurant, ordering: Ordering, input: PlaceOrderInput, from: Pick<Order, 'source' | 'sourceId' | 'service' | 'table'>, now: Date): Promise<PlaceOutcome> {
+export async function placePriced(restaurant: Restaurant, ordering: Ordering, input: PlaceOrderInput, from: Pick<Order, 'source' | 'sourceId' | 'service' | 'table' | 'placedBy'>, now: Date): Promise<PlaceOutcome> {
   const id = randomUUID();
   const clock = localClock(now, timeZoneOf(restaurant));
   const [menu, promos] = await Promise.all([getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id)]);
@@ -112,7 +113,9 @@ export async function placePriced(restaurant: Restaurant, ordering: Ordering, in
     return { ok: false, refusal: { kind: 'total', message: 'Prices changed while you were choosing. Check the new total, then order.', totalPaise: priced.totalPaise } };
   }
   const order = draftOrder(id, restaurant, { ...from, pickupName: input.pickupName, lines: [...priced.lines], totalPaise: priced.totalPaise, payFirst: ordering.payFirst, test: false, placedAs: placedAs(input.secret, input.lines) }, now);
-  return getOrdersRepository().place({ order, secretHash: hashSecret(input.secret), startNumber: ordering.startNumber, maxWaiting: from.source === 'counter' ? null : ordering.maxWaiting }, now);
+  const outcome = await getOrdersRepository().place({ order, secretHash: hashSecret(input.secret), startNumber: ordering.startNumber, maxWaiting: from.source === 'counter' ? null : ordering.maxWaiting }, now);
+  if (outcome.ok) recordActivity(restaurant.id, 'sale');
+  return outcome;
 }
 
 interface OwnOrder {

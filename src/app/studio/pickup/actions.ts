@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { getScreensRepository, MAX_CALLED, type CallResult } from '@/features/screens/repository';
 import type { ActionState } from '../action-state';
-import { EVERYONE, failed, guarded, OWNER_ONLY } from '../guard';
+import { failed, guarded } from '../guard';
 
 /** Ready numbers on the TVs (MT-40). Owners choose the TVs; staff call numbers too. */
 
@@ -18,7 +18,7 @@ const CALLED: Readonly<Record<CallResult, ActionState>> = {
 };
 
 export async function setReadyNumbersAction(screenId: string, on: boolean): Promise<ActionState> {
-  return guarded(OWNER_ONLY, 'pickup.switch_failed', async ({ restaurant }) => {
+  return guarded('tvs.change', 'pickup.switch_failed', async ({ restaurant }) => {
     const parsed = switchSchema.safeParse({ screenId, on });
     if (!parsed.success) return failed('Choose a TV.');
     const saved = await getScreensRepository().setReadyNumbers(restaurant.id, parsed.data.screenId, parsed.data.on, new Date());
@@ -28,14 +28,14 @@ export async function setReadyNumbersAction(screenId: string, on: boolean): Prom
 }
 
 export async function callNumberAction(number: number): Promise<ActionState> {
-  return guarded(EVERYONE, 'pickup.call_failed', async ({ restaurant }) => {
+  return guarded('orders.call-number', 'pickup.call_failed', async ({ restaurant }) => {
     const parsed = numberSchema.safeParse(number);
     return parsed.success ? CALLED[await getScreensRepository().callNumber(restaurant.id, parsed.data, new Date())] : failed(DIGITS);
   });
 }
 
 export async function collectNumberAction(number: number): Promise<ActionState> {
-  return guarded(EVERYONE, 'pickup.collect_failed', async ({ restaurant }) => {
+  return guarded('orders.call-number', 'pickup.collect_failed', async ({ restaurant }) => {
     const parsed = numberSchema.safeParse(number);
     if (!parsed.success) return failed(DIGITS);
     await getScreensRepository().collectNumber(restaurant.id, parsed.data);

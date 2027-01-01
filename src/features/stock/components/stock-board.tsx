@@ -14,7 +14,7 @@ import { isRecordKind, RECORDS } from './words';
  * A Stock page with its three buttons. Bought, Wasted and Count turn what is below them into boxes; the address says
  * which, so Back leaves them (MT-116). For the whole list, or for one ingredient.
  */
-export function StockBoard({ title, up, ingredients, record, children }: { readonly title: string; readonly up: { readonly href: string; readonly name: string }; readonly ingredients: readonly StockIngredient[]; readonly record: StockActions['recordStockAction']; readonly children: ReactNode }) {
+export function StockBoard({ title, up, ingredients, record, children }: { readonly title: string; readonly up: { readonly href: string; readonly name: string } | null; readonly ingredients: readonly StockIngredient[]; readonly record: StockActions['recordStockAction']; readonly children: ReactNode }) {
   const asked = useSearchParams().get('record');
   const kind = isRecordKind(asked) ? asked : null;
   const [saved, setSaved] = useState<string | null>(null);
@@ -45,18 +45,20 @@ export function StockBoard({ title, up, ingredients, record, children }: { reado
 
   return (
     <>
-      <Link
-        href={up.href}
-        className={`${textLink} inline-flex min-h-11 items-center gap-2`}
-        onClick={(event) => {
-          if (!kind) return;
-          event.preventDefault();
-          close();
-        }}
-      >
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {kind ? title.replace(/\.$/, '') : up.name}
-      </Link>
+      {kind || up ? (
+        <Link
+          href={up?.href ?? '/studio/stock'}
+          className={`${textLink} inline-flex min-h-11 items-center gap-2`}
+          onClick={(event) => {
+            if (!kind) return;
+            event.preventDefault();
+            close();
+          }}
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          {kind ? title.replace(/\.$/, '') : up?.name}
+        </Link>
+      ) : null}
       <h1 ref={heading} tabIndex={-1} className="mt-1 mb-5 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.98] break-words outline-none">
         {kind ? (only ? RECORDS[kind].titleOne(only) : RECORDS[kind].title) : title}
       </h1>

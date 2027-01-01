@@ -1,59 +1,36 @@
 import { randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { getDatabase } from '@netlify/database';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { applyMove } from '@/features/orders/lifecycle';
 import type { OrderMove } from '@/features/orders/schema';
 import { line, order } from '@/features/orders/test-fixtures';
+import { openRealDatabase, REAL_POSTGRES } from '@/features/orders/verify-two-servers';
 import type { DocumentPool } from '@/lib/document-store';
 import type { RecordKind } from './contract';
 import type { Following } from './ledger';
 import type { RecordRequest } from './movements';
 
-/**
- * Two servers moving one restaurant's stock at once, on real Postgres: PGlite has one connection, so it can't show this.
- * Skipped unless STOCK_TEST_PG names a server, as in postgres://me@127.0.0.1:5432/postgres. It makes a database of its
- * own there and drops only that one.
- */
+/** Two servers moving one restaurant's stock at once, on real Postgres. */
 
-const SERVER = process.env.STOCK_TEST_PG;
 const DAY = '2026-12-29';
 const PANEER = 'paneer';
-type Pool = DocumentPool & { end(): Promise<void> };
 
-describe.skipIf(!SERVER)('two servers', { timeout: 60_000 }, () => {
-  const name = `stock_test_${randomUUID().replaceAll('-', '')}`;
-  let admin: Pool;
-  let pools: readonly Pool[] = [];
+describe.skipIf(!REAL_POSTGRES)('two servers', { timeout: 60_000 }, () => {
+  let database: Awaited<ReturnType<typeof openRealDatabase>>;
   let clock = Date.parse('2026-12-29T07:00:00.000Z');
   const now = (): Date => new Date((clock += 1_000));
-  const open = (database?: string): Pool => {
-    const url = new URL(SERVER ?? '');
-    if (database) url.pathname = `/${database}`;
-    return getDatabase({ connectionString: url.href }).pool as unknown as Pool;
-  };
 
   beforeAll(async () => {
-    admin = open();
-    await admin.query(`CREATE DATABASE ${name}`);
-    pools = [open(name), open(name)];
-    const migrations = join(process.cwd(), 'netlify/database/migrations');
-    for (const file of readdirSync(migrations).filter((entry) => entry.endsWith('.sql')).sort()) await pools[0].query(readFileSync(join(migrations, file), 'utf8'));
+    database = await openRealDatabase();
   }, 60_000);
-  afterAll(async () => {
-    await Promise.all(pools.map((pool) => pool.end()));
-    await admin.query(`DROP DATABASE IF EXISTS ${name}`);
-    await admin.end();
-  });
+  afterAll(() => database.drop());
 
   /** Each has its own copy of the code, so nothing but the database keeps them apart. */
-  const server = async (pool: Pool) => {
+  const server = async (pool: DocumentPool) => {
     vi.resetModules();
     const [{ PostgresStockLedger }, { PostgresOrdersRepository }] = await Promise.all([import('./ledger-postgres'), import('@/features/orders/orders-postgres')]);
     return { ledger: new PostgresStockLedger(pool), orders: new PostgresOrdersRepository(pool) };
   };
-  const servers = async () => [await server(pools[0]), await server(pools[1])] as const;
+  const servers = async () => [await server(database.pools[0]), await server(database.pools[1])] as const;
   const entry = (kind: RecordKind, amount: number, seen: string | null = null): RecordRequest => ({
     movements: [{ kind, ingredientId: PANEER, amount, at: now().toISOString(), day: DAY, key: randomUUID(), by: { userId: 'u', role: 'owner' } }],
     seenCounts: new Map([[PANEER, seen]]),

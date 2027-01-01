@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { requireRestaurant } from '@/features/accounts/session';
+import { requirePermission } from '@/features/accounts/session';
 import { SetUp } from '@/features/stock/components/set-up';
 import { StockPage } from '@/features/stock/components/stock-page';
 import { loadStock } from '@/features/stock/studio';
@@ -12,8 +12,7 @@ export const metadata: Metadata = {
 };
 
 async function AddContent() {
-  const stock = await loadStock(await requireRestaurant('/studio/stock/add'), new Date());
-  // Staff see what's left; owners say what is tracked.
+  const stock = await loadStock(await requirePermission('/studio/stock/add', 'stock.set-up', '/studio/stock'), new Date());
   if (stock.role !== 'owner') redirect('/studio/stock');
   return <SetUp stock={stock} actions={{ addIngredientAction, changeIngredientAction, copyRecipeAction, recordStockAction, saveUsesAction, sellOutDishesAction, stopTrackingAction, undoSellOutAction }} />;
 }

@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { card, heading, textLink } from '@/components/owner/ui';
 import type { PastDay, PastDayOrders, PastDays, PastOrder } from '../../past-orders-contract';
+import { byText, orderDone } from '../billing/who-words';
 import { plural, rupees } from '../guest/cart';
 import { StepArrow } from './period-bar';
 import { dateText, endingText, listDate, placeName } from './words';
@@ -69,10 +70,12 @@ export function PastDaysView({ past: { days, today } }: { readonly past: PastDay
 
 /** A paid one opens its bill, as a row on Bills does. */
 function OrderItem({ order, time }: { readonly order: PastOrder; readonly time: Intl.DateTimeFormat }) {
-  const { number, ref, table, source, service, placedAt, state, reason, totalPaise, paid, billId, dishes } = order;
+  const { who, number, ref, table, source, service, placedAt, state, reason, totalPaise, paid, billId, dishes } = order;
   const isMade = state === 'completed';
   const facts = [time.format(new Date(placedAt)), table && source === 'table' ? null : placeName(source), ref ? `slip ${ref}` : null, isMade && paid ? 'paid' : null].filter(Boolean).join(', ');
   const ending = isMade ? (paid ? null : 'Not paid') : endingText({ state, reason, paid });
+  // Only what was recorded: "Not recorded" on every older order would say nothing, and the line above tells what the clock did.
+  const done = who ? orderDone(who).filter(({ by }) => by !== byText(null) && by !== byText({ kind: 'clock' })) : [];
   const row = (
     <>
       <span className="tabular w-12 shrink-0 font-display text-[1.5rem] leading-none">
@@ -95,6 +98,7 @@ function OrderItem({ order, time }: { readonly order: PastOrder; readonly time: 
           ))}
         </span>
         {ending ? <span className="mt-1 block text-sm font-semibold break-words">{ending}</span> : null}
+        {done.length > 0 ? <span className="mt-1 block text-sm break-words text-night-soft">{done.map(({ what, by }) => `${what}: ${by}`).join('. ')}.</span> : null}
       </span>
       {billId ? <ArrowRight className="size-4 shrink-0 self-center" aria-hidden="true" /> : <span className="w-4 shrink-0" />}
       {billId ? <span className="sr-only">Open the bill</span> : null}

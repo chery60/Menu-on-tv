@@ -16,6 +16,9 @@ export const MAX_PENDING_PAIRINGS = 200;
 /** Numbers a restaurant's staff can have up at once. */
 export const MAX_CALLED = 50;
 
+/** A TV that was off for longer than this after it was removed isn't told so: it plays its last menu until someone pairs it again. */
+const REMEMBER_REMOVED_MS = 365 * 24 * 60 * 60 * 1000;
+
 export interface IssuedToken {
   readonly screen: Screen;
   readonly link: ScreenLink;
@@ -79,11 +82,26 @@ function withoutOldCalls(file: ScreensFile, now: Date): ScreensFile {
   return called?.length === file.called?.length ? file : { ...file, called };
 }
 
+/** Remembers the TV links that `after` no longer has. */
+function rememberingRemoved(before: ScreensFile, after: ScreensFile, now: Date): ScreensFile {
+  const hashes = (file: ScreensFile): readonly string[] => file.screens.flatMap(({ links }) => links.map(({ tokenHash }) => tokenHash));
+  const kept = new Set(hashes(after));
+  const gone = hashes(before).filter((hash) => !kept.has(hash));
+  if (gone.length === 0) return after;
+  const recent = (before.removed ?? []).filter(({ at }) => now.getTime() - Date.parse(at) < REMEMBER_REMOVED_MS);
+  return { ...after, removed: [...recent, ...gone.map((tokenHash) => ({ tokenHash, at: now.toISOString() }))] };
+}
+
 export class FileScreensRepository {
   private readonly store: DocumentStore<ScreensFile>;
 
   constructor(filePath: string) {
     this.store = openDocumentStore<ScreensFile>({ name: 'screens', filePath, createInitial: emptyFile, parse: (raw) => screensFileSchema.parse(raw) });
+  }
+
+  /** `store.update` for a change that can take a TV's link away. */
+  private async updateLinks(now: Date, change: (file: ScreensFile) => ScreensFile): Promise<void> {
+    await this.store.update((file) => rememberingRemoved(file, change(file), now));
   }
 
   async read(): Promise<ScreensFile> {
@@ -122,9 +140,9 @@ export class FileScreensRepository {
     return updated;
   }
 
-  async removeScreen(restaurantId: string, screenId: string): Promise<boolean> {
+  async removeScreen(restaurantId: string, screenId: string, now = new Date()): Promise<boolean> {
     let removed = false;
-    await this.store.update((file) => {
+    await this.updateLinks(now, (file) => {
       removed = file.screens.some((screen) => owns(screen, restaurantId, screenId));
       return removed ? { ...file, screens: file.screens.filter((screen) => !owns(screen, restaurantId, screenId)) } : file;
     });
@@ -134,7 +152,7 @@ export class FileScreensRepository {
   /** A fresh token for one TV; the old link stops working at once. Other TVs on the screen keep theirs. */
   async rotateLink(restaurantId: string, screenId: string, linkId: string, now: Date): Promise<IssuedToken | null> {
     let issued: IssuedToken | null = null;
-    await this.store.update((file) =>
+    await this.updateLinks(now, (file) =>
       withScreen(file, restaurantId, screenId, (screen) => {
         const current = screen.links.find((link) => link.id === linkId);
         if (!current) return screen;
@@ -150,7 +168,7 @@ export class FileScreensRepository {
 
   async removeLink(restaurantId: string, screenId: string, linkId: string, now: Date): Promise<boolean> {
     let removed = false;
-    await this.store.update((file) =>
+    await this.updateLinks(now, (file) =>
       withScreen(file, restaurantId, screenId, (screen) => {
         removed = screen.links.some((link) => link.id === linkId);
         return removed ? { ...screen, links: screen.links.filter((link) => link.id !== linkId), updatedAt: now.toISOString() } : screen;
@@ -166,6 +184,11 @@ export class FileScreensRepository {
       if (link) return { screen, link, called: calledBy(file, screen.restaurantId) };
     }
     return null;
+  }
+
+  /** Whether this was a TV's link that someone removed or replaced. False for one this data has never had. */
+  async wasRemoved(token: string): Promise<boolean> {
+    return ((await this.store.read()).removed ?? []).some(({ tokenHash }) => secretMatches(token, tokenHash));
   }
 
   /** Records that a TV is alive and what it is showing. Returns null for an unknown or revoked link. */
@@ -277,14 +300,21 @@ export class FileScreensRepository {
   /**
    * The waiting TV polls with its secret. Once the owner has claimed the code, the TV's link is created
    * here and its token returned once; the pairing request is deleted. No token is ever stored.
+   * `onlyFor`: the one restaurant that may have this screen. Claimed by another, it starts over with a new code.
    */
-  async collectPairing(code: string, deviceSecret: string, now: Date): Promise<CollectResult> {
+  async collectPairing(code: string, deviceSecret: string, now: Date, onlyFor?: string): Promise<CollectResult> {
     let result: CollectResult = { status: 'unknown' };
     await this.store.update((file) => {
       const pairing = file.pairings.find((entry) => entry.code === code);
       if (!pairing || !secretMatches(deviceSecret, pairing.deviceSecretHash)) return file;
       const rest = file.pairings.filter((entry) => entry.code !== code);
       if (!isLive(pairing.expiresAt, now)) {
+        result = { status: 'expired' };
+        return { ...file, pairings: rest };
+      }
+      const screen = file.screens.find((entry) => entry.id === pairing.screenId);
+      const claimedFor = pairing.device?.restaurantId ?? screen?.restaurantId;
+      if (onlyFor && claimedFor && claimedFor !== onlyFor) {
         result = { status: 'expired' };
         return { ...file, pairings: rest };
       }
@@ -296,7 +326,6 @@ export class FileScreensRepository {
         result = { status: 'waiting' };
         return file;
       }
-      const screen = file.screens.find((entry) => entry.id === pairing.screenId);
       if (!screen || screen.links.length >= MAX_LINKS_PER_SCREEN) {
         // The screen was removed or filled up after the claim: the TV starts over with a new code.
         result = { status: 'expired' };

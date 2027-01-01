@@ -206,6 +206,11 @@ html:has(.tracker-root) {
   }
 }
 
+/* The owner app's bars stay over the page, so what the keyboard reaches stops clear of them. */
+html:has([data-owner]) {
+  scroll-padding: 5rem 0 calc(5rem + env(safe-area-inset-bottom));
+}
+
 html:has(.scr-player) {
   background: #000;
   scroll-behavior: auto;

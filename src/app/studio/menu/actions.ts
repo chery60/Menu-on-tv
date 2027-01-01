@@ -2,25 +2,33 @@
 
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { EDIT_NEEDS, type Permission } from '@/features/accounts/permissions';
 import type { RestaurantAccess } from '@/features/accounts/session';
-import { applyEdit, applyImport, menuPhotos, setPhoto, type EditContext } from '@/features/menu/edit';
+import { recordActivity, recordStep } from '@/features/funnel/record';
+import { applyEdit, applyImport, MenuEditError, menuPhotos, setPhoto, type EditContext } from '@/features/menu/edit';
 import type { ImportedItem } from '@/features/menu/import';
 import { MENU_PHOTO_LIMITS, toImportedItems } from '@/features/menu/photo-import';
 import { canReadMenuPhotos, MenuPhotoError, readMenuPhoto } from '@/features/menu/photo-reader';
 import { getPhotoStore, sniffImage } from '@/features/menu/photos';
 import { getMenusRepository } from '@/features/menu/repository';
 import { sampleMenu } from '@/features/menu/sample';
-import { menuEditSchema, menuImportSchema, type Menu } from '@/features/menu/schema';
+import { menuEditSchema, menuImportSchema, type Menu, type MenuEdit } from '@/features/menu/schema';
 import { localDate } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
 import type { ActionState } from '../action-state';
-import { EVERYONE, failed, gate, guarded, TRY_AGAIN, userMessage } from '../guard';
+import { actionGate, failed, guarded, TRY_AGAIN, userMessage } from '../guard';
 import type { MenuResult } from './menu-result';
 
-/** Menu changes from the editor and the Today page. Owners and staff may both edit the menu. */
+/** Menu changes from the editor and the Today page. What each needs is in `permissions.ts`. */
 
-const itemId = z.string().min(1).max(64);
+const NO_ITEM = { error: 'Choose an item.' };
+const itemId = z.string(NO_ITEM).min(1, NO_ITEM).max(64, NO_ITEM);
+
+/** MT-25's quick actions: sold out, today's special and a price, from Today or the Menu tab. */
+const QUICK_EDITS: readonly MenuEdit['type'][] = ['set-sold-out', 'set-special', 'set-prices'];
+
+const hasDish = ({ categories }: Menu): boolean => categories.some(({ items }) => items.length > 0);
 
 function editContext(access: RestaurantAccess, now: Date, onNewId?: (id: string) => void): EditContext {
   return {
@@ -40,19 +48,21 @@ async function deletePhotos(ids: readonly string[]): Promise<void> {
   await Promise.all(ids.map((id) => store.remove(id).catch((error: unknown) => logger.error('menu.photo_delete_failed', error))));
 }
 
-/** Runs a menu change for a signed-in member. Known problems come back as a message with the latest menu. */
-async function changeMenu(event: string, change: (menu: Menu, access: RestaurantAccess, now: Date) => Menu, extra: { createdId?: () => string | undefined } = {}): Promise<MenuResult> {
-  const checked = await gate(EVERYONE);
+/** Runs a menu change for a signed-in member who may make it. Known problems come back as a message with the latest menu. */
+async function changeMenu(permission: Permission, event: string, change: (menu: Menu, access: RestaurantAccess, now: Date) => Menu, extra: { createdId?: () => string | undefined; isQuick?: boolean } = {}): Promise<MenuResult> {
+  const checked = await actionGate(permission);
   if (!checked.ok) return { ok: false, menu: null, message: checked.message };
   const { access } = checked;
   const now = new Date();
   const menus = getMenusRepository();
   let removed: readonly string[] = [];
+  let isFirstDish = false;
   try {
     const menu = await menus.update(
       access.restaurant.id,
       (before) => {
         const after = change(before, access, now);
+        isFirstDish = !hasDish(before) && hasDish(after);
         const kept = new Set(menuPhotos(after));
         removed = menuPhotos(before).filter((photo) => !kept.has(photo));
         return after;
@@ -60,6 +70,8 @@ async function changeMenu(event: string, change: (menu: Menu, access: Restaurant
       now,
     );
     await deletePhotos(removed);
+    recordActivity(access.restaurant.id, extra.isQuick ? 'quick' : 'change');
+    if (isFirstDish) recordStep(access.restaurant.id, 'menu', now);
     return { ok: true, menu, createdId: extra.createdId?.() };
   } catch (error) {
     const message = userMessage(error);
@@ -68,31 +80,36 @@ async function changeMenu(event: string, change: (menu: Menu, access: Restaurant
   }
 }
 
+/** What was sent, read once we know who sent it. */
+function readSent<T>(sent: z.ZodSafeParseResult<T>, otherwise: string): T {
+  if (!sent.success) throw new MenuEditError(sent.error.issues[0]?.message ?? otherwise);
+  return sent.data;
+}
+
 export async function editMenuAction(input: unknown): Promise<MenuResult> {
+  // What it needs depends on what it is. Anything we can't read is answered to whoever may do the least of them.
   const parsed = menuEditSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, menu: null, message: parsed.error.issues[0]?.message ?? 'Check what you typed and try again.' };
   let created: string | undefined;
-  return changeMenu('menu.edit_failed', (menu, access, now) => applyEdit(menu, parsed.data, editContext(access, now, (id) => (created = id))), {
-    createdId: () => (parsed.data.type === 'add-item' ? created : undefined),
+  return changeMenu(parsed.success ? EDIT_NEEDS[parsed.data.type] : 'menu.sold-out', 'menu.edit_failed', (menu, access, now) => applyEdit(menu, readSent(parsed, 'Check what you typed and try again.'), editContext(access, now, (id) => (created = id))), {
+    createdId: () => (parsed.data?.type === 'add-item' ? created : undefined),
+    isQuick: parsed.success && QUICK_EDITS.includes(parsed.data.type),
   });
 }
 
 /** Dishes the owner pasted or uploaded and checked, saved as one change so TVs never show half an import. */
 export async function importMenuAction(input: unknown): Promise<MenuResult> {
-  const parsed = menuImportSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, menu: null, message: parsed.error.issues[0]?.message ?? 'Check the dishes and try again.' };
-  return changeMenu('menu.import_failed', (menu, access, now) => applyImport(menu, parsed.data, editContext(access, now)));
+  return changeMenu('menu.edit', 'menu.import_failed', (menu, access, now) => applyImport(menu, readSent(menuImportSchema.safeParse(input), 'Check the dishes and try again.'), editContext(access, now)));
 }
 
 export async function startFromSampleAction(): Promise<MenuResult> {
-  return changeMenu('menu.sample_failed', (menu, _access, now) => {
+  return changeMenu('menu.edit', 'menu.sample_failed', (menu, _access, now) => {
     if (menu.categories.length > 0) return menu;
     return sampleMenu(now, randomUUID);
   });
 }
 
 export async function uploadPhotoAction(form: FormData): Promise<MenuResult> {
-  const checked = await gate(EVERYONE);
+  const checked = await actionGate('menu.edit');
   if (!checked.ok) return { ok: false, menu: null, message: checked.message };
   const target = itemId.safeParse(form.get('itemId'));
   const file = form.get('photo');
@@ -106,15 +123,13 @@ export async function uploadPhotoAction(form: FormData): Promise<MenuResult> {
     if (!message) logger.error('menu.photo_save_failed', error);
     return { ok: false, menu: null, message: message ?? 'We couldn’t keep that photo. Try again.' };
   }
-  const result = await changeMenu('menu.photo_failed', (menu, _access, now) => setPhoto(menu, target.data, photoId, now).menu);
+  const result = await changeMenu('menu.edit', 'menu.photo_failed', (menu, _access, now) => setPhoto(menu, target.data, photoId, now).menu);
   if (!result.ok) await deletePhotos([photoId]);
   return result;
 }
 
 export async function removePhotoAction(id: unknown): Promise<MenuResult> {
-  const target = itemId.safeParse(id);
-  if (!target.success) return { ok: false, menu: null, message: 'Choose an item.' };
-  return changeMenu('menu.photo_remove_failed', (menu, _access, now) => setPhoto(menu, target.data, null, now).menu);
+  return changeMenu('menu.edit', 'menu.photo_remove_failed', (menu, _access, now) => setPhoto(menu, readSent(itemId.safeParse(id), NO_ITEM.error), null, now).menu);
 }
 
 /** Each photo costs a model call, so one restaurant reads at most this many a day (a menu is a few photos). */
@@ -128,7 +143,7 @@ export type PhotoReadResult = { readonly ok: true; readonly items: readonly Impo
  * dishes and saves them with importMenuAction. The photo itself is kept nowhere.
  */
 export async function readMenuPhotoAction(form: FormData): Promise<PhotoReadResult> {
-  const checked = await gate(EVERYONE);
+  const checked = await actionGate('menu.edit');
   if (!checked.ok) return { ok: false, message: checked.message };
   if (!canReadMenuPhotos()) return { ok: false, message: 'Reading menus from photos isn’t switched on yet. Paste your menu instead.' };
   const file = form.get('photo');
@@ -153,7 +168,7 @@ export async function readMenuPhotoAction(form: FormData): Promise<PhotoReadResu
 
 /** The Today page's one-tap sold-out switch. */
 export async function setSoldOutAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded(EVERYONE, 'studio.sold_out_failed', async (access) => {
+  return guarded('menu.sold-out', 'studio.sold_out_failed', async (access) => {
     const target = itemId.safeParse(form.get('itemId'));
     if (!target.success) return failed('That item isn’t on the menu.');
     const soldOut = form.get('soldOut') === 'true';

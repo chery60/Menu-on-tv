@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DEVICE_KINDS } from '@/features/orders/setup-contract';
 import { TIMING_CHOICES } from '@/features/screen/loop';
+import { HOURS_PER_BEAT } from '@/features/screen/play-count';
 import { LANGUAGE_IDS, LAYOUT_IDS, THEME_IDS, upgradeThemeId } from '@/features/screen/types';
 
 /** The screens data file and owner input, validated at every boundary. */
@@ -75,11 +76,15 @@ export const pairingSchema = z.object({
 /** A number staff typed to show on the TVs (MT-40). Deleted within an hour. */
 const calledNumberSchema = z.object({ restaurantId: z.string(), number: z.number(), at: z.string() });
 
+/** A TV link that was removed or replaced, so its TV can be told so for certain. Only the hash, as for a link in use. */
+const removedLinkSchema = z.object({ tokenHash: z.string(), at: z.string() });
+
 const currentFileSchema = z.object({
   version: z.literal(2),
   screens: z.array(screenSchema),
   pairings: z.array(pairingSchema),
   called: z.array(calledNumberSchema).optional(),
+  removed: z.array(removedLinkSchema).optional(),
 });
 
 /**
@@ -111,4 +116,6 @@ export const beatInputSchema = z.object({
   version: z.string().max(64).nullable(),
   slide: z.string().max(60).nullable(),
   sentAt: z.number().finite(),
+  /** The hours it has played and we may not have (MT-31), each checked by itself. Wrong counts never cost a TV its heartbeat. */
+  counts: z.array(z.unknown()).max(HOURS_PER_BEAT).catch([]),
 });

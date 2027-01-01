@@ -1,5 +1,6 @@
 import type { ActionState } from '@/app/studio/action-state';
 import type { Bill, BillDetails, BillPayment, PayMethod, Takings } from './bill';
+import type { DoneBy } from './done-by';
 import type { BillSlip } from './print/slip';
 import type { PayRequest } from './settle';
 import type { Upi } from './upi';
@@ -27,7 +28,8 @@ export interface BillRow {
 export interface BillsPage {
   readonly day: string;
   readonly today: string;
-  readonly takings: Takings;
+  /** Only for someone who may see what a day came to (`bills.totals`). */
+  readonly takings?: Takings;
   readonly bills: readonly BillRow[];
 }
 
@@ -35,6 +37,18 @@ export interface BillPage {
   readonly bill: Bill;
   readonly payments: readonly Pick<BillPayment, 'kind' | 'method' | 'paise' | 'at'>[];
   readonly timeZone: string;
+  /** Only for someone who may see it (`bills.who`). Beside the bill, never in it: what is printed is made from the bill. */
+  readonly who?: BillWho;
+}
+
+/** Null: not recorded. */
+export interface BillWho {
+  /** One for each of `BillPage.payments`, in the same order. */
+  readonly payments: readonly (DoneBy | null)[];
+  /** Set when there is a discount. */
+  readonly discount?: DoneBy | null;
+  /** Set when someone had to say yes to it: its discount was given without internet by someone who may not, or it came from a counter that had been stopped. */
+  readonly allowed?: DoneBy | null;
 }
 
 /** Before payment: no number, and not a bill. */
@@ -55,9 +69,9 @@ export interface BillSlipState extends ActionState {
 }
 
 export interface BillingActions {
-  /** Owners and staff; a discount needs an owner, or the owner's permission. */
+  /** A discount needs `bills.discount`, or the owner's switch. */
   takePaymentAction(request: PayRequest): Promise<PaymentState>;
-  /** A bill to print, for owners and staff. Asked for on its own, so a payment never waits for it. */
+  /** A bill to print, of today for someone without `bills.past`. Asked for on its own, so a payment never waits for it. */
   billSlipAction(billId: string): Promise<BillSlipState>;
   /** Owners only. */
   saveBillDetailsAction(details: BillDetails): Promise<ActionState>;

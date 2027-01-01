@@ -58,3 +58,6 @@ export function localClock(now: Date, timeZone: string): LocalClock {
   const part = (type: Intl.DateTimeFormatPartTypes): string => found.find((entry) => entry.type === type)?.value ?? '0';
   return { today: localDate(now, timeZone), weekday: WEEKDAYS[part('weekday')] ?? 0, minute: (Number(part('hour')) % 24) * 60 + Number(part('minute')) };
 }
+
+/** Minutes past the UTC hour at which this time zone's hours start: 30 in India, 0 in most places. */
+export const hourStartMinute = (now: Date, timeZone: string): number => (60 + now.getUTCMinutes() - (localClock(now, timeZone).minute % 60)) % 60;

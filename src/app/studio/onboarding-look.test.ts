@@ -30,7 +30,8 @@ vi.mock('next/headers', () => ({
 }));
 
 const { answerSpecialNudgeAction, connectTvAction, keepLookAction, updateScreenAction } = await import('./actions');
-const { OWNERS_ONLY, SIGN_IN_AGAIN } = await import('./guard');
+const { SIGN_IN_AGAIN } = await import('./guard');
+const OWNERS_ONLY = 'Only an owner can do that. Ask the restaurant’s owner.';
 const { POST: START } = await import('../api/pairing/start/route');
 const { POST: COLLECT } = await import('../api/pairing/[code]/route');
 const { GET: BUNDLE } = await import('../api/s/[token]/bundle/route');
@@ -186,11 +187,11 @@ describe('owners only (line 8)', () => {
     return { owner, staff, restaurant };
   }
 
-  it('staff can’t keep a look or answer the nudge, before or after the owner has', async () => {
+  // The nudge is for whoever may edit the menu since MT-118: `actions.test.ts`.
+  it('staff can’t keep a look, before or after the owner has', async () => {
     const { owner, staff, restaurant } = await ownerAndStaff();
     signInAs(staff.token);
     expect(await keepLookAction(IDLE, form({ layout: 'board', theme: 'night' }))).toEqual({ status: 'error', message: OWNERS_ONLY });
-    expect(await answerSpecialNudgeAction()).toEqual({ status: 'error', message: OWNERS_ONLY });
     expect(await getAccountsRepository().restaurant(restaurant.id)).toMatchObject({ look: null, specialNudgeAnswered: false });
 
     signInAs(owner.token);

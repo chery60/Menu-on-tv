@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { textLink } from '@/components/owner/ui';
-import { requireRestaurant } from '@/features/accounts/session';
+import { requirePermission } from '@/features/accounts/session';
 import { screenProfile } from '@/features/menu/to-screen';
 import { MenuEditor } from '@/features/menu/components/menu-editor';
 import { canReadMenuPhotos } from '@/features/menu/photo-reader';
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 const DEFAULT_PREVIEW = { name: 'A Split screen', layout: 'split', theme: 'paper', language: 'en' } as const;
 
 async function MenuContent({ searchParams }: PageProps<'/studio/menu'>) {
-  const { restaurant } = await requireRestaurant('/studio/menu');
+  const { restaurant } = await requirePermission('/studio/menu', 'menu.edit');
   const { calories } = await searchParams;
   const now = new Date();
   const [menu, screens, ordering] = await Promise.all([getMenusRepository().get(restaurant.id, now), getScreensRepository().listScreens(restaurant.id), getOrderingRepository().get(restaurant.id)]);

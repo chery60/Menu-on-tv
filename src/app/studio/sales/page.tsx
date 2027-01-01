@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
-import { requireRestaurant, type RestaurantAccess } from '@/features/accounts/session';
-import { Blocks, OwnersOnly, PageTop } from '@/features/orders/components/sales/page-parts';
+import { requirePermission, type RestaurantAccess } from '@/features/accounts/session';
+import { Blocks, PageTop } from '@/features/orders/components/sales/page-parts';
 import { PeriodBar } from '@/features/orders/components/sales/period-bar';
 import { SalesView } from '@/features/orders/components/sales/sales-view';
 import { TryAgain } from '@/features/orders/components/sales/try-again';
@@ -37,8 +37,7 @@ async function Report(props: ReportProps) {
 }
 
 async function SalesContent({ searchParams }: PageProps<'/studio/sales'>) {
-  const [access, { by, on }] = await Promise.all([requireRestaurant('/studio/sales'), searchParams]);
-  if (access.role !== 'owner') return <OwnersOnly says="Only an owner can see sales." />;
+  const [access, { by, on }] = await Promise.all([requirePermission('/studio/sales', 'sales.see'), searchParams]);
   const now = new Date();
   const asked = { by, on };
   const period = readAsked(asked, now, access.restaurant.outlets[0].timeZone);

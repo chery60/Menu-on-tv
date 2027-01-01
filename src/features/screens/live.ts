@@ -9,6 +9,7 @@ import { localClock } from '@/lib/local-date';
 import { clientKey, type RateLimiter } from '@/lib/rate-limit';
 import { buildBundle, type ScreenBundle } from './bundle';
 import { getScreensRepository, type ResolvedScreen } from './repository';
+import { marked } from './tv-answer';
 
 /** Server helpers shared by the screen routes. */
 
@@ -16,12 +17,22 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export const LINK_GONE = 'This screen link no longer works. Open /pair on the TV to connect it again.';
 
+/**
+ * Marks the answer to a TV whose link isn't in use, when we know it was removed. Unmarked when this server has never had
+ * the link: it may be the one that is wrong, with another build's data or none, so a TV that is playing goes on.
+ */
+export async function sayIfRemoved(token: string, response: Response): Promise<Response> {
+  return isTokenShaped(token) && (await getScreensRepository().wasRemoved(token)) ? marked(response, 'removed') : response;
+}
+
 export function isTokenShaped(token: string): boolean {
   return TOKEN_PATTERN.test(token);
 }
 
 export interface LiveScreen extends ResolvedScreen {
   readonly bundle: ScreenBundle;
+  /** The outlet's, which its hours and days go by. */
+  readonly timeZone: string;
 }
 
 /**
@@ -37,7 +48,7 @@ export async function loadLiveScreen(token: string, now = new Date()): Promise<L
   const [menu, promos] = await Promise.all([getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id)]);
   const timeZone = restaurant.outlets[0].timeZone;
   const playing = screenRestaurant(restaurant, menu, localClock(now, timeZone), { promos, timeZone });
-  return { ...resolved, bundle: buildBundle(resolved.screen, playing, await buildQrCodes(playing), now.getTime()) };
+  return { ...resolved, timeZone, bundle: buildBundle(resolved.screen, playing, await buildQrCodes(playing), now.getTime()) };
 }
 
 export interface LinkGate {

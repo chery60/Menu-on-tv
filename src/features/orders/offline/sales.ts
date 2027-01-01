@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { slipRefSchema } from '../bill';
-import { offlinePaymentSchema, offlineSaleSchema, saleRefusalSchema, type OfflineOrder, type OfflinePayment, type OfflineSale } from '../offline-contract';
-import { counterNow, readSnapshot } from './snapshot';
+import { offlinePaymentSchema, offlineSaleSchema, offlineSendSchema, saleRefusalSchema, type OfflineOrder, type OfflinePayment, type OfflineSale } from '../offline-contract';
+import { canSortOut, counterNow, maySortOut, readSnapshot, soldBy, visitHere } from './snapshot';
 import { alone, announce, keysFrom, parsed, read, remembering, remove, StorageError, write } from './storage';
 
 /** The sales this device made without internet, each under its own key until it is sent or an owner sorts it out (MT-115). */
@@ -16,7 +16,13 @@ export const SEND_SOON = 'menuontv-counter-send';
 const stateSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('waiting') }),
   /** We refused it: staff see why, and nothing sends it again by itself. */
-  z.object({ kind: z.literal('look'), message: z.string(), refusal: saleRefusalSchema.nullable() }),
+  z.object({
+    kind: z.literal('look'),
+    message: z.string(),
+    refusal: saleRefusalSchema.nullable(),
+    /** An owner stopped the counter it was made at (MT-118). Beside the refusal, which is null then: an older version can't read a sale with a refusal it doesn't know. */
+    isStopped: z.boolean().optional().catch(undefined),
+  }),
   /** We have it. It stays until the unpaid orders here are newer than it, and until staff have seen `untold`. */
   z.object({
     kind: z.literal('sent'),
@@ -28,6 +34,9 @@ const stateSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
+/** Sent beside a sale made at a shared counter (MT-118): see `offlineSendSchema`. */
+const beside = offlineSendSchema.shape;
+
 const keptSchema = z.object({
   restaurantId: z.string(),
   sale: offlineSaleSchema,
@@ -35,8 +44,12 @@ const keptSchema = z.object({
   tried: z.boolean(),
   /** Who was signed in when it was taken. Not set for one kept before we noted it. */
   takenBy: z.enum(['owner', 'staff']).optional(),
-  /** An owner tapped "Try again" on the discount staff gave. */
-  isAllowed: z.boolean().optional(),
+  /** The user ids of who made it, and who cancelled it here (MT-118). They are sent beside the sale, and stay with it whoever is signed in by then. */
+  madeById: z.string().optional().catch(undefined),
+  cancelledById: z.string().optional().catch(undefined),
+  pickedAfter: beside.pickedAfter,
+  isCancelPicked: beside.isCancelPicked,
+  counterId: beside.counterId,
   /** Our id for the order or the bill, once we have it. */
   serverId: z.string().optional(),
   /** For an order: its secret's hash, which the snapshot's unpaid orders carry too. That is how one we have already is told from a new one. */
@@ -49,6 +62,9 @@ export type KeptSale = z.infer<typeof keptSchema> & { readonly id: string };
 export const noteSchema = z.object({
   restaurantId: z.string(),
   takenBy: z.enum(['owner', 'staff']),
+  madeById: z.string().optional().catch(undefined),
+  pickedAfter: beside.pickedAfter,
+  counterId: beside.counterId,
   sale: offlinePaymentSchema.omit({ ref: true }),
   /** We said it is recorded, at this time by our clock. It stays until the unpaid orders here are newer, as a sent sale does. */
   recordedAt: z.string().optional(),
@@ -179,12 +195,11 @@ export function saleFromNote(id: string): KeptSale | null {
   if (!noted || noted.recordedAt || read(keyOf(id)) !== null) return null;
   const known = fromNote(id);
   if (known) return known.state.kind === 'waiting' ? known : null;
-  const { restaurantId, takenBy, sale } = noted;
-  return { id, restaurantId, takenBy, tried: true, sale: { ...sale, ref: looseRef() }, state: { kind: 'waiting' } };
+  return { id, ...noted, tried: true, sale: { ...noted.sale, ref: looseRef() }, state: { kind: 'waiting' } };
 }
 
-const put = (id: string, { restaurantId, sale, tried, takenBy, isAllowed, serverId, secretHash, state }: Omit<KeptSale, 'id'>): KeptSale => {
-  const kept = { restaurantId, sale, tried, takenBy, isAllowed, serverId, secretHash, state };
+const put = (id: string, { restaurantId, sale, tried, takenBy, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, serverId, secretHash, state }: Omit<KeptSale, 'id'>): KeptSale => {
+  const kept = { restaurantId, sale, tried, takenBy, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, serverId, secretHash, state };
   write(keyOf(id), JSON.stringify(kept));
   return { id, ...kept };
 };
@@ -225,7 +240,7 @@ const notSaved = (draft: SaleDraft, message: string): Saved => ({ ok: false, mes
 export async function saveSale(draft: SaleDraft, { tried = false }: { readonly tried?: boolean } = {}): Promise<Saved> {
   const snapshot = readSnapshot();
   if (!snapshot) return notSaved(draft, 'This device hasn’t got the menu. Open Orders once with internet.');
-  const saved = await keepSale(draft, { restaurantId: snapshot.restaurantId, takenBy: snapshot.isOwner ? 'owner' : 'staff', tried });
+  const saved = await keepSale(draft, { ...soldBy(snapshot), tried });
   if (saved.ok) {
     askToPersist();
     sendSoon();
@@ -234,7 +249,7 @@ export async function saveSale(draft: SaleDraft, { tried = false }: { readonly t
 }
 
 /** Keeps a sale for whoever took it, which may not be who is signed in here now. */
-export async function keepSale(draft: SaleDraft, { restaurantId, takenBy, tried }: Pick<KeptSale, 'restaurantId' | 'takenBy' | 'tried'>): Promise<Saved> {
+export async function keepSale(draft: SaleDraft, { restaurantId, takenBy, madeById, pickedAfter, counterId, tried }: Pick<KeptSale, 'restaurantId' | 'takenBy' | 'madeById' | 'pickedAfter' | 'counterId' | 'tried'>): Promise<Saved> {
   const failed = (message: string): Saved => notSaved(draft, message);
   if (!offlineSaleSchema.safeParse({ ...draft, ref: 'AAA-1' }).success) return failed('Something in it doesn’t add up. Check it and try again.');
   const secretHash = draft.kind === 'order' ? await hashOf(draft.secret) : undefined;
@@ -247,7 +262,7 @@ export async function keepSale(draft: SaleDraft, { restaurantId, takenBy, tried 
         return { ok: true, sale: tried && !before.tried ? put(id, { ...before, tried }) : before };
       }
       const sale: OfflineSale = offlineSaleSchema.parse({ ...draft, ref: nextRef() });
-      return { ok: true, sale: put(id, { restaurantId, sale, tried, takenBy, secretHash, state: { kind: 'waiting' } }) };
+      return { ok: true, sale: put(id, { restaurantId, sale, tried, takenBy, madeById, pickedAfter, counterId, secretHash, state: { kind: 'waiting' } }) };
     });
   } catch (error) {
     return failed(error instanceof StorageError ? error.message : 'Try again.');
@@ -284,15 +299,34 @@ export async function markTold(id: string): Promise<boolean> {
 
 /** Only an order we never tried to send, and that no payment here is for. It still goes to us, as cancelled. False: it can't be cancelled here. */
 export async function cancelSale(id: string): Promise<boolean> {
-  const changed = await changeSale(id, (kept) => (kept.sale.kind !== 'order' || kept.tried || kept.state.kind !== 'waiting' || isPaidHere(id, readSales().all) ? null : { ...kept, sale: { ...kept.sale, cancelled: true } }));
+  const by = readSnapshot();
+  const changed = await changeSale(id, (kept) => (kept.sale.kind !== 'order' || kept.tried || kept.state.kind !== 'waiting' || isPaidHere(id, readSales().all) ? null : { ...kept, cancelledById: by?.personId, isCancelPicked: by?.pickedAfter && true, sale: { ...kept.sale, cancelled: true } }));
   if (changed) sendSoon();
   return changed !== null;
 }
 
-/** Sends one that needs a look again. When it was for a discount staff gave, an owner who does this allows it, for this once. */
+/**
+ * Who allowed a sale with "Try again", and the visit they did it in (MT-118). Only in this page's memory: whoever is at the
+ * device could have written what is kept there. Gone after a reload or once they go out, and another tab doesn't know it:
+ * the sale is refused again then, and asks again.
+ */
+const allowed = new Map<string, { readonly visit: string; readonly content: string; readonly personId: string | undefined }>();
+
+/** Null when nobody who is here now allowed it, as it is. */
+export function allowedHere({ id, sale }: Pick<KeptSale, 'id' | 'sale'>): { readonly personId: string | undefined } | null {
+  const yes = allowed.get(id);
+  return yes?.visit === visitHere() && yes.content === contentOf(sale) ? yes : null;
+}
+
+/** Sends one that needs a look again. When it was for a discount, or came from a counter that was stopped, someone who may allow it does so with this, for this once. */
 export async function trySaleAgain(id: string): Promise<void> {
-  const isAllowed = (kept: KeptSale): boolean => kept.state.kind === 'look' && kept.state.refusal?.kind === 'discount' && readSnapshot()?.isOwner === true;
-  const again = (kept: KeptSale): KeptSale | null => (kept.state.kind === 'look' ? { ...kept, isAllowed: isAllowed(kept), state: { kind: 'waiting' } } : null);
+  const again = (kept: KeptSale): KeptSale | null => {
+    if (kept.state.kind !== 'look') return null;
+    const isAllowed = (kept.state.refusal?.kind === 'discount' || kept.state.isStopped === true) && canSortOut();
+    if (isAllowed) allowed.set(id, { visit: visitHere(), content: contentOf(kept.sale), personId: readSnapshot()?.personId });
+    else allowed.delete(id);
+    return { ...kept, state: { kind: 'waiting' } };
+  };
   const noted = fromNote(id);
   const next = noted ? again(noted) : await changeSale(id, again);
   if (!next) return;
@@ -300,16 +334,25 @@ export async function trySaleAgain(id: string): Promise<void> {
   sendSoon();
 }
 
-/** The only way a sale leaves without being recorded: an owner says it is sorted out. Ask twice first. False: not an owner, or it doesn't need a look. */
-export const sortOutSale = (id: string): Promise<boolean> =>
-  alone(() => {
+/**
+ * The only way a sale leaves without being recorded: an owner or a manager says it is sorted out. Ask twice first. The
+ * server has to say they may, so it takes internet. False: it didn't, or the sale doesn't need a look.
+ */
+export async function sortOutSale(id: string): Promise<boolean> {
+  const needsIt = (): boolean => {
     const { needsLook, unreadable } = readSales();
-    if (!readSnapshot()?.isOwner || ![...needsLook, ...unreadable].some((entry) => entry.id === id)) return false;
+    return canSortOut() && [...needsLook, ...unreadable].some((entry) => entry.id === id);
+  };
+  if (!needsIt() || !(await maySortOut())) return false;
+  return alone(() => {
+    // Another tab may have tried it again meanwhile.
+    if (!needsIt()) return false;
     // One that only ever was a note, and that there was no room to copy.
-    if (fromNote(id) || unreadable.some((entry) => entry.id === id)) remove(NOTE_PREFIX + id);
+    if (fromNote(id) || readSales().unreadable.some((entry) => entry.id === id)) remove(NOTE_PREFIX + id);
     remove(keyOf(id));
     return true;
   });
+}
 
 /** The staff have read which orders to check. */
 export const seenUntold = (id: string): Promise<KeptSale | null> => changeSale(id, (kept) => (kept.state.kind === 'sent' ? { ...kept, state: { ...kept.state, untold: [] } } : null));

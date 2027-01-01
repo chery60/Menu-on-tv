@@ -76,6 +76,28 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **One question a screen** (`/studio/stock/add`): the question is the headline, common answers are 56px cells two across, and each answer is saved when it is given. Dishes with the ingredient in their name come first. The bar at the foot asks "How much in one?" for every ticked dish at once and checks it in words ("1.2 kg makes about 12."), and recipes start on the small unit, g or ml. More than 5 kg or 5 litres in one dish asks "Did you mean 120 ml in one?" and Save waits for the answer; the big amount can stay, for a catering tray.
 - **The low stock card** (`low-stock-card.tsx`) is on Today only while something is at its mark. Its button is outlined, because New order is Today's chilli button, and after a tap the same place says what happened, with Undo.
 
+## People and the shared counter (MT-118)
+
+- **Name tags by the till** (`src/features/accounts/components/who-here.tsx`): "Who's here?" is night, so a glance across the counter says nobody is in. Names are paper tags in the order people were added, always, because a hand learns the place. The pad has its own keys, 68px high, and the fourth digit sends. It fits a 360 by 640 phone and a 1024 by 600 tablet without scrolling.
+- **Switch takes Sign out's place** in the top bar on a counter, the person's name over it, and stays in the "No internet." row. The page stays under the lock, so a half-taken order is still there.
+- **A job is a sentence, never a grid:** "Takes orders and payments. Can't give money back or change prices." Tabs someone can't use aren't there; four share the phone's bar equally (`owner-tabs.tsx`).
+- **Count first, then the difference** (`src/features/shifts/components`): "₹50 short." is ink, the same as "It matches.", with the sum laid out like a bill. The page for counting has no way to be told what should be there. A kind word is for ₹100 or less. A shift nobody counted is "Not counted" on night in the list, with what should have been there beside what the next one started with: two facts, never "short".
+- **One page for the drawer** (`drawer-desk.tsx`): start, cash in and out, count and end take turns in one place that stays, so "someone else counted it" isn't lost when the page is read again.
+- **Who did it is quiet** (`who-did-it.tsx`): under or beside the bill in small ink, never in the rows a printer or a guest gets.
+- **What the keyboard reaches is never under a bar.** Every owner page has `data-owner`, and the page scrolls clear of the top bar and the tabs (`globals.css`).
+- **The way out is on the device** (`/sign-in?counter=stop`): a small link under the names, for an owner with their number and a code. Orders setup lists the counters in use and stops a lost one. They have no names; the two times tell them apart.
+- **A page someone can't open says who can** (`cant-open.tsx`, `/studio/closed`), in one sentence with one way on. Tabs they can't use aren't there, and nothing leads to them.
+
+## What TVs played (MT-31)
+
+`/studio/tvs/plays`, owners only: a page of a register, not a dashboard. No charts, no colour, no arrows up or down.
+
+- **Words:** a play is one slide shown to its end. Copy says "played" and never viewed, seen or reached, because the TV can't know who looked (`src/features/plays/components/words.ts`, checked by a test).
+- **Computer:** a table with a column for each day, today last, and a bold total. **Phone:** a block for each row with its week in seven small cells, four to a line when a day passes a lakh. Nothing scrolls sideways.
+- **Zeros** are a dim "0", and the foot of the page says what a zero means. A removed promo or dish stays, dimmed, so the total still adds up.
+- **A row** is one target, edge to edge. It opens a sheet with each TV's total and its hours in the order of the day. The hour with the most plays is filled with ink and named in words; when hours tie, none is.
+- **Empty** says why: nothing has played yet, or nothing in these 7 days, when the file still has the month.
+
 ## The first screen (MT-34)
 
 - **One step open at a time** (`src/features/onboarding`, on Today): a numbered ink square, one chilli action, and the steps to come named in dim ink. A done step folds to a leaf check, its result ("10 dishes") and "Change". When a step is done, focus and the page move to the next one's heading.
@@ -107,6 +129,7 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **Ready turns the page on.** The page fills with leaf from one bright line, like a TV switching on, and the browser's bar follows. Leaf means done everywhere, so chilli stays for the one action. If the kitchen undoes Ready, the page goes back to paper and says "Nearly there."
 - **Find it fast.** A menu of 12 dishes or more has a "Find a dish" box, and one with both kinds has "Veg only", which turns leaf when it's on. The kiosk has "Veg only" and no box, since typing there is slow. Neither is remembered.
 - **One chilli action a screen.** "Add" is outlined. While there is something to pay by UPI, that is the chilli one and "Turn on sound" is outlined. Bestseller is outlined with a small chilli square here, not filled as on the TV, so it never competes with "See your order".
+- **A happy hour is in the list, not only in the basket** (MT-111, `list-prices.ts`). The new price stands where the price always is, the menu price follows struck through, and "until 6 pm" sits in the outlined tag the TV uses. The counter says the same in plain text, because its tiles are small. A combo is one quiet line on each of its dishes: "₹59 with Samosa". When it ends and a basket costs more, the sheet says so and the button names the new total.
 - **Say where to pay.** An unpaid order says it under its total: "Pay at the counter." for takeaway, "Pay the staff when you’re ready." at a table. Where the owner takes UPI, it says "Pay here" first, and the slip ends with "Pay ₹340 by UPI", then the UPI ID and the amount, each with Copy at the same size: on some phones the button does nothing. "See how to pay" by the headline leads down to it. Tapping it changes nothing on the page; only the staff mark an order paid. The kiosk's last screen names the amount. With Pay first, the headline says it instead.
 - **How long it takes is said once, large** (MT-40). "About 8 minutes." stands under the order's state, bigger than the line beside it, and counts down by our clock. Past it: "Taking a little longer than usual." Not known: "We can't say how long yet." Never in red, and never while the order waits for payment or is ready.
 - **Trouble sits where it happened.** A sold-out dish is struck through in the slip with Remove beside it; a new total is on the button ("Place order for ₹85"); a pause takes the place of the bar at the foot.
@@ -134,3 +157,5 @@ Rules and reasons are in [docs/screen-design.md](docs/screen-design.md). The imp
 ## Tracker
 
 Ported from the Fundraise tracker: Notion-like notebook paper with light and dark modes (`--tk-*` tokens). It uses Mukta for headings instead of the site's display face.
+
+- **The Funnel** (`/tracker/funnel`, MT-36) answers in words first, then lists who to call, then shows its numbers. Bars are `--tk-primary`, one hue, always with the number written beside them; a target is a dashed ink mark.

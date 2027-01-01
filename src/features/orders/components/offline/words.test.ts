@@ -16,8 +16,8 @@ const salesOf = (all: readonly KeptSale[], more: Partial<Sales> = {}): Sales => 
 const arrived = { id: 'x', kind: 'order', ref: 'KTP-1', number: 47 } as const;
 
 describe('the one line on every owner page', () => {
-  const facts = (more: Partial<BannerFacts>): BannerFacts => ({ online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: false, unkept: [] }, sales: salesOf([]), hasMenu: true, arrivedSeen: false, ...more });
-  const sending = { isSending: true, total: 3, arrived: [arrived], isSignedOut: false, unkept: [] };
+  const facts = (more: Partial<BannerFacts>): BannerFacts => ({ online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: false, isNotAllowed: false, notAllowed: [], unkept: [] }, sales: salesOf([]), hasMenu: true, arrivedSeen: false, ...more });
+  const sending = { isSending: true, total: 3, arrived: [arrived], isSignedOut: false, isNotAllowed: false, notAllowed: [], unkept: [] };
   const untold = kept(order('b'), { state: { kind: 'sent', number: 47, untold: [47], sentAt: '' } });
 
   it('puts what stops the counter first, and says nothing when there is nothing', () => {
@@ -38,6 +38,13 @@ describe('the one line on every owner page', () => {
     expect(bannerOf(facts({ sales: salesOf([], { elsewhere: 2 }) }))).toMatchObject({ kind: 'elsewhere', text: expect.stringContaining('2 sales on this device are another restaurant’s') });
     // Just signed in: they may well be this one's.
     expect(bannerOf(facts({ hasMenu: false, sales: salesOf([], { elsewhere: 2 }) }))).toBeNull();
+  });
+
+  it('says "Tap your name" at a shared counter, and who a sale waits for when this person doesn’t sell', () => {
+    expect(bannerOf(facts({ isCounter: true, sending: { ...sending, isSignedOut: true }, sales: salesOf([chai]) }))).toEqual({ kind: 'sign-in', text: 'Tap your name to send 1 sale.' });
+    const says = { kind: 'waiting', text: '1 sale waits until someone who takes orders and payments is here.' };
+    expect(bannerOf(facts({ sending: { ...sending, isSending: false, isNotAllowed: true }, sales: salesOf([chai]) }))).toEqual(says);
+    expect(bannerOf(facts({ sending: { ...sending, isSending: false, notAllowed: ['payment'] }, sales: salesOf([chai, paid]) }))).toEqual(says);
   });
 
   it('doesn’t say sales are stuck before it knows whether there is internet', () => {
@@ -91,8 +98,16 @@ describe('what a refused sale says', () => {
   it('doesn’t call an owner’s own discount staff’s, whoever is signed in', () => {
     const sale = { ...paid.sale, discount: { kind: 'percent' as const, value: 10, reason: 'Regular guest' } } as KeptSale['sale'];
     const kept = { ...look(paid, '…', { kind: 'discount' }), sale, takenBy: 'owner' as const };
-    expect(lookOf(kept, '1:20 pm')).toMatchObject({ title: 'An owner gave 10% off.', next: 'An owner has to sign in here to send it. Then try again.', step: { label: 'Try again', href: null } });
-    expect(lookOf(kept, '1:20 pm', true)).toMatchObject({ title: 'An owner gave 10% off.', next: 'It can’t be sent while staff are signed in. You’re an owner, so try again now.', step: { label: 'Try again', href: null } });
+    expect(lookOf(kept, '1:20 pm')).toMatchObject({ title: 'An owner gave 10% off.', next: 'An owner or a manager has to be here to send it. Then try again.', step: { label: 'Try again', href: null } });
+    expect(lookOf(kept, '1:20 pm', true)).toMatchObject({ title: 'An owner gave 10% off.', next: 'Whoever was here when it was sent can’t give a discount. You can, so try again now.', step: { label: 'Try again', href: null } });
+  });
+
+  it('asks an owner or a manager about a sale from a counter that was stopped, and says what came off', () => {
+    const sale = { ...paid.sale, discount: { kind: 'percent' as const, value: 10, reason: 'Regular guest' } } as KeptSale['sale'];
+    const kept = { ...paid, sale, state: { kind: 'look' as const, message: '…', refusal: null, isStopped: true as const } };
+    expect(lookOf(kept, '1:20 pm')).toMatchObject({ title: 'It was made on a counter that an owner has stopped.', step: null });
+    expect(lookOf(kept, '1:20 pm', true)?.took).toMatch(/10% came off\.$/);
+    expect(lookOf(kept, '1:20 pm', true)?.step).toEqual({ label: 'Allow this payment', href: null });
   });
 
   it('shows what an order has that we have with other dishes, and never offers to try it again', () => {
@@ -191,7 +206,7 @@ describe('a payment without an answer that this device can’t keep', () => {
   });
 
   it('is among the sales someone has to sign in for', () => {
-    const facts: BannerFacts = { online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: true, unkept: ['p2'] }, sales: salesOf([], { paying: [entry] }), hasMenu: true, arrivedSeen: false };
+    const facts: BannerFacts = { online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: true, isNotAllowed: false, notAllowed: [], unkept: ['p2'] }, sales: salesOf([], { paying: [entry] }), hasMenu: true, arrivedSeen: false };
     expect(bannerOf(facts)).toEqual({ kind: 'sign-in', text: 'Sign in to send 1 sale.' });
     expect(bannerOf({ ...facts, sending: { ...facts.sending, isSignedOut: false } })).toEqual({ kind: 'look', text: '1 sale needs a look.' });
   });

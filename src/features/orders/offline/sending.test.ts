@@ -19,6 +19,7 @@ let posts: OfflineSend[];
 let reply: (send: OfflineSend) => Reply | Promise<Reply>;
 let menu: () => Reply;
 let hasLine: boolean;
+let maySortOut: Reply;
 
 const respond = (answer: Reply): Response => {
   if (answer === 'lost') throw new TypeError('Failed to fetch');
@@ -37,12 +38,14 @@ beforeEach(async () => {
   keepSnapshot();
   posts = [];
   hasLine = true;
+  maySortOut = { status: 200, body: { success: true, data: null } };
   menu = () => ({ status: 304, headers: { 'x-server-time': new Date().toISOString() } });
   let number = 46;
   reply = ({ sale }) => (sale.kind === 'order' ? sentOrder((number += 1)) : sentBill(1));
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (!hasLine) throw new TypeError('Failed to fetch');
     if (url === '/order-sw.js') return new Response('');
+    if (init.method === 'DELETE') return respond(maySortOut);
     if (init.method !== 'POST') return respond(menu());
     const send = JSON.parse(String(init.body)) as OfflineSend;
     posts.push(send);
@@ -170,6 +173,85 @@ describe('sending', () => {
     await tab.catchUp();
     expect(waiting()).toEqual([]);
     expect(tab.readSending().isSignedOut).toBe(false);
+  });
+
+  it('keeps everything while the person signed in may not sell, says so, and never as signed out', async () => {
+    keepSnapshot({ unpaid: [listed('z')] });
+    await keep(order('a'), payment('k', [{ orderId: 'o47' }]));
+    menu = () => refused(403, 'You can’t do that.');
+    await tab.catchUp();
+    expect(posts).toEqual([]);
+    expect(waiting()).toHaveLength(2);
+    expect(tab.readSending()).toMatchObject({ isNotAllowed: true, isSignedOut: false });
+    // Nothing the server listed goes, but this person has none of the last one's rights: a sale can't be sorted out by them.
+    expect(tab.readSnapshot()).toMatchObject({ unpaid: [{ orderId: 'o47' }], isOwner: false, canDiscount: false });
+    expect(tab.nextIn(20_000)).toBe(20_000);
+    menu = () => whole([listed('z')]);
+    await tab.catchUp();
+    expect(posts).toHaveLength(2);
+    expect(tab.readSending().isNotAllowed).toBe(false);
+    expect(tab.readSnapshot()).toMatchObject({ isOwner: true });
+  });
+
+  const notAllowed: Reply = { status: 403, body: { success: false, error: 'You can’t do that.', code: 'not-allowed' } };
+
+  it('goes on with cash when the person may not send an order, and the other way round', async () => {
+    for (const kind of ['order', 'payment'] as const) {
+      keepSnapshot({ unpaid: [listed('z')], personId: 'asha' });
+      await keep(order('a'), order('b'), payment('k', [{ orderId: 'o47' }]), payment('l', [{ orderId: 'o48' }]));
+      reply = ({ sale }) => (sale.kind === kind ? notAllowed : sale.kind === 'order' ? sentOrder(48) : sentBill(1));
+      await tab.catchUp();
+      // One of the kind asks for all of it, then the rest goes. What this person may do is for the menu's answer to say.
+      expect(posts.filter(({ sale }) => sale.kind === kind)).toHaveLength(1);
+      expect(posts.filter(({ sale }) => sale.kind !== kind)).toHaveLength(2);
+      expect(tab.readSales().waiting.map(({ sale }) => sale.kind)).toEqual([kind, kind]);
+      expect(tab.readSales().needsLook).toEqual([]);
+      expect(tab.readSending()).toMatchObject({ notAllowed: [kind], isNotAllowed: false, isSignedOut: false });
+      expect(tab.readSnapshot()).toMatchObject({ unpaid: [{ orderId: 'o47' }], isOwner: true });
+      // Not each second: with the menu, like anything else.
+      expect(tab.nextIn(20_000)).toBe(20_000);
+      reply = ({ sale }) => (sale.kind === 'order' ? sentOrder(48) : sentBill(1));
+      await tab.catchUp();
+      expect(waiting()).toEqual([]);
+      expect(tab.readSending().notAllowed).toEqual([]);
+      posts = [];
+    }
+  });
+
+  it('sends cash past a discount this person may not give', async () => {
+    await keep(payment('k', [{ orderId: 'o12' }], { discount: { kind: 'percent', value: 10, reason: 'Friend' }, payments: [{ method: 'cash', paise: 10_800 }] }), payment('l', [{ orderId: 'o13' }]));
+    reply = ({ sale }) => (sale.kind === 'payment' && sale.discount ? refused(409, 'Only an owner or a manager can give a discount here.', { kind: 'discount' }) : sentBill(1));
+    await tab.catchUp();
+    expect(posts).toHaveLength(2);
+    expect(tab.readSales()).toMatchObject({ waiting: [], needsLook: [{ id: 'k' }] });
+  });
+
+  it('keeps an order that needs a look until the server says this person may put it away', async () => {
+    await keep(order('a'));
+    reply = () => refused(422, 'No.');
+    await tab.catchUp();
+    for (const answer of [notAllowed, refused(401, 'Sign in.'), { status: 500 }, { status: 304 }, { status: 200 }, { status: 200, body: '<html>Sign in to the Wi-Fi</html>' }, { status: 200, body: { success: false } }, 'lost'] as const) {
+      maySortOut = answer;
+      expect(await tab.sortOutSale(secret('a'))).toBe(false);
+      expect(tab.readSales().needsLook).toHaveLength(1);
+    }
+    maySortOut = { status: 200, body: { success: true, data: null } };
+    expect(await tab.sortOutSale(secret('a'))).toBe(true);
+    expect(tab.readSales().all).toEqual([]);
+  });
+
+  it('doesn’t put away a sale another tab tried again while the server was asked', async () => {
+    await keep(order('a'));
+    reply = () => refused(422, 'No.');
+    await tab.catchUp();
+    const other = await newTab();
+    const plain = fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'DELETE') await other.trySaleAgain(secret('a'));
+      return plain(url, init);
+    });
+    expect(await tab.sortOutSale(secret('a'))).toBe(false);
+    expect(waiting()).toEqual([secret('a')]);
   });
 
   it('keeps a sale of another restaurant, and never sends it from here', async () => {
@@ -342,6 +424,55 @@ describe('sending', () => {
   });
 });
 
+describe('who made it (MT-118)', () => {
+  const beside = (): unknown => posts.map(({ madeById, cancelledById }) => [madeById, cancelledById]);
+
+  it('goes beside each sale, also when someone else is signed in by the time it is sent', async () => {
+    keepSnapshot({ personId: 'asha', isOwner: false });
+    await keep(order('a'), order('b'), payment('k', [{ secret: secret('a') }]));
+    keepSnapshot({ personId: 'ravi' });
+    expect(await tab.cancelSale(secret('b'))).toBe(true);
+    await keep(order('c'));
+    reply = ({ sale }) => (sale.kind === 'order' ? sentOrder(47) : sentBill(1));
+    await tab.catchUp();
+    expect(beside()).toEqual([['asha', undefined], ['asha', 'ravi'], ['ravi', undefined], ['asha', undefined]]);
+  });
+
+  it('stays with a payment that was on its way when its page closed, and goes with it when it is kept', async () => {
+    keepSnapshot({ personId: 'asha' });
+    void tab.whileNoted(payment('k', [{ orderId: 'o1' }]), () => new Promise(() => undefined), () => true);
+    await vi.waitFor(() => expect(localStorage.getItem('menuontv.paying.k')).toContain('asha'));
+    keepSnapshot({ personId: 'ravi' });
+    expect(tab.saleFromNote('k')).toMatchObject({ madeById: 'asha' });
+    // The page is gone, and its lock with it.
+    fakeLocks();
+    await tab.keepLostPayments();
+    expect(tab.readSales().waiting).toMatchObject([{ id: 'k', madeById: 'asha' }]);
+  });
+
+  it.each([
+    ['nobody is signed in', 401],
+    ['whoever is signed in may not sell', 403],
+  ])('is nobody once %s, so the next sale isn’t put under the last person', async (_who, status) => {
+    keepSnapshot({ personId: 'asha' });
+    menu = () => refused(status, 'No.');
+    await tab.catchUp();
+    expect(tab.readSnapshot()?.personId).toBeUndefined();
+    await keep(order('a'));
+    expect(tab.readSales().waiting.map(({ madeById }) => madeById)).toEqual([undefined]);
+  });
+
+  it('is left out of a sale kept before we noted it, and one that can’t be read costs nobody the sale', async () => {
+    await keep(order('a'));
+    const [kept] = tab.readSales().waiting;
+    localStorage.setItem(`menuontv.sale.${secret('a')}`, JSON.stringify({ ...kept, madeById: { name: 'Asha' } }));
+    reply = () => sentOrder(47);
+    await tab.catchUp();
+    expect(beside()).toEqual([[undefined, undefined]]);
+    expect(waiting()).toEqual([]);
+  });
+});
+
 describe('a discount', () => {
   const discounted = payment('k', [{ orderId: 'o1' }], { discount: { kind: 'percent', value: 10, reason: 'Friend' }, payments: [{ method: 'cash', paise: 10_800 }] });
   const asStaff = (): unknown => posts.map(({ discountByStaff }) => discountByStaff === true);
@@ -363,6 +494,81 @@ describe('a discount', () => {
     await tab.catchUp();
     expect(asStaff()).toEqual([true, true, false]);
     expect(waiting()).toEqual([]);
+  });
+
+  it('is allowed by someone who isn’t an owner, under their name, and by nobody once it is refused again', async () => {
+    keepSnapshot({ isOwner: false, canSortOut: false, personId: 'asha' });
+    await keep(discounted);
+    reply = () => refused(409, 'No.', { kind: 'discount' });
+    await tab.catchUp();
+    keepSnapshot({ isOwner: false, canSortOut: true, personId: 'ravi' });
+    await tab.trySaleAgain('k');
+    await tab.catchUp();
+    keepSnapshot({ isOwner: false, canSortOut: false, personId: 'meena' });
+    await tab.trySaleAgain('k');
+    await tab.catchUp();
+    expect(posts.map(({ madeById, allowedById, discountByStaff }) => [madeById, allowedById, discountByStaff])).toEqual([['asha', undefined, true], ['asha', 'ravi', false], ['asha', undefined, true]]);
+  });
+
+  it('isn’t allowed by trying a sale again that was refused for something else', async () => {
+    await keep(discounted);
+    keepSnapshot({ personId: 'ravi' });
+    reply = () => refused(409, 'Order 12 is already paid, bill 31.', { kind: 'paid', orderNumber: 12, billId: 'b31', billNumber: 31 });
+    await tab.catchUp();
+    await tab.trySaleAgain('k');
+    await tab.catchUp();
+    expect(posts.map(({ allowedById }) => allowedById)).toEqual([undefined, undefined]);
+  });
+
+  /** Refused once, so it needs a look. */
+  const refusedOnce = async (): Promise<void> => {
+    keepSnapshot({ isOwner: false, canSortOut: false, personId: 'asha' });
+    await keep(discounted);
+    reply = () => refused(409, 'No.', { kind: 'discount' });
+    await tab.catchUp();
+    posts = [];
+  };
+  const yes = (): unknown => posts.map(({ allowedById, discountByStaff }) => [allowedById, discountByStaff]);
+
+  it('can’t bring its own yes: one written into storage is none', async () => {
+    await refusedOnce();
+    const key = 'menuontv.sale.k';
+    const planted = { ...(JSON.parse(localStorage.getItem(key) ?? '') as object), state: { kind: 'waiting' }, isAllowed: true, allowedById: 'ravi' };
+    localStorage.setItem(key, JSON.stringify(planted));
+    keepSnapshot({ isOwner: false, canSortOut: true, personId: 'ravi' });
+    await tab.catchUp();
+    expect(yes()).toEqual([[undefined, true]]);
+    expect(tab.readSales().needsLook).toHaveLength(1);
+  });
+
+  it('counts a yes only for the sale as it was on screen', async () => {
+    await refusedOnce();
+    keepSnapshot({ isOwner: false, canSortOut: true, personId: 'ravi' });
+    await tab.trySaleAgain('k');
+    const key = 'menuontv.sale.k';
+    const kept = JSON.parse(localStorage.getItem(key) ?? '') as { sale: object };
+    localStorage.setItem(key, JSON.stringify({ ...kept, sale: { ...kept.sale, discount: { kind: 'percent', value: 100, reason: 'Friend' }, payments: [] } }));
+    await tab.catchUp();
+    expect(yes()).toEqual([[undefined, true]]);
+  });
+
+  it('keeps a yes on this page only, so a reload asks again', async () => {
+    await refusedOnce();
+    keepSnapshot({ isOwner: false, canSortOut: true, personId: 'ravi' });
+    await tab.trySaleAgain('k');
+    expect(localStorage.getItem('menuontv.sale.k')).not.toMatch(/ravi|llowed/);
+    await (await newTab()).catchUp();
+    expect(yes()).toEqual([[undefined, true]]);
+  });
+
+  it('ends a yes when whoever gave it goes out, also when they come back', async () => {
+    await refusedOnce();
+    keepSnapshot({ isOwner: false, canSortOut: true, personId: 'ravi' });
+    await tab.trySaleAgain('k');
+    tab.forgetPerson();
+    keepSnapshot({ isOwner: false, canSortOut: true, personId: 'ravi' });
+    await tab.catchUp();
+    expect(yes()).toEqual([[undefined, true]]);
   });
 
   it('an owner allowed, but that wasn’t taken then, has to be allowed again', async () => {
@@ -412,6 +618,32 @@ describe('signing out', () => {
     reply = () => sentOrder(48);
     await tab.catchUp();
     expect(tab.readSnapshot()).toMatchObject({ unpaid: [{ orderId: 'o47' }], isOwner: true });
+  });
+
+  it.each([
+    ['a session that ended', async () => { menu = () => refused(401, 'Sign in.'); await tab.catchUp(); }],
+    ['a session that ended while a sale was on its way', async () => { reply = () => refused(401, 'Sign in.'); await tab.catchUp(); }],
+    ['signing out by hand', async () => { tab.forgetSnapshot(); later(11_000); menu = () => refused(401, 'Sign in.'); await tab.catchUp(); }],
+  ])('%s costs no unsent sale: every kind goes, once, after the next sign-in', async (_how, end) => {
+    keepSnapshot({ unpaid: [listed('z')] });
+    await keep(order('a'), payment('of-a', [{ secret: secret('a') }]), payment('of-47', [{ orderId: 'o47' }]), order('l'));
+    await tab.changeSale(secret('l'), (sale) => ({ ...sale, state: { kind: 'look', message: 'Say why.', refusal: null } }));
+    // A page that was closed while its payment was on its way, and a sale only a newer version can read.
+    localStorage.setItem('menuontv.paying.noted', JSON.stringify({ restaurantId: 'r1', takenBy: 'owner', sale: payment('noted', [{ orderId: 'o48' }]) }));
+    localStorage.setItem('menuontv.sale.newer', '{"restaurantId":"r1","sale":{"kind":"later"}}');
+    await end();
+    await tab.catchUp();
+    const here = Object.keys(localStorage).filter((key) => /^menuontv\.(sale|paying)\./.test(key)).map((key) => key.split('.')[2]).sort();
+    expect(here).toEqual([secret('a'), secret('l'), 'newer', 'noted', 'of-47', 'of-a'].sort());
+
+    posts = [];
+    menu = () => whole([listed('z')]);
+    let number = 46;
+    reply = ({ sale }) => (sale.kind === 'order' ? sentOrder((number += 1)) : sentBill(1));
+    later(10 * 60_000);
+    await tab.catchUp();
+    expect(posts.map(({ sale }) => (sale.kind === 'order' ? sale.secret : sale.key)).sort()).toEqual([secret('a'), 'noted', 'of-47', 'of-a'].sort());
+    expect(tab.readSales()).toMatchObject({ waiting: [], paying: [], needsLook: [{ id: secret('l') }], unreadable: [{ id: 'newer' }] });
   });
 
   it('isn’t undone by another tab, whether that asked before or just after', async () => {

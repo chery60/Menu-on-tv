@@ -7,6 +7,7 @@ import type { CounterMenu, CounterOrder as OpenOrder } from '../../counter-contr
 import { addLine, rupees, type Cart, type PricedCart } from '../guest/cart';
 import { DishPicker } from './dish-picker';
 import { lockBox, OrderPanel, showLine, type Destination } from './order-panel';
+import { usePriceNews } from './price-news';
 
 const PANEL_TOP_PX = 80;
 
@@ -65,6 +66,8 @@ interface OrderDeskProps {
   readonly onDestination: (value: Destination) => void;
   readonly totalPaise: number | null;
   readonly lock?: string | null;
+  /** The answer above the buttons already says what the new total is. */
+  readonly isTotalTold?: boolean;
   /** On a phone the order is a sheet, opened from the bar at the foot. */
   readonly title: string;
   /** What the bar says; null hides it. */
@@ -79,11 +82,12 @@ interface OrderDeskProps {
 }
 
 /** The counter: every dish on one side, the order on the other. The live page and the page for a cut both take orders here (MT-111, MT-115). */
-export function OrderDesk({ menu, cart, priced, onCart, busy, order = null, removed = [], onRemove = () => undefined, destination, onDestination, totalPaise, lock = null, title, bar, barClass, panel, clear, children }: OrderDeskProps) {
+export function OrderDesk({ menu, cart, priced, onCart, busy, order = null, removed = [], onRemove = () => undefined, destination, onDestination, totalPaise, lock = null, isTotalTold = false, title, bar, barClass, panel, clear, children }: OrderDeskProps) {
   const [reviewing, setReviewing] = useState(false);
   const aside = useFitPanel();
+  const news = usePriceNews(menu, cart, priced, totalPaise ?? priced.totalPaise);
   const contents = (
-    <OrderPanel menu={menu} cart={cart} priced={priced} onCart={onCart} busy={busy} order={order} removed={removed} onRemove={onRemove} destination={destination} onDestination={onDestination} totalPaise={totalPaise} lock={lock} clear={clear}>
+    <OrderPanel menu={menu} cart={cart} priced={priced} onCart={onCart} busy={busy} order={order} removed={removed} onRemove={onRemove} destination={destination} onDestination={onDestination} totalPaise={totalPaise} news={lock || isTotalTold ? null : news} lock={lock} clear={clear}>
       {children}
     </OrderPanel>
   );
@@ -94,7 +98,7 @@ export function OrderDesk({ menu, cart, priced, onCart, busy, order = null, remo
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         {/* What is tapped while an order is on its way isn't on it, and would be cleared with it. */}
         <div inert={busy || lock !== null} className={lock ? 'opacity-50' : ''}>
-          <DishPicker categories={menu.categories} cart={cart} onAdd={(dish, size) => onCart(addLine(cart, { itemId: dish.id, name: dish.name, size, quantity: 1, note: '' }))} />
+          <DishPicker menu={menu} cart={cart} onAdd={(dish, size) => onCart(addLine(cart, { itemId: dish.id, name: dish.name, size, quantity: 1, note: '' }))} />
         </div>
         <aside ref={aside} aria-label="This order" className={`${card} sticky top-20 hidden max-h-[calc(100dvh-var(--panel-top,5rem)-1rem)] overflow-y-auto p-0! lg:block`}>
           <div className="px-5 pt-5 pb-6">{contents}</div>

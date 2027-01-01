@@ -1,5 +1,6 @@
 import { MOST_PAISE } from './bill';
 import { OrderingError, rupeesText, totalOf, withLines } from './lifecycle';
+import type { DoneBy } from './done-by';
 import { isOver, type Order, type OrderLine } from './schema';
 
 /** Staff changing an order that is already placed (MT-111). Pure; the page uses `withoutLines` to show the new total first. */
@@ -42,8 +43,8 @@ function brokenUnits<L extends DealtLine>(before: readonly L[], left: readonly L
 }
 
 /**
- * The lines left after taking some off. A combo with a dish gone isn't a combo: as many of its other dishes go back to
- * the menu price, and combos that are still whole keep theirs. (When the kitchen runs out instead, the guest keeps the deal.)
+ * The lines left after taking some off. A combo with a dish gone isn't a combo: as many of its other dishes cost
+ * what they did alone when they were ordered, and combos that are still whole keep theirs. (When the kitchen runs out instead, the guest keeps the deal.)
  */
 export function withoutLines<L extends DealtLine>(lines: readonly L[], remove: readonly string[]): readonly L[] {
   const gone = lines.filter((line) => remove.includes(line.id));
@@ -54,18 +55,19 @@ export function withoutLines<L extends DealtLine>(lines: readonly L[], remove: r
       return left.flatMap((line): readonly L[] => {
         const units = broken.get(line.id) ?? 0;
         if (!line.deal || units === 0) return [line];
-        const atMenuPrice = { ...line, quantity: units, paise: line.deal.menuPaise, deal: undefined };
-        if (units === line.quantity) return [atMenuPrice];
+        const { menuPaise, alone } = line.deal;
+        const onItsOwn = { ...line, quantity: units, paise: alone?.paise ?? menuPaise, deal: alone && { id: alone.id, name: alone.name, menuPaise } };
+        if (units === line.quantity) return [onItsOwn];
         let copy = 2;
         while (lines.some((other) => other.id === `${line.id}+${copy}`)) copy += 1;
-        return [{ ...line, quantity: line.quantity - units }, { ...atMenuPrice, id: `${line.id}+${copy}` }];
+        return [{ ...line, quantity: line.quantity - units }, { ...onItsOwn, id: `${line.id}+${copy}` }];
       });
     },
     lines.filter((line) => !gone.includes(line)),
   );
 }
 
-export function amendOrder(order: Order, { key, add, remove, seenTotalPaise }: Amendment, now: Date): Order {
+export function amendOrder(order: Order, { key, add, remove, seenTotalPaise }: Amendment, now: Date, by?: DoneBy): Order {
   if (order.changeKeys?.includes(key)) return order;
   if (isOver(order.state)) throw new OrderingError(`Order ${order.number} has finished. Start a new order instead.`);
   if (order.paidAt) throw new OrderingError(`Order ${order.number} is already paid. Start a new order for more dishes.`);
@@ -78,5 +80,6 @@ export function amendOrder(order: Order, { key, add, remove, seenTotalPaise }: A
   const totalPaise = totalOf(lines.filter((line) => line.state !== 'unavailable'));
   if (totalPaise > MOST_PAISE) throw new OrderingError(`One order can’t come to more than ${rupeesText(MOST_PAISE)}. Start a new order for more dishes.`);
   if (totalPaise !== seenTotalPaise) throw new OrderingError('This order or its prices just changed. Check the new total, then send it again.');
-  return { ...withLines(order, lines, at), changeKeys: [...(order.changeKeys ?? []), key].slice(-KEYS_KEPT) };
+  const takenOff = order.lines.filter((line) => remove.includes(line.id)).map(({ name, size, quantity }) => ({ name, size, quantity, at, by }));
+  return { ...withLines(order, lines, at), ...(takenOff.length > 0 ? { takenOff: [...(order.takenOff ?? []), ...takenOff] } : {}), changeKeys: [...(order.changeKeys ?? []), key].slice(-KEYS_KEPT) };
 }

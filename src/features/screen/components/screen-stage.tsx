@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { Pickup } from '@/features/pickup/on-tv';
 import { inHindi, itemInHindi, languageAt, promoInHindi, rowWeightFor } from '../language';
-import { DEFAULT_TIMING, formatRupees, mainSlides, menuFrame, paginateMenu, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt, type SpecialShowing } from '../loop';
+import { DEFAULT_TIMING, formatRupees, mainSlides, menuFrame, paginateMenu, SIDE_ZONE_LAYOUTS, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt, type SpecialShowing } from '../loop';
+import type { Shown } from '../play-count';
 import { themeStyle } from '../themes';
 import type { LayoutId, MenuCategory, MenuItem, Restaurant, ScreenLanguage, ThemeId } from '../types';
 import { AdCard, BadgePill, Facts, FactsFooter, LONG_NAME_CHARS, MenuColumns, Plate, Price, PromoCard, Sizes, TickerBand } from './parts';
@@ -35,8 +36,8 @@ export interface ScreenStageProps {
   readonly clockOffsetMs?: number;
   /** A special just picked, which has the side zone until its first showing ends (MT-25). */
   readonly showing?: SpecialShowing;
-  /** Called each time a slide changes, with what the main zone now shows: the safe moment to swap content. */
-  readonly onBoundary?: (slide: string) => void;
+  /** Called each time a slide changes, with what the main zone now shows and every slide on screen: the safe moment to swap content. */
+  readonly onBoundary?: (slide: string, shown: readonly Shown[]) => void;
 }
 
 /** Nothing to follow while still, so the stage stays on its first slide. */
@@ -159,13 +160,13 @@ export function ScreenStage({
   // Which pass the current main slide belongs to; it flips only when the main loop comes round.
   const onHindi = languageAt(language, loops[0], main.endsAt - main.slide.durationMs) === 'hi';
   const mainLabel = slideLabel(main.slide);
-  // By when each slide ends, not its index: a loop of one slide still changes slides. The side zone's by the clock, so a
-  // change doesn't wait for a special's first showing to end.
-  const boundary = `${main.endsAt}:${sideByClock.endsAt}`;
 
-  useEffect(() => {
-    onBoundary?.(mainLabel);
-  }, [boundary, mainLabel, onBoundary]);
+  // By when each slide ends, not its index: a loop of one slide still changes slides. The side zone's by the clock too, so a
+  // change doesn't wait for a special's first showing to end.
+  // Before the TV paints, so new content never lets the old content's next slide show first.
+  useLayoutEffect(() => {
+    onBoundary?.(mainLabel, [{ slide: main.slide, endsAt: main.endsAt }, ...(SIDE_ZONE_LAYOUTS.includes(layout) ? [{ slide: side.slide, endsAt: side.endsAt }] : [])]);
+  }, [mainLabel, main.slide, main.endsAt, side.slide, side.endsAt, sideByClock.endsAt, layout, onBoundary]);
 
   const pageOf = (page: number): readonly MenuCategory[] => {
     const shown = onHindi ? hindiPages : pages;

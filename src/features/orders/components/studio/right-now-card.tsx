@@ -12,7 +12,9 @@ const REFRESH_MS = 20_000;
 
 interface RightNowProps {
   readonly now: RightNow;
-  readonly takenPaise: number;
+  /** Not set for someone who doesn't see what a day came to. */
+  readonly takenPaise?: number;
+  readonly canTakeOrders?: boolean;
   readonly paused: boolean;
   readonly kitchenOn: boolean;
   /** An owner goes from what was taken to Sales; staff, who can't open that, to Bills. */
@@ -20,13 +22,13 @@ interface RightNowProps {
 }
 
 /** What is happening in the restaurant, at the top of the page an owner opens first. Every number leads to where it is dealt with. */
-export function RightNowCard({ now, takenPaise, paused, kitchenOn, isOwner = false }: RightNowProps) {
+export function RightNowCard({ now, takenPaise, canTakeOrders = true, paused, kitchenOn, isOwner = false }: RightNowProps) {
   useFresh(false, REFRESH_MS);
   const cells = [
     { name: 'In the kitchen', value: String(now.kitchen), href: '/studio/orders' },
     { name: 'Ready', value: String(now.ready), href: '/studio/orders', needsYou: now.ready > 0 },
     { name: 'Still to pay', value: rupees(now.toPayPaise), href: '/studio/orders', needsYou: now.toPay > 0 },
-    { name: 'Taken today', value: rupees(takenPaise), href: isOwner ? '/studio/sales' : '/studio/bills' },
+    ...(takenPaise === undefined ? [] : [{ name: 'Taken today', value: rupees(takenPaise), href: isOwner ? '/studio/sales' : '/studio/bills' }]),
   ];
   return (
     <section aria-labelledby="now-title" className={card}>
@@ -34,9 +36,11 @@ export function RightNowCard({ now, takenPaise, paused, kitchenOn, isOwner = fal
         <h2 id="now-title" className={heading}>
           Right now.
         </h2>
-        <Link href="/studio/orders/new" className={primary}>
-          New order
-        </Link>
+        {canTakeOrders ? (
+          <Link href="/studio/orders/new" className={primary}>
+            New order
+          </Link>
+        ) : null}
       </div>
       {paused || !kitchenOn || now.refunds > 0 ? (
         <ul className="mt-4 space-y-2">
@@ -55,7 +59,7 @@ export function RightNowCard({ now, takenPaise, paused, kitchenOn, isOwner = fal
           )}
         </ul>
       ) : null}
-      <ul className="mt-5 grid grid-cols-2 gap-px border border-hairline bg-hairline lg:grid-cols-4">
+      <ul className={`mt-5 grid grid-cols-2 gap-px border border-hairline bg-hairline ${takenPaise === undefined ? 'sm:grid-cols-3' : 'lg:grid-cols-4'}`}>
         {cells.map(({ name, value, href, needsYou }) => (
           <li key={name} className="flex">
             <Link href={href} className="flex min-h-24 w-full flex-col justify-between gap-2 bg-page p-4 hover:bg-telly-soft">

@@ -1,11 +1,10 @@
 import { ArrowLeft } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { textLink } from '@/components/owner/ui';
-import { requireRestaurant } from '@/features/accounts/session';
+import { requirePermission } from '@/features/accounts/session';
 import { Cards } from '@/features/orders/components/studio/cards';
 import { PrintButton } from '@/features/orders/components/studio/print-button';
 import { loadOrderingSetup } from '@/features/orders/studio';
@@ -17,8 +16,7 @@ export const metadata: Metadata = {
 
 async function PrintContent({ searchParams }: PageProps<'/studio/orders/print'>) {
   const { only } = await searchParams;
-  const { restaurant, role } = await requireRestaurant('/studio/orders/print');
-  if (role !== 'owner') redirect('/studio/orders');
+  const { restaurant } = await requirePermission('/studio/orders/print', 'orders.set-up');
   const { reception, tables, dineIn, takeaway } = await loadOrderingSetup(restaurant, new Date());
   const picked = typeof only === 'string' ? only : null;
   const wanted = (id: string): boolean => picked === null || picked === id;

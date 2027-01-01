@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
-import { requireRestaurant, type RestaurantAccess } from '@/features/accounts/session';
-import { Blocks, OwnersOnly, PageTop } from '@/features/orders/components/sales/page-parts';
+import { requirePermission, type RestaurantAccess } from '@/features/accounts/session';
+import { Blocks, PageTop } from '@/features/orders/components/sales/page-parts';
 import { PastDaysView, PastDayView } from '@/features/orders/components/sales/past-view';
 import { TryAgain } from '@/features/orders/components/sales/try-again';
 import { loadPastDay, loadPastDays } from '@/features/orders/past-orders';
@@ -34,15 +34,7 @@ async function PastOrders({ access, on }: { readonly access: RestaurantAccess; r
 }
 
 async function PastContent({ searchParams }: { readonly searchParams: Search }) {
-  const [access, { on }] = await Promise.all([requireRestaurant('/studio/orders/past'), searchParams]);
-  if (access.role !== 'owner') {
-    return (
-      <>
-        <PageTop title="Past orders." />
-        <OwnersOnly says="Only an owner can see past orders." />
-      </>
-    );
-  }
+  const [access, { on }] = await Promise.all([requirePermission('/studio/orders/past', 'sales.see'), searchParams]);
   return (
     <>
       <PageTop title="Past orders." up={on ? { href: '/studio/orders/past', name: 'All days' } : undefined} />

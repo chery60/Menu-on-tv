@@ -27,7 +27,7 @@ export function useCut(): { readonly isCut: boolean; readonly canCarryOn: boolea
 
 /** Never the router: that asks the server for the page. */
 // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-export const goTo = (place: Place): void => window.location.assign(`${OFFLINE_PAGE}${hashOf(place)}`);
+export const goTo = (place: Place | null): void => window.location.assign(`${OFFLINE_PAGE}${place ? hashOf(place) : ''}`);
 
 /** The way on when the internet is gone. A plain link, so the worker opens it from this device. */
 export function CarryOn({ place, className }: { readonly place: Place | null; readonly className: string }) {

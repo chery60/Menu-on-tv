@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 import { getAccountsRepository } from '@/features/accounts/repository';
+import type { Role } from '@/features/accounts/roles';
 import { currentAccess, hasRestaurant, type RestaurantAccess } from '@/features/accounts/session';
 import { findItem, isSoldOut } from '@/features/menu/edit';
 import { getMenusRepository } from '@/features/menu/repository';
@@ -73,10 +74,10 @@ describe.each(STORES)('stock, on %s', (store) => {
   const does = async (move: KitchenMove): Promise<void> => void expect((await tap(cafe.kitchen, move)).status).toBe(200);
   const amend = (orderId: string, change: Partial<OrderChange>) => changeCounterOrder(cafe.restaurant, { orderId, key: generateToken(), add: [], remove: [], seenTotalPaise: 0, ...change }, now());
   /** Someone else at the same restaurant, signed in from now on. */
-  const asStaff = async (): Promise<void> => {
+  const asStaff = async (role: Role = 'staff'): Promise<void> => {
     const phone = `+9198${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
     const accounts = getAccountsRepository();
-    await accounts.addPerson(cafe.id, { channel: 'phone', value: phone }, 'staff', now());
+    await accounts.addPerson(cafe.id, { channel: 'phone', value: phone }, role, now());
     const started = await accounts.startSignIn({ channel: 'phone', value: phone }, now());
     if (started.status !== 'sent') throw new Error('expected a code');
     const verified = await accounts.verifySignIn(started.challengeId, started.code, now());
@@ -196,7 +197,7 @@ describe.each(STORES)('stock, on %s', (store) => {
       const guest = await placed(cafe.tables[0].link, cart(dishes('dosa')));
       expect((await cancelOf(guest.secret)).data.state).toBe('cancelled');
       await placed(cafe.tables[0].link, cart(dishes('dosa')));
-      expect(await cancelWaiting(cafe.restaurant, cafe.tables[0].id, now())).toBe(1);
+      expect(await cancelWaiting(cafe.restaurant, cafe.tables[0].id, now(), { kind: 'person', id: 'u1', name: null })).toBe(1);
       expect(await left(id)).toBe(1_000);
     });
 
@@ -390,6 +391,16 @@ describe.each(STORES)('stock, on %s', (store) => {
   });
 
   describe('who may do what', () => {
+    it.each(['manager', 'cashier', 'kitchen'] as const)('takes what a %s writes down, and keeps it in a way an older version reads (MT-118)', async (role) => {
+      const id = await paneer();
+      await asStaff(role);
+      await worked(record('wasted', id, '100 g'));
+      expect(await left(id)).toBe(900);
+      // The table's own check, and an older version's, know an owner and staff. Someone who may not see names reads that.
+      await asStaff();
+      expect((await loadIngredient(await access(), id, now()))?.movements[0]).toMatchObject({ kind: 'wasted', amount: 100, who: 'Staff' });
+    });
+
     it('gives staff no price, cost or recipe amount, and no owner’s action', async () => {
       const id = await paneer();
       await worked(actions.changeIngredientAction({ ingredientId: id, price: '437' }));
@@ -464,7 +475,7 @@ describe.each(STORES)('stock, on %s', (store) => {
   it('refuses a save it can’t keep, in words, when its storage is down', async () => {
     const id = await paneer();
     vi.spyOn(Object.getPrototypeOf(getStockLedger()), 'record').mockRejectedValue(new Error('down'));
-    expect(await record('bought', id, '1')).toEqual({ status: 'error', message: 'Something went wrong. Try again.' });
+    expect(await record('bought', id, '1')).toEqual({ status: 'error', message: 'That didn’t save. Try again.' });
   });
 
   if (store === 'Postgres')

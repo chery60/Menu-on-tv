@@ -92,6 +92,13 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
   }
 
   const priced = useMemo(() => priceCart(visit.cart, menu), [visit.cart, menu]);
+  const [seen, setSeen] = useState({ cart: visit.cart, priced });
+  if (seen.priced !== priced) {
+    setSeen({ cart: visit.cart, priced });
+    // The same dishes cost more: a happy hour ended or a price went up. Nobody pays that without being told.
+    const isDearer = seen.cart === visit.cart && priced.totalPaise > seen.priced.totalPaise && !seen.priced.blocked;
+    if (isDearer && !problem && !sending) setProblem({ kind: 'total', message: 'Prices changed while you were choosing. Check the new total, then order.' });
+  }
   const service = chosenService(menu, visit);
   const table = menu.table ?? menu.tables.find((candidate) => candidate.id === visit.tableId) ?? null;
   const totalPaise = problem?.totalPaise ?? priced.totalPaise;

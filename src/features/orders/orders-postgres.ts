@@ -7,10 +7,10 @@ import { billPaymentSchema, billSchema, type Bill, type BillPayment } from './bi
 import type { CheckIns } from './board';
 import type { OrderingDay } from './day';
 import { DELETE_AFTER_MS, nextTickAt, refundPaise, tick } from './lifecycle';
-import { admit, movedPaymentSchema, soldBillSchema, withSlip, type BillDay, type BillWithPayments, type Change, type EndedOrder, type MovedPayment, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SalesRange, type SalesRead, type SettleRequest, type Slips, type SoldBill } from './orders-repository';
+import { admit, happenedSchema, movedPaymentSchema, soldBillSchema, withSlip, type BillDay, type BillWithPayments, type CashMoved, type Change, type EndedOrder, type MoneyDuring, type MovedPayment, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SalesRange, type SalesRead, type SettleRequest, type Slips, type SoldBill, type Span } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
 import type { Refund } from './settle';
-import { ORDER_RATE_WINDOW_MS, ORDER_STATES, orderSchema, type Order, type OrderState } from './schema';
+import { ORDER_RATE_WINDOW_MS, ORDER_STATES, orderSchema, storedOrderSchema, type Order, type OrderState } from './schema';
 
 /** How many orders are closed or cleared in one transaction. */
 const SWEEP_BATCH = 200;
@@ -29,13 +29,13 @@ let sweptAt = 0;
 /** One at a time per restaurant, across server instances, until the transaction ends: placing an order, taking payment, and moving one to another table. */
 const holdRestaurant = (client: DocumentClient, restaurantId: string): Promise<unknown> => client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`orders/${restaurantId}`]);
 
-const PAYMENT_COLUMNS = 'id, restaurant_id, bill_id, kind, method, paise, business_day::text AS business_day, key, at';
+const PAYMENT_COLUMNS = 'id, restaurant_id, bill_id, kind, method, paise, business_day::text AS business_day, key, at, done_by';
 
 const toPayment = (row: Record<string, unknown>): BillPayment =>
-  billPaymentSchema.parse({ id: row.id, restaurantId: row.restaurant_id, billId: row.bill_id, kind: row.kind, method: row.method, paise: row.paise, businessDay: row.business_day, key: row.key, at: new Date(row.at as string | Date).toISOString() });
+  billPaymentSchema.parse({ id: row.id, restaurantId: row.restaurant_id, billId: row.bill_id, kind: row.kind, method: row.method, paise: row.paise, businessDay: row.business_day, key: row.key, at: new Date(row.at as string | Date).toISOString(), by: row.done_by ?? undefined });
 
-const addPayment = (client: DocumentClient, { id, restaurantId, billId, kind, method, paise, businessDay, key, at }: BillPayment): Promise<unknown> =>
-  client.query('INSERT INTO bill_payments (id, restaurant_id, bill_id, kind, method, paise, business_day, key, at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [id, restaurantId, billId, kind, method, paise, businessDay, key, at]);
+const addPayment = (client: DocumentClient, { id, restaurantId, billId, kind, method, paise, businessDay, key, at, by }: BillPayment): Promise<unknown> =>
+  client.query('INSERT INTO bill_payments (id, restaurant_id, bill_id, kind, method, paise, business_day, key, at, done_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)', [id, restaurantId, billId, kind, method, paise, businessDay, key, at, by ? JSON.stringify(by) : null]);
 
 /** The restaurant's details are on every bill, and no report reads them. */
 const SOLD_BILL = `body - 'restaurant'`;
@@ -46,9 +46,14 @@ const toMoved = (payment: unknown): MovedPayment => {
 };
 
 const toOrder = (row: Record<string, unknown>): Order => orderSchema.parse(row.body);
+/** To change and save again. What leaves this file is cut to what this version knows. */
+const toStored = (row: Record<string, unknown>): Order => storedOrderSchema.parse(row.body);
 
 /** How many ordering days an order can be older than its bill: it reaches us up to 7 days after it was sold, and can be paid for until that day is over. */
 const ORDER_BEFORE_BILL_DAYS = 8;
+
+/** The rows of a span, by its ordering days, which are indexed. A moment's ordering day is never more than two dates from its date anywhere. */
+const inSpan = (at: string): string => `restaurant_id = $1 AND business_day BETWEEN $2::timestamptz::date - 2 AND $3::timestamptz::date + 2 AND ${at} > $2 AND ${at} <= $3`;
 
 /** Orders in Netlify Database. Placing takes a lock per restaurant; a move locks its own rows. */
 export class PostgresOrdersRepository implements OrdersRepository {
@@ -128,11 +133,14 @@ export class PostgresOrdersRepository implements OrdersRepository {
       // Always locked in the same order, so two displays moving the same orders wait for each other and never deadlock.
       const { rows } = await client.query('SELECT body, push FROM orders WHERE restaurant_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE', [restaurantId, orderIds]);
       const made = rows.map((row): Change => {
-        const before = tick(toOrder(row), now);
+        const before = tick(toStored(row), now);
         return { before, after: change(before), push: row.push ? pushTargetSchema.parse(row.push) : null };
       });
       for (const { before, after } of made) if (after !== before) await save(client, after);
-      return made;
+      return made.map(({ before, after, push }): Change => {
+        const known = orderSchema.parse(before);
+        return { before: known, after: after === before ? known : orderSchema.parse(after), push };
+      });
     });
     await this.sweepQuietly(now);
     return changes;
@@ -148,7 +156,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
         `SELECT body FROM orders WHERE restaurant_id = $1 AND (id = ANY($2) OR (body->'table'->>'id' = (SELECT body->'table'->>'id' FROM orders WHERE restaurant_id = $1 AND id = $3) AND body->>'paidAt' IS NULL AND (ended_at IS NULL OR ended_at >= $4))) ORDER BY id FOR UPDATE`,
         [restaurantId, orderIds, orderIds[0], since.toISOString()],
       );
-      const made = settle(rows.map((row) => tick(toOrder(row), now)));
+      const made = settle(rows.map((row) => tick(toStored(row), now)));
       const last = await client.query('SELECT COALESCE(MAX(number), 0) AS number FROM bills WHERE restaurant_id = $1', [restaurantId]);
       const bill: Bill = { ...made.bill, number: Number(last.rows[0].number) + 1 };
       await client.query('INSERT INTO bills (id, restaurant_id, number, business_day, key, created_at, body) VALUES ($1, $2, $3, $4, $5, $6, $7)', [bill.id, restaurantId, bill.number, bill.businessDay, key, bill.createdAt, JSON.stringify(bill)]);
@@ -164,7 +172,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
       if (rows.length === 0) return false;
       const { rows: again } = await client.query('SELECT 1 FROM bill_payments WHERE restaurant_id = $1 AND key = $2', [restaurantId, key]);
       if (again.length > 0) return true;
-      const { order, payment } = giveBack(tick(toOrder(rows[0]), now));
+      const { order, payment } = giveBack(tick(toStored(rows[0]), now));
       if (payment) await addPayment(client, payment);
       await save(client, order);
       return true;
@@ -239,6 +247,31 @@ export class PostgresOrdersRepository implements OrdersRepository {
     return rows.map((row) => tick(toOrder(row), now));
   }
 
+  async during(restaurantId: string, { after, until }: Span): Promise<MoneyDuring> {
+    // One statement, so a bill that is made meanwhile has its money and its discount in here, or neither.
+    const { rows } = await this.pool.query(
+      `SELECT entry FROM (
+        SELECT at, jsonb_build_object('what', kind, 'at', at, 'paise', paise, 'by', done_by, 'billId', bill_id, 'billNumber', (SELECT number FROM bills WHERE bills.id = bill_id), 'method', method) AS entry FROM bill_payments WHERE ${inSpan('at')}
+        UNION ALL
+        SELECT created_at, jsonb_build_object('what', 'discount', 'at', created_at, 'billId', id, 'billNumber', number) || (body->'discount') FROM bills WHERE ${inSpan('created_at')} AND jsonb_typeof(body->'discount') = 'object'
+        UNION ALL
+        SELECT ended_at, jsonb_build_object('what', 'cancellation', 'at', ended_at, 'paise', body->'totalPaise', 'by', body->'cancelledBy', 'orderNumber', number) FROM orders WHERE restaurant_id = $1 AND ended_at > $2 AND ended_at <= $3 AND body->>'state' = 'cancelled' AND NOT (body->>'test')::boolean
+      ) AS happened ORDER BY at`,
+      [restaurantId, after, until],
+    );
+    return rows.map(({ entry }) => happenedSchema.parse(entry));
+  }
+
+  async cashDuring(restaurantId: string, { after, until }: Span): Promise<readonly CashMoved[]> {
+    const { rows } = await this.pool.query(`SELECT kind, paise, at FROM bill_payments WHERE ${inSpan('at')} AND method = 'cash'`, [restaurantId, after, until]);
+    return rows.map((row) => ({ kind: row.kind as CashMoved['kind'], paise: Number(row.paise), at: new Date(row.at as string | Date).toISOString() }));
+  }
+
+  async tookCashSince(restaurantId: string, after: string): Promise<boolean> {
+    const { rows } = await this.pool.query(`SELECT EXISTS (SELECT 1 FROM bill_payments WHERE restaurant_id = $1 AND business_day >= $2::timestamptz::date - 2 AND at > $2 AND method = 'cash' AND kind = 'payment') AS took`, [restaurantId, after]);
+    return rows[0].took === true;
+  }
+
   async setPush(secretHash: string, push: PushTarget | null): Promise<boolean> {
     const { rows } = await this.pool.query('UPDATE orders SET push = $2 WHERE secret_hash = $1 AND ended_at IS NULL RETURNING id', [secretHash, push ? JSON.stringify(push) : null]);
     return rows.length > 0;
@@ -266,7 +299,7 @@ export class PostgresOrdersRepository implements OrdersRepository {
       // Rows another write holds are left for the next sweep.
       const { rows } = await client.query('SELECT id, body FROM orders WHERE tick_at <= $1 ORDER BY tick_at LIMIT $2 FOR UPDATE SKIP LOCKED', [now.toISOString(), SWEEP_BATCH]);
       for (const row of rows) {
-        const order = orderSchema.safeParse(row.body);
+        const order = storedOrderSchema.safeParse(row.body);
         if (order.success) {
           await save(client, tick(order.data, now));
         } else {

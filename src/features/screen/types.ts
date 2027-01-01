@@ -62,6 +62,8 @@ export interface Promo {
   readonly headlineHi?: string;
   readonly line: string;
   readonly price?: number;
+  /** Which size `price` is for, as the menu names it: only on a dish with sizes. */
+  readonly size?: string;
   /** The real separate-items price, struck through. Only set when it is the true menu total. */
   readonly wasPrice?: number;
   /** Each dish's menu price, on a festival promo with two dishes, in place of `price`: labelled like a dish's sizes. */
@@ -92,6 +94,8 @@ export interface Restaurant {
   readonly tagline: string;
   readonly categories: readonly MenuCategory[];
   readonly promos: readonly Promo[];
+  /** The dishes that take over when every promo has ended, while each of them can: a TV without internet has nothing else to go to. */
+  readonly featured?: readonly Promo[];
   readonly ads: readonly LocalAd[];
   readonly ticker: readonly string[];
   /** Today's special while it plays (in stock, its daypart on). It is the first promo and the first Spotlight dish. */

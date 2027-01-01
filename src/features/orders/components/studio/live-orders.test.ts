@@ -8,7 +8,7 @@ import type { ActionState } from '@/app/studio/action-state';
 import type { TableMove } from '../../move-table';
 import type { PayRequest } from '../../settle';
 import type { OrderRow, OrdersToday } from '../../setup-contract';
-import { LiveOrders } from './live-orders';
+import { LiveOrders, type OrderRights } from './live-orders';
 import { saySaved } from './saved-order';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
@@ -40,7 +40,8 @@ const today = (open: readonly OrderRow[], done: readonly OrderRow[] = []): Order
 const move = vi.fn(async () => ({ status: 'ok' as const }));
 const moveToTable = vi.fn<(next: TableMove) => Promise<ActionState>>(async () => ({ status: 'ok', message: '2 orders are now at Table 5.' }));
 const places = ['Table 4', 'Table 5', 'Terrace by the big window'].map((name, index) => ({ id: `t${index + 4}`, name }));
-const view = (orders: OrdersToday) => createElement(LiveOrders, { orders, now: Date.parse(NOW), timeZone: 'Asia/Kolkata', move, moveToTable, places, take: vi.fn(), loadSlip: vi.fn(), canDiscount: true, payFor: null });
+const EVERYTHING: OrderRights = { take: true, pay: true, cancel: true, cancelPaid: true, giveBack: true };
+const view = (orders: OrdersToday, can = EVERYTHING) => createElement(LiveOrders, { orders, now: Date.parse(NOW), timeZone: 'Asia/Kolkata', move, moveToTable, places, take: vi.fn(), loadSlip: vi.fn(), canDiscount: true, can, payFor: null });
 const button = (name: string | RegExp): HTMLElement => screen.getByRole('button', { name });
 const isMain = (element: HTMLElement): boolean => element.className.split(' ').includes('bg-chilli');
 
@@ -66,6 +67,22 @@ it('asks for the money first when food that isn’t paid is collected, and says 
   expect(button('Undo')).toBeTruthy();
   rerender(view(today([], [row(16, { state: 'completed', paid: true })])));
   expect(screen.getByText(/Order 16 collected\./)).toBeTruthy();
+});
+
+const buttons = (): readonly string[] => screen.getAllByRole('button').map((one) => one.getAttribute('aria-label') ?? one.textContent ?? '');
+
+it('gives a cashier no way to cancel a paid order or give money back, and says who can', () => {
+  const cashier = { ...EVERYTHING, cancelPaid: false, giveBack: false };
+  render(view(today([row(5, { paid: true }), row(6), row(7, { paid: true, refundDue: true, state: 'cancelled' })]), cashier));
+  expect(buttons()).toEqual(['Collected', 'Take payment for order 6', 'Collected', 'Change order 6']);
+  expect(screen.getByText('The guest is owed ₹45. An owner or a manager gives it back.')).toBeTruthy();
+});
+
+it('gives the kitchen only what it does: hand over, with no money on the page to take', () => {
+  const kitchen = { take: false, pay: false, cancel: false, cancelPaid: false, giveBack: false };
+  render(view(today([row(8), row(9, { ...atTable, state: 'preparing' }), row(10, { awaitingPayment: true, state: 'placed' })], [row(11, { state: 'completed' })]), kitchen));
+  expect(buttons()).toEqual(['Collected']);
+  expect(screen.queryByText('Tables to pay')).toBeNull();
 });
 
 it('keeps handing over as the main button when it is paid, or a table pays later', async () => {
@@ -124,7 +141,7 @@ describe('after an order was changed at the counter', () => {
 describe('an order paid on this device and not recorded yet', () => {
   const take = vi.fn();
   /** Read by us at `readAt`. */
-  const live = (orders: OrdersToday, payFor: string | null = null, readAt = NOW) => createElement(LiveOrders, { orders, now: Date.parse(readAt), timeZone: 'Asia/Kolkata', move, moveToTable, places, take, loadSlip: vi.fn(), canDiscount: true, payFor });
+  const live = (orders: OrdersToday, payFor: string | null = null, readAt = NOW) => createElement(LiveOrders, { orders, now: Date.parse(readAt), timeZone: 'Asia/Kolkata', move, moveToTable, places, take, loadSlip: vi.fn(), canDiscount: true, can: EVERYTHING, payFor });
   const paidHere = async (...orderIds: readonly string[]): Promise<string> => {
     const saved = await saveSale(payment('p1', orderIds.map((orderId) => ({ orderId }))));
     return saved.ok ? saved.sale.sale.ref : '';

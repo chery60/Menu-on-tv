@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { card, quiet, textLink } from '@/components/owner/ui';
-import { requireRestaurant } from '@/features/accounts/session';
+import { requirePermission } from '@/features/accounts/session';
 import { loadAmount } from '@/features/orders/billing';
 import { Follow } from '@/features/orders/components/billing/follow';
 import { PrintBill } from '@/features/orders/components/billing/print';
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 
 async function AmountContent({ searchParams }: PageProps<'/studio/bills/amount'>) {
   const { orders } = await searchParams;
-  const { restaurant } = await requireRestaurant('/studio/orders');
+  const { restaurant } = await requirePermission('/studio/orders', 'bills.take-payment');
   const ids = typeof orders === 'string' ? orders.split(',').slice(0, 50) : [];
   const amount = await loadAmount(restaurant, ids, new Date());
   if (!amount) return <p className={card}>Nothing is left to pay here.</p>;

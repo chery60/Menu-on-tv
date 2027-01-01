@@ -17,6 +17,8 @@ import type { OrderingActions, OrderRow, OrdersToday } from '../../setup-contrac
 import type { Upi } from '../../upi';
 import { TabsToPay } from '../billing/tabs-to-pay';
 import { TakePayment } from '../billing/take-payment';
+import { WhoDidIt } from '../billing/who-did-it';
+import { orderDone } from '../billing/who-words';
 import { newOrderSecret } from '../guest/order-api';
 import { CANCEL_REASONS, agoText, where } from '../kitchen/board-view';
 import { usePaidHere } from '../offline/use-paid-here';
@@ -33,6 +35,16 @@ import { useRun } from './use-run';
 const SHOWN_DONE = 20;
 
 type Move = OrderingActions['moveOrderAction'];
+
+/** What this person may do with an order (MT-118). What they may not isn't there: the server refuses it as well. */
+export interface OrderRights {
+  /** Take and change one that isn't paid, and move it to another table. */
+  readonly take: boolean;
+  readonly pay: boolean;
+  readonly cancel: boolean;
+  readonly cancelPaid: boolean;
+  readonly giveBack: boolean;
+}
 const rupees = (paise: number): string => `₹${formatRupees(paise / 100)}`;
 const owedPaise = (order: OrderRow): number => order.refundPaise ?? order.totalPaise;
 const refund = (order: OrderRow): string => rupees(owedPaise(order));
@@ -57,6 +69,7 @@ function Dishes({ order }: { readonly order: OrderRow }) {
 /** Asks first: cancelling and money can't be taken back. */
 interface OrderSheetProps {
   readonly order: OrderRow;
+  readonly can: OrderRights;
   readonly paidSlip: string | undefined;
   /** Its dishes: not while a payment for them waits on this device. */
   readonly canChange: boolean;
@@ -72,7 +85,7 @@ interface OrderSheetProps {
   readonly onClose: () => void;
 }
 
-function OrderSheet({ order, paidSlip, canChange, isOff, startWithCancel, moves, move, moveToTable, onPay, onMoved, onClose }: OrderSheetProps) {
+function OrderSheet({ order, can, paidSlip, canChange, isOff, startWithCancel, moves, move, moveToTable, onPay, onMoved, onClose }: OrderSheetProps) {
   // With the way it was given, so another way after a lost reply is refused instead of passing for the first.
   const [key] = useState(newOrderSecret);
   const [cancelling, setCancelling] = useState(startWithCancel);
@@ -125,7 +138,8 @@ function OrderSheet({ order, paidSlip, canChange, isOff, startWithCancel, moves,
           </>
         ) : (
           <>
-            {order.refundDue ? (
+            {order.refundDue && !can.giveBack ? <p>The guest is owed {refund(order)}. An owner or a manager gives it back.</p> : null}
+            {order.refundDue && can.giveBack ? (
               <>
                 <p>Give the guest {refund(order)} back first, then say how you gave it. This can’t be undone.</p>
                 <div className="flex gap-2">
@@ -137,12 +151,12 @@ function OrderSheet({ order, paidSlip, canChange, isOff, startWithCancel, moves,
                 </div>
               </>
             ) : null}
-            {order.paid || paidSlip || order.test ? null : (
+            {!can.pay || order.paid || paidSlip || order.test ? null : (
               <button type="button" className={primary} onClick={onPay}>
                 Take payment
               </button>
             )}
-            {isFinished(order) || order.paid || order.test ? null : !canChange ? (
+            {!can.take || isFinished(order) || order.paid || order.test ? null : !canChange ? (
               <p className="text-sm">{paidSlip === BEING_PAID ? 'It’s being paid' : 'Its payment waits'} on this device, so its dishes can’t change. For more food, take a new order.</p>
             ) : isOff ? (
               <p className="text-sm">To add or take off dishes, turn on ordering first.</p>
@@ -156,7 +170,9 @@ function OrderSheet({ order, paidSlip, canChange, isOff, startWithCancel, moves,
                 Move to another table
               </button>
             ) : null}
-            {isFinished(order) ? null : (
+            {/* The card has no button for it; it may have been paid while this was open. */}
+            {order.paid && !isFinished(order) && can.cancel && !can.cancelPaid ? <p className="text-sm">It’s paid, so only an owner or a manager can cancel it.</p> : null}
+            {isFinished(order) || !(order.paid ? can.cancelPaid : can.cancel) ? null : (
               <button type="button" className={`${quiet} h-12`} onClick={() => setCancelling(true)}>
                 Cancel this order
               </button>
@@ -165,20 +181,21 @@ function OrderSheet({ order, paidSlip, canChange, isOff, startWithCancel, moves,
         )}
       </div>
       <Feedback state={state} />
+      {order.who && !cancelling ? <WhoDidIt done={orderDone(order.who)} className="mt-5" /> : null}
     </Sheet>
   );
 }
 
-function OrderCard({ order, note, paidSlip, now, move, onOpen, onPay, onMoved }: { readonly order: OrderRow; /** What was odd about a sale made without internet. */ readonly note: string; readonly paidSlip: string | undefined; readonly now: number; readonly move: Move; readonly onOpen: (cancel: boolean) => void; readonly onPay: () => void; readonly onMoved: (order: OrderRow) => void }) {
+function OrderCard({ order, can, note, paidSlip, now, move, onOpen, onPay, onMoved }: { readonly order: OrderRow; readonly can: OrderRights; /** What was odd about a sale made without internet. */ readonly note: string; readonly paidSlip: string | undefined; readonly now: number; readonly move: Move; readonly onOpen: (cancel: boolean) => void; readonly onPay: () => void; readonly onMoved: (order: OrderRow) => void }) {
   const { pending, state, run } = useRun();
   const { orderId } = order;
   // One tap for handing over, since it has an Undo. Money and cancelling open the order and ask.
   const handOver = order.state === 'ready' && !order.refundDue;
   // A table pays from "Tables to pay", all its rounds together.
-  const canPay = !order.paid && !paidSlip && !order.test && !isFinished(order) && !order.awaitingPayment && order.tableId === null;
+  const canPay = can.pay && !order.paid && !paidSlip && !order.test && !isFinished(order) && !order.awaitingPayment && order.tableId === null;
   // It leaves with the guest, so the money comes first.
   const payFirst = handOver && canPay;
-  const opens = order.refundDue ? { text: `Refund ${refund(order)}`, act: () => onOpen(false) } : order.awaitingPayment && !paidSlip ? { text: 'Take payment', act: onPay } : null;
+  const opens = order.refundDue && can.giveBack ? { text: `Refund ${refund(order)}`, act: () => onOpen(false) } : order.awaitingPayment && can.pay && !paidSlip ? { text: 'Take payment', act: onPay } : null;
   return (
     <li className="flex flex-col border border-hairline bg-page p-4">
       <div className="flex items-start gap-3">
@@ -204,7 +221,8 @@ function OrderCard({ order, note, paidSlip, now, move, onOpen, onPay, onMoved }:
       {order.reason ? <p className="mt-2 text-sm text-night-soft">Guest was told: {order.reason}</p> : null}
       <Dishes order={order} />
       {note ? <p className="mt-2 text-sm">Sold without internet. {note}</p> : null}
-      <div className="mt-auto flex flex-wrap gap-2 pt-4">
+      {order.refundDue && !can.giveBack ? <p className="mt-2 text-sm">The guest is owed {refund(order)}. An owner or a manager gives it back.</p> : null}
+      <div className="mt-auto flex flex-wrap gap-2 pt-4 empty:hidden">
         {payFirst ? (
           <button type="button" className={`${primary} flex-1 basis-full`} onClick={onPay} aria-label={`Take payment for order ${order.number}`}>
             Take payment
@@ -224,7 +242,7 @@ function OrderCard({ order, note, paidSlip, now, move, onOpen, onPay, onMoved }:
             Take payment
           </button>
         ) : null}
-        {isFinished(order) ? null : (
+        {isFinished(order) || !(order.paid ? can.cancelPaid : can.take || can.cancel) ? null : (
           <button type="button" className={order.paid ? `${textLink} min-h-12 px-2 text-sm` : `${quiet} h-12 ${handOver || opens || canPay ? '' : 'flex-1'}`} onClick={() => onOpen(order.paid)} aria-label={`${order.paid ? 'Cancel' : 'Change'} order ${order.number}`}>
             {order.paid ? 'Cancel order' : 'Change'}
           </button>
@@ -247,6 +265,7 @@ interface LiveOrdersProps {
   readonly take: BillingActions['takePaymentAction'];
   readonly loadSlip: BillingActions['billSlipAction'];
   readonly canDiscount: boolean;
+  readonly can: OrderRights;
   /** Where guests can pay by UPI, for the code in the payment sheet. */
   readonly upi?: Upi | null;
   /** Open the payment for this order's table, or for the order, straight away. */
@@ -256,10 +275,10 @@ interface LiveOrdersProps {
 }
 
 /** Today's orders at the counter, live, for owners and staff. */
-export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, take, loadSlip, canDiscount, upi, payFor, isOff = false }: LiveOrdersProps) {
+export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, take, loadSlip, canDiscount, can, upi, payFor, isOff = false }: LiveOrdersProps) {
   const router = useRouter();
   const tabs = unpaidTabs(orders);
-  const [paying, setPaying] = useState<(Pick<Tab, 'id' | 'title'> & { /** Of the payment recorded in its sheet. */ readonly key?: string }) | null>(() => tabs.find((tab) => tab.orders.some((order) => order.orderId === payFor)) ?? null);
+  const [paying, setPaying] = useState<(Pick<Tab, 'id' | 'title'> & { /** Of the payment recorded in its sheet. */ readonly key?: string }) | null>(() => (can.pay ? tabs : []).find((tab) => tab.orders.some((order) => order.orderId === payFor)) ?? null);
   const pay = (order: OrderRow): void => {
     setOpen(null);
     setPaying(tabs.find((tab) => tab.id === tabIdOf(order)) ?? null);
@@ -316,7 +335,7 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
     setMoved({ text });
   };
   const movesFor = (entry: OrderRow) => {
-    if (isCut || entry.tableId === null || slips.has(entry.orderId)) return null;
+    if (!can.take || isCut || entry.tableId === null || slips.has(entry.orderId)) return null;
     const together = (tabs.find((tab) => tab.id === entry.tableId)?.orders ?? []).filter(({ orderId }) => !slips.has(orderId));
     const isUnpaid = together.some(({ orderId }) => orderId === entry.orderId);
     if (!isUnpaid || !places.some(({ id }) => id !== entry.tableId)) return null;
@@ -329,7 +348,7 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
       </h3>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {group.orders.map((entry) => (
-          <OrderCard key={entry.orderId} order={entry} note={noteOf(entry, timeZone)} paidSlip={slips.get(entry.orderId)} now={now} move={move} onOpen={(cancel) => setOpen({ orderId: entry.orderId, cancel })} onPay={() => pay(entry)} onMoved={handedOver} />
+          <OrderCard key={entry.orderId} order={entry} can={can} note={noteOf(entry, timeZone)} paidSlip={slips.get(entry.orderId)} now={now} move={move} onOpen={(cancel) => setOpen({ orderId: entry.orderId, cancel })} onPay={() => pay(entry)} onMoved={handedOver} />
         ))}
       </ul>
     </div>
@@ -363,7 +382,7 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
       <Feedback state={back.state.status === 'error' ? back.state : { status: 'idle' }} />
       {groups.length === 0 ? <p className={`${card} text-night-soft`}>{isOff ? 'Every order is finished.' : 'No orders right now. New ones show here by themselves.'}</p> : null}
       {groups.filter(isUrgent).map(section)}
-      {tables.length > 0 ? (
+      {can.pay && tables.length > 0 ? (
         <div>
           <h3 className="mb-2 font-semibold">
             Tables to pay {owingTables > 0 ? <span className="tabular text-night-dim">{owingTables}</span> : null}
@@ -376,7 +395,8 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
         <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 font-semibold">
           Finished today
           <span className="tabular ml-auto text-right font-normal text-night-soft">
-            {orders.completedCount === 1 ? '1 order' : `${orders.completedCount} orders`}, {rupees(orders.completedPaise)}
+            {orders.completedCount === 1 ? '1 order' : `${orders.completedCount} orders`}
+            {orders.completedPaise === undefined ? null : `, ${rupees(orders.completedPaise)}`}
             {owed > 0 ? <strong className="block font-semibold text-night">{owed} not paid</strong> : null}
           </span>
           <ChevronDown className="size-5 shrink-0 group-open:rotate-180" aria-hidden="true" />
@@ -400,7 +420,7 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
                   {noteOf(entry, timeZone) ? <p className="mt-0.5 text-sm">{noteOf(entry, timeZone, true)}</p> : null}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                {isOwed(entry) && !slips.has(entry.orderId) ? (
+                {can.pay && isOwed(entry) && !slips.has(entry.orderId) ? (
                   <button type="button" className={quiet} onClick={() => pay(entry)} aria-label={`Take payment for order ${entry.number}`}>
                     Take payment
                   </button>
@@ -421,7 +441,7 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
           </button>
         ) : null}
       </details>
-      {order ? <OrderSheet key={order.orderId} order={order} paidSlip={slips.get(order.orderId)} canChange={!slips.has(order.orderId) || corrects.has(order.orderId)} isOff={isOff} startWithCancel={open?.cancel ?? false} moves={movesFor(order)} move={move} moveToTable={moveToTable} onPay={() => pay(order)} onMoved={atNewTable} onClose={() => setOpen(null)} /> : null}
+      {order ? <OrderSheet key={order.orderId} order={order} can={can} paidSlip={slips.get(order.orderId)} canChange={!slips.has(order.orderId) || corrects.has(order.orderId)} isOff={isOff} startWithCancel={open?.cancel ?? false} moves={movesFor(order)} move={move} moveToTable={moveToTable} onPay={() => pay(order)} onMoved={atNewTable} onClose={() => setOpen(null)} /> : null}
       {paying ? (
         <TakePayment
           key={paying.id}

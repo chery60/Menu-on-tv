@@ -23,3 +23,18 @@ it('stops saying the kitchen is full once ordering is open again', async () => {
   rerender({ menu: open });
   expect(result.current.problem).toBeNull();
 });
+
+it('tells a guest whose basket costs more once a happy hour ends, before they order', () => {
+  const chai = dish({ id: 'chai', name: 'Chai', prices: [{ size: '', paise: 3_500 }] });
+  const happy = menu([chai], { services: ['takeaway'], deals: [{ id: 'h', name: 'Chai time', dishes: [{ itemId: 'chai', size: '' }], dealPaise: 2_000, until: '6 pm' }] });
+  const start = () => ({ day: '2026-12-29', cart: [], service: null, tableId: null, pickupName: '', attempt: null });
+  const { result, rerender } = renderHook((props: { readonly menu: typeof happy }) => useOrdering({ base: '/api/t/x', menu: props.menu, refresh: async () => undefined, start, onPlaced: vi.fn() }), { initialProps: { menu: happy } });
+  act(() => result.current.add(chai, { size: '', quantity: 1, note: '' }));
+  expect(result.current).toMatchObject({ totalPaise: 2_000, problem: null });
+  rerender({ menu: menu([chai], { services: ['takeaway'] }) });
+  expect(result.current).toMatchObject({ totalPaise: 3_500, problem: { kind: 'total', message: expect.stringContaining('Prices changed') } });
+  act(() => result.current.add(chai, { size: '', quantity: 1, note: '' }));
+  expect(result.current).toMatchObject({ totalPaise: 7_000, problem: null });
+  rerender({ menu: happy });
+  expect(result.current).toMatchObject({ totalPaise: 4_000, problem: null });
+});
