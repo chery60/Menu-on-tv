@@ -149,8 +149,8 @@ export function noteCut(book: Book, counterId: string, discounts: readonly CutDi
   return withCounter(book, counterId, { cut: [...kept, ...fresh.map(({ key, offPaise }) => ({ key, offPaise, userId, at: now.toISOString() }))].slice(0, MOST_CUT) });
 }
 
-/** Who was last in with a PIN when the internet dropped, for this discount. Null when nobody was, or it isn't one we noted. */
-export const giverOf = (book: Book, counterId: string, { key, offPaise }: CutDiscount): string | null => counterIn(book, counterId).cut.find((one) => one.key === key && one.offPaise === offPaise)?.userId ?? null;
+/** Who was last in with a PIN when the internet dropped, for this discount. Null when nobody was, or it isn't one we noted in the last week. */
+export const giverOf = (book: Book, counterId: string, { key, offPaise }: CutDiscount, now: Date): string | null => counterIn(book, counterId).cut.find((one) => one.key === key && one.offPaise === offPaise && one.at > ago(now, CUT_MS))?.userId ?? null;
 
 export type MadePin = Pick<Pin, 'id' | 'salt' | 'hash'>;
 
