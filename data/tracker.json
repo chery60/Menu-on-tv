@@ -760,7 +760,7 @@
         "v0-launch"
       ],
       "summary": "Paste lines like \"Masala chai 30\" or upload a CSV or Excel file.",
-      "body": "**Why.** Many owners already have the menu in a billing system export or a WhatsApp message.\n\n**What.** A forgiving parser for pasted text and CSV/XLSX, with a preview to fix mistakes before saving.\n\n**Built 19 October 2026.** On /studio/menu, \"Paste or upload\" reads a WhatsApp message, a billing export, cells copied from a spreadsheet, or a CSV, text or Excel (.xlsx) file. Headings become categories; half and full, S/M/L and \"180/320\" become sizes; ₹, Rs., /- and 1,200 are read as prices; header rows are mapped to name, price, category, size and veg columns, and a dish listed once per size is joined. Lines it can't read cleanly are flagged, never guessed, and the owner fixes them in a preview before one save. A dish already on the menu gets the new price instead of a copy. Excel is unzipped with the browser's own DecompressionStream, so no new dependency. Checked as an owner on a 375 px phone: a 16-line WhatsApp menu with half and full prices became 11 dishes in 3 categories on a paired TV, and an Excel export then updated a price and added dishes live.\n\n**Done (QA verified, 15 November 2026).** Every Done-when verified. Two low import findings follow as fixes (Platform): \"Chicken 65 220\" is flagged as two sizes, and an unpriced last line of section words is dropped instead of flagged. QA’s report: qa-mt15-24-verification-2026-11-15.md (side-session notes, 15 November 2026).",
+      "body": "**Why.** Many owners already have the menu in a billing system export or a WhatsApp message.\n\n**What.** A forgiving parser for pasted text and CSV/XLSX, with a preview to fix mistakes before saving.\n\n**Built 19 October 2026.** On /studio/menu, \"Paste or upload\" reads a WhatsApp message, a billing export, cells copied from a spreadsheet, or a CSV, text or Excel (.xlsx) file. Headings become categories; half and full, S/M/L and \"180/320\" become sizes; ₹, Rs., /- and 1,200 are read as prices; header rows are mapped to name, price, category, size and veg columns, and a dish listed once per size is joined. Lines it can't read cleanly are flagged, never guessed, and the owner fixes them in a preview before one save. A dish already on the menu gets the new price instead of a copy. Excel is unzipped with the browser's own DecompressionStream, so no new dependency. Checked as an owner on a 375 px phone: a 16-line WhatsApp menu with half and full prices became 11 dishes in 3 categories on a paired TV, and an Excel export then updated a price and added dishes live.\n\n**Done (QA verified, 15 November 2026).** Every Done-when verified. Two low import findings follow as fixes (Platform): \"Chicken 65 220\" is flagged as two sizes, and an unpriced last line of section words is dropped instead of flagged. QA’s report: qa-mt15-24-verification-2026-11-15.md (side-session notes, 15 November 2026).\n\n**Where it is (1 January 2027).** Live since 1 January 2027, 22:28 (`main` at 366a1a8, #65): pasted menus keep their veg and non-veg marks.",
       "checklist": [
         {
           "id": "seed-018-c1",
@@ -781,7 +781,7 @@
       "rank": 18432,
       "archived": false,
       "createdAt": "2026-10-18T00:00:00.000Z",
-      "updatedAt": "2026-11-15T06:15:00.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "seed-019",
@@ -904,7 +904,7 @@
         "v0-launch"
       ],
       "summary": "A light web player that runs on TV browsers, keeps playing offline and reloads itself daily.",
-      "body": "**Why.** The TV browser is where competitors fail. A light, resilient player is our engineering moat.\n\n**What.** Wall-clock loop so screens stay in sync, CSS-only motion, a service worker that keeps the page, assets and last bundle for offline playback, a daily reload that waits for the server, burn-in shift, and clock correction from the heartbeat. Built: /s/<token> plays live; /screen/demo plays the sample.\n\n**Standalone player, 20 October 2026.** /s/<token> now answers plain HTML that loads one 12 KB script (Preact running the same LivePlayer and ScreenStage) and one stylesheet, instead of 139 KB of Next.js and React. Pairing, sold out in 7.7 s, offline reload and \"connect again\" were checked on a production build. ADR-005 in docs/architecture.md.\n\n**Stays in review (QA, 15 November 2026).** Bug B2: after an offline reload the TV plays the menu embedded in its cached page, not the newer cached bundle, so dishes marked sold out come back. B3: the daily reload had no test. QA’s report: qa-mt15-24-verification-2026-11-15.md (side-session notes, 15 November 2026).\n\n**Fixed (15 November 2026).** B2 and B3 fixed in #35: an offline reload plays the newest menu the TV has, and the daily reload has a test. QA: PASS on a real TV.",
+      "body": "**Why.** The TV browser is where competitors fail. A light, resilient player is our engineering moat.\n\n**What.** Wall-clock loop so screens stay in sync, CSS-only motion, a service worker that keeps the page, assets and last bundle for offline playback, a daily reload that waits for the server, burn-in shift, and clock correction from the heartbeat. Built: /s/<token> plays live; /screen/demo plays the sample.\n\n**Standalone player, 20 October 2026.** /s/<token> now answers plain HTML that loads one 12 KB script (Preact running the same LivePlayer and ScreenStage) and one stylesheet, instead of 139 KB of Next.js and React. Pairing, sold out in 7.7 s, offline reload and \"connect again\" were checked on a production build. ADR-005 in docs/architecture.md.\n\n**Stays in review (QA, 15 November 2026).** Bug B2: after an offline reload the TV plays the menu embedded in its cached page, not the newer cached bundle, so dishes marked sold out come back. B3: the daily reload had no test. QA’s report: qa-mt15-24-verification-2026-11-15.md (side-session notes, 15 November 2026).\n\n**Fixed (15 November 2026).** B2 and B3 fixed in #35: an offline reload plays the newest menu the TV has, and the daily reload has a test. QA: PASS on a real TV.\n\n**Where it is (1 January 2027).** Live since 1 January 2027, 22:28 (`main` at 366a1a8, #65): TVs keep up by themselves, and only a removed link stops one.",
       "checklist": [
         {
           "id": "seed-021-c1",
@@ -945,7 +945,7 @@
       "rank": 21504,
       "archived": false,
       "createdAt": "2026-10-18T00:00:00.000Z",
-      "updatedAt": "2026-11-15T07:15:00.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "seed-022",
@@ -1006,7 +1006,7 @@
         "v0-launch"
       ],
       "summary": "Server-sent events plus a heartbeat every minute; new content swaps in at the next slide.",
-      "body": "**Why.** \"Sold out\" that takes a minute is worse than none. Sockets drop silently on cheap TVs.\n\n**What.** A versioned bundle with an ETag (304 when unchanged), server-sent events that announce a new version within about 3 seconds, and a 60-second heartbeat as the safety net. The player swaps content at the next slide boundary (or within 20 seconds), never mid-slide.\n\n**Where it is (1 January 2027).** Bug B1 is fixed on `main` (#30, 15 November): a TV reopens its live stream after an error, and a change reached it in 1.2 seconds. QA checked it on a real TV. Every line below is met. The version live on the site since 29 December (`main` at 74ce7e1, confirmed by HQ) has it.",
+      "body": "**Why.** \"Sold out\" that takes a minute is worse than none. Sockets drop silently on cheap TVs.\n\n**What.** A versioned bundle with an ETag (304 when unchanged), server-sent events that announce a new version within about 3 seconds, and a 60-second heartbeat as the safety net. The player swaps content at the next slide boundary (or within 20 seconds), never mid-slide.\n\n**Where it is (1 January 2027).** Bug B1 is fixed on `main` (#30, 15 November): a TV reopens its live stream after an error, and a change reached it in 1.2 seconds. QA checked it on a real TV. Every line below is met. The version live on the site since 29 December (`main` at 74ce7e1, confirmed by HQ) has it. Live since 1 January 2027, 22:28 (`main` at 366a1a8, #65): a price taken back before a TV shows it doesn’t come up later, and TVs that were cut off come back by themselves.",
       "checklist": [
         {
           "id": "seed-023-c1",
@@ -1027,7 +1027,7 @@
       "rank": 23552,
       "archived": false,
       "createdAt": "2026-10-18T00:00:00.000Z",
-      "updatedAt": "2026-12-31T21:06:46.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "seed-024",
@@ -1129,7 +1129,7 @@
         "v0-launch"
       ],
       "summary": "Combo, happy hour, new item, festival, today’s special and scan-the-QR.",
-      "body": "**Why.** Promos are how screens sell. Owners won’t design them from a blank canvas.\n\n**What.** Template-driven promo slides that pull items and prices from the menu, with schedules and an optional countdown.\n\n**PRD.** docs/prd/mt-26-promo-studio.md (approved, 15 November 2026).\n\n**Where it is (1 January 2027).** All four slices are on `main` since 15 November (#21, #34, #39, #43). QA found eight gaps in how promos look and one in the page’s order; they are kept in the tests as known failures. Left: those gaps. Three of them (hours tag, festival prices, the TV’s clock) are built on `platform/promo-gaps` and not checked.",
+      "body": "**Why.** Promos are how screens sell. Owners won’t design them from a blank canvas.\n\n**What.** Template-driven promo slides that pull items and prices from the menu, with schedules and an optional countdown.\n\n**PRD.** docs/prd/mt-26-promo-studio.md (approved, 15 November 2026).\n\n**Where it is (1 January 2027).** All four slices are on `main` since 15 November (#21, #34, #39, #43). QA found eight gaps in how promos look and one in the page’s order; they are kept in the tests as known failures. Left: those gaps. Three of them (hours tag, festival prices, the TV’s clock) are built on `platform/promo-gaps` and not checked. Live since 1 January 2027, 22:28 (`main` at 366a1a8, #65): headlines keep their words whole, and a promo leaves the TV at its end.",
       "checklist": [
         {
           "id": "seed-026-c1",
@@ -1150,7 +1150,7 @@
       "rank": 26624,
       "archived": false,
       "createdAt": "2026-10-18T00:00:00.000Z",
-      "updatedAt": "2026-12-31T20:46:48.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "seed-027",
@@ -1212,7 +1212,7 @@
         "v0-launch"
       ],
       "summary": "Item names in English and Hindi, side by side or alternating each loop.",
-      "body": "**Why.** Many guests read Hindi first; no generic signage tool handles it per item.\n\n**What.** Second-language fields per item, Noto Devanagari, per-script sizing and an AI translation draft the owner approves.\n\n**PRD.** docs/prd/mt-28-hindi-on-screen.md (approved, 15 November 2026). The AI translation drafts wait on the founder (an AI key, D2).\n\n**Where it is (1 January 2027).** Both slices are on `main` since 15 November (#40, #51), and QA walked them with a TV. Left: the AI translation drafts, which wait for the founder’s AI key.",
+      "body": "**Why.** Many guests read Hindi first; no generic signage tool handles it per item.\n\n**What.** Second-language fields per item, Noto Devanagari, per-script sizing and an AI translation draft the owner approves.\n\n**PRD.** docs/prd/mt-28-hindi-on-screen.md (approved, 15 November 2026). The AI translation drafts wait on the founder (an AI key, D2).\n\n**Where it is (1 January 2027).** Both slices are on `main` since 15 November (#40, #51), and QA walked them with a TV. Left: the AI translation drafts, which wait for the founder’s AI key. Live since 1 January 2027, 22:28 (`main` at 366a1a8, #65): every dish shows on Split and L-bar, and headlines keep their words whole on the Hindi pass.",
       "checklist": [
         {
           "id": "seed-028-c1",
@@ -1233,14 +1233,14 @@
       "rank": 28672,
       "archived": false,
       "createdAt": "2026-10-18T00:00:00.000Z",
-      "updatedAt": "2026-12-31T20:46:48.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "seed-029",
       "key": "MT-29",
       "title": "FSSAI display mode",
       "icon": "🥗",
-      "status": "in_progress",
+      "status": "in_review",
       "priority": "medium",
       "phase": "phase-1",
       "area": "trust",
@@ -1253,7 +1253,7 @@
         "v0-launch"
       ],
       "summary": "Calories per serving, the 2,000 kcal line, allergens and veg marks, on every screen.",
-      "body": "**Why.** Chains with 10+ outlets must show calories on menu boards. A data menu can do it automatically.\n\n**What.** A per-restaurant switch that adds calories and serving size to items, the reference line to each menu slide, and allergen icons.\n\n**PRD.** docs/prd/mt-29-fssai-display.md (approved, 15 November 2026; checked against the code on 1 January 2027).\n\n**Where it is (1 January 2027).** Slice 1, the switch in the data and calories sent to the TV, is on `main` since 15 November (#42). The switch on the Restaurant page is built on `design/mt-29-switch` and not checked. Left: that, and calories, allergens and the reference line on the TV.",
+      "body": "**Why.** Chains with 10+ outlets must show calories on menu boards. A data menu can do it automatically.\n\n**What.** A per-restaurant switch that adds calories and serving size to items, the reference line to each menu slide, and allergen icons.\n\n**PRD.** docs/prd/mt-29-fssai-display.md (approved, 15 November 2026; checked against the code on 1 January 2027).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14). Not tried on a real TV.",
       "checklist": [
         {
           "id": "seed-029-c1",
@@ -1289,7 +1289,7 @@
       "rank": 29696,
       "archived": false,
       "createdAt": "2026-10-18T00:00:00.000Z",
-      "updatedAt": "2026-12-31T21:06:46.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "seed-030",
@@ -1337,7 +1337,7 @@
       "key": "MT-31",
       "title": "Proof of play",
       "icon": "🧮",
-      "status": "planned",
+      "status": "in_review",
       "priority": "medium",
       "phase": "phase-1",
       "area": "analytics",
@@ -1350,7 +1350,7 @@
         "v0-launch"
       ],
       "summary": "Which slide played, where and how often. The base for sales lift and ads later.",
-      "body": "**Why.** Sales lift (v1) and ad billing (v2) both need a trustworthy play log.\n\n**What.** Every TV counts what it played in each moving zone, hour by hour, and sends its running count with its heartbeat. A 7-day report and a CSV, for owners only. It needs a table of its own and an ADR.\n\n**PRD.** docs/prd/mt-31-proof-of-play.md (approved, 15 November 2026; checked against the code on 1 January 2027).",
+      "body": "**Why.** Sales lift (v1) and ad billing (v2) both need a trustworthy play log.\n\n**What.** Every TV counts what it played in each moving zone, hour by hour, and sends its running count with its heartbeat. A 7-day report and a CSV, for owners only. It needs a table of its own and an ADR.\n\n**PRD.** docs/prd/mt-31-proof-of-play.md (approved, 15 November 2026; checked against the code on 1 January 2027).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14). Not tried on a real TV.",
       "checklist": [
         {
           "id": "seed-031-c1",
@@ -1381,7 +1381,7 @@
       "rank": 31744,
       "archived": false,
       "createdAt": "2026-10-18T00:00:00.000Z",
-      "updatedAt": "2026-12-31T21:06:46.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "seed-032",
@@ -1522,7 +1522,7 @@
       "key": "MT-35",
       "title": "Field demo mode",
       "icon": "🎬",
-      "status": "planned",
+      "status": "in_review",
       "priority": "high",
       "phase": "phase-1",
       "area": "growth",
@@ -1535,7 +1535,7 @@
         "v0-launch"
       ],
       "summary": "A rep builds the owner’s menu on the rep’s phone and shows it on their TV in 60 seconds.",
-      "body": "**Why.** The 60-second demo is our main sales channel.\n\n**What.** A rep account that creates a draft restaurant from a photo, shows it on the rep’s own demo TV, and hands the draft over to the owner’s phone number or email. A rep can’t touch orders, money, stock, sales or people in a draft.\n\n**PRD.** docs/prd/mt-35-field-demo-mode.md (approved, 15 November 2026; checked against the code on 1 January 2027). Drafts from a photo wait on the AI key (D2).\n\n**Not live before MT-14.** Until sign-in codes are sent, anyone who knows the owner’s number could claim the restaurant. It is built after MT-118’s first slice.",
+      "body": "**Why.** The 60-second demo is our main sales channel.\n\n**What.** A rep account that creates a draft restaurant from a photo, shows it on the rep’s own demo TV, and hands the draft over to the owner’s phone number or email. A rep can’t touch orders, money, stock, sales or people in a draft.\n\n**PRD.** docs/prd/mt-35-field-demo-mode.md (approved, 15 November 2026; checked against the code on 1 January 2027). Drafts from a photo wait on the AI key (D2).\n\n**Not live before MT-14.** Until sign-in codes are sent, anyone who knows the owner’s number could claim the restaurant. It is built after MT-118’s first slice.\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14). Drafts from a photo wait on the AI key.",
       "checklist": [
         {
           "id": "seed-035-c4",
@@ -1571,14 +1571,14 @@
       "rank": 35840,
       "archived": false,
       "createdAt": "2026-10-18T00:00:00.000Z",
-      "updatedAt": "2026-12-31T21:06:46.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "seed-036",
       "key": "MT-36",
       "title": "Product analytics and funnel",
       "icon": "📊",
-      "status": "planned",
+      "status": "in_review",
       "priority": "medium",
       "phase": "phase-1",
       "area": "analytics",
@@ -1591,7 +1591,7 @@
         "v0-launch"
       ],
       "summary": "Sign-up to first screen live to paid, by channel and by rep.",
-      "body": "**Why.** The pilot exists to measure the funnel targets in docs/market-size.md.\n\n**What.** Privacy-friendly product events for the onboarding steps, first screen live, quick actions used and upgrades. No guest data.\n\n**PRD.** docs/prd/mt-36-owner-funnel.md (approved, 15 November 2026; checked against the code on 1 January 2027).\n\n**Where it is (1 January 2027).** The data slice was built on 15 November on `mt-36/funnel-data` (1419117), before ordering and bills, and never checked or merged. It has to be brought up to date, after MT-118’s first slice, and to count orders and payments. The page isn’t started.",
+      "body": "**Why.** The pilot exists to measure the funnel targets in docs/market-size.md.\n\n**What.** Privacy-friendly product events for the onboarding steps, first screen live, quick actions used and upgrades. No guest data.\n\n**PRD.** docs/prd/mt-36-owner-funnel.md (approved, 15 November 2026; checked against the code on 1 January 2027).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14).",
       "checklist": [
         {
           "id": "seed-036-c1",
@@ -1622,7 +1622,7 @@
       "rank": 36864,
       "archived": false,
       "createdAt": "2026-10-18T00:00:00.000Z",
-      "updatedAt": "2026-12-31T21:06:46.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "seed-037",
@@ -1757,7 +1757,7 @@
       "key": "MT-40",
       "title": "Ready for pickup on the TV",
       "icon": "🔔",
-      "status": "backlog",
+      "status": "in_review",
       "priority": "medium",
       "phase": "phase-2",
       "area": "orders",
@@ -1770,7 +1770,7 @@
         "tv"
       ],
       "summary": "Ready order numbers on every layout, from the kitchen board or a staff keypad. Never over prices, never with names.",
-      "body": "**Why.** Guests watch the screen while they wait; token displays are a separate box today.\n\n**What.** A “Ready for pickup” band on every layout. Ready numbers reach the TV on their own live event, outside the bundle version, and show at once. They come from the kitchen board (MT-91), or from a staff keypad on the phone for orders taken at the till. The TV drops each number by its own clock 15 minutes after ready, or when it is collected. A POS feed comes later (MT-38).\n\n**PRD.** docs/prd/mt-40-ready-numbers-and-wait.md (approved, D10), one PRD for MT-40 and MT-41. It wins where it differs from this card.\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "body": "**Why.** Guests watch the screen while they wait; token displays are a separate box today.\n\n**What.** A “Ready for pickup” band on every layout. Ready numbers reach the TV on their own live event, outside the bundle version, and show at once. They come from the kitchen board (MT-91), or from a staff keypad on the phone for orders taken at the till. The TV drops each number by its own clock 15 minutes after ready, or when it is collected. A POS feed comes later (MT-38).\n\n**PRD.** docs/prd/mt-40-ready-numbers-and-wait.md (approved, D10), one PRD for MT-40 and MT-41. It wins where it differs from this card.\n\n**Plan.** docs/ordering-plan.md (D2, D3).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14). Not tried on a real TV.",
       "checklist": [
         {
           "id": "seed-040-c1",
@@ -1811,14 +1811,14 @@
       "rank": 94208,
       "archived": false,
       "createdAt": "2026-10-18T00:00:00.000Z",
-      "updatedAt": "2026-12-31T21:06:46.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "seed-041",
       "key": "MT-41",
       "title": "Wait time on the guest’s page and the TV",
       "icon": "⏳",
-      "status": "backlog",
+      "status": "in_review",
       "priority": "low",
       "phase": "phase-2",
       "area": "orders",
@@ -1831,7 +1831,7 @@
         "orders"
       ],
       "summary": "“About 8 minutes” on the guest’s status page while the order is being made, and on the TV at peak, from recent ready times.",
-      "body": "**Why.** “Being made” alone doesn’t tell a pickup guest whether to wait or step out. Honest wait times calm queues and cut “how long?” questions.\n\n**What.** An estimate like “About 8 minutes” on the status page while an order is being made, and on the TV at peak, from the outlet’s recent order-to-ready times on the kitchen board (MT-91). The owner can switch it off. HQ’s review of the plan (PR #12, addition 6) refined this item rather than adding a second one.\n\n**PRD.** docs/prd/mt-40-ready-numbers-and-wait.md (approved, D10), one PRD for MT-40 and MT-41. It wins where it differs from this card.\n\n**Plan.** docs/ordering-plan.md (D2, D3).",
+      "body": "**Why.** “Being made” alone doesn’t tell a pickup guest whether to wait or step out. Honest wait times calm queues and cut “how long?” questions.\n\n**What.** An estimate like “About 8 minutes” on the status page while an order is being made, and on the TV at peak, from the outlet’s recent order-to-ready times on the kitchen board (MT-91). The owner can switch it off. HQ’s review of the plan (PR #12, addition 6) refined this item rather than adding a second one.\n\n**PRD.** docs/prd/mt-40-ready-numbers-and-wait.md (approved, D10), one PRD for MT-40 and MT-41. It wins where it differs from this card.\n\n**Plan.** docs/ordering-plan.md (D2, D3).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14). Not tried on a real TV or phone.",
       "checklist": [
         {
           "id": "seed-041-c1",
@@ -1862,7 +1862,7 @@
       "rank": 96768,
       "archived": false,
       "createdAt": "2026-10-18T00:00:00.000Z",
-      "updatedAt": "2026-12-31T21:06:46.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "seed-042",
@@ -4036,7 +4036,7 @@
       "key": "MT-93",
       "title": "Pay at the counter or by the owner’s UPI",
       "icon": "💸",
-      "status": "backlog",
+      "status": "in_review",
       "priority": "medium",
       "phase": "phase-2",
       "area": "orders",
@@ -4049,7 +4049,7 @@
         "upi"
       ],
       "summary": "A UPI link on the guest’s page and a QR for the exact amount at the counter and on the slip, paid straight to the owner’s own UPI ID. Staff mark it paid.",
-      "body": "**Why.** Most guests in India pay by UPI. A link to the owner’s own UPI ID needs no gateway, and no money passes through us.\n\n**What.** The owner sets a UPI ID and payee name; setup asks for the UPI ID from the owner’s business or counter QR, and says why. Once the kitchen starts the order, or at once with Pay first on, the status page offers a UPI link with the amount and order number, and the UPI ID and amount to copy, because iPhones often ignore UPI links. At the counter, the payment sheet and the printed “amount to pay” slip show a UPI QR for the exact amount, made on the device, so it works without internet too. Staff mark orders paid; we never check payments.\n\n**Not here.** Staff recording cash, UPI or card at the counter is MT-113. A gateway that confirms payments by itself is MT-97.\n\n**PRD.** docs/prd/mt-93-owners-upi.md (approved, D10).\n\n**Not live before MT-14.** It must not go on the live site until sign-in codes are sent by email, because anyone who knows an owner’s email could put in their own UPI ID. The real ₹1 test is the founder’s: agents never spend money.\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
+      "body": "**Why.** Most guests in India pay by UPI. A link to the owner’s own UPI ID needs no gateway, and no money passes through us.\n\n**What.** The owner sets a UPI ID and payee name; setup asks for the UPI ID from the owner’s business or counter QR, and says why. Once the kitchen starts the order, or at once with Pay first on, the status page offers a UPI link with the amount and order number, and the UPI ID and amount to copy, because iPhones often ignore UPI links. At the counter, the payment sheet and the printed “amount to pay” slip show a UPI QR for the exact amount, made on the device, so it works without internet too. Staff mark orders paid; we never check payments.\n\n**Not here.** Staff recording cash, UPI or card at the counter is MT-113. A gateway that confirms payments by itself is MT-97.\n\n**PRD.** docs/prd/mt-93-owners-upi.md (approved, D10).\n\n**Not live before MT-14.** It must not go on the live site until sign-in codes are sent by email, because anyone who knows an owner’s email could put in their own UPI ID. The real ₹1 test is the founder’s: agents never spend money.\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14). No UPI app has been tried: the real ₹1 test is the founder’s.",
       "checklist": [
         {
           "id": "80eb2c35-d1dc-47fa-a117-6bbaf81137ba-c1",
@@ -4115,14 +4115,14 @@
       "rank": 95232,
       "archived": false,
       "createdAt": "2026-11-15T04:30:00.000Z",
-      "updatedAt": "2026-12-31T21:06:46.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "6e2ecd38-dc91-4e5f-9f96-2691aa9cbb8c",
       "key": "MT-94",
       "title": "Past orders for the owner",
       "icon": "📒",
-      "status": "backlog",
+      "status": "in_review",
       "priority": "medium",
       "phase": "phase-2",
       "area": "orders",
@@ -4134,7 +4134,7 @@
         "orders"
       ],
       "summary": "The last 30 days of orders, day by day, with what each day’s completed orders came to. Not a bill, not sales and not a tax report.",
-      "body": "**Why.** Owners want to look an order up, and look back at how ordering went, without opening another app.\n\n**What.** Today and the 29 days before it, each with its orders and what the completed ones came to, before discounts and paid or not. It only shows history. Money taken, and anything longer than 30 days or by dish, is Sales (MT-117). Clearing names and deleting old orders came with MT-90 (D3).\n\n**PRD.** docs/prd/mt-117-sales-and-past-orders.md (approved, D10).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).",
+      "body": "**Why.** Owners want to look an order up, and look back at how ordering went, without opening another app.\n\n**What.** Today and the 29 days before it, each with its orders and what the completed ones came to, before discounts and paid or not. It only shows history. Money taken, and anything longer than 30 days or by dish, is Sales (MT-117). Clearing names and deleting old orders came with MT-90 (D3).\n\n**PRD.** docs/prd/mt-117-sales-and-past-orders.md (approved, D10).\n\n**Plan.** docs/ordering-plan.md (D2, D3, changed by D5).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14).",
       "checklist": [
         {
           "id": "6e2ecd38-dc91-4e5f-9f96-2691aa9cbb8c-c2",
@@ -4165,7 +4165,7 @@
       "rank": 96256,
       "archived": false,
       "createdAt": "2026-11-15T04:30:00.000Z",
-      "updatedAt": "2026-12-31T20:46:48.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "0366be13-0fcf-4b39-9d31-0dc5d84e698a",
@@ -4506,7 +4506,7 @@
       "key": "MT-103",
       "title": "Orders by table",
       "icon": "🍽️",
-      "status": "in_progress",
+      "status": "in_review",
       "priority": "medium",
       "phase": "phase-2",
       "area": "orders",
@@ -4518,7 +4518,7 @@
         "orders"
       ],
       "summary": "Each table’s rounds in one group with one total and one payment, and an order can move to another table.",
-      "body": "**Why.** Table guests order in rounds, pay once, and sometimes change tables.\n\n**What.** The Orders page puts a table’s unpaid rounds together, with one total and one bill (MT-111). Staff can move one order, or all of a table’s, to another table, and the bill, the kitchen display and the guest’s page follow.\n\n**Left out.** “Finish table”: paying clears a table, and food that is ready counts as served after 45 minutes. “Mark all paid” became one payment for the table.\n\n**PRD.** docs/prd/mt-103-move-an-order.md (approved, D10), and docs/prd/mt-111-counter-and-bills.md for the rounds and the bill.\n\n**Where it is (1 January 2027).** The rounds, the total and the one bill are built on `feature/counter-billing`, not on `main`. Moving an order isn’t built.",
+      "body": "**Why.** Table guests order in rounds, pay once, and sometimes change tables.\n\n**What.** The Orders page puts a table’s unpaid rounds together, with one total and one bill (MT-111). Staff can move one order, or all of a table’s, to another table, and the bill, the kitchen display and the guest’s page follow.\n\n**Left out.** “Finish table”: paying clears a table, and food that is ready counts as served after 45 minutes. “Mark all paid” became one payment for the table.\n\n**PRD.** docs/prd/mt-103-move-an-order.md (approved, D10), and docs/prd/mt-111-counter-and-bills.md for the rounds and the bill.\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14).",
       "checklist": [
         {
           "id": "cf4dba94-a4d8-4e8e-9e5b-20d74b8cd8ea-c1",
@@ -4554,7 +4554,7 @@
       "rank": 95744,
       "archived": false,
       "createdAt": "2026-11-15T07:30:00.000Z",
-      "updatedAt": "2026-12-31T20:46:48.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "b5ebaeae-79bf-48a5-a2db-c0d00716d0f6",
@@ -4926,7 +4926,7 @@
         "own-pos"
       ],
       "summary": "Staff key in an order for a guest who just walks up and says it. It joins the same kitchen queue.",
-      "body": "**Why.** Today an order can only start from a QR code or a kiosk. Many guests will still say it out loud, and those orders would miss the kitchen display, the bill and the day’s total.\n\n**What.** A fast order screen for staff, on a phone, tablet or computer: tap dishes, takeaway or a table, send. Staff can also add to or change an order until it is billed. Combo and happy-hour prices from the promo studio (MT-26) apply here, on the QR menu and on the kiosk, so nobody is charged more than the TV says.\n\n**Depends on.** MT-107.\n\n**Plan.** docs/roadmap-pos.md (D5).\n\n**Where it is (1 January 2027).** Built on `feature/counter-billing`, not on `main` and not published. It waits for the founder’s review (D7). The 20 seconds haven’t been timed on a tablet with a real person.\n\n**PRD.** docs/prd/mt-111-counter-and-bills.md (D7).",
+      "body": "**Why.** Today an order can only start from a QR code or a kiosk. Many guests will still say it out loud, and those orders would miss the kitchen display, the bill and the day’s total.\n\n**What.** A fast order screen for staff, on a phone, tablet or computer: tap dishes, takeaway or a table, send. Staff can also add to or change an order until it is billed. Combo and happy-hour prices from the promo studio (MT-26) apply here, on the QR menu and on the kiosk, so nobody is charged more than the TV says.\n\n**Depends on.** MT-107.\n\n**Plan.** docs/roadmap-pos.md (D5).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14). The 20 seconds haven’t been timed on a tablet with a real person.\n\n**PRD.** docs/prd/mt-111-counter-and-bills.md (D7).",
       "checklist": [
         {
           "id": "9f4ea3a0-5918-493d-ac7d-39edaba6465a-c1",
@@ -4952,7 +4952,7 @@
       "rank": 100352,
       "archived": false,
       "createdAt": "2026-12-29T11:58:13.000Z",
-      "updatedAt": "2026-12-31T20:46:48.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "91ce275b-1f28-4be3-a998-4ab91bc4d552",
@@ -5029,7 +5029,7 @@
         "own-pos"
       ],
       "summary": "Cash, UPI or card, or a mix, against each bill, with change to give and refunds. The day adds up by itself.",
-      "body": "**Why.** “Paid” alone doesn’t tell an owner whether the cash in the drawer is right.\n\n**What.** Staff pick how the guest paid, split a bill across two ways of paying, see the change to give, and record a refund. The day’s takings add up by way of paying. We record what staff saw; we don’t handle or check the money, so no account is needed.\n\n**Not here.** The guest’s UPI link is MT-93. Payments that confirm themselves are MT-97 and need a gateway account. Counting the drawer at the end of a shift is MT-118.\n\n**Depends on.** MT-112.\n\n**Plan.** docs/roadmap-pos.md (D5).\n\n**Where it is (1 January 2027).** Built on `feature/counter-billing`, not on `main` and not published. It waits for the founder’s review (D7). Today and Bills show what staff recorded, and Bills says we don’t check payments with the bank.\n\n**PRD.** docs/prd/mt-111-counter-and-bills.md (D7).",
+      "body": "**Why.** “Paid” alone doesn’t tell an owner whether the cash in the drawer is right.\n\n**What.** Staff pick how the guest paid, split a bill across two ways of paying, see the change to give, and record a refund. The day’s takings add up by way of paying. We record what staff saw; we don’t handle or check the money, so no account is needed.\n\n**Not here.** The guest’s UPI link is MT-93. Payments that confirm themselves are MT-97 and need a gateway account. Counting the drawer at the end of a shift is MT-118.\n\n**Depends on.** MT-112.\n\n**Plan.** docs/roadmap-pos.md (D5).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14). We never check payments with the bank.\n\n**PRD.** docs/prd/mt-111-counter-and-bills.md (D7).",
       "checklist": [
         {
           "id": "320f8a19-b869-4ab3-b631-5f0e66a3591e-c1",
@@ -5060,7 +5060,7 @@
       "rank": 102400,
       "archived": false,
       "createdAt": "2026-12-29T11:58:13.000Z",
-      "updatedAt": "2026-12-31T20:46:48.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "086d29d7-ab0b-4f0d-b68b-9ce0276d8db5",
@@ -5082,7 +5082,7 @@
         "waiting-on-founder"
       ],
       "summary": "Bills at the counter and tickets in the kitchen, on the small receipt printer a restaurant already has.",
-      "body": "**Why.** Some guests want paper, and some kitchens want a ticket on the rail.\n\n**What.** Print a bill, and print kitchen tickets by station (MT-108). First a short test of which receipt printers a web page can reach, because that decides whether we need a small helper app.\n\n**Waiting on the founder (D5, 29 December 2026).** Two or three common receipt printers to test with, bought or borrowed. Agents never spend money.\n\n**Depends on.** MT-112 for bills. Kitchen tickets need only MT-107.\n\n**Plan.** docs/roadmap-pos.md (D5).\n\n**Where it is (1 January 2027).** Built on `feature/receipt-printing`, not on `main`: one-tap bills and automatic kitchen tickets on a Bluetooth or USB receipt printer, from the browser. No real printer has been tried, so nothing below is ticked. It waits for the founder’s printers.\n\n**PRD.** docs/prd/mt-114-receipt-printing.md (D8).",
+      "body": "**Why.** Some guests want paper, and some kitchens want a ticket on the rail.\n\n**What.** Print a bill, and print kitchen tickets by station (MT-108). First a short test of which receipt printers a web page can reach, because that decides whether we need a small helper app.\n\n**Waiting on the founder (D5, 29 December 2026).** Two or three common receipt printers to test with, bought or borrowed. Agents never spend money.\n\n**Depends on.** MT-112 for bills. Kitchen tickets need only MT-107.\n\n**Plan.** docs/roadmap-pos.md (D5).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14). No real receipt printer has been tried.\n\n**PRD.** docs/prd/mt-114-receipt-printing.md (D8).",
       "checklist": [
         {
           "id": "086d29d7-ab0b-4f0d-b68b-9ce0276d8db5-c1",
@@ -5108,7 +5108,7 @@
       "rank": 103424,
       "archived": false,
       "createdAt": "2026-12-29T11:58:13.000Z",
-      "updatedAt": "2026-12-31T20:46:48.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "14a91f65-03f0-4ab3-8a2b-0e095912ee21",
@@ -5128,7 +5128,7 @@
         "own-pos"
       ],
       "summary": "The counter keeps taking orders, billing and recording payments through an internet cut, then catches up.",
-      "body": "**Why.** TVs already play through an internet cut. A counter that can’t bill in one sends the restaurant back to its old POS.\n\n**What.** The counter device keeps the menu, takes orders, makes bills and records payments offline, and sends them when it is back. Guests’ phones can’t order during a cut. The kitchen hears by a printed ticket or by voice (D9, ADR-014).\n\n**Depends on.** MT-111 to MT-114. How to number bills made offline is one of the accountant’s questions on MT-112.\n\n**PRD.** docs/prd/mt-115-billing-without-internet.md (approved, D9).\n\n**Plan.** docs/roadmap-pos.md (D5).\n\n**Where it is (1 January 2027).** Built on `feature/offline-counter`, not on `main` and not published. It waits for the founder’s review (D9). QA wrote 49 checks that cut the line under a real Chrome (`.claude/qa/offline`); 19 ran at 1e8173e and the other 30 last ran at 09b0c3c, and all passed. QA will run all 49 again on the final build. Not tried: a real printer, Safari, a really slow line, and the 30 minutes with a person at the counter.",
+      "body": "**Why.** TVs already play through an internet cut. A counter that can’t bill in one sends the restaurant back to its old POS.\n\n**What.** The counter device keeps the menu, takes orders, makes bills and records payments offline, and sends them when it is back. Guests’ phones can’t order during a cut. The kitchen hears by a printed ticket or by voice (D9, ADR-014).\n\n**Depends on.** MT-111 to MT-114. How to number bills made offline is one of the accountant’s questions on MT-112.\n\n**PRD.** docs/prd/mt-115-billing-without-internet.md (approved, D9).\n\n**Plan.** docs/roadmap-pos.md (D5).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14). All 49 offline checks passed on the final build. Not tried: a real printer, Safari, and the 30 minutes with a person at the counter.",
       "checklist": [
         {
           "id": "14a91f65-03f0-4ab3-8a2b-0e095912ee21-c1",
@@ -5159,14 +5159,14 @@
       "rank": 104448,
       "archived": false,
       "createdAt": "2026-12-29T11:58:13.000Z",
-      "updatedAt": "2026-12-31T21:06:46.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "f2963911-f659-4d8d-a268-81c0a789b8c2",
       "key": "MT-116",
       "title": "Inventory and recipes",
       "icon": "📦",
-      "status": "backlog",
+      "status": "in_review",
       "priority": "medium",
       "phase": "phase-2",
       "area": "orders",
@@ -5179,7 +5179,7 @@
         "own-pos"
       ],
       "summary": "Say what goes into a dish once. Every sale takes it off the stock, and the owner is warned before it runs out.",
-      "body": "**Why.** Owners shouldn’t find out they are out of paneer when a guest orders it, and they should know what goes into a dish and what that costs.\n\n**What.** A list of ingredients with units and what is left; a recipe for each dish and size; stock that goes down as dishes are made (ADR-016); bought, wasted and counted, by owners and staff. Low stock shows on Today and offers to mark the dishes sold out. It starts small: an owner can track five ingredients and ignore the rest. Stock never stops a sale (D10).\n\n**Not here.** Suggesting what to feature from margins is MT-52. Suppliers and what a purchase cost.\n\n**Depends on.** MT-107 and MT-111, so every sale is counted.\n\n**PRD.** docs/prd/mt-116-stock-and-recipes.md (approved, D10).\n\n**Plan.** docs/roadmap-pos.md (D5).",
+      "body": "**Why.** Owners shouldn’t find out they are out of paneer when a guest orders it, and they should know what goes into a dish and what that costs.\n\n**What.** A list of ingredients with units and what is left; a recipe for each dish and size; stock that goes down as dishes are made (ADR-016); bought, wasted and counted, by owners and staff. Low stock shows on Today and offers to mark the dishes sold out. It starts small: an owner can track five ingredients and ignore the rest. Stock never stops a sale (D10).\n\n**Not here.** Suggesting what to feature from margins is MT-52. Suppliers and what a purchase cost.\n\n**Depends on.** MT-107 and MT-111, so every sale is counted.\n\n**PRD.** docs/prd/mt-116-stock-and-recipes.md (approved, D10).\n\n**Plan.** docs/roadmap-pos.md (D5).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14).",
       "checklist": [
         {
           "id": "f2963911-f659-4d8d-a268-81c0a789b8c2-c6",
@@ -5215,14 +5215,14 @@
       "rank": 105472,
       "archived": false,
       "createdAt": "2026-12-29T11:58:13.000Z",
-      "updatedAt": "2026-12-31T20:46:48.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "7e2e2004-c847-42c6-b2d6-1ef7de5762ed",
       "key": "MT-117",
       "title": "Sales reports",
       "icon": "📊",
-      "status": "backlog",
+      "status": "in_review",
       "priority": "medium",
       "phase": "phase-2",
       "area": "orders",
@@ -5237,7 +5237,7 @@
         "waiting-on-founder"
       ],
       "summary": "How a day, week or month went, compared with before: what sold, when it was busy, where it was ordered and how guests paid. A CSV of the bills.",
-      "body": "**Why.** Owners decide what to cook, staff and stop selling from a feeling.\n\n**What.** Sales by day, week or month, compared fairly with the one before; by dish and category; by hour; by table, reception, kiosk and counter; by way of paying; with discounts and refunds. A CSV of the bills. It adds up bills and payments (ADR-015), because orders are deleted after 30 days (D3). It is the restaurant’s own numbers, not a tax report (D10).\n\n**Waiting on the founder (D5, 29 December 2026).** The accountant’s monthly file: the same accountant as MT-112 says what it must hold.\n\n**Not here.** The last 30 days of orders is MT-94. Whether a promo sold more is MT-39. By staff member or shift is MT-118.\n\n**Depends on.** MT-111 and MT-113. The accountant’s file also needs MT-112.\n\n**PRD.** docs/prd/mt-117-sales-and-past-orders.md (approved, D10).\n\n**Plan.** docs/roadmap-pos.md (D5).",
+      "body": "**Why.** Owners decide what to cook, staff and stop selling from a feeling.\n\n**What.** Sales by day, week or month, compared fairly with the one before; by dish and category; by hour; by table, reception, kiosk and counter; by way of paying; with discounts and refunds. A CSV of the bills. It adds up bills and payments (ADR-015), because orders are deleted after 30 days (D3). It is the restaurant’s own numbers, not a tax report (D10).\n\n**Waiting on the founder (D5, 29 December 2026).** The accountant’s monthly file: the same accountant as MT-112 says what it must hold.\n\n**Not here.** The last 30 days of orders is MT-94. Whether a promo sold more is MT-39. By staff member or shift is MT-118.\n\n**Depends on.** MT-111 and MT-113. The accountant’s file also needs MT-112.\n\n**PRD.** docs/prd/mt-117-sales-and-past-orders.md (approved, D10).\n\n**Plan.** docs/roadmap-pos.md (D5).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14). The accountant’s check of the file is still open.",
       "checklist": [
         {
           "id": "7e2e2004-c847-42c6-b2d6-1ef7de5762ed-c1",
@@ -5288,14 +5288,14 @@
       "rank": 106496,
       "archived": false,
       "createdAt": "2026-12-29T11:58:13.000Z",
-      "updatedAt": "2026-12-31T20:46:48.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     },
     {
       "id": "aac6be2c-0068-4d8e-a0d9-9d2338ceec46",
       "key": "MT-118",
       "title": "Staff roles and shifts",
       "icon": "🪪",
-      "status": "backlog",
+      "status": "in_review",
       "priority": "medium",
       "phase": "phase-2",
       "area": "orders",
@@ -5308,7 +5308,7 @@
         "own-pos"
       ],
       "summary": "Who may bill, discount, refund or see reports; who worked when; and whether the drawer matched.",
-      "body": "**Why.** Today there are owners and staff. Once money passes through the counter, an owner needs to know who gave a discount and why the cash is short.\n\n**What.** Three jobs (manager, cashier, kitchen) beside owner and staff, with one table of who may do what for every action, page and route; a four-digit PIN to switch person on a shared counter device; start and end of a shift, with the cash counted; and a name on every discount, refund and cancelled bill. Not payroll.\n\n**Not here.** Roles across many outlets are MT-77.\n\n**Depends on.** MT-113.\n\n**PRD.** docs/prd/mt-118-staff-roles-and-shifts.md (approved, D10). Design of the shared counter: ADR-017.\n\n**Not live before MT-14.** While sign-in codes show on the screen, anyone who knows an owner’s number can sign in as the owner. It also needs its own security review before it joins a build.\n\n**Plan.** docs/roadmap-pos.md (D5).",
+      "body": "**Why.** Today there are owners and staff. Once money passes through the counter, an owner needs to know who gave a discount and why the cash is short.\n\n**What.** Three jobs (manager, cashier, kitchen) beside owner and staff, with one table of who may do what for every action, page and route; a four-digit PIN to switch person on a shared counter device; start and end of a shift, with the cash counted; and a name on every discount, refund and cancelled bill. Not payroll.\n\n**Not here.** Roles across many outlets are MT-77.\n\n**Depends on.** MT-113.\n\n**PRD.** docs/prd/mt-118-staff-roles-and-shifts.md (approved, D10). Design of the shared counter: ADR-017.\n\n**Not live before MT-14.** While sign-in codes show on the screen, anyone who knows an owner’s number can sign in as the owner. It also needs its own security review before it joins a build.\n\n**Plan.** docs/roadmap-pos.md (D5).\n\n**Where it is (1 January 2027).** Built, and part of the next version (`next/all` at 6fca17b), which runs only on the founder’s own computer. HQ reports that the gate and QA passed it. Not on `main` and not live. It must not go live before sign-in codes are sent by email or SMS (MT-14).",
       "checklist": [
         {
           "id": "aac6be2c-0068-4d8e-a0d9-9d2338ceec46-c6",
@@ -5354,7 +5354,7 @@
       "rank": 107520,
       "archived": false,
       "createdAt": "2026-12-29T11:58:13.000Z",
-      "updatedAt": "2026-12-31T21:06:46.000Z"
+      "updatedAt": "2027-01-01T17:01:28.000Z"
     }
   ]
 }
