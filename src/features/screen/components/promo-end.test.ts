@@ -68,9 +68,7 @@ afterEach(() => {
 describe('a happy hour that is the only promo leaves at its end, whatever minute that is (MT-26, check 6)', () => {
   for (const layout of ['split', 'board'] as const) {
     for (const promoSeconds of TIMING_CHOICES.promoSeconds) {
-      // Known gap: with 7 s promos it stays up to 6 s past its end. Make this a normal check when it's fixed.
-      const check = promoSeconds === 7 ? it.fails : it;
-      check(`${layout}, ${promoSeconds} s promos`, async () => {
+      it(`${layout}, ${promoSeconds} s promos`, async () => {
         const late: string[] = [];
         for (const end of ENDS) if ((await acrossTheEnd(layout, promoSeconds, end)).after.promo) late.push(minuteOf(end));
         expect(late).toEqual([]);
@@ -82,8 +80,7 @@ describe('a happy hour that is the only promo leaves at its end, whatever minute
     for (const end of ENDS) expect((await acrossTheEnd('split', 7, end)).before).toBe(true);
   });
 
-  // Known gap: the card still says "Ends in 1 min" after the end.
-  it.fails('never says "Ends in" once the promo has ended', async () => {
+  it('never says "Ends in" once the promo has ended', async () => {
     const late: string[] = [];
     for (const end of ENDS) if ((await acrossTheEnd('split', 7, end)).after.countdown) late.push(minuteOf(end));
     expect(late).toEqual([]);

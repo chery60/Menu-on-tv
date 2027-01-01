@@ -16,6 +16,7 @@ import {
   MENU_FRAMES,
   menuFrame,
   MENU_SLIDE_MS,
+  MIN_SHOWN_MS,
   menuRowSpacing,
   type MenuFrame,
   paginateMenu,
@@ -151,6 +152,67 @@ describe('promos with an end', () => {
     const after = slideAt(side, END);
     expect(after.slide.kind === 'promo' && after.slide.promo).toMatchObject({ id: 'welcome', headline: DEMO_RESTAURANT.name });
     expect(sideLoop({ ...DEMO_RESTAURANT, promos: [ending, second], ads: [] }).some((slide) => slide.kind === 'promo' && slide.fallback)).toBe(false);
+  });
+
+  describe('whenever in the loop the end falls', () => {
+    const combo = { ...second, id: 'combo' };
+    const another = { ...second, id: 'another' };
+    const LOOPS = { alone: [ending], 'with one more': [ending, combo], 'with two more': [combo, ending, another] };
+    const cases = Object.entries(LOOPS).flatMap(([name, promos]) =>
+      TIMING_CHOICES.promoSeconds.flatMap((promoSeconds) =>
+        (['side', 'board'] as const).map((zone) => {
+          const timing = { menuSeconds: 18, promoSeconds };
+          const restaurant = { ...DEMO_RESTAURANT, promos, ads: [] };
+          return [name, promoSeconds, zone, zone === 'side' ? sideLoop(restaurant, timing) : mainSlides('board', restaurant, 1, timing)] as const;
+        }),
+      ),
+    );
+
+    it.each(cases)('the promo %s, at %d s, %s: leaves at its end, and no other slide flashes by', (_name, _seconds, _zone, slides) => {
+      const STEP = 250;
+      for (let offset = 0; offset < loopLength(slides); offset += STEP) {
+        // The same loop, started at another moment, so the end falls everywhere in it.
+        const at = (now: number) => slideAt(slides, now, offset);
+        const shown: { label: string; from: number; until: number }[] = [];
+        for (let now = END - 60_000; now < END + 60_000; now += STEP) {
+          const { slide, endsAt, elapsedMs } = at(now);
+          const label = slideLabel(slide);
+          expect(endsAt).toBeGreaterThan(now);
+          // The time bar: full when the slide leaves.
+          expect(endsAt - now).toBe(slide.durationMs - elapsedMs);
+          if (shown.at(-1)?.label === label) shown[shown.length - 1] = { ...shown[shown.length - 1], until: now + STEP };
+          else shown.push({ label, from: now, until: now + STEP });
+        }
+        expect(shown.every(({ label, until }) => label !== 'promo:ending' || until <= END)).toBe(true);
+        const whole = shown.slice(1, -1);
+        expect(whole.filter(({ from, until }) => until - from < MIN_SHOWN_MS)).toEqual([]);
+      }
+    });
+
+    it('lets the slide that is up play out when another one ends', () => {
+      const slides = sideSlides([ending, combo, another], []);
+      const beat = PROMO_SLIDE_MS;
+      // The ending promo's turn is over 2 s before its end, so the combo is up.
+      const start = END - 2_000 - beat;
+      expect(slideAt(slides, END - 1, start)).toMatchObject({ slide: { promo: { id: 'combo' } }, endsAt: END + beat - 2_000 });
+      expect(slideAt(slides, END + 1_000, start)).toMatchObject({ slide: { promo: { id: 'combo' } }, elapsedMs: 3_000, endsAt: END + beat - 2_000 });
+    });
+
+    it('never plays either of two promos that end moments apart past its own end', () => {
+      const soon = { ...second, id: 'soon', endsAt: END + 4_000 };
+      const slides = sideLoop({ ...DEMO_RESTAURANT, promos: [ending, soon, another], ads: [] });
+      for (let offset = 0; offset < loopLength(slides); offset += 250) {
+        for (let now = END - 20_000; now < END + 30_000; now += 250) {
+          const { slide } = slideAt(slides, now, offset);
+          expect(slide.kind === 'promo' && (slide.promo.endsAt ?? Infinity) > now).toBe(true);
+        }
+      }
+    });
+
+    it('is up to its very end when it is the only one, however late its last turn begins', () => {
+      const slides = sideLoop({ ...DEMO_RESTAURANT, promos: [ending], ads: [] });
+      expect(slideAt(slides, END - 1, END - 500)).toMatchObject({ slide: { promo: { id: 'ending' } }, endsAt: END });
+    });
   });
 
   it('keep a loop with nothing left playing as it was rather than go blank', () => {

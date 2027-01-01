@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { inHindi, itemInHindi, languageAt, promoInHindi, rowWeightFor } from '../language';
 import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, sideLoop, slideLabel, type LoopTiming, type Slide, type SlideAt } from '../loop';
 import { themeStyle } from '../themes';
@@ -117,7 +117,8 @@ export function ScreenStage({
   const mainLabel = slideLabel(main.slide);
   const boundary = `${main.index}:${side.index}`;
 
-  useEffect(() => {
+  // Before the TV paints, so new content never lets the old content's next slide show first.
+  useLayoutEffect(() => {
     onBoundary?.(mainLabel);
   }, [boundary, mainLabel, onBoundary]);
 
