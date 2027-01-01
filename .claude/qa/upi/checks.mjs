@@ -1,20 +1,18 @@
 // MT-93: what is drawn and what a cashier and a guest meet, from docs/prd/mt-93-owners-upi.md. Every code is read back from pixels, never from the page's text.
 // How to run it: README.md.
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { begin, change, Device, end, kitchenTap, line, later, LINE, MINUTE, passed, picturesTo, plain, release, recorded, sleep, stage, Stopped, until } from '../offline/stage.mjs';
+import { board, each, guestOrders, IDS, J, linesOf, linkOf } from '../offline/guests.mjs';
 
 const WORK = join(process.env.QA_WORK, '/');
 const sharp = createRequire(join(process.env.APP_DIR, 'package.json'))('sharp');
 const UPI = { id: 'chaipoint.9@okbank', name: 'Chai & मसाला Point' };
 const LONG = { id: `${'chaipoint-indiranagar.'.repeat(2)}bengaluru@okhdfcbank`, name: 'श्री मसाला चाय और नाश्ता घर, इंदिरानगर बेंगलुरु शाखा दो'.slice(0, 60) };
-const PRICE = { 'Cold coffee': 120, 'Bun maska': 40, 'Bhel puri': 60, 'Vada pav': 45, 'Masala chai': 30 };
 /** ₹340. */
 const LUNCH = [['Cold coffee', 2], ['Bun maska', 1], ['Bhel puri', 1]];
-const IDS = { 'Cold coffee': 'cold-coffee', 'Bun maska': 'bun-maska', 'Bhel puri': 'bhel', 'Vada pav': 'vada-pav', 'Masala chai': 'masala-chai' };
 
 let wrong = [], notes = [];
 const same = (what, got, wanted) => JSON.stringify(got) === JSON.stringify(wanted) || wrong.push(`${what}: expected ${JSON.stringify(wanted)}, got ${JSON.stringify(got)}`);
@@ -38,29 +36,6 @@ const amountOf = async (d, name) => (await scan(d, name))?.am ?? null;
 
 // ---- the café ------------------------------------------------------------------------------------------------------
 const withUpi = (upi, more = {}) => change('ordering', (all) => ({ ...all, restaurants: { ...all.restaurants, r1: { ...all.restaurants.r1, ...more, ...(upi ? { upi } : {}) } } }));
-const J = async (path, body) => {
-  const reply = await fetch(LINE + path, body ? { method: 'POST', headers: { 'content-type': 'application/json', origin: LINE }, body: JSON.stringify(body) } : {});
-  const json = await reply.json();
-  if (!json.success) throw new Stopped(`${path.replace(/[\w-]{22,}/g, '…')} ${reply.status} ${JSON.stringify(json).slice(0, 200)}`);
-  return json.data;
-};
-const board = async () => (await Promise.all(['kitchen', 'drinks'].map((id) => J(`/api/kitchen/${id.padEnd(43, 'x')}/board`)))).flatMap((entry) => [...entry.tickets, ...(entry.awaitingPayment ?? [])]);
-const linkOf = (id) => createHash('sha256').update(id).digest('hex').slice(0, 22);
-let secrets = 0;
-async function guestOrders(where, dishes, total = dishes.reduce((sum, [name, count]) => sum + PRICE[name] * count, 0)) {
-  await board();
-  const secret = `guest${(secrets += 1)}`.padEnd(42, 'q') + 'A';
-  const { number } = await J(`/api/t/${linkOf(where)}/orders`, { secret, service: where === 'rec' ? 'takeaway' : 'dine-in', tableId: null, pickupName: '', lines: dishes.map(([name, quantity]) => ({ itemId: IDS[name], size: '', quantity, note: '' })), seenTotalPaise: total * 100 });
-  return { secret, number, id: (await board()).find((ticket) => ticket.number === number)?.orderId };
-}
-const linesOf = async (number) => (await board()).filter((ticket) => ticket.number === number).flatMap((ticket) => (ticket.lines ?? []).map((entry) => ({ ...entry, display: ticket.station === 'Drinks' ? 'drinks' : 'kitchen' })));
-async function each(number, type) {
-  const lines = await linesOf(number);
-  for (const display of ['kitchen', 'drinks']) {
-    const lineIds = lines.filter((entry) => entry.display === display).map((entry) => entry.id);
-    if (lineIds.length > 0) await kitchenTap({ type, lineIds }, display);
-  }
-}
 const openSheet = async (d, number) => {
   await d.go('/studio/orders');
   await d.tap([`Take payment for order ${number}`, 'Take payment'], { near: `Order ${number}` }).catch(() => d.tap([`Take payment for order ${number}`]));
@@ -508,7 +483,7 @@ const CHECKS = {
         await release(build);
         await board();
         const all = {};
-        for (const [name, path] of [['orders', '/studio/orders'], ['setup', '/studio/orders/setup'], ['tvs', '/studio/screens'], ['bills', '/studio/bills'], ['kitchen', `/k/${'kitchen'.padEnd(43, 'x')}`], ['guest, cooking', `/o/${orders[0].secret}`], ['guest, ready', `/o/${orders[1].secret}`], ['guest, waiting', `/o/${orders[2].secret}`]]) {
+        for (const [name, path] of [['orders', '/studio/orders'], ['setup', '/studio/orders/setup'], ['tvs', '/studio/tvs'], ['bills', '/studio/bills'], ['kitchen', `/k/${'kitchen'.padEnd(43, 'x')}`], ['guest, cooking', `/o/${orders[0].secret}`], ['guest, ready', `/o/${orders[1].secret}`], ['guest, waiting', `/o/${orders[2].secret}`]]) {
           await d.go(path, 2_500);
           all[name] = steady(await d.text());
         }
