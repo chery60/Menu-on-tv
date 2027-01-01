@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openLiveStream, probeStream, RETRY_MAX_MS, retryDelay, SILENT_LIMIT_MS, type ProbeResult, type StreamSource } from './live-stream';
 
 /** A stand-in EventSource the test drives: it can announce versions, be revoked, and fail like a browser does. */
@@ -73,6 +74,10 @@ function harness(answers: ProbeResult[] = []) {
 }
 
 describe('openLiveStream', () => {
+  // Chance at its longest, so a wait is a whole number. What it does is checked with retryDelay.
+  beforeEach(() => void vi.spyOn(Math, 'random').mockReturnValue(0));
+  afterEach(() => void vi.restoreAllMocks());
+
   it('passes on the versions the stream announces, and stops for good when the link is revoked', () => {
     const tv = harness();
     tv.current().opened();
@@ -123,12 +128,12 @@ describe('openLiveStream', () => {
     expect(tv.sources).toHaveLength(2);
   });
 
-  it('backs off longer each time the server keeps failing, up to a minute, and starts over once a stream opens', async () => {
+  it('backs off longer each time the server keeps failing, up to 15 seconds, and starts over once a stream opens', async () => {
     const failing = Array.from({ length: 7 }, () => ({ status: 502, retryAfterSeconds: null, is: 'other' as const }));
     const tv = harness(failing);
     tv.current().givesUp();
     for (let i = 0; i < 7; i += 1) await tv.elapse();
-    expect(tv.waits).toEqual([2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000, 60_000]);
+    expect(tv.waits).toEqual([2_000, 4_000, 8_000, 15_000, 15_000, 15_000, 15_000, 15_000]);
     await tv.elapse();
     tv.current().opened();
     tv.current().givesUp();
@@ -176,21 +181,61 @@ describe('openLiveStream', () => {
     }
   });
 
+  it('tries at once when the network is back, and starts its waits over', async () => {
+    const tv = harness(Array.from({ length: 5 }, () => ({ status: 0, retryAfterSeconds: null, is: 'other' as const })));
+    tv.current().givesUp();
+    for (let n = 0; n < 4; n += 1) await tv.elapse();
+    expect(tv.waits.at(-1)).toBe(15_000);
+    window.dispatchEvent(new Event('online'));
+    expect(tv.probe).toHaveBeenCalledTimes(5);
+    await vi.waitFor(() => expect(tv.waits.at(-1)).toBe(2_000));
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(tv.sources).toHaveLength(2));
+    tv.stop();
+  });
+
+  it('leaves an open stream alone when the network comes back, and the wait our server asked for', async () => {
+    const tv = harness([{ status: 429, retryAfterSeconds: 40, is: 'other' }]);
+    tv.current().opened();
+    window.dispatchEvent(new Event('online'));
+    expect([tv.probe.mock.calls.length, tv.sources.length]).toEqual([0, 1]);
+    tv.current().givesUp();
+    await tv.elapse();
+    expect(tv.waits.at(-1)).toBe(40_000);
+    window.dispatchEvent(new Event('online'));
+    expect(tv.probe).toHaveBeenCalledTimes(1);
+    expect(tv.waiting()).toBe(true);
+    tv.stop();
+  });
+
   it('stops trying once the player closes it', async () => {
     const tv = harness();
     tv.current().givesUp();
     tv.stop();
     expect(tv.waiting()).toBe(false);
     await tv.elapse();
+    window.dispatchEvent(new Event('online'));
+    expect(tv.probe).not.toHaveBeenCalled();
     expect(tv.sources).toHaveLength(1);
   });
 });
 
 describe('retryDelay', () => {
-  it('starts at 2 seconds, doubles to a minute, and never comes sooner than Retry-After', () => {
-    expect([1, 2, 3, 6, 7, 20].map((failures) => retryDelay(failures))).toEqual([2_000, 4_000, 8_000, 60_000, RETRY_MAX_MS, RETRY_MAX_MS]);
-    expect(retryDelay(1, 45)).toBe(45_000);
-    expect(retryDelay(7, 5)).toBe(RETRY_MAX_MS);
+  const LONGEST = 0;
+  const SHORTEST = 1;
+
+  it('starts at 2 seconds, doubles to 15, and never comes sooner than Retry-After', () => {
+    expect([1, 2, 3, 4, 7, 20].map((failures) => retryDelay(failures, null, LONGEST))).toEqual([2_000, 4_000, 8_000, 15_000, RETRY_MAX_MS, RETRY_MAX_MS]);
+    for (const chance of [LONGEST, SHORTEST]) expect(retryDelay(1, 45, chance)).toBe(45_000);
+    expect(retryDelay(7, 5, LONGEST)).toBe(RETRY_MAX_MS);
+  });
+
+  it('comes up to a third sooner by chance, so TVs that lost us together don’t come back in the same second', () => {
+    expect([1, 4, 20].map((failures) => Math.round(retryDelay(failures, null, SHORTEST)))).toEqual([1_333, 10_000, 10_000]);
+    const waits = Array.from({ length: 50 }, () => retryDelay(4));
+    expect(Math.min(...waits)).toBeGreaterThanOrEqual(10_000);
+    expect(Math.max(...waits)).toBeLessThanOrEqual(15_000);
+    expect(new Set(waits.map((ms) => Math.floor(ms / 1_000))).size).toBeGreaterThan(2);
   });
 });
 
