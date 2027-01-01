@@ -111,12 +111,12 @@ function ItemRow({ item, bilingual, startsColumn }: { readonly item: MenuItem; r
   const hindi = bilingual && item.nameHi;
   // The row keeps its height when the dish sells out, so a name that runs into the wider tag can have its badge's line.
   const isWrapped = fit?.twoLines || (item.soldOut && fit?.badge === 'below' && !isHindi(item.name));
-  const nameClass = ['scr-row-name', fit?.twoLines ? 'has-two-lines' : '', fit?.badge === 'below' ? 'has-badge-line' : '', hindi ? (fit?.hindiTwoLines ? 'has-two-hindi' : 'has-hindi') : ''].filter(Boolean).join(' ');
+  const lines = [fit?.twoLines ? 'has-two-lines' : '', fit?.badge === 'below' ? 'has-badge-line' : '', hindi ? (fit?.hindiTwoLines ? 'has-two-hindi' : 'has-hindi') : ''];
   const labelClass = ['scr-row-label', fit?.narrow ? 'is-long' : '', isWrapped ? 'is-wrap' : ''].filter(Boolean).join(' ');
   return (
-    <li className={['scr-row', item.soldOut ? 'is-sold-out' : '', facts === 0 ? '' : `has-facts-${facts}`, startsColumn ? 'starts-column' : ''].filter(Boolean).join(' ')}>
+    <li className={['scr-row', item.soldOut ? 'is-sold-out' : '', facts === 0 ? '' : `has-facts-${facts}`, ...lines, startsColumn ? 'starts-column' : ''].filter(Boolean).join(' ')}>
       <DietMark diet={item.diet} />
-      <span className={nameClass}>
+      <span className="scr-row-name">
         <span className={`scr-row-title${fit?.badge === 'below' ? '' : ' is-beside'}`}>
           <span className={labelClass}>{item.name}</span>
           {badge ? <BadgePill badge={badge} /> : null}

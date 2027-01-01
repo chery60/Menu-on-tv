@@ -238,14 +238,23 @@
   gap: 0;
 }
 
+/* The veg mark, the name, its dotted line and the price, with the calories under them. */
 .scr-row {
-  display: flex;
-  break-inside: avoid;
-  align-items: center;
-  gap: 1.4cqmin;
   /* Standard row: 3.9cqmin of text plus 1.3cqmin of padding. Roomy pages stretch the padding (--air). */
-  padding: calc((5.2cqmin * var(--air, 1) - 3.9cqmin) / 2) 0;
+  --pad: calc((5.2cqmin * var(--air, 1) - 3.9cqmin) / 2);
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) minmax(3.4cqmin, 1fr) auto;
+  break-inside: avoid;
+  align-content: start;
+  align-items: center;
+  /* As tall as the lines it was given, used or not, for sale or sold out: the wider "Sold out" tag may take one more, and no dish below may move. Lines not used stay empty at the foot. */
+  min-height: calc(2 * var(--pad) + var(--name, 1.15em) + var(--badge, 0em) + var(--hindi, 0em) + var(--facts, 0cqmin));
+  padding: var(--pad) 0;
   font-size: 3.4cqmin;
+}
+
+.scr-row > :not(.scr-diet) {
+  margin-left: 1.4cqmin;
 }
 
 /* Calories and allergens (MT-29) take their own line under the name and price, the column wide, so neither moves or
@@ -259,7 +268,8 @@
   font-size: 2.1cqmin;
   font-weight: 500;
   line-height: 2.6cqmin;
-  letter-spacing: 0;
+  /* A touch tighter, so the longest serving an owner can type stays in Split's column. */
+  letter-spacing: -0.02em;
   white-space: nowrap;
   color: var(--scr-dim);
 }
@@ -285,21 +295,18 @@
   text-decoration: none;
 }
 
-.scr-row[class*='has-facts'] {
+.scr-row.has-facts-1 {
   --facts: 2.6cqmin;
-  position: relative;
-  padding-bottom: calc((5.2cqmin * var(--air, 1) - 3.9cqmin) / 2 + var(--facts));
 }
 
 .scr-row.has-facts-2 {
   --facts: 5.2cqmin;
 }
 
-/* Under the name, past the veg mark. */
+/* Right under the name, past the veg mark. It may run on under the price, so it has no say in how wide the name is. */
 .scr-row > .scr-facts {
-  position: absolute;
-  left: calc(1.4cqmin + var(--scr-diet));
-  bottom: calc((5.2cqmin * var(--air, 1) - 3.9cqmin) / 2);
+  grid-column: 2 / -1;
+  width: 0;
 }
 
 .scr-row.is-sold-out > .scr-facts {
@@ -336,33 +343,40 @@
 /* Prices never shrink or overlap; the name goes narrow, then two lines where the page has room, and trims only after that (name-fit.ts). */
 .scr-row-name {
   display: flex;
-  flex: 0 1 auto;
   flex-direction: column;
   justify-content: center;
   min-width: 0;
-  /* As tall as the lines it was given, used or not, for sale or sold out: the wider "Sold out" tag may take one more, and no dish below may move. */
-  min-height: calc(var(--name, 1.15em) + var(--badge, 0em) + var(--hindi, 0em));
+  min-height: 1.15em;
 }
 
-.scr-row-name.has-two-lines {
+.scr-row.has-two-lines {
   --name: 2.24em;
 }
 
-.scr[lang='hi'] .scr-row-name.has-two-lines {
+.scr[lang='hi'] .scr-row.has-two-lines {
   --name: 2.6em;
 }
 
 /* The badge, its border and the gap above it. */
-.scr-row-name.has-badge-line {
+.scr-row.has-badge-line {
   --badge: calc(0.884em + 2 * var(--scr-hair) + 0.5cqmin);
 }
 
-.scr-row-name.has-hindi {
+.scr-row.has-hindi {
   --hindi: 1.25em;
 }
 
-.scr-row-name.has-two-hindi {
+.scr-row.has-two-hindi {
   --hindi: 2.6em;
+}
+
+/* Air between a badge and the Hindi under it, whose vowel marks stand above the letters. */
+.scr-row.has-badge-line:is(.has-hindi, .has-two-hindi) {
+  --badge: calc(0.884em + 2 * var(--scr-hair) + 1.1cqmin);
+}
+
+.scr-row.has-badge-line .scr-row-title:not(:last-child) {
+  margin-bottom: 0.6cqmin;
 }
 
 /* A badge that doesn't fit beside the name takes its own line under it, where the page has room. Never beside it by chance. */
@@ -410,12 +424,6 @@
 }
 
 .scr-row-title .scr-badge {
-  flex: none;
-}
-
-.scr-row .scr-price,
-.scr-row .scr-sizes,
-.scr-slot {
   flex: none;
 }
 
@@ -583,9 +591,7 @@
 }
 
 .scr-leader {
-  flex: 1;
-  min-width: 2cqmin;
-  align-self: flex-end;
+  align-self: end;
   margin-bottom: 1.1cqmin;
   border-bottom: var(--scr-hair) dotted var(--scr-line);
 }
