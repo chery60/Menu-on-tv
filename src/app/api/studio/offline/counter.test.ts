@@ -2,9 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { getAccountsRepository } from '@/features/accounts/repository';
 import type { Role } from '@/features/accounts/roles';
 import { enter, goOut, setOwnPin, stopCounter, type At } from '@/features/counter/run';
-import { offlineSnapshotSchema, type OfflineSnapshot } from '@/features/orders/offline-contract';
+import { offlinePaymentSchema, offlineSnapshotSchema, offPaise, type OfflineSnapshot } from '@/features/orders/offline-contract';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
-import { openCafe, setClock, START, type Cafe } from '@/features/orders/verify-harness';
+import { changeOrdering, openCafe, pass, setClock, START, type Cafe } from '@/features/orders/verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, storedBills, STORES } from '@/features/orders/verify-storage';
 import { generateToken } from '@/features/screens/tokens';
 
@@ -19,6 +19,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined) }),
 }));
 const { GET, POST } = await import('./route');
+const { POST: VISIT } = await import('../counter/visit/route');
 
 beforeAll(startPostgres, 60_000);
 afterAll(stopPostgres);
@@ -111,23 +112,122 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     expect([after.status, after.code]).toEqual([401, undefined]);
   });
 
-  /** Who it is said to be from, who was there before them, who sends it, and whether the discount is taken. */
-  const CASES: readonly (readonly [Name, readonly (Name | null)[] | undefined, Name, boolean])[] = [
-    ['manager', undefined, 'manager', true],
-    ['manager', ['owner'], 'manager', true],
-    ['manager', ['cashier'], 'manager', false],
-    ['manager', ['owner', 'cashier'], 'manager', false],
-    ['manager', [null], 'manager', false],
-    ['cashier', ['manager'], 'manager', false],
-    ['manager', ['owner'], 'cashier', false],
+  /** The first the tablet says after a cut. */
+  const back = async (...payments: readonly ReturnType<typeof tenthOff>[]): Promise<void> => {
+    const discounts = payments.map((payment) => ({ key: payment.key, offPaise: offPaise(offlinePaymentSchema.parse(payment)) }));
+    const request = new Request('http://localhost:3000/api/studio/counter/visit', { method: 'POST', headers: { origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', cookie: `mt_counter=${jar.get('mt_counter')}` }, body: JSON.stringify({ what: 'back', discounts }) });
+    expect((await VISIT(request)).status).toBe(200);
+  };
+  const LONG_CUT = 40;
+  const REFUSED = [409, 'discount'];
+
+  /** Who the sale names, who was in when the internet dropped, who is in when it is sent, who was there before if they were picked by name, and whether the discount is taken. */
+  const CASES: readonly (readonly [Name, Name | null, Name, readonly (Name | null)[] | undefined, boolean])[] = [
+    ['manager', 'manager', 'manager', undefined, true],
+    ['manager', 'manager', 'cashier', undefined, true],
+    ['owner', 'owner', 'cashier', undefined, true],
+    // The name was changed on the tablet. Who comes in before it is sent doesn't make it true.
+    ['manager', 'cashier', 'cashier', undefined, false],
+    ['manager', 'cashier', 'manager', undefined, false],
+    ['owner', 'manager', 'manager', undefined, false],
+    ['manager', null, 'manager', undefined, false],
+    ['cashier', 'cashier', 'manager', undefined, false],
+    // Picked by name: nobody showed it was them.
+    ['manager', 'cashier', 'manager', ['cashier'], false],
+    ['manager', 'manager', 'manager', ['manager', 'cashier'], false],
+    ['owner', 'manager', 'owner', ['manager'], false],
   ];
-  it.each(CASES)('a discount by %s, picked after %j and sent by %s: %s', async (maker, before, sender, isTaken) => {
-    await comeIn(sender);
+  it.each(CASES)('a discount by %s, with %s in at the drop, sent by %s and picked after %j: %s', async (maker, atDrop, sender, before, isTaken) => {
+    if (atDrop) await comeIn(atDrop);
     const order = sold();
+    const payment = tenthOff(order);
+    pass(LONG_CUT);
+    await back(payment);
+    await comeIn(sender);
     expect(await send(order)).toEqual([200, undefined]);
     const beside = { madeById: people[maker].id, pickedAfter: before?.map((name) => name && people[name].id) };
-    expect(await send(tenthOff(order), beside)).toEqual(isTaken ? [200, undefined] : [409, 'discount']);
-    expect(await storedBills(cafe.id)).toHaveLength(isTaken ? 1 : 0);
+    expect(await send(payment, beside)).toEqual(isTaken ? [200, undefined] : REFUSED);
+    const bills = await storedBills(cafe.id);
+    expect(bills).toHaveLength(isTaken ? 1 : 0);
+    if (isTaken) return expect(bills[0]).toMatchObject({ discount: { by: { id: people[maker].id } } });
+    // The money is never lost: someone who may can say yes, and the bill says who did.
+    await comeIn('manager');
+    expect(await send(payment, { ...beside, allowedById: people.manager.id })).toEqual([200, undefined]);
+    expect(await storedBills(cafe.id)).toMatchObject([{ allowedBy: { id: people.manager.id }, discount: { by: { id: people[maker].id } } }]);
+  });
+
+  it('needs a look at a discount we hear of only when it is sent, or only after the next one came in', async () => {
+    await comeIn('manager');
+    const [order, late] = [sold(), sold()];
+    const [payment, latePayment] = [tenthOff(order), tenthOff(late)];
+    pass(LONG_CUT);
+    await comeIn('cashier');
+    for (const one of [order, late]) await send(one);
+    expect(await send(payment, { madeById: people.manager.id })).toEqual(REFUSED);
+    await back(latePayment);
+    expect(await send(latePayment, { madeById: people.manager.id })).toEqual(REFUSED);
+    expect(await storedBills(cafe.id)).toEqual([]);
+  });
+
+  it('keeps the first word on a discount: telling us again changes neither who was in nor how much it was', async () => {
+    await comeIn('cashier');
+    const order = sold();
+    const payment = tenthOff(order);
+    const bigger = { ...payment, discount: { ...payment.discount, value: 50 }, payments: [{ method: 'cash', paise: 6_000 }] };
+    pass(LONG_CUT);
+    await back(payment);
+    await comeIn('manager');
+    await send(order);
+    for (const again of [payment, bigger]) {
+      await back(again);
+      expect(await send(again, { madeById: people.manager.id })).toEqual(REFUSED);
+    }
+    // A manager's own, made bigger on the tablet after we heard of it.
+    const theirs = sold();
+    const small = tenthOff(theirs);
+    await back(small);
+    await send(theirs);
+    expect(await send({ ...bigger, key: small.key, orders: small.orders }, { madeById: people.manager.id })).toEqual(REFUSED);
+    expect(await send(small, { madeById: people.manager.id })).toEqual([200, undefined]);
+  });
+
+  it('puts nothing in the name of someone whose visit ended while the counter had internet', async () => {
+    await comeIn('manager');
+    pass(LONG_CUT);
+    // It asks while it is locked, so this was no cut.
+    expect((await ask('GET')).code).toBe('nobody-in');
+    const order = sold();
+    const payment = tenthOff(order);
+    await back(payment);
+    await comeIn('cashier');
+    await send(order);
+    expect(await send(payment, { madeById: people.manager.id })).toEqual(REFUSED);
+  });
+
+  it('gives no discount when nobody is in, also while cashiers may give them', async () => {
+    await changeOrdering(cafe, { staffDiscounts: true });
+    const [order, other] = [sold(), sold()];
+    const [payment, nobodys] = [tenthOff(order), tenthOff(other)];
+    pass(LONG_CUT);
+    await back(payment, nobodys);
+    await comeIn('cashier');
+    for (const one of [order, other]) await send(one);
+    expect(await send(payment, { madeById: people.cashier.id, pickedAfter: [null] })).toEqual(REFUSED);
+    expect(await send(nobodys)).toEqual(REFUSED);
+    // A cashier who is in may, and so may one picked after someone who was.
+    expect(await send(payment, { madeById: people.cashier.id, pickedAfter: [people.manager.id] })).toEqual([200, undefined]);
+  });
+
+  it('needs a look at a discount from a counter that someone sends from their own sign-in', async () => {
+    await comeIn('manager');
+    const order = sold();
+    const payment = tenthOff(order);
+    await back(payment);
+    jar.clear();
+    jar.set('mt_session', people.manager.session);
+    await send(order);
+    expect(await send(payment, { madeById: people.manager.id })).toEqual(REFUSED);
+    expect(await send(payment, { madeById: people.manager.id, allowedById: people.manager.id })).toEqual([200, undefined]);
   });
 
   it('records that someone was picked without a PIN, on the order and on the bill', async () => {
@@ -170,8 +270,10 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     expect(await send(order, { allowedById: people.manager.id })).toEqual([200, undefined]);
     expect(await send(payment)).toEqual([409, 'stopped-counter']);
     expect(await storedBills(cafe.id)).toHaveLength(1);
-    expect(await send(payment, { allowedById: people.manager.id })).toEqual([200, undefined]);
-    expect(await storedBills(cafe.id)).toHaveLength(2);
+    expect(await send(payment, { madeById: people.cashier.id, allowedById: people.manager.id })).toEqual([200, undefined]);
+    // There was no discount on it, and the bill keeps who said yes all the same.
+    const bills = await storedBills(cafe.id);
+    expect(bills.map(({ allowedBy, discount }) => [(allowedBy as { id: string } | undefined)?.id, discount])).toEqual([[undefined, null], [people.manager.id, null]]);
   });
 
   it('also when the same tablet was set up again, or another café’s counter is named', async () => {
