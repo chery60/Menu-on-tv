@@ -53,7 +53,11 @@ describe('a dish on the list', () => {
     expect(text(createElement(Prices, { dish: chai, menu: serving() }))).toBe('₹35');
     const counter = text(createElement(DishPicker, { menu: serving(happy, halves), cart: [], onAdd: () => undefined }));
     expect(counter).toContain('₹20 instead of ₹35 until 6 pm');
-    expect(counter).toContain('from ₹60Half ₹60 instead of ₹80 until 12:30 pm');
+    expect(counter).toContain('Half ₹60 instead of ₹80 until 12:30 pm');
+    // The lowest price is said once, and never left out when another size is the one on offer.
+    expect(counter).not.toContain('from ₹60');
+    const fuller = { ...halves, dishes: halves.dishes.map((entry) => ({ ...entry, size: 'Full' })), dealPaise: 12_000 };
+    expect(text(createElement(DishPicker, { menu: serving(fuller), cart: [], onAdd: () => undefined }))).toMatch(/from ₹80Full ₹120 instead of/);
   });
 });
 

@@ -39,7 +39,11 @@ function PriceNow({ dish, size, menu }: { readonly dish: GuestDish; readonly siz
 
 function DishTile({ dish, menu, count, full, onPick }: { readonly dish: GuestDish; readonly menu: Listed; readonly count: number; readonly full: boolean; readonly onPick: () => void }) {
   const hasSizes = dish.prices.length > 1;
-  const onOffer = hasSizes ? dish.prices.filter(({ size }) => listPrice(dish, size, menu).deal) : [];
+  const prices = dish.prices.map(({ size }) => ({ size, ...listPrice(dish, size, menu) }));
+  const fromPaise = Math.min(...prices.map(({ paise }) => paise));
+  const onOffer = hasSizes ? prices.filter(({ deal }) => deal) : [];
+  // "from ₹60" above "Half ₹60" would say it twice.
+  const isLowestOnOffer = onOffer.some(({ paise }) => paise === fromPaise);
   return (
     <button
       type="button"
@@ -60,7 +64,7 @@ function DishTile({ dish, menu, count, full, onPick }: { readonly dish: GuestDis
         ) : null}
       </span>
       <span className="tabular grid gap-0.5 text-sm text-night-soft">
-        {dish.soldOut ? 'Sold out' : hasSizes ? `from ${rupees(Math.min(...dish.prices.map(({ size }) => listPrice(dish, size, menu).paise)))}` : <PriceNow dish={dish} size={dish.prices[0]?.size ?? ''} menu={menu} />}
+        {dish.soldOut ? 'Sold out' : !hasSizes ? <PriceNow dish={dish} size={dish.prices[0]?.size ?? ''} menu={menu} /> : isLowestOnOffer ? null : `from ${rupees(fromPaise)}`}
         {onOffer.map(({ size }) => (
           <span key={size}>
             {size} <PriceNow dish={dish} size={size} menu={menu} />
