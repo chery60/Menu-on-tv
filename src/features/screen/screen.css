@@ -536,6 +536,10 @@
   --pair: 3.6cqmin;
 }
 
+.scr-promo-hero.is-longest:has(.scr-countdown) {
+  --pair: 3.2cqmin;
+}
+
 .scr-promo.scr-promo-side.is-longest:not(.has-hi) .scr-promo-headline.is-long,
 .scr-promo.scr-promo-hero.is-longest:not(.has-hi) .scr-promo-headline.is-long {
   font-size: 4.6cqmin;
@@ -996,19 +1000,36 @@
   height: 100%;
 }
 
+/* Its own container, so the drawing in it grows and shrinks with it. Inside, cqmin would mean the picture: the corner marks are in em. */
 .scr-promo-side .scr-plate-lg {
+  container-type: size;
   width: auto;
   height: 100%;
-  font-size: 17cqmin;
+  font-size: 10cqmin;
+}
+
+.scr-promo-side .scr-plate-lg::before,
+.scr-promo-side .scr-plate-lg::after {
+  top: -0.12em;
+  width: 0.22em;
+  height: 0.22em;
+}
+
+.scr-promo-side .scr-plate-lg::before {
+  left: -0.12em;
+}
+
+.scr-promo-side .scr-plate-lg::after {
+  right: -0.12em;
+}
+
+.scr-promo-side .scr-plate-lg span {
+  font-size: 57cqmin;
 }
 
 /* The L-bar's card is shorter by its ticker: a smaller plate leaves room for hours, a line and the time left. */
 .scr-layout-lbar .scr-promo-side {
   --plate: 22cqmin;
-}
-
-.scr-layout-lbar .scr-promo-side .scr-plate-lg {
-  font-size: 12.5cqmin;
 }
 
 .scr-promo-side .scr-qr {
@@ -1377,17 +1398,18 @@
   --plate: 20cqmin;
 }
 
-.has-ready .scr-promo-side .scr-plate-lg {
-  font-size: 11.5cqmin;
-}
-
 /* L-bar's card is the shortest, and two names with a countdown fill it. */
 .has-ready .scr-lbar .scr-promo-side.has-hi {
   --plate: 12cqmin;
 }
 
-.has-ready .scr-lbar .scr-promo-side.has-hi .scr-plate-lg {
-  font-size: 7cqmin;
+/* The longest two names and the time left fill the card: the picture left over would be a speck. */
+.has-ready .scr-promo-side.is-longest.has-hi:has(.scr-countdown) {
+  grid-template-rows: auto;
+}
+
+.has-ready .scr-promo-side.is-longest.has-hi:has(.scr-countdown) .scr-promo-art:has(.scr-plate) {
+  display: none;
 }
 
 .has-ready .scr-spotlight-art .scr-plate-lg {
