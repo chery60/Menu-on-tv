@@ -15,6 +15,7 @@ import { getPromosRepository } from '@/features/promos/repository';
 import { promoInputSchema } from '@/features/promos/schema';
 import { generateToken, hashSecret } from '@/features/screens/tokens';
 import { BusyError } from '@/lib/lanes';
+import { RateLimiter } from '@/lib/rate-limit';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ refresh: vi.fn() }));
@@ -775,8 +776,12 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       const response = await post({ version: 1, restaurantId: cafe.id, sentAt: deviceTime(), sale: made });
       expect([response.status, response.headers.get('retry-after')]).toEqual([503, '2']);
       expect((await send(made)).status).toBe(200);
-      let last = response;
-      for (let sent = 0; sent < 1_200; sent += 1) last = await post('nonsense');
+      // A minute's sending is used up on the limiter itself: 1,200 requests, each with a session to look up, took up to 5 seconds.
+      const taken = vi.spyOn(RateLimiter.prototype, 'take');
+      await post('nonsense');
+      const [limiter, [restaurant, now]] = [taken.mock.contexts[0] as RateLimiter, taken.mock.calls[0]];
+      while (limiter.take(restaurant, now).remaining > 0);
+      const last = await post('nonsense');
       expect([last.status, Number(last.headers.get('retry-after')) > 0]).toEqual([429, true]);
     });
 
