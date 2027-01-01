@@ -25,7 +25,7 @@ export function Counters({ counters, timeZone, now, stop }: CountersProps) {
       <h3 className="font-semibold">{counters.length === 1 ? 'In use now' : `${counters.length} in use now`}</h3>
       <ul className="mt-2 divide-y divide-hairline border-y border-hairline">
         {counters.map(({ counterId, createdAt, usedAt, trouble }) => (
-          <li key={counterId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+          <li key={counterId} className="flex flex-col items-start gap-2 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div className="min-w-0">
               <p className="font-semibold">{usedAt ? `Last used at ${time(usedAt)}` : 'Not used yet'}</p>
               <p className="text-sm text-night-soft">Set up at {time(createdAt)}</p>

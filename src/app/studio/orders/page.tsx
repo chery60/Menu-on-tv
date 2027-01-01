@@ -131,7 +131,7 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
         <OrderingStatus restaurantId={restaurant.id} isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} waiting={orders.waiting} maxWaiting={setup.maxWaiting} actions={{ setOrderingModeAction, useThisDeviceAction }} />
         <PausedPlaces places={[setup.reception, ...setup.tables].filter((place) => place.paused && place.waiting > 0).map(({ id, name, waiting }) => ({ id, name, waiting }))} action={cancelWaitingAction} />
         {guestsWait ? null : checklist}
-        <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} moveToTable={moveToTableAction} places={setup.tables.map(({ id, name }) => ({ id, name }))} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={may(role, 'bills.discount') || setup.staffDiscounts} upi={setup.upi} payFor={payFor} />
+        <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} moveToTable={moveToTableAction} places={setup.tables.map(({ id, name }) => ({ id, name }))} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={may(role, 'bills.discount') || setup.staffDiscounts} can={{ take: may(role, 'orders.take'), pay: may(role, 'bills.take-payment'), cancel: may(role, 'orders.cancel'), cancelPaid: may(role, 'orders.cancel-paid'), giveBack: may(role, 'bills.give-back') }} upi={setup.upi} payFor={payFor} />
         {guestsWait ? checklist : null}
         <MorePages role={role} hasSetup />
       </div>

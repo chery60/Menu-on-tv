@@ -37,6 +37,8 @@ export function PinPad({ label, says = '', pending = false, onPin }: PinPadProps
   return (
     <div
       ref={pad}
+      // In a sheet, which would give the keyboard to its title.
+      data-autofocus
       role="group"
       tabIndex={-1}
       aria-label={label}

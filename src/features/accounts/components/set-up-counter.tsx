@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ActionState } from '@/app/studio/action-state';
 import { Busy, card, Feedback, field, heading, hint, label, primary, quiet } from '@/components/owner/ui';
 import { makeCounter } from '@/features/counter/client';
@@ -11,7 +11,7 @@ import { PERSON_NAME_LETTERS } from '../schema';
 import { send, type FormAction } from './send';
 import { Counters, type CountersProps } from './counters';
 import { JOB_NAMES } from './jobs';
-import { PickPin } from './pick-pin';
+import { OwnPinSheet } from './own-pin';
 
 interface SetUpProps {
   readonly people: readonly NameTag[];
@@ -27,9 +27,16 @@ interface SetUpProps {
 /** The shared counter, in Orders setup: makes this device one, and stops one from anywhere (MT-118). */
 export function SetUpCounter({ counters, timeZone, now, ...setUp }: SetUpProps & Omit<CountersProps, 'stop'>) {
   const [isOpen, setIsOpen] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  // From the link in People: this part of the page arrives after the browser looked for it.
+  useEffect(() => {
+    if (window.location.hash !== `#${title.current?.id}`) return;
+    title.current?.scrollIntoView();
+    title.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <section aria-labelledby="counter-title" className={card}>
-      <h2 id="counter-title" className={heading}>
+      <h2 ref={title} id="counter-title" tabIndex={-1} className={`${heading} outline-none`}>
         The shared counter.
       </h2>
       <p className="mt-2 max-w-[44rem] text-night-soft">One tablet or phone for everyone at the counter. Each person taps their name and types a PIN, so every bill says who took it.</p>
@@ -51,22 +58,7 @@ function Steps({ people, you, actions, onClose }: SetUpProps & { readonly onClos
   const [hasOwn, setHasOwn] = useState(me?.hasPin ?? false);
   const { pending, state, run } = useRun();
   if (!me) return <YourName save={(name) => send(actions.changePersonAction, { id: you, name })} onClose={onClose} />;
-  if (!hasOwn) {
-    return (
-      <Sheet key="pin" title="First, your own PIN" onClose={onClose}>
-        <div className="-mx-5 -mt-4 -mb-6 bg-night px-5 pt-5 pb-6 text-page">
-          <PickPin
-            onPick={async (pin) => {
-              const saved = await actions.pickMyPinAction(pin);
-              if (saved.status !== 'ok') return saved.message ?? 'That didn’t work. Try again.';
-              setHasOwn(true);
-              return null;
-            }}
-          />
-        </div>
-      </Sheet>
-    );
-  }
+  if (!hasOwn) return <OwnPinSheet key="pin" title="First, your own PIN" pick={actions.pickMyPinAction} onPicked={() => setHasOwn(true)} onClose={onClose} />;
   const make = async (): Promise<ActionState> => {
     const why = await makeCounter();
     return why === null ? { status: 'ok' } : { status: 'error', message: why };

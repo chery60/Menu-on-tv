@@ -13,7 +13,7 @@ const asha: Person = { userId: 'i', name: 'Asha', job: 'cashier', contact: 'asha
 
 const sent = (action: { readonly mock: { readonly calls: readonly (readonly unknown[])[] } }): unknown => Object.fromEntries((action.mock.calls.at(-1)?.[1] as FormData).entries());
 const form = () => vi.fn<FormAction<Awaited<ReturnType<FormAction>> & { readonly pin?: string }>>(async () => ({ status: 'ok', message: 'Saved.' }));
-const actions = { addPersonAction: form(), addAtCounterAction: form(), changePersonAction: form(), removePersonAction: form(), cancelInviteAction: form(), newPinAction: vi.fn(async () => ({ status: 'ok' as const, pin: '4072' })) };
+const actions = { addPersonAction: form(), addAtCounterAction: form(), changePersonAction: form(), removePersonAction: form(), cancelInviteAction: form(), pickMyPinAction: vi.fn(async () => ({ status: 'ok' as const })), newPinAction: vi.fn(async () => ({ status: 'ok' as const, pin: '4072' })) };
 const show = (...people: readonly Person[]) => render(createElement(People, { people, actions }));
 const tap = async (name: string | RegExp): Promise<void> => {
   fireEvent.click(screen.getByRole('button', { name }));
@@ -56,6 +56,30 @@ describe('People', () => {
     await tap(/^Meera/);
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Leave this restaurant' })).toBeNull();
+  });
+
+  it('says what to do about other people’s PINs once someone who used the counter is removed', async () => {
+    const { rerender } = show(meera, ravi);
+    await tap(/^Ravi/);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Ravi' }));
+    await tap('Yes, remove Ravi');
+    rerender(createElement(People, { people: [meera], actions }));
+    const told = within(screen.getByRole('dialog', { name: 'Ravi is removed' }));
+    expect(told.getByText('If they may know someone else’s PIN, change it, or stop the counter and set it up again.')).toBeTruthy();
+    expect(told.getByRole('link', { name: 'Stop the counter' }).getAttribute('href')).toBe('/studio/orders/setup#counter-title');
+    await tap('Change a PIN');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('lets an owner pick their own PIN, and never makes them one to read out', async () => {
+    show(meera, ravi);
+    await tap(/^Meera/);
+    await tap('Pick a new PIN');
+    for (const digit of '40724072') fireEvent.keyDown(document.activeElement!, { key: digit });
+    await act(async () => undefined);
+    expect(actions.pickMyPinAction).toHaveBeenCalledWith('4072');
+    expect(actions.newPinAction).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Meera' })).toBeTruthy();
   });
 
   it('asks for a name before a PIN, since the counter shows it', async () => {

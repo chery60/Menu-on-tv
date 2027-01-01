@@ -8,12 +8,15 @@ import { Sheet, sheetFooter } from '@/features/menu/components/sheet';
 import { AskFirst } from '@/features/orders/components/studio/controls';
 import { useRun } from '@/features/orders/components/studio/use-run';
 import { FirstPin } from './add-person';
+import { OwnPinSheet } from './own-pin';
 import { JobCards } from './job-cards';
 import { NEW_JOBS, type Job } from './jobs';
 import { ShareLink, type Person } from './people-list';
 
 export interface PersonActions {
   readonly save: (userId: string, next: { readonly name: string; readonly job: Job }) => Promise<ActionState>;
+  /** Your own, which nobody else ever sees. */
+  readonly pickMyPin: (pin: string) => Promise<ActionState>;
   /** A new first PIN, shown this once. */
   readonly newPin: (userId: string) => Promise<ActionState & { readonly pin?: string }>;
   readonly remove: (userId: string) => Promise<ActionState>;
@@ -27,6 +30,7 @@ export function PersonSheet({ person, isOnlyOwner, actions, onClose }: { readonl
   const [name, setName] = useState(person.name ?? '');
   const [job, setJob] = useState(person.job);
   const [shown, setShown] = useState<string | null>(null);
+  const [isPicking, setIsPicking] = useState(false);
   const saving = useRun();
   const making = useRun();
   const called = person.name ?? contact ?? 'them';
@@ -41,8 +45,9 @@ export function PersonSheet({ person, isOnlyOwner, actions, onClose }: { readonl
       </Sheet>
     );
   }
+  if (isPicking) return <OwnPinSheet key="own" title="Your own PIN" pick={actions.pickMyPin} onPicked={() => setIsPicking(false)} onClose={() => setIsPicking(false)} />;
   return (
-    <Sheet title={called} held={saving.pending || making.pending} onClose={onClose}>
+    <Sheet key="person" title={called} held={saving.pending || making.pending} onClose={onClose}>
       <form
         className="space-y-5"
         onSubmit={(event) => {
@@ -67,20 +72,20 @@ export function PersonSheet({ person, isOnlyOwner, actions, onClose }: { readonl
             <ShareLink {...invite} />
           </section>
         ) : (
-        <section aria-labelledby="pin-title" className="border-t border-hairline pt-4">
-          <h3 id="pin-title" className="font-semibold">
-            PIN for the counter
-          </h3>
-          {/* The counter shows names, never a number. */}
-          <p className="mt-1 text-night-soft">{person.name === null ? 'Give them a name first and save it. The counter shows it.' : (trouble ?? PIN_SAYS[pin])}</p>
-          {person.name === null ? null : (
-          <button type="button" className={`${quiet} mt-3 h-12`} disabled={making.pending} onClick={() => making.run(() => actions.newPin(userId), ({ pin: made }) => setShown(made ?? null))}>
-            <Busy pending={making.pending}>{pin === 'none' ? 'Make a PIN' : 'Make a new PIN'}</Busy>
-          </button>
-          )}
-          {pin === 'none' ? null : <p className={hint}>The old one stops working.</p>}
-          <Feedback state={making.state} />
-        </section>
+          <section aria-labelledby="pin-title" className="border-t border-hairline pt-4">
+            <h3 id="pin-title" className="font-semibold">
+              PIN for the counter
+            </h3>
+            {/* The counter shows names, never a number. */}
+            <p className="mt-1 text-night-soft">{person.name === null ? `Give ${isYou ? 'yourself' : 'them'} a name first and save it. The counter shows it.` : (trouble ?? PIN_SAYS[pin])}</p>
+            {person.name === null ? null : (
+              <button type="button" className={`${quiet} mt-3 h-12`} disabled={making.pending} onClick={() => isYou ? setIsPicking(true) : making.run(() => actions.newPin(userId), ({ pin: made }) => setShown(made ?? null))}>
+                <Busy pending={making.pending}>{isYou ? (pin === 'none' ? 'Pick your PIN' : 'Pick a new PIN') : pin === 'none' ? 'Make a PIN' : 'Make a new PIN'}</Busy>
+              </button>
+            )}
+            {pin === 'none' ? null : <p className={hint}>The old one stops working.</p>}
+            <Feedback state={making.state} />
+          </section>
         )}
         {isOnlyOwner ? null : (
           <div className="border-t border-hairline pt-4">

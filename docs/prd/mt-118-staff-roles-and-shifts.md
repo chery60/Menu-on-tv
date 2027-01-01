@@ -56,7 +56,12 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 - **Someone refused is not someone signed out.** The offline route tells a device which of the two it is, so a person without the right never costs it a kept order or a sale.
 - **The server enforces "Sort out a sale" itself.** Hiding the button isn't enough.
 - **"If allowed"** is today's switch, now "Cashiers and staff can give discounts". Off to start.
-- **A page someone can't open** says so in one sentence, with a link to Orders. Tabs they can't use aren't shown. Cashier and kitchen get a Stock tab in Menu's place, since they may record stock and can't open Menu.
+- - **Removing someone** who had a PIN ends with one sentence, "If they may know someone else's PIN, change it, or stop the counter and set it up again.", and a way to each.
+- **Your own PIN** is picked, never made for you: an owner from their own sheet, everyone else from "Your PIN." on the Restaurant page. At the counter it isn't offered.
+
+**An order shows only what this person may do** (`live-orders.tsx`). The kitchen hands over, and has no money to take. A cashier has no "Cancel order" on a paid one. Where money is due back they read who gives it: "The guest is owed ₹45. An owner or a manager gives it back."
+
+**A page someone can't open** says so in one sentence, with a link to Orders. Tabs they can't use aren't shown. Cashier and kitchen get a Stock tab in Menu's place, since they may record stock and can't open Menu.
 - **Not by role:** signing in and out, creating a restaurant, guests' pages, kiosks, TVs, dish photos, pairing, our public pages and our own tracker. **A kitchen display** has a link and no person. It keeps what it does today: it can cancel and take a payment, never give money back.
 
 ## People, with names

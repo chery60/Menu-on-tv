@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import type { ActionState } from '@/app/studio/action-state';
 import { quiet } from '@/components/owner/ui';
@@ -18,6 +19,7 @@ export interface PeopleActions {
   readonly changePersonAction: FormAction;
   readonly removePersonAction: FormAction;
   readonly cancelInviteAction: FormAction;
+  readonly pickMyPinAction: (pin: string) => Promise<ActionState>;
   readonly newPinAction: (userId: string) => Promise<WithPin>;
 }
 
@@ -25,6 +27,8 @@ export interface PeopleActions {
 export function People({ people, actions }: { readonly people: readonly Person[]; readonly actions: PeopleActions }) {
   const [open, setOpen] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+  /** Taken off just now, and they could use the counter. */
+  const [removed, setRemoved] = useState<string | null>(null);
   const person = people.find(({ userId }) => userId === open);
   const isOnlyOwner = person?.job === 'owner' && !person.invite && people.filter(({ job, invite }) => job === 'owner' && !invite).length === 1;
   return (
@@ -43,9 +47,28 @@ export function People({ people, actions }: { readonly people: readonly Person[]
             // What stays isn't sent: an older job can't be given again.
             save: (id, { name, job }) => send(actions.changePersonAction, { id, ...(name === person.name ? {} : { name }), ...(job === person.job ? {} : { role: job }) }),
             newPin: actions.newPinAction,
-            remove: (id) => (person.invite ? send(actions.cancelInviteAction, { inviteId: id }) : send(actions.removePersonAction, { userId: id })),
+            pickMyPin: actions.pickMyPinAction,
+            remove: async (id) => {
+              if (person.invite) return send(actions.cancelInviteAction, { inviteId: id });
+              const answer = await send(actions.removePersonAction, { userId: id });
+              if (answer.status === 'ok' && person.pin !== 'none' && !person.isYou) setRemoved(person.name ?? 'They');
+              return answer;
+            },
           }}
         />
+      ) : null}
+      {removed ? (
+        <Sheet title={removed === 'They' ? 'They’re removed' : `${removed} is removed`} onClose={() => setRemoved(null)}>
+          <p className="text-lg">If they may know someone else’s PIN, change it, or stop the counter and set it up again.</p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="button" className={`${quiet} h-12`} onClick={() => setRemoved(null)}>
+              Change a PIN
+            </button>
+            <Link href="/studio/orders/setup#counter-title" className={`${quiet} h-12`}>
+              Stop the counter
+            </Link>
+          </div>
+        </Sheet>
       ) : null}
       {isAdding ? <AddSheet people={people} actions={actions} onClose={() => setIsAdding(false)} /> : null}
     </>

@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { card, heading, kicker } from '@/components/owner/ui';
 import { formatIdentifier, formatPerson } from '@/features/accounts/identifier';
+import { OwnPin } from '@/features/accounts/components/own-pin';
 import { People } from '@/features/accounts/components/people';
 import type { Person } from '@/features/accounts/components/people-list';
 import { getAccountsRepository, type TeamMember } from '@/features/accounts/repository';
@@ -13,7 +14,7 @@ import { dishesWithoutCalories } from '@/features/menu/calories';
 import { LISTED_WITHOUT_CALORIES } from '@/features/menu/components/calorie-flags';
 import { getMenusRepository } from '@/features/menu/repository';
 import { requestOrigin } from '@/lib/origin';
-import { newPinAction } from '../counter/actions';
+import { newPinAction, pickMyPinAction } from '../counter/actions';
 import { addAtCounterAction, addPersonAction, cancelInviteAction, changePersonAction, removePersonAction } from './actions';
 import { FssaiSwitch, RestaurantDetailsForm } from './restaurant-forms';
 
@@ -99,8 +100,10 @@ async function RestaurantContent() {
             People.
           </h2>
           <p className="mt-2 max-w-[44rem] text-night-soft">Everyone who works here. Tap someone to change their name, what they do or their PIN.</p>
-          <People people={people} actions={{ addPersonAction, addAtCounterAction, changePersonAction, removePersonAction, cancelInviteAction, newPinAction }} />
+          <People people={people} actions={{ addPersonAction, addAtCounterAction, changePersonAction, removePersonAction, cancelInviteAction, newPinAction, pickMyPinAction }} />
         </section>
+      ) : access.name && !access.counterId ? (
+        <OwnPin pick={pickMyPinAction} />
       ) : null}
     </div>
   );

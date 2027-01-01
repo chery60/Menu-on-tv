@@ -43,7 +43,8 @@ it('asks an owner without a name for it first, then for a PIN, and only then mak
   expect(Object.fromEntries((vi.mocked(props.actions.changePersonAction).mock.calls[0][1]).entries())).toEqual({ id: 'm', name: 'Meera' });
   rerender(createElement(SetUpCounter, { ...props, people: [{ ...props.people[0], hasPin: false }] }));
   expect(screen.getByRole('dialog', { name: 'First, your own PIN' })).toBeTruthy();
-  for (const digit of ['4', '0', '7', '2']) fireEvent.click(screen.getByText(digit, { selector: 'button' }));
+  // The sheet gives the keyboard to the pad, not to its title.
+  for (const digit of ['4', '0', '7', '2']) fireEvent.keyDown(document.activeElement!, { key: digit });
   for (const digit of ['4', '0', '7', '2']) fireEvent.click(screen.getByText(digit, { selector: 'button' }));
   await act(async () => undefined);
   expect(props.actions.pickMyPinAction).toHaveBeenCalledWith('4072');
