@@ -5,7 +5,7 @@ import { pinAnswerSchema, type PinAnswer, type VisitRequest } from './contract';
 
 const VISIT = '/api/studio/counter/visit';
 const WAIT_MS = 15_000;
-/** Taps are sent once in this time, after the last of them. */
+/** Taps are sent at most once in this time. */
 const TAPS_MS = 60_000;
 
 const post = (path: string, body?: VisitRequest): Promise<Response> =>
@@ -23,13 +23,19 @@ export const enter = (userId: string, pin: string): Promise<PinAnswer> => visit(
 export const pickOwn = async (userId: string, pin: string): Promise<string | null> => (await visit({ what: 'pick-own', userId, pin }, z.object({ why: z.string().nullable() }))).why;
 export const leave = (): Promise<unknown> => visit({ what: 'leave' }, z.unknown());
 
+let lastSent = -Infinity;
 let sending: ReturnType<typeof setTimeout> | null = null;
-/** Call it on every tap while someone is in. We hear of it within a minute, so whoever is in stays in for 15 minutes after their last one. */
+function sendTap(): void {
+  sending = null;
+  lastSent = performance.now();
+  void visit({ what: 'tapped' }, z.unknown()).catch(() => undefined);
+}
+
+/** Call it on every tap while someone is in. The first goes at once: it may come just before their 15 minutes are over, and a tap never brings anyone back. */
 export function noteTap(): void {
-  sending ??= setTimeout(() => {
-    sending = null;
-    void visit({ what: 'tapped' }, z.unknown()).catch(() => undefined);
-  }, TAPS_MS);
+  const wait = lastSent + TAPS_MS - performance.now();
+  if (wait <= 0 && !sending) sendTap();
+  else sending ??= setTimeout(sendTap, wait);
 }
 
 /** Null when this browser is the counter now, and nobody is signed in on it; otherwise why not, in words. */
