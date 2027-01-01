@@ -147,6 +147,7 @@ describe('MT-36 milestones', () => {
     const collected = await getScreensRepository().collectPairing(code, deviceSecret, new Date());
     if (collected.status !== 'paired') throw new Error('expected the TV to pair');
 
+    await runLater();
     expect((await beat(collected.token)).status).toBe(200);
     expect(later.tasks).toHaveLength(1);
     const onAir = (await funnel()).restaurants[restaurantId].steps['on-air'];

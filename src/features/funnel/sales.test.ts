@@ -74,9 +74,11 @@ describe.each(STORES)('the days a restaurant sells, on %s', (store) => {
   });
 
   it('counts a payment, and not the same one sent again the next day', async () => {
+    setClock('2026-12-29T18:00:00.000Z');
     const { orderId } = await atCounter();
     await days();
-    pass(24 * 60);
+    // It is past midnight in India by now.
+    setClock('2026-12-29T18:45:00.000Z');
     const key = generateToken();
     expect(await pay(orderId, key)).toMatchObject({ status: 'ok' });
     expect(await days()).toEqual({ ...sold, '2026-12-30': { sale: true } });
