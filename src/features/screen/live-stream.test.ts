@@ -213,12 +213,13 @@ describe('probeStream', () => {
   });
 
   it('tells our stream and a removed TV from everything else', async () => {
-    const what = async (status: number, headers: Record<string, string>) => {
-      vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status, headers })));
+    const what = async (status: number, headers: Record<string, string>, body = '') => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status, headers })));
       return (await probeStream('/api/s/token/events')).is;
     };
     expect(await what(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })).toBe('stream');
     expect(await what(404, { 'X-MenuOnTV-Screen': 'removed' })).toBe('removed');
+    expect(await what(404, {}, '{"details":["menuontv: this screen was removed"]}')).toBe('removed');
     for (const status of [200, 404, 410]) expect(await what(status, { 'Content-Type': 'text/html' })).toBe('other');
   });
 

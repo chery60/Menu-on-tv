@@ -104,7 +104,7 @@
   right: -1.1cqmin;
 }
 
-/* The name trims only if it alone is wider than the screen; the tagline gives way first. */
+/* The tagline gives way first. Then the name trims, so the tax note beside it stays whole. */
 .scr-name {
   flex: 0 1 auto;
   min-width: 0;
@@ -141,7 +141,8 @@
   flex: 1;
   flex-direction: column;
   gap: 0.4cqmin;
-  min-width: 0;
+  /* "taxes included" in one piece: a long name gives way to it, or the note runs under a Split's side panel. */
+  min-width: 18cqmin;
 }
 
 /* Breaks onto a second line beside a long name rather than running under a Split's side panel. */
@@ -1796,6 +1797,35 @@
 
 .scr-message-body strong {
   color: #ffb35c;
+}
+
+/* A rep's demo TV between two demos (MT-35): our name, as on the pairing screen, big enough to read from the door. */
+.scr-standby {
+  container-type: size;
+}
+
+.scr-standby-card {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+
+.scr-standby-mark {
+  width: 24cqmin;
+  height: 24cqmin;
+}
+
+.scr-standby .scr-message-title {
+  margin-block: 2cqmin 3.5cqmin;
+  font-size: 15cqmin;
+}
+
+.scr-standby .scr-message-title span {
+  color: #e2582a;
+}
+
+.scr-standby .scr-message-body {
+  font-size: 5cqmin;
 }
 
 /* /tv-check (MT-12): a verdict in big type a few steps from the TV, one line per finding. */

@@ -149,6 +149,19 @@ export class FileScreensRepository {
     return removed;
   }
 
+  /** Every screen of a restaurant, with its TV links, the codes claimed for them and the numbers called to them. */
+  async removeRestaurant(restaurantId: string, now = new Date()): Promise<void> {
+    await this.updateLinks(now, (file) => {
+      const going = new Set(file.screens.filter((screen) => screen.restaurantId === restaurantId).map(({ id }) => id));
+      return {
+        ...file,
+        screens: file.screens.filter(({ id }) => !going.has(id)),
+        pairings: file.pairings.filter(({ screenId }) => screenId === null || !going.has(screenId)),
+        called: file.called?.filter((call) => call.restaurantId !== restaurantId),
+      };
+    });
+  }
+
   /** A fresh token for one TV; the old link stops working at once. Other TVs on the screen keep theirs. */
   async rotateLink(restaurantId: string, screenId: string, linkId: string, now: Date): Promise<IssuedToken | null> {
     let issued: IssuedToken | null = null;

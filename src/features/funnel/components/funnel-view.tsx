@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { OWN_CHANNEL } from '../schema';
 import { FUNNEL_PERIODS, type ActiveWeek, type FirstScreenRow, type FunnelReport, type StepCount } from '../sums';
 import { TestButton } from './test-button';
-import { agoText, channelName, durationText, percent, STEP_NAMES, stillAtIt, summary, toCall } from './words';
+import { agoText, channelName, durationText, percent, STEP_NAMES, stillAtIt, summary, toCall, type RepNames } from './words';
 
 /** PRODUCT.md: restaurants using a quick action each week. */
 const QUICK_TARGET = 0.6;
@@ -37,14 +37,14 @@ function Section({ id, title, about, children }: { readonly id: string; readonly
 }
 
 /** One restaurant: its name, one line about it, and the way out of the counts. */
-function Row({ row, says }: { readonly row: FirstScreenRow; readonly says: string }) {
+function Row({ row, says, reps }: { readonly row: FirstScreenRow; readonly says: string; readonly reps: RepNames }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 border-b border-rule py-2">
       <div className="min-w-0 flex-1 basis-60">
         <p className="font-semibold break-words text-ink">{row.name}</p>
         <p className="text-sm text-ink-dim">
           {says}
-          {row.channel === OWN_CHANNEL ? '' : `. Signed up with ${channelName(row.channel)}`}
+          {row.channel === OWN_CHANNEL ? '' : `. Signed up with ${channelName(row.channel, reps)}`}
         </p>
       </div>
       <TestButton restaurantId={row.restaurantId} name={row.name} isTest={false} />
@@ -140,12 +140,13 @@ interface FunnelViewProps {
   readonly days: number;
   readonly channel: string | undefined;
   readonly now: Date;
+  readonly reps: RepNames;
 }
 
 /** For our own team, on a Monday morning: where do restaurants get stuck, and which ones do we call today (MT-36)? */
-export function FunnelView({ report, days, channel, now }: FunnelViewProps) {
+export function FunnelView({ report, days, channel, now, reps }: FunnelViewProps) {
   const [first, ...rest] = summary(report, days);
-  const calls = toCall(report, now).map(({ row, why }) => <Row key={row.restaurantId} row={row} says={why} />);
+  const calls = toCall(report, now).map(({ row, why }) => <Row key={row.restaurantId} row={row} reps={reps} says={why} />);
   const { weeks } = report;
   const fresh = stillAtIt(report, now);
   const onAir = report.restaurants.filter(({ ms }) => ms !== null);
@@ -155,7 +156,7 @@ export function FunnelView({ report, days, channel, now }: FunnelViewProps) {
       <div className="mt-4 flex flex-wrap gap-3">
         <Choice name="Signed up in the last" options={FUNNEL_PERIODS.map((period) => ({ text: `${period} days`, href: address(period, channel), isOn: period === days }))} />
         {report.channels.length > 1 ? (
-          <Choice name="Channel" options={[{ text: 'All channels', href: address(days, undefined), isOn: !channel }, ...report.channels.map((id) => ({ text: channelName(id), href: address(days, id), isOn: id === channel }))]} />
+          <Choice name="Channel" options={[{ text: 'All channels', href: address(days, undefined), isOn: !channel }, ...report.channels.map((id) => ({ text: channelName(id, reps), href: address(days, id), isOn: id === channel }))]} />
         ) : null}
       </div>
       <p className="mt-8 max-w-2xl font-display text-2xl leading-snug font-semibold text-balance text-ink">{first}</p>
@@ -195,7 +196,7 @@ export function FunnelView({ report, days, channel, now }: FunnelViewProps) {
             <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-ink underline underline-offset-4">{onAir.length === 1 ? 'Show the restaurant' : `Show all ${onAir.length}, slowest first`}</summary>
             <Rows>
               {onAir.map((row) => (
-                <Row key={row.restaurantId} row={row} says={`${durationText(row.ms ?? 0)}${row.lastUsed ? `, last used ${agoText(row.lastUsed, now)}` : ''}`} />
+                <Row key={row.restaurantId} row={row} reps={reps} says={`${durationText(row.ms ?? 0)}${row.lastUsed ? `, last used ${agoText(row.lastUsed, now)}` : ''}`} />
               ))}
             </Rows>
           </details>

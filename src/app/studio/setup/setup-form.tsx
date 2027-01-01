@@ -1,11 +1,9 @@
 'use client';
 
 import { useActionState } from 'react';
-import { Busy, Feedback, field, hint, label, primary } from '@/components/owner/ui';
+import { Busy, choice, Feedback, field, hint, label, primary } from '@/components/owner/ui';
 import { IDLE } from '../action-state';
 import { createRestaurantAction } from './actions';
-
-const choice = 'flex cursor-pointer gap-3 rounded-card border border-night/30 bg-page p-4 has-[:checked]:border-night has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-night';
 
 export function SetupForm({ canReadPhotos }: { readonly canReadPhotos: boolean }) {
   const [state, action, pending] = useActionState(createRestaurantAction, IDLE);

@@ -31,10 +31,17 @@ describe('the page a TV link opens', () => {
   });
 
   it('tells the TV how to connect again when the link is gone, without any script', () => {
-    const html = linkGonePage('https://menuontv.in/pair?x=<b>');
+    const html = linkGonePage('https://menuontv.in/pair?x=<b>', 'removed');
     expect(html).toContain('This screen link no longer works.');
     expect(html).toContain('https://menuontv.in/pair?x=&lt;b&gt;');
     expect(html).not.toContain('<script');
+  });
+
+  it('says the same when the link isn’t known, and runs the player, which keeps asking', () => {
+    const html = linkGonePage('https://menuontv.in/pair', 'unknown');
+    expect(html).toContain('This screen link no longer works.');
+    expect(html).toContain(`<script id="link-unknown" defer src="${PLAYER_ASSETS.js}"></script>`);
+    expect(html).not.toContain('screen-data');
   });
 
   it('checks a TV with the player bundle, and says it is too old if that bundle never runs', () => {

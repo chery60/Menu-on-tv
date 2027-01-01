@@ -4,7 +4,7 @@ import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
 import { recordStep } from '@/features/funnel/record';
 import { keepCounts } from '@/features/plays/keep-counts';
-import { LINK_GONE, loadLiveScreen, sayIfRemoved, turnedAway, type LiveScreen } from '@/features/screens/live';
+import { LINK_GONE, linkGoneJson, loadLiveScreen, turnedAway, type LiveScreen } from '@/features/screens/live';
 import { getScreensRepository } from '@/features/screens/repository';
 import { beatInputSchema } from '@/features/screens/schema';
 
@@ -16,8 +16,8 @@ const perAddress = new RateLimiter(600, 60 * 1000);
 const MAX_BODY_BYTES = 512 * 1024;
 
 /** Whether no TV of this restaurant was ever on before this one. Only a link that was never on has to look at the others. */
-async function isFirstOnAir({ link, screen }: LiveScreen): Promise<boolean> {
-  if (link.lastSeenAt !== null) return false;
+async function isFirstOnAir({ link, screen, isDemo }: LiveScreen): Promise<boolean> {
+  if (isDemo || link.lastSeenAt !== null) return false;
   const screens = await getScreensRepository().listScreens(screen.restaurantId);
   return screens.every(({ links }) => links.every(({ lastSeenAt }) => lastSeenAt === null));
 }
@@ -31,7 +31,7 @@ export async function POST(request: Request, context: RouteContext<'/api/s/[toke
   if (!parsed.success) return fail('Send the heartbeat as JSON with version, slide and sentAt.', 422, describeIssues(parsed.error));
   try {
     const live = await loadLiveScreen(token);
-    if (!live) return await sayIfRemoved(token, fail(LINK_GONE, 404));
+    if (!live) return await linkGoneJson(token);
     const now = new Date();
     const isFirst = await isFirstOnAir(live);
     await getScreensRepository().recordBeat(token, { version: parsed.data.version, slide: parsed.data.slide }, now);

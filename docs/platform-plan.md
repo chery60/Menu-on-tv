@@ -16,7 +16,7 @@ Written 18 October 2026, from the [market research](research.md), the [competito
 ## Principles
 
 1. **Phone first.** Everything an owner does daily works one-handed on a 360 px screen.
-2. **Never a blank TV.** Offline, the screen plays the last menu. Updates swap between slides, never mid-slide.
+2. **Never a blank TV.** Offline, the screen plays the last menu. Updates come up at the next slide, or within 4 seconds.
 3. **The layout enforces legibility.** Owners choose; they can't make prices unreadable.
 4. **AI drafts, the owner approves.** Menus from photos, promo copy and translations are proposals. AI never invents a price.
 5. **The menu is data, not a picture.** That's what makes sync, languages, calories and lift reports possible.
@@ -88,7 +88,7 @@ Before v0 starts, three P0 items must close: the name and domain (MT-4), owner i
 5. Nudge: "Add today's special?" One tap.
 
 ### Sold out in one tap (v0)
-Home shows today's items with toggles. Tap "Paneer roll" off. Within seconds every screen hides it or shows "sold out", between slides.
+Home shows today's items with toggles. Tap "Paneer roll" off. Within seconds every screen hides it or shows "sold out", at its next slide or within 4 seconds.
 
 ### Promo in thirty seconds (v0)
 Pick a template ("Combo"), pick items from the menu, the price fills itself, the AI suggests three headlines, pick one, schedule it. Done.

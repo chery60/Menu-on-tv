@@ -10,7 +10,7 @@ export interface TvStatus {
   readonly text: string;
 }
 
-function ago(ms: number): string {
+export function ago(ms: number): string {
   if (ms < HOUR) {
     const minutes = Math.max(1, Math.round(ms / MINUTE));
     return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;

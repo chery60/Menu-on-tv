@@ -5,8 +5,7 @@ import { Suspense, type ReactNode } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { card, kicker, primary } from '@/components/owner/ui';
 import { typedAddress } from '@/config/site';
-import { may } from '@/features/accounts/permissions';
-import type { Role } from '@/features/accounts/roles';
+import { may, type Who } from '@/features/accounts/permissions';
 import { requirePermission } from '@/features/accounts/session';
 import { PausedPlaces } from '@/features/orders/components/studio/cancel-waiting';
 import { LiveOrders } from '@/features/orders/components/studio/live-orders';
@@ -40,7 +39,7 @@ function Title({ children }: { readonly children?: ReactNode }) {
 }
 
 interface MorePagesProps {
-  readonly role: Role;
+  readonly role: Who;
   /** Off while ordering is: turning it back on comes first. */
   readonly hasSetup: boolean;
 }

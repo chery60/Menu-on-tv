@@ -14,8 +14,10 @@ export interface KeptCounts {
  * Saves what a TV says it played (MT-31). Never throws: a heartbeat matters more than its counts. Undefined when nothing
  * was sent, or when it couldn't be saved now, so the TV keeps its counts and sends them again.
  */
-export async function keepCounts({ screen, link, timeZone }: LiveScreen, sent: readonly unknown[], now: Date): Promise<KeptCounts | undefined> {
+export async function keepCounts({ screen, link, timeZone, isDemo }: LiveScreen, sent: readonly unknown[], now: Date): Promise<KeptCounts | undefined> {
   if (sent.length === 0) return undefined;
+  // Nobody's guests saw these, so the TV can forget them.
+  if (isDemo) return { saved: 0, refused: 0 };
   try {
     const { counts, refused } = checkCounts(sent, now, timeZone);
     const hours = counts.map(({ run, hour, slides }) => ({ restaurantId: screen.restaurantId, screenId: screen.id, linkId: link.id, linkMadeAt: link.createdAt, run, hour: new Date(hour).toISOString(), slides }));

@@ -63,8 +63,9 @@ export function durationText(ms: number): string {
 
 export const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
-/** MT-35 names its reps; until then a channel is its id. */
-export const channelName = (channel: string): string => (channel === OWN_CHANNEL ? 'On their own' : channel);
+/** Our reps' names by channel (MT-35). Removing a rep deletes theirs. */
+export type RepNames = Readonly<Record<string, string>>;
+export const channelName = (channel: string, reps: RepNames): string => (channel === OWN_CHANNEL ? 'On their own' : (reps[channel] ?? 'A former rep'));
 
 export interface ToCall {
   readonly row: FirstScreenRow;

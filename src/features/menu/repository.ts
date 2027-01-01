@@ -1,5 +1,6 @@
 import { dataFilePath } from '@/lib/data-path';
 import { openDocumentStore, type DocumentStore } from '@/lib/document-store';
+import { without } from '@/lib/without';
 import { emptyMenu } from './edit';
 import { menusFileSchema, type Menu, type MenusFile } from './schema';
 
@@ -23,6 +24,10 @@ export class FileMenusRepository {
       return { ...file, menus: { ...file.menus, [restaurantId]: saved } };
     });
     return saved;
+  }
+
+  async removeRestaurant(restaurantId: string): Promise<void> {
+    await this.store.update((file) => ({ ...file, menus: without(file.menus, restaurantId) }));
   }
 }
 

@@ -57,7 +57,8 @@ it('goes straight to the new content’s slide when a dish sells out', async () 
       await settle();
     }
   };
-  await until(PROMO_SLIDE_MS / 1_000 + 3);
+  // Late enough that the slide ends before the change has waited its 4 seconds.
+  await until(PROMO_SLIDE_MS / 1_000 + 4);
   served = bundle('v2', ['a', 'c', 'd']);
   window.dispatchEvent(new Event('online'));
 

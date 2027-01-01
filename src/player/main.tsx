@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { LivePlayer } from '@/features/screen/components/live-player';
 import type { PlayerData } from '@/features/screens/player-page';
+import { waitForLink } from '@/features/screen/unknown-link';
 import { startLab } from './lab-panel';
 import { TvCheck } from './tv-check';
 import './player.css';
@@ -20,6 +21,8 @@ if (data?.textContent && host) {
   createRoot(host).render(<LivePlayer token={token} initialBundle={bundle} pairUrl={pairUrl} />);
   const lab = new URLSearchParams(location.search).get('lab');
   if (lab !== null) startLab(lab === 'reset');
+} else if (document.getElementById('link-unknown')) {
+  waitForLink();
 } else if (checkData?.textContent && checkHost) {
   const { pairUrl } = JSON.parse(checkData.textContent) as { pairUrl: string };
   // Replace the "too old" fallback inside the host with the check itself.

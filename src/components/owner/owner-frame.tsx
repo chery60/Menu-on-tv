@@ -4,8 +4,10 @@ import { BrandLogo } from '@/components/brand/brand-mark';
 import { siteConfig } from '@/config/site';
 import { currentAccess } from '@/features/accounts/session';
 import { loadCounter } from '@/features/counter/studio';
+import { DemoBand } from '@/features/demos/components/demo-band';
 import { OwnerBar } from '@/features/orders/components/offline/owner-bar';
 import { CounterKeeper } from '@/features/orders/offline';
+import { DemoHere } from './demo-here';
 import { CornerHere, TabsHere } from './frame-here';
 import type { OwnerSection } from './owner-tabs';
 
@@ -16,6 +18,12 @@ const Logo = ({ href, label }: { readonly href: string; readonly label: string }
     <BrandLogo />
   </Link>
 );
+
+/** For a rep in a demo, and nobody else (MT-35). */
+async function RepsDemo() {
+  const access = await currentAccess();
+  return access?.role === 'rep' && access.restaurant ? <DemoHere demoId={access.restaurant.id} /> : null;
+}
 
 interface TabsProps {
   readonly current: OwnerSection;
@@ -52,10 +60,13 @@ export function OwnerFrame({ current, children }: OwnerFrameProps) {
               </Suspense>
             }
           >
-            <Logo href="/studio" label="Today" />
+            <Logo href={current === 'demos' ? '/studio/demos' : '/studio'} label={current === 'demos' ? 'Demos' : 'Today'} />
             <Tabs current={current} />
             {/* Keeps this device ready to sell without internet, and sends what it sold (MT-115). */}
             <CounterKeeper />
+            <Suspense fallback={null}>
+              <RepsDemo />
+            </Suspense>
           </OwnerBar>
         ) : (
           <div className="mx-auto flex h-14 max-w-[1100px] items-stretch border-x border-hairline sm:h-16">
@@ -64,7 +75,14 @@ export function OwnerFrame({ current, children }: OwnerFrameProps) {
         )}
       </header>
 
-      <main className={`mx-auto max-w-[1100px] px-4 pt-6 sm:px-6 sm:pt-10 ${current ? 'pb-28 md:pb-16' : 'pb-16'}`}>{children}</main>
+      <main className={`mx-auto max-w-[1100px] px-4 pt-6 sm:px-6 sm:pt-10 ${current && current !== 'demos' ? 'pb-28 md:pb-16' : 'pb-16'}`}>
+        {current && current !== 'demos' ? (
+          <Suspense fallback={null}>
+            <DemoBand />
+          </Suspense>
+        ) : null}
+        {children}
+      </main>
 
       {current ? <Tabs current={current} isPhone /> : null}
     </div>

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { refusalOf, type Permission } from '@/features/accounts/permissions';
 import { byPrd, EVERY_ROLE } from '@/features/accounts/prd-table';
 import { FileAccountsRepository, getAccountsRepository } from '@/features/accounts/repository';
+import { getRepsRepository } from '@/features/accounts/reps';
 import type { Role } from '@/features/accounts/roles';
 import { currentAccess, hasRestaurant } from '@/features/accounts/session';
 import { enter, goOut, setOwnPin } from '@/features/counter/run';
@@ -40,9 +41,9 @@ vi.mock('next/navigation', async (original) => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 /** `counter`: this browser is the shared counter, by this key. */
-const session = vi.hoisted(() => ({ token: null as string | null, counter: null as string | null }));
+const session = vi.hoisted(() => ({ token: null as string | null, counter: null as string | null, page: '' }));
 vi.mock('next/headers', () => ({
-  headers: async () => new Headers({ host: 'localhost:3000' }),
+  headers: async () => new Headers({ host: 'localhost:3000', referer: session.page }),
   cookies: async () => ({
     get: (name: string) => {
       const value = name === 'mt_session' ? session.token : name === 'mt_counter' ? session.counter : null;
@@ -104,7 +105,8 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'offline.sell': ['route GET /api/studio/offline', 'route POST /api/studio/offline'],
   'offline.sort-out': ['route DELETE /api/studio/offline'],
   'tvs.see': ['page /studio/tvs'],
-  'tvs.change': ['createScreen', 'updateScreen', 'connectTv', 'rotateLink', 'disconnectTv', 'removeScreen', 'keepLook', 'setReadyNumbers'].map((name) => `action ${name}Action`),
+  'tvs.link': ['action createScreenAction', 'action rotateLinkAction'],
+  'tvs.change': ['updateScreen', 'connectTv', 'disconnectTv', 'removeScreen', 'keepLook', 'setReadyNumbers'].map((name) => `action ${name}Action`),
   'tvs.plays': ['page /studio/tvs/plays', 'route GET /studio/tvs/plays/file'],
   'restaurant.see': ['page /studio/restaurant'],
   'counter.own-pin': ['action pickMyPinAction'],
@@ -117,6 +119,8 @@ const NOT_BY_ROLE: Readonly<Record<string, readonly string[]>> = {
   'making a restaurant, for someone signed in who has none': ['action createRestaurantAction', 'page /studio/setup'],
   'says who can open another page, to someone who works here': ['page /studio/closed'],
   'the names at a shared counter, by its own key, before anyone is in': ['page /studio/counter'],
+  'our own field team, by the mark on them, and only in their own demos (MT-35)': [...['startDemo', 'openDemo', 'renameDemo', 'handOver', 'deleteDemo', 'pairDemoTv'].map((name) => `action ${name}Action`), 'page /studio/demos'],
+  'the team, by the team’s password, which each asks for itself': ['addRep', 'removeRep'].map((name) => `action ${name}Action`),
   'no session and no data: it shows what the device kept': ['page /studio/offline'],
   'the shared counter, by its own key, before anyone is in': ['route POST /api/studio/counter/visit'],
   'guests, by the link on the card or their own order’s secret': [
@@ -157,6 +161,7 @@ const NOT_BY_ROLE: Readonly<Record<string, readonly string[]>> = {
     'page /tracker',
     'page /tracker/docs/[slug]',
     'page /tracker/funnel',
+    'page /tracker/reps',
     'action setTestRestaurantAction',
     'route GET /api/tracker/items',
     'route POST /api/tracker/items',
@@ -176,7 +181,7 @@ const NOT_BY_ROLE: Readonly<Record<string, readonly string[]>> = {
   ],
   'the title of our own tracker’s pages, behind the same password': ['metadata /tracker/docs/[slug]'],
   'sends someone without a cookie to sign in: the page and the action still ask': ['file proxy'],
-  'the clock, which nobody can call from outside': ['sweep-called-numbers', 'sweep-orders', 'sweep-plays'].map((name) => `function ${name}`),
+  'the clock, which nobody can call from outside': ['sweep-called-numbers', 'sweep-drafts', 'sweep-orders', 'sweep-plays'].map((name) => `function ${name}`),
 };
 
 const APP = import.meta.dirname;
@@ -275,7 +280,7 @@ const SENT: Readonly<Record<string, readonly unknown[]>> = {
 };
 const argsFor = ({ name, part }: Found): readonly unknown[] => (part ? [{ type: part, ...(name === 'editMenuAction' ? EDITS : MOVES)[part] }] : (SENT[name] ?? [IDLE, new FormData()]));
 
-const REFUSALS = [refusalOf('restaurant.change'), refusalOf('menu.edit')];
+const REFUSALS = [refusalOf('restaurant.change'), refusalOf('menu.edit'), refusalOf('menu.edit', 'rep')];
 
 /** Runs one and says whether it turned them away: an action or a route in its words, a page by sending them elsewhere or saying so. */
 async function isTurnedAway(entry: Found, args = argsFor(entry)): Promise<boolean> {
@@ -381,6 +386,7 @@ beforeEach(async () => {
 afterEach(async () => {
   session.token = null;
   session.counter = null;
+  session.page = '';
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -428,6 +434,47 @@ describe('the permission table and the app', () => {
       table.asked = [];
     }
     expect(isOpen).toEqual(asking.map(([entry, permission]) => [entry, byPrd(role, permission as Permission)]));
+  });
+
+  /** What a rep may do in a draft (MT-35), from its PRD: the menu, promos and TVs, but never a TV's link. */
+  const IN_A_DRAFT = ['menu.sold-out', 'menu.edit', 'promos.see', 'promos.change', 'tvs.see', 'tvs.change'];
+
+  it('let a rep in a draft only at its menu, promos and TVs, and nowhere once they are out of it', async () => {
+    table.allows = null;
+    const accounts = getAccountsRepository();
+    const phone = { channel: 'phone', value: '+919811111110' } as const;
+    await getRepsRepository().add(phone, 'Ravi', new Date());
+    const started = await accounts.startSignIn(phone, new Date());
+    const verified = started.status === 'sent' && (await accounts.verifySignIn(started.challengeId, started.code, new Date()));
+    if (!verified || verified.status !== 'signed-in') throw new Error('expected to sign in');
+    session.token = verified.token;
+    const draft = await getRepsRepository().start(verified.userId, 'Sharma Sweets', new Date());
+    session.page = `http://localhost:3000/studio/menu?demo=${draft.id}`;
+    const isOpen = [];
+    for (const [entry] of asking) isOpen.push([entry, !(await isTurnedAway(entryOf(entry)))]);
+    expect(isOpen).toEqual(asking.map(([entry, permission]) => [entry, IN_A_DRAFT.includes(permission)]));
+
+    // From a tab opened for another demo, or one that doesn't say, they can change nothing at all.
+    await getRepsRepository().start(verified.userId, 'Anna Tiffin', new Date());
+    const untouched = await saved();
+    for (const page of [session.page, 'http://localhost:3000/studio/menu', '']) {
+      session.page = page;
+      for (const [entry, permission] of asking.filter(([entry, permission]) => entry.startsWith('action') && IN_A_DRAFT.includes(permission))) {
+        const { file, name } = entryOf(entry);
+        expect([entry, permission, await ((await load(file))[name] as (...args: readonly unknown[]) => Promise<unknown>)(...argsFor(entryOf(entry)))]).toMatchObject([entry, permission, { message: 'You’ve opened another demo since. Open this one again from Demos.' }]);
+      }
+    }
+    expect(await saved()).toBe(untouched);
+
+    await getRepsRepository().remove(verified.userId);
+    await getRepsRepository().add(phone, 'Ravi', new Date());
+    const before = await saved();
+    for (const [wanted] of asking) {
+      const entry = entryOf(wanted);
+      if (wanted.startsWith('page')) expect([wanted, (await openPage(entry)).sent]).toEqual([wanted, expect.not.stringContaining('Sharma')]);
+      else if (wanted.startsWith('action')) expect([wanted, await ((await load(entry.file))[entry.name] as (...args: readonly unknown[]) => Promise<unknown>)(...argsFor(entry))]).toMatchObject([wanted, { message: 'That demo isn’t open any more. Open it again from Demos.' }]);
+    }
+    expect(await saved()).toBe(before);
   });
 
   describe('at the shared counter, where the owner is signed in too', () => {

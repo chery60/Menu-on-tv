@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 const DEFAULT_PREVIEW = { name: 'A Split screen', layout: 'split', theme: 'paper', language: 'en' } as const;
 
 async function MenuContent({ searchParams }: PageProps<'/studio/menu'>) {
-  const { restaurant } = await requirePermission('/studio/menu', 'menu.edit');
+  const { restaurant, role } = await requirePermission('/studio/menu', 'menu.edit');
   const { calories } = await searchParams;
   const now = new Date();
   const [menu, screens, ordering] = await Promise.all([getMenusRepository().get(restaurant.id, now), getScreensRepository().listScreens(restaurant.id), getOrderingRepository().get(restaurant.id)]);
@@ -34,6 +34,8 @@ async function MenuContent({ searchParams }: PageProps<'/studio/menu'>) {
       addingCalories={calories !== undefined}
       previewScreen={first ? { name: first.name, layout: first.layout, theme: first.theme, language: first.language, timing: first.timing, readyNumbers: first.readyNumbers } : DEFAULT_PREVIEW}
       canReadPhotos={canReadMenuPhotos()}
+      // A rep who chose "Photograph their menu" has an owner waiting (MT-35).
+      startsImporting={role === 'rep' && menu.categories.length === 0}
       beside={
         // Stock moves with orders, so it waits for them (MT-116).
         ordering.mode === 'off' ? null : (

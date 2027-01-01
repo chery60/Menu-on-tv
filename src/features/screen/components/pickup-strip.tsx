@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Pickup } from '@/features/pickup/on-tv';
 import { ROOM, stripAt, WAIT } from '@/features/pickup/strip';
-import { TickerBand } from './parts';
 
 /** Orders ready to collect, by number, along the bottom of a TV (MT-40). Its height never changes, so nothing on the menu moves. */
 
@@ -18,7 +17,7 @@ interface PickupStripProps {
   /** On a TV mounted on its side. */
   readonly isTall: boolean;
   /** The moving line of offers, on layouts that have one: it plays here while no number is up. */
-  readonly ticker?: readonly string[];
+  readonly ticker?: ReactNode;
   readonly clockOffsetMs: number;
 }
 
@@ -58,7 +57,7 @@ export function PickupStrip({ pickup, languages, isTall, ticker, clockOffsetMs }
           {wait && isShort ? null : say('scr-ready-soon', (language) => WORDS[language].none)}
           {wait}
         </div>
-        {ticker ? <TickerBand lines={ticker} /> : null}
+        {ticker}
       </div>
     );
   }

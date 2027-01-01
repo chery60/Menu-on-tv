@@ -70,6 +70,8 @@ describe('whether a TV was removed', () => {
     await BEAT(post({ version: null, slide: null, sentAt: 1 }, ip(n)), params({ token })),
     await EVENTS(new Request('http://localhost', { headers: ip(n), signal: AbortSignal.timeout(50) }), params({ token })),
   ];
+  /** Said in the body too, for a TV behind something that drops our header. HEAD has no body. */
+  const words = (responses: readonly Response[]) => Promise.all(responses.map(async (response) => (await response.text()).match(/menuontv: this screen [a-z ]*[a-z]/)?.[0]));
   const marks = (responses: readonly Response[]) => responses.map((response) => response.headers.get('X-MenuOnTV-Screen'));
 
   it('is said on every answer, only when it was: by its link, by its screen, or for a new link', async () => {
@@ -82,18 +84,22 @@ describe('whether a TV was removed', () => {
       const gone = await answers(token, 62 + n);
       expect(gone.map(({ status }) => status)).toEqual(Array(5).fill(404));
       expect(marks(gone)).toEqual(Array(5).fill('removed'));
+      const said = 'menuontv: this screen was removed';
+      expect(await words(gone)).toEqual([said, undefined, said, said, said]);
     }
     for (const token of [kept.token, replaced!.token]) expect(marks(await answers(token, 70))).toEqual(['playing', 'playing', null, null, null]);
     // Never the link itself.
     expect(JSON.stringify(await screens.read())).not.toContain(byLink.token);
   });
 
-  it('is never said by a server that has never had this TV, or lost its data', async () => {
+  it('is never said by a server that has never had this TV, or lost its data: that one says it doesn’t know it', async () => {
     const { token } = await newScreen();
     vi.stubEnv('SCREENS_DATA_FILE', join(directory, 'another-server.json'));
     const unknown = await answers(token, 80);
     expect(unknown.map(({ status }) => status)).toEqual(Array(5).fill(404));
-    expect(marks(unknown)).toEqual(Array(5).fill(null));
+    expect(marks(unknown)).toEqual(Array(5).fill('unknown'));
+    const said = 'menuontv: this screen is not known here';
+    expect(await words(unknown)).toEqual([said, undefined, said, said, said]);
   });
 });
 

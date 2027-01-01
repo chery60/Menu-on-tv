@@ -43,6 +43,8 @@ interface MenuEditorProps {
   readonly canReadPhotos: boolean;
   /** Came from "Add calories first" (MT-29): flag dishes without calories before the switch goes on. */
   readonly addingCalories?: boolean;
+  /** Opens on the import sheet. */
+  readonly startsImporting?: boolean;
   /** A quiet link beside the title, to what goes with a menu. */
   readonly beside?: ReactNode;
 }
@@ -167,14 +169,14 @@ function CategorySection({
 }
 
 /** The phone-first menu editor. Every change is saved at once and reaches the TVs within seconds. */
-export function MenuEditor({ initialMenu, clock, profile, previewScreen, canReadPhotos, addingCalories = false, beside }: MenuEditorProps) {
+export function MenuEditor({ initialMenu, clock, profile, previewScreen, canReadPhotos, addingCalories = false, startsImporting = false, beside }: MenuEditorProps) {
   const { today } = clock;
   const [menu, setMenu] = useState(initialMenu);
   const [status, setStatus] = useState<SaveStatus>({ kind: 'idle' });
   const [itemSheet, setItemSheet] = useState<ItemSheetState | null>(null);
   const [categorySheet, setCategorySheet] = useState<CategorySheetState | null>(null);
   const [starting, setStarting] = useState(false);
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(startsImporting);
   const latest = useRef(0);
 
   useEffect(() => {

@@ -2,7 +2,7 @@ import { fail, ok } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
 import { bundleEtag, isFresh } from '@/features/screens/bundle';
-import { LINK_GONE, loadLiveScreen, sayIfRemoved, turnedAway } from '@/features/screens/live';
+import { LINK_GONE, linkGoneJson, loadLiveScreen, turnedAway } from '@/features/screens/live';
 
 // Per TV link, plus a high per-address ceiling that blunts anyone guessing links.
 const perLink = new RateLimiter(30, 60 * 1000);
@@ -15,7 +15,7 @@ export async function GET(request: Request, context: RouteContext<'/api/s/[token
   if (refusal) return refusal;
   try {
     const live = await loadLiveScreen(token);
-    if (!live) return await sayIfRemoved(token, fail(LINK_GONE, 404));
+    if (!live) return await linkGoneJson(token);
     const headers = { ETag: bundleEtag(live.bundle.version), 'Cache-Control': 'no-cache' };
     if (isFresh(request.headers.get('if-none-match'), live.bundle.version)) return new Response(null, { status: 304, headers });
     const response = ok(live.bundle);
