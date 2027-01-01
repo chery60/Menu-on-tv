@@ -362,6 +362,13 @@ describe('numbers and headings the reader must not guess (QA, MT-18)', () => {
     for (const name of ['Chicken 65', 'Gobi 65', 'Chicken 65 (6 pcs)', 'चिकन 65']) expect(one(name), name).toMatchObject({ name, prices: [], flag: 'We read 65 as part of the name. Type the price.' });
     expect(one('Chicken-65')).toMatchObject({ name: 'Chicken 65', prices: [] });
     expect(brief(parseMenuText('Chicken 65, Naan 20')).map(({ name, prices }) => [name, prices])).toEqual([['Chicken 65', []], ['Naan', [20]]]);
+    expect(one('Chicken 65 चिकन 65')).toMatchObject({ name: 'Chicken 65', prices: [] });
+    // With more in the name, 65 is what the dish costs, unless a price follows it.
+    for (const name of ['Butter chicken', 'Sweet corn', 'Masala egg']) {
+      expect(one(`${name} 65`), name).toMatchObject({ name, prices: [65], flag: null });
+      expect(one(`${name} 65 180`), name).toMatchObject({ name: `${name} 65`, prices: [180], flag: null });
+    }
+    expect(one('Butter chicken 65 (6 pcs) 240')).toMatchObject({ name: 'Butter chicken 65 (6 pcs)', prices: [240], flag: null });
     // A ₹, a dash or a cell of its own says it is the price.
     for (const text of ['Chicken ₹65', 'Chicken 65/-', 'Chicken - 65', 'Chicken: 65', 'Chicken..... 65', 'Chicken,65', 'Chicken\t65']) expect(one(text), text).toMatchObject({ name: 'Chicken', prices: [65], flag: null });
     expect(one('Masala chai 65')).toMatchObject({ name: 'Masala chai', prices: [65], flag: null });

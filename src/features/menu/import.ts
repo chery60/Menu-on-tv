@@ -44,6 +44,8 @@ const GUESSED_SIZES = 'Two prices. We called them Half and Full. Check the names
 /** "Chicken 65" is a dish, so a price after it leaves nothing to ask. */
 const FOODS_65 = '(?:chicken|mutton|fish|prawns?|egg|paneer|gobh?i|cauliflower|mushroom|corn|aloo|soya|veg|चिकन|मटन|फिश|पनीर|गोभी|मशरूम|सोया|वेज)';
 const DISH_65 = new RegExp(`${FOODS_65}\\s65$`, 'iu');
+/** Nothing but the dish, once or in both languages: "Butter chicken 65" with no other price costs ₹65. */
+const JUST_65 = new RegExp(`^(?:${FOODS_65}\\s65\\s)*${FOODS_65}\\s65$`, 'iu');
 /** The same as the owner typed it: in "Chicken - 65", or with 65 in a cell of its own, it is the price. */
 const TYPED_65 = new RegExp(`${FOODS_65}(?:[^\\S\\t]+|-)65(?![\\d.])`, 'iu');
 const ONLY_65 = 'We read 65 as part of the name. Type the price.';
@@ -221,7 +223,8 @@ function readDish(text: string, typed: string): Read {
   let start = tokens.length;
   while (start > 0 && tokens[start - 1].kind !== 'word') start -= 1;
   // "Chicken 65 (6 pcs) 240", or "Chicken 65" alone: 65 isn't the price. Next to "half" or "full" it may be one.
-  const is65 = tokens[start]?.raw === '65' && DISH_65.test(rawOf(tokens.slice(0, start + 1))) && TYPED_65.test(typed) && tokens.slice(start).every((token) => token.kind !== 'size' || token.unit);
+  const dish65 = tokens.slice(start + 1).some((token) => token.kind === 'price') ? DISH_65 : JUST_65;
+  const is65 = tokens[start]?.raw === '65' && dish65.test(rawOf(tokens.slice(0, start + 1))) && TYPED_65.test(typed) && tokens.slice(start).every((token) => token.kind !== 'size' || token.unit);
   if (is65) start += 1;
   const tail = tokens.slice(start);
   if (is65 && !tail.some((token) => token.kind === 'price')) return { ...names(text), prices: [], flag: ONLY_65, priced: true, numbers };
