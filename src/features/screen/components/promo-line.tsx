@@ -1,6 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef } from 'react';
+import { fitWords } from './word-fit';
 
 /** Rounding, in pixels. */
 const TOLERANCE = 1;
@@ -34,11 +35,14 @@ export function fitPromoCard(line: HTMLElement): void {
 
   card.classList.remove(...STEPS);
   show(0);
+  fitWords(card);
   const steps = art.querySelector('.scr-qr') ? STEPS.slice(0, 1) : STEPS;
   for (const step of steps) {
     const { height: drawn } = art.getBoundingClientRect();
     if (holdsAll() && (drawn === 0 || drawn >= card.getBoundingClientRect().height * SPECK)) break;
     card.classList.add(step);
+    // Without its picture a card has more room across.
+    fitWords(card);
   }
   if (!line.textContent) return;
   const { height: picture } = art.getBoundingClientRect();
