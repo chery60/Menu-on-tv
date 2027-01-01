@@ -9,7 +9,7 @@ const perLink = new RateLimiter(10, 60 * 1000);
 const perAddress = new RateLimiter(600, 60 * 1000);
 /**
  * How often the stream checks for a new version, and how soon a TV reopens one that ended. Both leave time for the TV
- * to fetch the menu before a new special's first slide, SPECIAL_LEAD_MS after it was set (loop.ts).
+ * to fetch the menu within SPECIAL_LEAD_MS of a new special (loop.ts), so a shop's TVs are back in step after it.
  */
 const CHECK_MS = 2_000;
 const RETRY_MS = 1_000;

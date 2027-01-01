@@ -470,19 +470,31 @@
   text-wrap: balance;
 }
 
-.scr-promo-takeover.has-hi .scr-promo-headline,
-.scr-promo-takeover .scr-promo-hi {
-  font-size: 9.6cqmin;
+.scr-promo.has-hi .scr-promo-headline,
+.scr-promo-hi {
+  font-size: var(--pair);
 }
 
-.scr-promo-side.has-hi .scr-promo-headline,
-.scr-promo-side .scr-promo-hi {
-  font-size: 5.6cqmin;
+.scr-promo-takeover {
+  --pair: 9.6cqmin;
 }
 
-.scr-promo-hero.has-hi .scr-promo-headline,
-.scr-promo-hero .scr-promo-hi {
-  font-size: 7.2cqmin;
+.scr-promo-side {
+  --pair: 5.6cqmin;
+}
+
+.scr-promo-hero {
+  --pair: 7.2cqmin;
+}
+
+/* A long pair steps down together: six lines at full size push the price off the card. */
+.scr-promo-hero.is-long-pair-1 {
+  --pair: 5cqmin;
+}
+
+.scr-promo-side.is-long-pair-2,
+.scr-promo-hero.is-long-pair-2 {
+  --pair: 4.2cqmin;
 }
 
 /* Two long names need the width: the picture gives way, so the price stays on the card. */

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { Pickup } from '@/features/pickup/on-tv';
 import { inHindi, itemInHindi, languageAt, promoInHindi, rowWeightFor } from '../language';
-import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, SIDE_ZONE_LAYOUTS, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt } from '../loop';
+import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, SIDE_ZONE_LAYOUTS, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt, type SpecialShowing } from '../loop';
 import type { Shown } from '../play-count';
 import { themeStyle } from '../themes';
 import type { LayoutId, MenuCategory, MenuItem, Restaurant, ScreenLanguage, ThemeId } from '../types';
@@ -34,6 +34,8 @@ export interface ScreenStageProps {
   readonly label?: string;
   /** Milliseconds to add to this device's clock, from the heartbeat. */
   readonly clockOffsetMs?: number;
+  /** A special just picked, which has the side zone until its first showing ends (MT-25). */
+  readonly showing?: SpecialShowing;
   /** Called each time a slide changes, with what the main zone now shows and every slide on screen: the safe moment to swap content. */
   readonly onBoundary?: (slide: string, shown: readonly Shown[]) => void;
 }
@@ -48,7 +50,7 @@ function at(loop: readonly Slide[], position: SlideAt | null | undefined): Slide
 
 function Progress({ position }: { readonly position: SlideAt }) {
   const style = { animationDuration: `${position.slide.durationMs}ms`, animationDelay: `-${position.elapsedMs}ms` } as CSSProperties;
-  return <span key={position.index} className="scr-progress" style={style} aria-hidden="true" />;
+  return <span className="scr-progress" style={style} aria-hidden="true" />;
 }
 
 /** Characters of a Spotlight name that stay on one line, in English and in Hindi. */
@@ -128,6 +130,7 @@ export function ScreenStage({
   className = '',
   label,
   clockOffsetMs = 0,
+  showing,
   onBoundary,
 }: ScreenStageProps) {
   const bilingual = language === 'en-hi';
@@ -142,15 +145,21 @@ export function ScreenStage({
   const { positions, syncing } = useLoopPositions(still ? NO_LOOPS : loops, clockOffsetMs, starts);
   const [mainPosition, sidePosition] = positions;
   const main = at(loops[0], mainPosition);
-  const side = at(loops[1], sidePosition);
+  const sideByClock = at(loops[1], sidePosition);
+  const special = useMemo((): SlideAt | null => {
+    if (!showing || showing.setAt !== restaurant.specialSetAt) return null;
+    return { index: 0, slide: { ...loops[1][0], durationMs: showing.until - showing.from }, elapsedMs: 0, endsAt: showing.until };
+  }, [showing, restaurant, loops]);
+  const side = special && sideByClock.endsAt <= special.endsAt ? special : sideByClock;
   // Which pass the current main slide belongs to; it flips only when the main loop comes round.
   const onHindi = languageAt(language, loops[0], main.endsAt - main.slide.durationMs) === 'hi';
   const mainLabel = slideLabel(main.slide);
 
-  // By when each slide ends, not its index: a loop of one slide still changes slides.
+  // By when each slide ends, not its index: a loop of one slide still changes slides. The side zone's by the clock too, so a
+  // change doesn't wait for a special's first showing to end.
   useEffect(() => {
     onBoundary?.(mainLabel, [{ slide: main.slide, endsAt: main.endsAt }, ...(SIDE_ZONE_LAYOUTS.includes(layout) ? [{ slide: side.slide, endsAt: side.endsAt }] : [])]);
-  }, [mainLabel, main.slide, main.endsAt, side.slide, side.endsAt, layout, onBoundary]);
+  }, [mainLabel, main.slide, main.endsAt, side.slide, side.endsAt, sideByClock.endsAt, layout, onBoundary]);
 
   const pageOf = (page: number): readonly MenuCategory[] => {
     const shown = onHindi ? hindiPages : pages;
@@ -171,12 +180,13 @@ export function ScreenStage({
     }
   };
 
-  const zone = (position: SlideAt, variant: 'takeover' | 'side' | 'hero', zoneClass: string): ReactNode => (
+  // A new key plays the usual change. By name in the side zone, where a new special can take the place of another first slide.
+  const zone = (position: SlideAt, variant: 'takeover' | 'side' | 'hero', zoneClass: string, key: string | number = position.index): ReactNode => (
     <div className={`scr-zone ${zoneClass}`}>
-      <div key={position.index} className="scr-slide">
+      <div key={key} className="scr-slide">
         {renderSlide(position.slide, variant)}
       </div>
-      <Progress position={position} />
+      <Progress key={`bar:${key}`} position={position} />
     </div>
   );
 
@@ -197,7 +207,7 @@ export function ScreenStage({
       body = (
         <div className="scr-split">
           {menuWithHeader}
-          {zone(side, 'side', 'scr-zone-side')}
+          {zone(side, 'side', 'scr-zone-side', slideLabel(side.slide))}
         </div>
       );
       break;
@@ -208,7 +218,7 @@ export function ScreenStage({
       body = (
         <div className="scr-lbar">
           {menuWithHeader}
-          {zone(side, 'side', 'scr-zone-side')}
+          {zone(side, 'side', 'scr-zone-side', slideLabel(side.slide))}
           {hasStrip ? null : <TickerBand lines={restaurant.ticker} />}
         </div>
       );
@@ -224,7 +234,7 @@ export function ScreenStage({
     case 'portrait':
       body = (
         <div className="scr-portrait">
-          {zone(side, 'hero', 'scr-zone-hero')}
+          {zone(side, 'hero', 'scr-zone-hero', slideLabel(side.slide))}
           {menuWithHeader}
         </div>
       );

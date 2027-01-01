@@ -38,7 +38,7 @@ describe.each(STORES)('Orders setup from a newer version, saved with this one’
     await changeOrdering(cafe, { upi: { id: 'chaipoint@okaxis', name: 'Chai Point' } });
     await file().update((all) => {
       const mine = all.restaurants[cafe.id];
-      return { ...all, restaurants: { ...all.restaurants, [cafe.id]: { ...mine, counters: [{ key: 'zz1' }], bill: { ...mine.bill, gstin: 'zz2' }, upi: { ...mine.upi, checked: 'zz3' } } } };
+      return { ...all, restaurants: { ...all.restaurants, [cafe.id]: { ...mine, counters: [{ id: 'c1', tokenHash: 'f'.repeat(64), createdAt: '2027-01-01T06:30:00.000Z', key: 'zz1' }], bill: { ...mine.bill, gstin: 'zz2' }, upi: { ...mine.upi, checked: 'zz3' } } } };
     });
   });
   afterEach(async () => {
@@ -57,10 +57,23 @@ describe.each(STORES)('Orders setup from a newer version, saved with this one’
     expect(await saved()).toMatchObject({ counters: [{ key: 'zz1' }], bill: { address: '12 MG Road', footer: 'Come again', gstin: 'zz2' }, upi: { checked: 'zz3' } });
   });
 
-  it('a new UPI ID, and none, keep everything beside them', async () => {
+  it('a new UPI ID keeps what this version doesn’t know in the old one, and taking it off keeps everything beside it', async () => {
     expect((await actions.saveUpiAction({ id: 'new@okaxis', name: 'Chai Point' })).status).toBe('ok');
-    expect(await saved()).toMatchObject({ counters: [{ key: 'zz1' }], bill: { gstin: 'zz2' }, upi: { id: 'new@okaxis' } });
+    expect(await saved()).toMatchObject({ counters: [{ key: 'zz1' }], bill: { gstin: 'zz2' }, upi: { id: 'new@okaxis', checked: 'zz3' } });
     expect((await actions.saveUpiAction(null)).status).toBe('ok');
     expect(await saved()).toMatchObject({ counters: [{ key: 'zz1' }], bill: { gstin: 'zz2' }, upi: null });
+  });
+
+  it('where nothing is unknown, a UPI ID is saved, changed and taken off exactly as before, and nothing sent beside it is kept', async () => {
+    await file().update((all) => ({ ...all, restaurants: { ...all.restaurants, [cafe.id]: { ...all.restaurants[cafe.id], upi: null } } }));
+    const before = await saved();
+    for (const upi of [{ id: 'one@okaxis', name: 'Chai Point' }, { id: 'two@ybl', name: 'Chai & Co' }]) {
+      expect((await actions.saveUpiAction({ ...upi, checked: 'sent' } as never)).status).toBe('ok');
+      expect(await saved()).toEqual({ ...before, upi });
+    }
+    expect((await actions.saveUpiAction({ id: 'not one', name: 'Chai' })).status).toBe('error');
+    expect((await saved()).upi).toEqual({ id: 'two@ybl', name: 'Chai & Co' });
+    expect((await actions.saveUpiAction(null)).status).toBe('ok');
+    expect(await saved()).toEqual({ ...before, upi: null });
   });
 });
