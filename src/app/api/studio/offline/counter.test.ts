@@ -2,11 +2,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { getAccountsRepository } from '@/features/accounts/repository';
 import type { Role } from '@/features/accounts/roles';
 import { enter, goOut, setOwnPin, stopCounter, type At } from '@/features/counter/run';
+import { loadBill } from '@/features/orders/billing';
 import { offlinePaymentSchema, offlineSnapshotSchema, offPaise, type OfflineSnapshot } from '@/features/orders/offline-contract';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
+import { getOrdersRepository } from '@/features/orders/orders-store';
 import { changeOrdering, openCafe, pass, setClock, START, type Cafe } from '@/features/orders/verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, storedBills, STORES } from '@/features/orders/verify-storage';
-import { generateToken } from '@/features/screens/tokens';
+import { generateToken, hashSecret } from '@/features/screens/tokens';
 
 /** What a shared counter takes along for a cut, and what we take from it afterwards (MT-118, check 14), also once it was stopped. */
 
@@ -238,13 +240,14 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     await send(order, beside);
     await send(paidFor(order), beside);
     const by = { kind: 'person', id: people.cashier.id, name: 'The cashier', isPicked: true };
-    const [bill] = await storedBills(cafe.id);
-    expect(JSON.stringify(bill)).toContain(JSON.stringify(by));
+    const tookLast = async () => (await loadBill(cafe.restaurant, String((await storedBills(cafe.id)).at(-1)?.id), true))?.who?.payments;
+    expect(await tookLast()).toEqual([by]);
+    expect((await getOrdersRepository().bySecret(hashSecret(order.secret), now()))?.placedBy).toEqual(by);
     await send({ ...sold(), cancelled: true }, { madeById: people.cashier.id, cancelledById: people.manager.id, isCancelPicked: true });
     const plain = sold();
     await send(plain, { madeById: people.cashier.id });
     await send(paidFor(plain), { madeById: people.cashier.id });
-    expect(JSON.stringify((await storedBills(cafe.id)).at(-1))).not.toContain('isPicked');
+    expect(await tookLast()).toEqual([{ kind: 'person', id: people.cashier.id, name: 'The cashier' }]);
   });
 
   it('takes nothing new from a counter that was stopped until an owner or a manager allows it, and loses nothing', async () => {

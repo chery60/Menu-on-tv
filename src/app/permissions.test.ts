@@ -11,6 +11,7 @@ import type { Role } from '@/features/accounts/roles';
 import { currentAccess, hasRestaurant } from '@/features/accounts/session';
 import { enter, goOut, setOwnPin } from '@/features/counter/run';
 import { menuEditSchema } from '@/features/menu/schema';
+import { billFor } from '@/features/orders/billing';
 import { kitchenMoveSchema } from '@/features/orders/schema';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
@@ -553,8 +554,10 @@ describe('what an action asks once someone is in', () => {
     // The list of people isn't even read for someone who may see no names.
     const seesNames = byPrd(role, 'bills.who');
     expect(team.mock.calls.length > 0).toBe(seesNames);
-    expect(theirs.includes('x-founder')).toBe(seesNames);
-    for (const { sent } of [today, bills, orders, past]) if (!seesNames) expect(sent).not.toContain('x-founder');
+    const access = await currentAccess();
+    const given = hasRestaurant(access) ? JSON.stringify(await billFor(access, first.billId, new Date())) : '';
+    expect(given.includes('x-founder')).toBe(seesNames);
+    for (const sent of [theirs, ...[today, bills, orders, past].map((page) => page.sent)]) if (!seesNames) expect(sent).not.toContain('x-founder');
   });
 
   it.each(EVERY_ROLE)('is the PRD’s table for what a drawer nobody counted should have held, with a %s starting the next shift', async (role) => {
@@ -611,7 +614,7 @@ describe('what an action asks once someone is in', () => {
     await signInAs(role);
     // Everyone may pause.
     const settings = async () => {
-      const [{ mode: _mode, ...ordering }, accounts] = [(await getOrderingRepository().get(cafe.id)) as unknown as Record<string, unknown>, JSON.parse(await readFile(process.env.ACCOUNTS_DATA_FILE ?? '', 'utf8')) as object];
+      const [ordering, accounts] = [{ ...(await getOrderingRepository().get(cafe.id)), mode: undefined }, JSON.parse(await readFile(process.env.ACCOUNTS_DATA_FILE ?? '', 'utf8')) as object];
       const others = await Promise.all(['SCREENS', 'PROMOS'].map((name) => readFile(process.env[`${name}_DATA_FILE`] ?? '', 'utf8').catch(() => '')));
       return JSON.stringify([ordering, accounts, others]).replace(/"paused":(true|false)/g, '');
     };

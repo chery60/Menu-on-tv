@@ -45,7 +45,8 @@ describe('wrong PINs', () => {
     let book = both;
     let minutes = 0;
     const lengths = [5, 10, 20, 40, 60, 60].map((length) => {
-      const { after, heard } = wrong(book, 'ravi', 5, minutes);
+      // Each at another counter, or the twentieth would lock the counter first.
+      const { after, heard } = wrong(book, 'ravi', 5, minutes, `till-${minutes}`);
       const until = 'until' in heard ? Date.parse(heard.until) : 0;
       const took = (until - at(minutes).getTime()) / 60_000;
       minutes += length;

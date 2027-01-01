@@ -25,7 +25,7 @@ const fileFromLater = {
     r1: {
       ...fresh,
       mode: 'on',
-      counters: [{ id: 'c1', secret: 'x@counter' }],
+      counters: [{ id: 'c1', tokenHash: hashSecret('till'), createdAt: NOW.toISOString(), extra: 'x@counter' }],
       reception: { ...fresh.reception, extra: 'x@reception' },
       tables: [place('1'), place('2')],
       stations: [{ ...fresh.stations[0], extra: 'x@kitchen' }, { id: 's2', name: 'Bar', categoryIds: ['drinks'], extra: 'x@bar' }],
@@ -107,7 +107,7 @@ describe.each(STORES)('Orders setup fields this version doesn’t know, on %s', 
   it('never leave storage: nothing the rest of the app is given has them', async () => {
     const given = [await repo().get('r1'), await change((current) => ({ ...current, payFirst: true })), await repo().findPlace('1'.repeat(22)), await repo().findPlace(fresh.reception.link), await repo().findDevice('kitchen', TOKEN)];
     expect(given).toMatchObject([{ mode: 'on' }, { payFirst: true }, { place: { id: '1' } }, { kind: 'reception' }, { device: { id: 'd1' } }]);
-    expect(JSON.stringify(given)).not.toMatch(/x@|counters/);
+    expect(JSON.stringify(given)).not.toContain('x@');
   });
 
   it('are kept without saving a wrong known field', async () => {

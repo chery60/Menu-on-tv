@@ -16,7 +16,7 @@ import { stockFollows } from '@/features/stock/after-order';
 import { localClock } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
 import type { Bill } from './bill';
-import { takePayment, unpaidOrders } from './billing';
+import { NO_DISCOUNT, takePayment, unpaidOrders } from './billing';
 import { businessDay } from './day';
 import { personOf, type DoneBy } from './done-by';
 import { draftOrder, timeZoneOf } from './guest';
