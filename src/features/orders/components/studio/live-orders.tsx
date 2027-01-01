@@ -247,10 +247,12 @@ interface LiveOrdersProps {
   readonly upi?: Upi | null;
   /** Open the payment for this order's table, or for the order, straight away. */
   readonly payFor: string | null;
+  /** Ordering is off: these are the last ones, and no new ones come. */
+  readonly isOff?: boolean;
 }
 
 /** Today's orders at the counter, live, for owners and staff. */
-export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, take, loadSlip, canDiscount, upi, payFor }: LiveOrdersProps) {
+export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, take, loadSlip, canDiscount, upi, payFor, isOff = false }: LiveOrdersProps) {
   const router = useRouter();
   const tabs = unpaidTabs(orders);
   const [paying, setPaying] = useState<(Pick<Tab, 'id' | 'title'> & { /** Of the payment recorded in its sheet. */ readonly key?: string }) | null>(() => tabs.find((tab) => tab.orders.some((order) => order.orderId === payFor)) ?? null);
@@ -355,7 +357,7 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
         </div>
       </div>
       <Feedback state={back.state.status === 'error' ? back.state : { status: 'idle' }} />
-      {groups.length === 0 ? <p className={`${card} text-night-soft`}>No orders right now. New ones show here by themselves.</p> : null}
+      {groups.length === 0 ? <p className={`${card} text-night-soft`}>{isOff ? 'Every order is finished.' : 'No orders right now. New ones show here by themselves.'}</p> : null}
       {groups.filter(isUrgent).map(section)}
       {tables.length > 0 ? (
         <div>

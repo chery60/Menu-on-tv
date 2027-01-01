@@ -47,6 +47,11 @@ const isMain = (element: HTMLElement): boolean => element.className.split(' ').i
 beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
+it.each([[false, 'No orders right now. New ones show here by themselves.'], [true, 'Every order is finished.']])('promises new orders only while ordering is on (off: %s)', (isOff, says) => {
+  render(createElement(LiveOrders, { ...view(today([])).props, isOff }));
+  expect(screen.getByText(says)).toBeTruthy();
+});
+
 it('puts refunds and food to hand over above the tables to pay, and the rest below', () => {
   render(view(today([row(1, { ...atTable, state: 'preparing' }), row(2), row(3, { awaitingPayment: true, state: 'placed' }), row(4, { paid: true, refundDue: true })])));
   expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent?.replace(/ \d+$/, ''))).toEqual(['Refund to give', 'Ready to hand over', 'Tables to pay', 'Waiting for payment', 'In the kitchen']);

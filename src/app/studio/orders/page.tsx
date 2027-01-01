@@ -83,9 +83,14 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   const hasDisplay = setup.devices.some((device) => device.kind === 'kitchen');
 
   const orders = await loadOrdersToday(restaurant, now);
+  // Turning ordering off stops new orders; today's still have to be handed over and paid for. Finished ones stay too, or Undo and the bill would go with the last one.
+  const hasOrders = orders.open.length > 0 || orders.done.length > 0;
+  const liveOrders = (
+    <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} moveToTable={moveToTableAction} places={setup.tables.map(({ id, name }) => ({ id, name }))} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={isOwner || setup.staffDiscounts} upi={setup.upi} payFor={payFor} isOff={setup.mode === 'off'} />
+  );
   const callNumber = showsNumbers ? (
     <CallNumber
-      isMain={setup.mode === 'off' && !isOwner}
+      isMain={setup.mode === 'off' && !isOwner && !hasOrders}
       isTvOn={isTvOn}
       showing={desk.showing}
       // Also with ordering off: an order already in the kitchen can be ready and not paid.
@@ -100,16 +105,19 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
     return (
       <>
         <Title>{callNumber}</Title>
-        {!isOwner ? (
-          <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p>
-        ) : everSetUp ? (
-          <div className="space-y-6 sm:space-y-8">
-            <OrderingOff turnOn={setOrderingModeAction} />
-            <MorePages isOwner hasSetup={false} />
-          </div>
-        ) : (
-          <TurnOnOrdering hasMenu={setup.hasMenu} turnOn={turnOnOrderingAction} />
-        )}
+        <div className="space-y-6 sm:space-y-8">
+          {hasOrders ? liveOrders : null}
+          {!isOwner ? (
+            <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p>
+          ) : everSetUp ? (
+            <>
+              <OrderingOff turnOn={setOrderingModeAction} />
+              <MorePages isOwner hasSetup={false} />
+            </>
+          ) : (
+            <TurnOnOrdering hasMenu={setup.hasMenu} turnOn={turnOnOrderingAction} />
+          )}
+        </div>
       </>
     );
   }
@@ -139,7 +147,7 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
         <OrderingStatus restaurantId={restaurant.id} isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} waiting={orders.waiting} maxWaiting={setup.maxWaiting} actions={{ setOrderingModeAction, useThisDeviceAction }} />
         <PausedPlaces places={[setup.reception, ...setup.tables].filter((place) => place.paused && place.waiting > 0).map(({ id, name, waiting }) => ({ id, name, waiting }))} action={cancelWaitingAction} />
         {guestsWait ? null : checklist}
-        <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} moveToTable={moveToTableAction} places={setup.tables.map(({ id, name }) => ({ id, name }))} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={isOwner || setup.staffDiscounts} upi={setup.upi} payFor={payFor} />
+        {liveOrders}
         {guestsWait ? checklist : null}
         <MorePages isOwner={isOwner} hasSetup />
       </div>
