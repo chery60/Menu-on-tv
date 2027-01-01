@@ -67,8 +67,9 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 ## The shared counter
 - **An owner sets it up once,** in Orders setup: "Use this device as the counter". It signs the owner out of that browser, so nobody works under the owner's sign-in.
 - **An owner can stop it from anywhere.** Orders setup lists each shared counter with when it was set up, when it was last used, and "Stop this counter". Once it's online, nobody can get in there, so a lost tablet is shut out. Before it stops, we say: "Sales it hasn't sent yet stay on it. To record them, an owner or a manager signs in on that tablet and checks each one. If it has no internet now, it can still take orders and payments until it's back online. Those wait for the same check." The bill keeps who said yes.
+- **Nobody gets stuck on one device.** The lock has a small "Stop using this as the counter". It asks for an owner's normal sign-in, with a code, not a PIN. Then the browser is an ordinary one again, with that owner signed in, and its unsent sales stay.
 - **"Who's here?"** shows the names. Tap yours, type four digits, and the page you were on is there, with a half-taken order kept. "Switch" is always on the page, and it locks by itself after 15 minutes without a tap.
-- **An owner's PIN gives a manager's rights there.** People, TVs, the UPI ID and setup need a real sign-in on their own phone.
+- **An owner's PIN gives a manager's rights there.** Changing People, TVs, the UPI ID or setup needs a real sign-in on their own phone.
 - **PINs:** an owner gets a first one to pass on, shown once. The person picks their own at first use. "1234" and four of the same are refused.
 - **Forgotten:** an owner makes a new one from People.
 - **Wrong ones:** five in a row for one person locks that person's PIN for 5 minutes, then longer each time, up to an hour. Twenty in an hour on one device locks the device for 15 minutes. We count on the server, so clearing the browser doesn't help. Their normal sign-in still works, and People tells the owner: "5 wrong PINs for Ravi at 4:10 pm."
@@ -121,7 +122,7 @@ Each is safe alone. Platform's come first; Design never edits a file Platform ow
 4. Kitchen marks a dish done and sold out, and can't take a payment or get the offline copy.
 5. An owner makes a cashier a manager: it counts on that person's next tap. The last owner can't be changed or removed.
 6. Set up a counter: the owner is signed out there, and with nobody in, no action works. Switching takes a tap and four digits, and a half-taken order is still there.
-7. An owner in by PIN can give money back and can't open People, TVs or setup.
+7. An owner in by PIN can give money back. They see what a manager sees of People and TVs, and can change nothing there or in setup.
 8. Five wrong PINs lock that person only, also after clearing the browser or on another counter. The owner is told, and a new PIN from the owner opens it.
 9. A discount, a refund, a cancellation and a dish taken off each show the right name. So does one from a kitchen display and from the guest. The printed bill, the guest's page and the logs have no staff name.
 10. Rename or remove a person: old bills keep the name from that day.
