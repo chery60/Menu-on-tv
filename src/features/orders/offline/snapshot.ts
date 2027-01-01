@@ -31,6 +31,21 @@ export function snapshotFrom(text: string | null, clockText: string | null): Off
 
 export const readSnapshot = (): OfflineSnapshot | null => snapshotFrom(read(SNAPSHOT_KEY), read(CLOCK_KEY));
 
+/** Whoever is signed in may sort out a sale, and allow a discount there, by the copy on this device. A copy from before 2027 only says who is an owner. */
+export function canSortOut(): boolean {
+  const snapshot = readSnapshot();
+  return snapshot?.canSortOut ?? snapshot?.isOwner ?? false;
+}
+
+/** The same by the server, which knows who is signed in now. False too when it can't be reached. */
+export async function maySortOut(): Promise<boolean> {
+  try {
+    return (await fetch(SALES_API, { method: 'DELETE', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) })).status === 200;
+  } catch {
+    return false;
+  }
+}
+
 /** Our clock, by the last time we were reached. Prices and sale times go by this, never by the device's own. */
 export const counterNow = (): Date => new Date(Date.now() + (parsed(clockSchema, read(CLOCK_KEY))?.aheadMs ?? 0));
 
@@ -51,11 +66,13 @@ function trim(change: (kept: Kept) => Kept): void {
 /** Takes the old notes out of the storage too, not only out of what is read from it. */
 export const forgetOldNotes = (): void => trim((kept) => ({ ...kept, snapshot: { ...kept.snapshot, unpaid: withoutOldNotes(kept.snapshot.unpaid, counterNow().getTime()) } }));
 
+const NO_RIGHTS = { canDiscount: false, isOwner: false, canSortOut: false };
+
 /** We said nobody is signed in: the menu stays, to sell from in a cut, but not what only someone signed in may see or do. Without its tag, so the next sign-in gets all of it again. */
-export const keepOnlyMenu = (): void => trim(({ snapshot }) => ({ etag: null, snapshot: { ...snapshot, unpaid: [], canDiscount: false, isOwner: false, personId: undefined } }));
+export const keepOnlyMenu = (): void => trim(({ snapshot }) => ({ etag: null, snapshot: { ...snapshot, unpaid: [], ...NO_RIGHTS, personId: undefined } }));
 
 /** Someone is signed in who may not sell. Nothing the device has goes, but they don't get the rights of whoever was here before. Without its tag, as above. */
-export const keepWithoutRights = (): void => trim(({ snapshot }) => ({ etag: null, snapshot: { ...snapshot, canDiscount: false, isOwner: false, personId: undefined } }));
+export const keepWithoutRights = (): void => trim(({ snapshot }) => ({ etag: null, snapshot: { ...snapshot, ...NO_RIGHTS, personId: undefined } }));
 
 /** `current`: this device has what we have now. `kept`: we were reached, but there was no room for it, so the old copy stays. */
 export type Refreshed = 'current' | 'kept' | 'signed-out' | 'not-allowed' | 'fault' | 'no-answer';

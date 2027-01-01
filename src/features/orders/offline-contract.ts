@@ -16,14 +16,16 @@ import { ORDERING_LIMITS } from './setup-contract';
  *                              Both carry SERVER_TIME_HEADER. 401 signed out.
  *                              403 signed in, but not allowed to sell (NOT_ALLOWED): the device keeps everything it has.
  *   POST /api/studio/offline   one OfflineSend → SentSale. Orders go before the payments that name them.
+ *   DELETE /api/studio/offline May whoever is signed in put a sale under "Needs a look" away? 200 yes, 401 signed out, 403 no.
+ *                              The sale itself is only on the device, which asks this first.
  *
  * What a POST answers, and what the device does with the sale:
  *   200           Recorded, now or by an earlier try. Forget it. SERVER_TIME_HEADER: what we list from then on has it.
  *   409           Staff must sort it out. `error` says why, ready to show; `refusal` (SaleRefusal) has the details when there are any.
  *   422           We can't read it, or its lines don't add up. Staff must sort it out.
  *   401           Signed out. Keep it, and ask someone to sign in.
- *   403           Whoever is signed in may not send it. Keep it. With the code NOT_ALLOWED their job doesn't sell, and nothing goes until
- *                 someone whose job does is signed in. Without it, it belongs to another restaurant or came from another site.
+ *   403           Whoever is signed in may not send it. Keep it. With the code NOT_ALLOWED their job doesn't do this kind of sale: the
+ *                 other kind still goes. Without it, it belongs to another restaurant or came from another site.
  *   429, 503      Too much at once. Send it again after `Retry-After` seconds.
  *   anything else A fault, or no answer. Send it again later.
  */
@@ -105,7 +107,10 @@ export const offlineSendSchema = z.object({
   restaurantId: id,
   /** The time as it sends this, by the same clock as the sale's `at`, set anew for each try. */
   sentAt: deviceTime,
-  /** Staff gave this payment's discount, and no owner has tapped "Try again" for it here. It is refused as theirs, also while an owner is signed in. */
+  /**
+   * Someone who isn't an owner gave this payment's discount, and nobody has allowed it here with "Try again". Only counts
+   * when `madeById` isn't sent: else our own list says what whoever made it may do.
+   */
   discountByStaff: z.boolean().optional(),
   /**
    * The user id of whoever made this sale, and of whoever cancelled it here: never whoever sends it. The name comes from
@@ -114,6 +119,8 @@ export const offlineSendSchema = z.object({
    */
   madeById: id.optional().catch(undefined),
   cancelledById: id.optional().catch(undefined),
+  /** The user id of whoever allowed its discount with "Try again" (MT-118). It counts only while they are the one signed in. */
+  allowedById: id.optional().catch(undefined),
   sale: offlineSaleSchema,
 });
 export type OfflineSend = z.infer<typeof offlineSendSchema>;
@@ -199,7 +206,10 @@ export const offlineSnapshotSchema = z.object({
   upi: z.object({ id: z.string(), name: z.string() }).optional().catch(undefined),
   /** This person may give a discount. */
   canDiscount: z.boolean(),
+  /** A real owner. Someone else may have some of their rights: ask the field for it. */
   isOwner: z.boolean(),
+  /** This person may sort out a sale under "Needs a look", and allow a discount there (MT-118). Not set in a copy from before that: then an owner may. */
+  canSortOut: z.boolean().optional().catch(undefined),
   /** The user id of whoever is signed in, for the sales they make (MT-118). Not set in a copy from before that, or once nobody who sells is. */
   personId: z.string().optional().catch(undefined),
 });

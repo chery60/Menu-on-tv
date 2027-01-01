@@ -134,7 +134,7 @@ describe.each(STORES)('who did it, on %s', (store) => {
     const order = await take('dosa');
     const billId = await pay(order);
     const accounts = getAccountsRepository();
-    expect(await accounts.renamePerson(cafe.id, staffId, 'Someone Else')).toBe(true);
+    expect(await accounts.changePerson(cafe.id, staffId, { name: 'Someone Else' })).toBe('changed');
     expect((await loadBill(cafe.restaurant, billId, true))?.who?.payments).toEqual([zarina()]);
     expect((await rowOf(order.orderId))?.who?.placedBy).toEqual(zarina());
     await accounts.removePerson(cafe.id, staffId);
@@ -166,6 +166,8 @@ describe.each(STORES)('who did it, on %s', (store) => {
     };
 
     it('is under whoever made it, whoever sends it, and stays so when it is sent again', async () => {
+      // Theirs to give, or the owner who sends it would have to allow it.
+      await getAccountsRepository().changePerson(cafe.id, staffId, { role: 'manager' });
       const { data } = (await (await GET(new Request('http://localhost:3000/api/studio/offline'))).json()) as { data: { personId: string } };
       expect(data.personId).toBe(staffId);
       session.token = cafe.token;
@@ -204,7 +206,7 @@ describe.each(STORES)('who did it, on %s', (store) => {
       expect(await accounts.addPerson(cafe.id, { channel: 'phone', value: STAFF }, 'owner', now(), NAME)).toBe('added');
       expect((await accounts.team(cafe.id)).members.find(({ userId }) => userId === staffId)?.role).toBe('owner');
       expect((await rowOf((await send(first, { madeById: staffId })).orderId))?.who?.placedBy).toEqual(zarina());
-      await accounts.renamePerson(cafe.id, staffId, 'Zarina K');
+      await accounts.changePerson(cafe.id, staffId, { name: 'Zarina K' });
       expect((await rowOf((await send(second, { madeById: staffId })).orderId))?.who?.placedBy).toEqual({ ...zarina(), name: 'Zarina K' });
       await accounts.removePerson(cafe.id, staffId);
       const { orderId } = await send(third, { madeById: staffId });

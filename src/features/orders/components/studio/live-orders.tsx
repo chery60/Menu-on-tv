@@ -370,7 +370,8 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
         <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 font-semibold">
           Finished today
           <span className="tabular ml-auto text-right font-normal text-night-soft">
-            {orders.completedCount === 1 ? '1 order' : `${orders.completedCount} orders`}, {rupees(orders.completedPaise)}
+            {orders.completedCount === 1 ? '1 order' : `${orders.completedCount} orders`}
+            {orders.completedPaise === undefined ? null : `, ${rupees(orders.completedPaise)}`}
             {owed > 0 ? <strong className="block font-semibold text-night">{owed} not paid</strong> : null}
           </span>
           <ChevronDown className="size-5 shrink-0 group-open:rotate-180" aria-hidden="true" />

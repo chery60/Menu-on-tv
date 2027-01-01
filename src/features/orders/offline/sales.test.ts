@@ -9,8 +9,13 @@ beforeEach(() => {
   localStorage.clear();
   fakeLocks();
   keepSnapshot();
+  // The server says whoever is signed in may sort a sale out.
+  vi.stubGlobal('fetch', async () => new Response());
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const keep = async (sale: SaleDraft, options?: { tried: boolean }): Promise<KeptSale> => {
   const saved = await saveSale(sale, options);
@@ -126,16 +131,19 @@ describe('what is kept', () => {
     expect([await cancelSale(tried.id), await cancelSale(paid.id), await cancelSale('k'), await cancelSale('none')]).toEqual([false, false, false, false]);
   });
 
-  it('is sorted out only by an owner, and only when it needs a look', async () => {
+  it('is sorted out only by an owner or a manager, and only when it needs a look', async () => {
     const { id } = await keep(order('a'));
     expect(await sortOutSale(id)).toBe(false);
     await look(id);
-    keepSnapshot({ isOwner: false });
-    expect(await sortOutSale(id)).toBe(false);
+    for (const snapshot of [{ isOwner: false }, { isOwner: false, canSortOut: false }, { isOwner: true, canSortOut: false }]) {
+      keepSnapshot(snapshot);
+      expect(await sortOutSale(id)).toBe(false);
+    }
     keepSnapshot();
     await trySaleAgain(id);
     expect(readSales().waiting).toHaveLength(1);
     await look(id);
+    keepSnapshot({ isOwner: false, canSortOut: true });
     expect(await sortOutSale(id)).toBe(true);
     expect(readSales().all).toEqual([]);
   });

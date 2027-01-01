@@ -62,7 +62,7 @@ export const billSchema = z.object({
   orders: z.array(z.object({ number: z.number().int().positive(), source: z.enum(SOURCES), placedAt: z.string(), paidPaise: paise })).optional(),
   lines: z.array(billLineSchema).min(1),
   subtotalPaise: paise,
-  discount: z.object({ paise, percent: z.number().nullable(), reason: z.string(), by: recordedBySchema }).nullable(),
+  discount: z.object({ paise, percent: z.number().nullable(), reason: z.string(), by: recordedBySchema, allowedBy: recordedBySchema }).nullable(),
   totalPaise: paise,
   /** The payment was taken without internet: the reference on the paper the guest got. */
   slip: slipRefSchema.optional(),

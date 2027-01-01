@@ -7,7 +7,7 @@ import type { Upi } from './upi';
 
 /**
  * What the owner app's Orders page reads and calls (MT-110). Types only.
- * `loadOrderingSetup(restaurant, now)` and `loadOrdersToday(restaurant, now)` live in `src/features/orders/studio.ts`;
+ * `loadOrderingSetup(restaurant, now)` and `ordersTodayFor(access, now)` live in `src/features/orders/studio.ts`;
  * the actions live in `src/app/studio/orders/actions.ts` and have the shape of `OrderingActions`.
  */
 
@@ -138,7 +138,8 @@ export interface OrdersToday {
   readonly done: readonly OrderRow[];
   /** Completed orders only, never test orders. */
   readonly completedCount: number;
-  readonly completedPaise: number;
+  /** Only for someone who may see what a day came to (`bills.totals`). */
+  readonly completedPaise?: number;
   /** Orders nobody has started: what the owner's limit counts. */
   readonly waiting: number;
 }

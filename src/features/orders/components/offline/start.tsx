@@ -65,7 +65,8 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
   const paying = useTabToPay(place?.at === 'pay' ? place.id : null, tabs, all);
 
   const isCut = online === false;
-  const isOwner = snapshot?.isOwner ?? false;
+  // A manager may too (MT-118).
+  const isOwner = snapshot?.canSortOut ?? snapshot?.isOwner ?? false;
   const banner = bannerOf({ online, sending, sales, hasMenu: snapshot !== null, arrivedSeen });
   const time = (at: string): string => timeOf(at, snapshot?.timeZone ?? 'Asia/Kolkata', counterNow());
   const since = snapshot ? time(snapshot.savedAt) : '';

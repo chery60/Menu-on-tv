@@ -6,7 +6,7 @@ import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { textLink } from '@/components/owner/ui';
 import { requirePermission } from '@/features/accounts/session';
-import { loadBill } from '@/features/orders/billing';
+import { billFor } from '@/features/orders/billing';
 import { PrintBill } from '@/features/orders/components/billing/print';
 import { Receipt } from '@/features/orders/components/billing/receipt';
 import { soldOfflineText } from '@/features/orders/components/sold-offline';
@@ -19,12 +19,12 @@ export const metadata: Metadata = {
 
 async function BillContent({ params }: PageProps<'/studio/bills/[billId]'>) {
   const { billId } = await params;
-  const { restaurant } = await requirePermission(`/studio/bills/${encodeURIComponent(billId)}`, 'bills.see');
-  const found = await loadBill(restaurant, billId);
+  const access = await requirePermission(`/studio/bills/${encodeURIComponent(billId)}`, 'bills.see');
+  const found = await billFor(access, billId, new Date());
   if (!found) notFound();
   const { bill } = found;
   const slip = billSlip(found);
-  const note = soldOfflineText({ ...bill, soldAt: bill.createdAt }, restaurant.outlets[0].timeZone);
+  const note = soldOfflineText({ ...bill, soldAt: bill.createdAt }, access.restaurant.outlets[0].timeZone);
   return (
     <>
       <div className="bill-hide mb-6">

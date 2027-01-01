@@ -30,6 +30,12 @@ const full = () => {
     set.call(this, key, value);
   });
 };
+/** Only that question gets an answer, so the page doesn't take the internet to be back. */
+const mayBeSortedOut = () =>
+  vi.stubGlobal('fetch', async (_url: string, { method }: RequestInit = {}) => {
+    if (method === 'DELETE') return new Response();
+    throw new TypeError('No internet');
+  });
 const open = (hash = '') => {
   window.location.hash = hash;
   render(createElement(OfflineCounter));
@@ -168,6 +174,7 @@ describe('someone who doesn’t use a pointer', () => {
   });
 
   it('is told that a refused sale is sorted out', async () => {
+    mayBeSortedOut();
     keep(payment('p1', [{ orderId: 'o1' }]), 'KTP-2', refused);
     keep(payment('p2', [{ orderId: 'o2' }]), 'KTP-3', refused);
     open();
@@ -179,6 +186,7 @@ describe('someone who doesn’t use a pointer', () => {
   });
 
   it('isn’t told a made-up reference, or that a payment without room was saved here', async () => {
+    mayBeSortedOut();
     keep(payment('p1', [{ orderId: 'o1' }]), 'QRT-4829104', refused);
     open();
     expect(screen.queryByText(/QRT-|Saved here/)).toBeNull();

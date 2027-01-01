@@ -57,6 +57,8 @@ export interface SettleParts {
   /** The reference on the paper the guest got for it. */
   readonly slip?: string;
   readonly by?: DoneBy;
+  /** Who allowed its discount, when whoever gave it may not (MT-118). */
+  readonly allowedBy?: DoneBy;
 }
 
 export interface Settlement {
@@ -84,7 +86,7 @@ function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[
 }
 
 /** One bill for these orders, its payments, and the orders marked paid. Throws, changing nothing, when anything differs from what staff saw. */
-export function settle(request: PayRequest, held: readonly Order[], { billId, restaurantId, restaurant, businessDay, now, takenAt = now, slip, by }: SettleParts): Settlement {
+export function settle(request: PayRequest, held: readonly Order[], { billId, restaurantId, restaurant, businessDay, now, takenAt = now, slip, by, allowedBy }: SettleParts): Settlement {
   const orders = ordersToPay(request, held, slip !== undefined);
   const subtotalPaise = orders.reduce((sum, order) => sum + order.totalPaise, 0);
   sameAmount(orders.length === 1 ? 'This order' : 'The total', request.seenTotalPaise, subtotalPaise, { kind: 'amount', orderNumbers: orders.map((order) => order.number), totalPaise: subtotalPaise });
@@ -108,7 +110,7 @@ export function settle(request: PayRequest, held: readonly Order[], { billId, re
       orders: orders.map(({ number, source, placedAt }, index) => ({ number, source, placedAt, paidPaise: shares[index] })),
       lines: [...keptLines(orders.flatMap((order) => order.lines))],
       subtotalPaise,
-      discount: request.discount ? { paise: off, percent: request.discount.kind === 'percent' ? request.discount.value : null, reason: request.discount.reason, by } : null,
+      discount: request.discount ? { paise: off, percent: request.discount.kind === 'percent' ? request.discount.value : null, reason: request.discount.reason, by, ...(allowedBy ? { allowedBy } : {}) } : null,
       totalPaise,
       ...(slip ? { slip, receivedAt: now.toISOString() } : {}),
       ...(orders.some((order) => order.offline?.pricesDiffer) ? { pricesDiffer: true } : {}),
