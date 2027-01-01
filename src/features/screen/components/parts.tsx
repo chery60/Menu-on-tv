@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Badge, Diet, LocalAd, MenuCategory, MenuItem, Promo } from '../types';
 import { ALLERGEN_LABELS } from '@/features/menu/allergens';
 import { allergenKey, ALLERGEN_MARKS, caloriesText, factsLines, REFERENCE_LINE } from '../fssai';
@@ -30,6 +30,17 @@ export function Price({ amount, was, className = '' }: { readonly amount: number
       ) : null}
       <span className="scr-rupee">₹</span>
       {formatRupees(amount)}
+    </span>
+  );
+}
+
+/** One price of a dish with sizes, which size it is before it (MT-26). One price and no sizes: the price alone. */
+export function SizedPrice({ size, className = '', children }: { readonly size?: string; readonly className?: string; readonly children: ReactNode }) {
+  if (!size) return children;
+  return (
+    <span className={`scr-size ${className}`}>
+      <span className="scr-size-label">{size}</span>
+      {children}
     </span>
   );
 }
@@ -222,7 +233,11 @@ export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readon
           </p>
         ) : null}
         {promo.line ? <p className="scr-promo-line">{promo.line}</p> : null}
-        {promo.price ? <Price amount={promo.price} was={promo.wasPrice} className={`scr-promo-price${(promo.wasPrice ?? 0) >= OLD_PRICE_ABOVE_FROM[variant] ? ' has-was-above' : ''}`} /> : null}
+        {promo.price ? (
+          <SizedPrice size={promo.size} className="scr-promo-sized">
+            <Price amount={promo.price} was={promo.wasPrice} className={`scr-promo-price${(promo.wasPrice ?? 0) >= OLD_PRICE_ABOVE_FROM[variant] ? ' has-was-above' : ''}`} />
+          </SizedPrice>
+        ) : null}
         {promo.dishPrices ? (
           <ul className="scr-promo-dishes">
             {promo.dishPrices.map((dish) => (

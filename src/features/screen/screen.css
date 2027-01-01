@@ -1477,6 +1477,29 @@
   font-size: 36cqmin;
 }
 
+/* The size a promo's price is for: before the price, or on a line of its own over it when they don't fit side by side. */
+.scr-promo-sized {
+  flex-wrap: wrap;
+  column-gap: 1.4cqmin;
+}
+
+.scr-promo-side .scr-promo-sized {
+  justify-content: center;
+}
+
+.scr-promo-sized .scr-size-label {
+  font-size: 3.2cqmin;
+  line-height: 1.2;
+}
+
+.scr-promo-takeover .scr-promo-sized .scr-size-label {
+  font-size: 4.4cqmin;
+}
+
+.scr-pairs .scr-size-label {
+  font-size: 2.4cqmin;
+}
+
 /* Two names past 60 letters take seven lines. Over calories or ready numbers they step down; the price never gives way. */
 .has-ready .scr-spotlight-name.is-longest:has(+ .scr-spotlight-hi),
 .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-name.is-longest:has(+ .scr-spotlight-hi) {
