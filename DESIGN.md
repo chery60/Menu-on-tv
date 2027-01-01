@@ -88,6 +88,15 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **The way out is on the device** (`/sign-in?counter=stop`): a small link under the names, for an owner with their number and a code. Orders setup lists the counters in use and stops a lost one. They have no names; the two times tell them apart.
 - **A page someone can't open says who can** (`cant-open.tsx`, `/studio/closed`), in one sentence with one way on. Tabs they can't use aren't there, and nothing leads to them.
 
+## Demos (MT-35)
+The owner app with a rep's hat on, for a busy shop, one hand, and an owner who gives one minute.
+
+- **Demos** (`/studio/demos`) is a rep's home, and has no tabs: nothing is being shown there. "New demo" first, then the demo TV, then the list.
+- **Inside a demo** the tabs are Menu, Promos and TVs, as the owner will have them. A band on top (`features/demos/components/demo-band.tsx`) is the only thing that isn't the owner's: whose demo it is, how the demo TV is doing, "Hand over" and "All demos". The name is in Geist, not mono: Devanagari falls apart in mono.
+- **"Hand over" sits at the top, away from the thumb,** because nobody can take it back. Its sheet shows the number large and in two halves, to read out to the owner, before the button.
+- **The rep's own TV and the shop's are never mixed up in words:** "My demo TV" and "the shop's own TV", also on the page a TV's QR code opens.
+- **Reps** (`/tracker/reps`) has the tracker's look, like the Funnel.
+
 ## What TVs played (MT-31)
 
 `/studio/tvs/plays`, owners only: a page of a register, not a dashboard. No charts, no colour, no arrows up or down.

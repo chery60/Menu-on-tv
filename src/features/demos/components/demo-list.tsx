@@ -33,7 +33,7 @@ export function DemoList({ demos }: { readonly demos: readonly DemoRow[] }) {
   return (
     <ul className="mt-3 border-t border-hairline">
       {demos.map(({ id, name, age, isOnTv }) => (
-        <li key={id} className="flex flex-wrap items-center justify-between gap-x-4 border-b border-hairline py-3">
+        <li key={id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-hairline py-3">
           <div className="min-w-0 flex-1 basis-40">
             <p className="text-lg leading-tight font-semibold break-words">{name}</p>
             <p className="mt-0.5 text-sm text-night-soft">{isOnTv ? `${age}. On your demo TV.` : age}</p>

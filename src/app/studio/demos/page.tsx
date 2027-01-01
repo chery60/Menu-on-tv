@@ -40,7 +40,7 @@ async function Demos({ searchParams }: PageProps<'/studio/demos'>) {
       <DemoTv tv={tv} pairAddress={typedAddress(origin, '/pair')} initialCode={code} />
       <section aria-labelledby="open-demos">
         <h2 id="open-demos" className={heading}>
-          Open demos
+          Your demos
         </h2>
         {drafts.length === 0 ? (
           <p className="mt-2 text-night-soft">No demos yet. Start one in a shop.</p>

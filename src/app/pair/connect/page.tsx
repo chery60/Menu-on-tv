@@ -26,7 +26,7 @@ const DEMO_TV = { href: '/studio/demos?code=', name: 'My demo TV', line: 'Shows 
 async function kindsHere() {
   const access = await currentAccess();
   if (!access?.user.rep) return KINDS;
-  return access.restaurant ? [DEMO_TV, { href: KINDS[0].href, name: `${access.restaurant.name}’s own TV`, line: 'Shows their menu, and stays with them.' }] : [DEMO_TV];
+  return access.restaurant ? [DEMO_TV, { href: KINDS[0].href, name: 'The shop’s own TV', line: `Shows the menu of ${access.restaurant.name}, and stays with them.` }] : [DEMO_TV];
 }
 
 async function Choices({ searchParams }: ConnectPageProps) {

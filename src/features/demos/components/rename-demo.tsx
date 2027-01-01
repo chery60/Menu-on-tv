@@ -34,9 +34,9 @@ export function RenameDemo({ draftId, name }: { readonly draftId: string; readon
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setIsOpen(true)} aria-label={`Demo for ${name}. Change the name`} className="flex min-h-11 max-w-full items-center gap-2 text-left font-brand-mono text-[0.95rem] leading-snug hover:text-masala">
+      <button type="button" onClick={() => setIsOpen(true)} aria-label={`Demo for ${name}. Change the name`} className="flex min-h-11 max-w-full items-center gap-2 text-left text-base leading-tight hover:text-masala">
         <span className="min-w-0 break-words">
-          Demo for <strong className="font-bold">{name}</strong>
+          <span className="font-brand-mono text-sm text-night-soft">Demo for</span> <strong className="block font-bold">{name}</strong>
         </span>
         <Pencil className="size-4 shrink-0" aria-hidden="true" />
       </button>
