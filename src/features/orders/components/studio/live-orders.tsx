@@ -167,7 +167,7 @@ function OrderSheet({ order, can, paidSlip, canChange, startWithCancel, moves, m
               </button>
             ) : null}
             {/* The card has no button for it; it may have been paid while this was open. */}
-            {order.paid && !isFinished(order) && can.cancel && !can.cancelPaid ? <p className="text-sm">It’s paid, so only an owner or a manager can cancel it or take dishes off.</p> : null}
+            {order.paid && !isFinished(order) && can.cancel && !can.cancelPaid ? <p className="text-sm">It’s paid, so only an owner or a manager can cancel it.</p> : null}
             {isFinished(order) || !(order.paid ? can.cancelPaid : can.cancel) ? null : (
               <button type="button" className={`${quiet} h-12`} onClick={() => setCancelling(true)}>
                 Cancel this order
@@ -218,7 +218,7 @@ function OrderCard({ order, can, note, paidSlip, now, move, onOpen, onPay, onMov
       <Dishes order={order} />
       {note ? <p className="mt-2 text-sm">Sold without internet. {note}</p> : null}
       {order.refundDue && !can.giveBack ? <p className="mt-2 text-sm">The guest is owed {refund(order)}. An owner or a manager gives it back.</p> : null}
-      <div className="mt-auto flex flex-wrap gap-2 pt-4">
+      <div className="mt-auto flex flex-wrap gap-2 pt-4 empty:hidden">
         {payFirst ? (
           <button type="button" className={`${primary} flex-1 basis-full`} onClick={onPay} aria-label={`Take payment for order ${order.number}`}>
             Take payment

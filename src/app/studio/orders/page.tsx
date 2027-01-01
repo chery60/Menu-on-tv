@@ -52,22 +52,21 @@ function MorePages({ role, hasSetup }: MorePagesProps) {
     { href: '/studio/sales', name: 'Sales', about: 'How it went, and what sells.', shows: may(role, 'sales.see') },
     { href: '/studio/orders/past', name: 'Past orders', about: 'The last 30 days, to look one up.', shows: may(role, 'sales.see') },
     { href: '/studio/orders/setup', name: 'Change the setup', about: 'Tables, displays, kiosk and cooking times.', shows: may(role, 'orders.set-up') && hasSetup },
-  ];
+  ].filter((page) => page.shows);
+  if (pages.length === 0) return null;
   return (
     <ul className="divide-y divide-hairline border border-hairline bg-page">
-      {pages
-        .filter((page) => page.shows)
-        .map(({ href, name, about }) => (
-          <li key={href}>
-            <Link href={href} className="flex min-h-16 items-center justify-between gap-4 px-5 py-3 hover:bg-telly-soft sm:px-7">
-              <span className="min-w-0">
-                <span className="block font-semibold">{name}</span>
-                <span className="block text-sm text-night-soft">{about}</span>
-              </span>
-              <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
-            </Link>
-          </li>
-        ))}
+      {pages.map(({ href, name, about }) => (
+        <li key={href}>
+          <Link href={href} className="flex min-h-16 items-center justify-between gap-4 px-5 py-3 hover:bg-telly-soft sm:px-7">
+            <span className="min-w-0">
+              <span className="block font-semibold">{name}</span>
+              <span className="block text-sm text-night-soft">{about}</span>
+            </span>
+            <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+          </Link>
+        </li>
+      ))}
     </ul>
   );
 }
