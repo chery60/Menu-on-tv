@@ -33,7 +33,7 @@ const MEAT_HINDI = [
   'अंड[ाेी]|[एऐ]ग|[ऑआओ](?:म|ं)लेट',
 ].join('|');
 
-const NONVEG_SAID = any('non?[\\s.-]*veg\\p{L}*|not\\s+veg\\p{L}*|n[\\s.-]*veg\\p{L}*|n\\s?[/.]?\\s?v|नॉन[\\s-]*वेज|गैर[\\s-]*शाकाहारी|मांसाहारी');
+const NONVEG_SAID = any('non?[\\s.-]*veg\\p{L}*|not\\s+veg\\p{L}*|n(?:[.-]\\s*)?veg\\p{L}*|n\\s?[/.]?\\s?v|नॉन[\\s-]*वेज|गैर[\\s-]*शाकाहारी|मांसाहारी');
 const NONVEG = any(`${MEAT}|${MEAT_HINDI}`);
 /** "चिकनकरी" run together; "चिकनी" is another word. */
 const JOINED = /(?<![\p{L}\p{M}])(?:चिकन|मटन)(?!\p{M})/u;
@@ -66,8 +66,8 @@ const SIDE = word(
   [
     // A longer name first: "curd rice" before "curd".
     '(?:(?:butter|plain|garlic|tandoori|rumali|missi|lach+a)\\s+)+(?:naan|roti|kulcha|paratha)|chapati|(?:jeera|plain|steamed|curd|lemon|sambar)\\s+rice',
-    '(?:(?:chana|moong|toor)\\s+)?dal(?:\\s+(?:fry|tadka|makha?ni|palak))?|(?:(?:masala|plain|rava|ghee|butter|paper|set|onion|mysore|special)\\s+)+dosas?|(?:podi\\s+)?idlis?|(?:medu|curd|dahi|sambar)\\s+vada|vada\\s+pav|pav\\s+bhaji|(?:onion\\s+)?uttapam|pesarattu|adai|(?:mysore\\s+)?bonda|onion\\s+pakoda|poori(?:\\s+masala)?|upma|poha|pongal|bisi\\s+bele\\s+bath|dhokla|sambar|rasam|raita|papad|dahi(?!\\s+puri)|(?<!lemon\\s+)curd|(?:french\\s+)?fries|kadhi(?:\\s+pakora)?|sarson\\s+ka\\s+saag|makki\\s+ki\\s+roti|(?:papdi|dahi\\s+papdi)\\s+chaat|(?:bhel|sev|pani|dahi)\\s+puri|malai\\s+kofta|bun\\s+maska',
-    '(?:(?:masala|special|cutting)\\s+)*(?:lassi|chai|tea|coffee|juice|(?:milk)?shakes?|soda|sharbat|chaas|buttermilk|nimbu\\s+pani|rooh\\s+afza|milk)|(?:mineral\\s+)?water(?:\\s+bottle)?|kheer|payasam|kesari|ras\\s?malai|rasgulla|halwa|kulfi|gulab\\s+jamuns?|jalebi|barfi|lad+[ou]o?s?',
+    '(?:(?:chana|moong|toor)\\s+)?dal(?:\\s+(?:fry|tadka|makha?ni|palak))?|(?:(?:masala|plain|rava|ghee|butter|paper|set|onion|mysore|special)\\s+)+dosas?|(?:podi\\s+)?idlis?|(?:medu|curd|dahi|sambar)\\s+vada|vada\\s+pav|pav\\s+bhaji|(?:onion\\s+)?uttapam|pesarattu|adai|(?:mysore\\s+)?bonda|onion\\s+pakoda|poori(?:\\s+masala)?|upma|poha|pongal|bisi\\s+bele\\s+bath|dhokla|sambar|rasam|raita|papad|dahi(?!\\s+puri)|(?<!lemon\\s+)curd|(?:(?:french|peri\\s+peri)\\s+)?fries|misal\\s+pav|dum\\s+aloo|boondi\\s+raita|roasted\\s+papad|thepla|khandvi|sabudana\\s+khichdi|gajar\\s+ka\\s+halwa|kadhi(?:\\s+pakora)?|sarson\\s+ka\\s+saag|makki\\s+ki\\s+roti|(?:papdi|dahi\\s+papdi)\\s+chaat|(?:bhel|sev|pani|dahi)\\s+puri|malai\\s+kofta|bun\\s+maska',
+    '(?:(?:masala|special|cutting)\\s+)*(?:lassi|chai|tea|coffee|cappuccino|latte|espresso|americano|juice|(?:milk)?shakes?|soda|sharbat|chaas|buttermilk|nimbu\\s+pani|rooh\\s+afza|milk)|(?:mineral\\s+)?water(?:\\s+bottle)?|kheer|payasam|kesari|ras\\s?malai|rasgulla|halwa|kulfi|gulab\\s+jamuns?|jalebi|barfi|lad+[ou]o?s?',
     'दाल(?:\\s+(?:फ्राई|तडका|मखनी))?|मसाला\\s+डोसा|इडली|पोहा|उपमा|वडा\\s+पाव|पाव\\s+भाजी|(?:दही\\s+)?पापडी\\s+चाट|(?:भेल|सेव|पानी)\\s+पूरी|बन\\s+मस्का|रायता|पापड|दही|(?:बटर|तंदूरी|रुमाली)\\s+(?:नान|रोटी)|जीरा\\s+(?:राइस|चावल)|(?:(?:मसाला|स्पेशल)\\s+)*(?:लस्सी|चाय|कॉफी|जूस|शेक|शरबत|छाछ|सोडा|दूध)|खीर|हलवा|कुल्फी|गुलाब\\s+जामुन|जलेबी|बर्फी|लड्डू',
   ].join('|'),
 );
@@ -153,13 +153,16 @@ export function headingDiet(heading: string): DietReading | null {
 }
 
 /**
- * What the heading still says after another line. "Veg" speaks only while every line under it is understood: a dish
- * that isn't veg, or a line with no price that we can't place, may be a heading we don't know, so it ends its word.
+ * What the heading still says after another line. A heading speaks for sure only while every line under it is
+ * understood: a line with no price that we can't place may be a heading we don't know. So that ends "Veg", as does a
+ * dish that isn't veg, and it makes "Non-veg" a guess.
  */
 export function headingAfter(heading: DietReading | null, line: string, placed: boolean): DietReading | null {
   const meat = namesMeat(line);
-  if (!placed && meat) return headingDiet(line) ?? null;
-  return heading?.diet === 'veg' && (!placed || meat) ? null : heading;
+  if (!placed && meat) return headingDiet(line);
+  if (heading?.diet === 'veg') return placed && !meat ? heading : null;
+  if (placed || !heading) return heading;
+  return has(VEG_WORD, plain(line)) ? null : { diet: 'nonveg', dietGuessed: true };
 }
 
 /**

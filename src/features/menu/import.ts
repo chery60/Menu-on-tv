@@ -322,7 +322,10 @@ function readTable(rows: readonly Cells[], { at, columns }: { readonly at: numbe
     const both = names(cell(columns.name));
     const hindi = tidy(cell(columns.nameHi));
     const named = both.name ? { name: both.name, nameHi: both.nameHi || hindi } : { name: hindi, nameHi: '' };
-    if (!named.name && priceCells.length === 0) return;
+    if (!named.name && priceCells.length === 0) {
+      if (row.some((value) => value.trim())) categorySays = headingAfter(categorySays, row.join(' '), false);
+      return;
+    }
     if (priceCells.length === 0 && columns.category < 0 && row.filter((value) => value.trim()).length === 1) {
       category = named.name;
       categorySays = headingDiet(cell(columns.name));
@@ -336,7 +339,8 @@ function readTable(rows: readonly Cells[], { at, columns }: { readonly at: numbe
     // "Both" in a veg column says something, but not which. A "Type" may be about something else, unless it isn't a section's name.
     const unclear = !marked && columns.diets.some(({ index, head }) => cell(index) !== '' && !/\begg\b/.test(head) && (!TYPE_HEAD.test(head) || /veg|वेज/i.test(cell(index)) || !isSectionName(cell(index))));
     const details = row.filter((_, index) => !columns.read.includes(index));
-    const says = priceCells.length > 0 ? categorySays : headingAfter(categorySays, name, false);
+    const priced = priceCells.some((price) => parseRupees(price.text) !== null);
+    const says = priced ? categorySays : headingAfter(categorySays, name, false);
     const reading = withDetails(readDiet(marked, `${name} ${named.nameHi}`, ownCategory ? headingDiet(ownCategory) : says), marked, details);
     categorySays = headingAfter(says, name, true);
     const unreadable = priceCells.find((price) => parseRupees(price.text) === null);
