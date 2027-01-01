@@ -22,8 +22,10 @@ const DEVICE_LOCK_MS = 15 * MINUTE_MS;
 const TROUBLE_MS = 7 * DAY_MS;
 /** How late a sale made without internet can be. */
 const CUT_MS = 7 * DAY_MS;
-/** More discounts than a counter gives in a week, and more payments than it takes in a day. Once it is full, what is noted stays, a payment for a day at least. Other discounts need a look, and other payments aren't confirmed. */
+/** More discounts than a counter gives in a week. Once it is full, what is noted stays, and other discounts need a look. */
 export const MOST_CUT = 500;
+/** More payments than it takes in a day. Once it is full, what is noted stays for a day at least, and other payments aren't confirmed. */
+export const MOST_PLAIN = 1_000;
 
 export const EMPTY_BOOK: Book = { pins: {}, counters: {} };
 const NEW_COUNTER: Counter = { visit: null, tappedAt: null, tries: [], locks: [], cut: [] };
@@ -153,8 +155,8 @@ export function noteCut(book: Book, counterId: string, discounts: readonly CutDi
   const given = kept.filter(({ offPaise }) => offPaise > 0).slice(0, MOST_CUT);
   const plain = kept.filter(({ offPaise }) => offPaise === 0);
   // Only what is older than a day makes room: otherwise a made-up pile would push out what we noted today, to be noted again under the next one in.
-  const room = plain.length > MOST_CUT ? plain.filter(({ at }) => at > ago(now, DAY_MS)) : plain;
-  return withCounter(book, counterId, { cut: [...given, ...room.slice(0, MOST_CUT)] });
+  const room = plain.length > MOST_PLAIN ? plain.filter(({ at }) => at > ago(now, DAY_MS)) : plain;
+  return withCounter(book, counterId, { cut: [...given, ...room.slice(0, MOST_PLAIN)] });
 }
 
 /** Who was last in with a PIN when the internet dropped, for this payment. Null when nobody was, or it isn't one we noted, or that was too long ago. */

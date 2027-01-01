@@ -274,11 +274,13 @@ const sendInTurn = async (): Promise<boolean> =>
     return false;
   });
 
-/** `no-answer` when we weren't reached: a café's Wi-Fi page says 200 as well. A 401 is ours too: an owner stopped this counter. */
+/** `no-answer` when we weren't reached or had a fault: a café's Wi-Fi page says 200 as well. A 401 is ours too: an owner stopped this counter. */
 async function visitCounter(asked: VisitRequest): Promise<'done' | 'refused' | 'no-answer'> {
   try {
     const response = await fetch('/api/studio/counter/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked), redirect: 'error', signal: AbortSignal.timeout(POST_MS) });
     if (response.status === 401) return 'done';
+    // It wasn't noted, and the next try may work. What we can't read never will, and must not keep everyone out.
+    if (response.status >= 500) return 'no-answer';
     const isDone = envelopeSchema.safeParse(await response.json()).data?.success;
     return isDone === undefined ? 'no-answer' : isDone ? 'done' : 'refused';
   } catch {
@@ -292,22 +294,25 @@ const told = new Set<string>();
 /**
  * At a shared counter, before anyone comes in or goes out and before anything is asked or sent: the payments taken and the
  * orders cancelled in the cut, and a live payment whose answer was lost. The server notes who was in. Only that counts for
- * a discount, and without it the name isn't confirmed. False when we weren't reached: ask for nothing and let nobody in
+ * a discount, and without it the name isn't confirmed. False when we weren't reached for all of it: ask for nothing and let nobody in
  * yet, or it would be put to the wrong person or to nobody.
  */
 export async function tellCut(): Promise<boolean> {
   const counterId = readSnapshot()?.counter?.id;
   if (!counterId) return true;
   const { waiting, needsLook, paying } = readSales();
-  const discounts = [...waiting, ...needsLook, ...paying]
+  const untold = [...waiting, ...needsLook, ...paying]
     .flatMap((kept) => (kept.counterId === counterId ? toTell(kept) : []))
     .filter(({ key }) => !told.has(key))
-    .sort((a, b) => b.offPaise - a.offPaise)
-    .slice(0, MOST_CUT_DISCOUNTS);
-  if (discounts.length === 0) return true;
-  const answer = await visitCounter({ what: 'back', discounts });
-  if (answer === 'done') discounts.forEach(({ key }) => told.add(key));
-  return answer !== 'no-answer';
+    .sort((a, b) => b.offPaise - a.offPaise);
+  for (let from = 0; from < untold.length; from += MOST_CUT_DISCOUNTS) {
+    const discounts = untold.slice(from, from + MOST_CUT_DISCOUNTS);
+    const answer = await visitCounter({ what: 'back', discounts });
+    // What was heard stays noted. The rest goes with the next try.
+    if (answer === 'no-answer') return false;
+    if (answer === 'done') discounts.forEach(({ key }) => told.add(key));
+  }
+  return true;
 }
 
 /** An order goes by its hash: nobody may learn its secret from what is noted. */
