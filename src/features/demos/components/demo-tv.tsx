@@ -52,9 +52,14 @@ export function DemoTv({ tv, pairAddress, initialCode = '' }: DemoTvProps) {
       ) : null}
       {isOpen ? (
         <form action={action} className="mt-3">
-          <p>
-            On the TV, open <strong className="font-brand-mono">{pairAddress}</strong>. It shows a code.
-          </p>
+          {initialCode ? (
+            // A link someone sent could carry the code of their own TV.
+            <p className="font-semibold">Connect only a TV in front of you that shows this same code.</p>
+          ) : (
+            <p>
+              On the TV, open <strong className="font-brand-mono">{pairAddress}</strong>. It shows a code.
+            </p>
+          )}
           <div className="mt-3 flex items-end gap-2">
             <div className="min-w-0 flex-1">
               <label htmlFor="demo-code" className={label}>

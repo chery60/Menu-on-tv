@@ -45,4 +45,5 @@ it('keeps the field away once a TV is connected, and says that another one stops
 it('has the code in it when the rep scanned it from the TV', () => {
   render(createElement(DemoTv, { ...props, tv: online, initialCode: 'ABC234' }));
   expect(code()?.value).toBe('ABC234');
+  expect(screen.getByText('Connect only a TV in front of you that shows this same code.')).toBeTruthy();
 });

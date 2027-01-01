@@ -12,6 +12,8 @@ import type { Job } from '@/features/accounts/components/jobs';
 import { CornerHere, TabsHere } from './frame-here';
 import { OwnerFrame, type OwnerSection } from './owner-frame';
 
+// The band in a demo brings its Server Actions along, which a page in a browser can't load.
+vi.mock('@/features/demos/components/demo-band', () => ({ DemoBand: () => null }));
 vi.mock('@/app/sign-in/actions', () => ({ signOutAction: async () => undefined }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 // Who is here comes later, from the server. This is the bar until then, or for who the last page had.
