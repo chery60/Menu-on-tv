@@ -503,19 +503,31 @@
 
 .scr-promo-side {
   --pair: 5.6cqmin;
+  --plate: 30cqmin;
 }
 
 .scr-promo-hero {
   --pair: 7.2cqmin;
 }
 
+/* The time left takes a line of its own, so beside it both names go a step sooner. */
+.scr-promo-side:has(.scr-countdown) {
+  --pair: 5cqmin;
+}
+
+.scr-promo-hero:has(.scr-countdown) {
+  --pair: 6cqmin;
+}
+
 /* A long pair steps down together: six lines at full size push the price off the card. */
+.scr-promo-side.is-long-pair-1,
 .scr-promo-hero.is-long-pair-1 {
   --pair: 5cqmin;
 }
 
 .scr-promo-side.is-long-pair-2,
-.scr-promo-hero.is-long-pair-2 {
+.scr-promo-hero.is-long-pair-2,
+.scr-promo-side.is-long-pair-1:has(.scr-countdown) {
   --pair: 4.2cqmin;
 }
 
@@ -922,11 +934,16 @@
   align-content: center;
   justify-items: center;
   row-gap: 1.8cqmin;
-  padding: 4cqmin 3cqmin;
+  padding: 2.5cqmin 3cqmin;
   border: var(--scr-hair) solid var(--scr-line);
   border-top: 1cqmin solid var(--scr-accent);
   background: var(--scr-panel);
   text-align: center;
+}
+
+/* A picture takes the room the words leave, up to its own size, so a full card never pushes its price or countdown out. A QR code keeps its size. */
+.scr-promo-side:has(.scr-plate) {
+  grid-template-rows: minmax(0, var(--plate)) auto;
 }
 
 .scr-promo-side .scr-promo-headline {
@@ -962,14 +979,25 @@
   font-size: 12cqmin;
 }
 
+.scr-promo-side .scr-promo-art {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  height: 100%;
+}
+
 .scr-promo-side .scr-plate-lg {
-  width: 30cqmin;
+  width: auto;
+  height: 100%;
   font-size: 17cqmin;
 }
 
 /* The L-bar's card is shorter by its ticker: a smaller plate leaves room for hours, a line and the time left. */
+.scr-layout-lbar .scr-promo-side {
+  --plate: 22cqmin;
+}
+
 .scr-layout-lbar .scr-promo-side .scr-plate-lg {
-  width: 22cqmin;
   font-size: 12.5cqmin;
 }
 
@@ -1335,14 +1363,20 @@
 }
 
 /* Beside the strip a promo's card is shorter. Its picture gives way, never its words or price. */
+.has-ready .scr-promo-side {
+  --plate: 20cqmin;
+}
+
 .has-ready .scr-promo-side .scr-plate-lg {
-  width: 20cqmin;
   font-size: 11.5cqmin;
 }
 
 /* L-bar's card is the shortest, and two names with a countdown fill it. */
+.has-ready .scr-lbar .scr-promo-side.has-hi {
+  --plate: 12cqmin;
+}
+
 .has-ready .scr-lbar .scr-promo-side.has-hi .scr-plate-lg {
-  width: 12cqmin;
   font-size: 7cqmin;
 }
 
