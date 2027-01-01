@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FirstScreenRow, FunnelReport } from '../sums';
-import { durationText, stillAtIt, summary, toCall } from './words';
+import { channelName, durationText, stillAtIt, summary, toCall } from './words';
 
 /** Friday 1 January 2027, 10:00 in India. */
 const NOW = new Date('2027-01-01T04:30:00.000Z');
@@ -63,4 +63,8 @@ describe('the page’s first words', () => {
 
 it('writes times so they read at a glance', () => {
   expect([20_000, 18 * 60_000, 125 * 60_000, 120 * 60_000, 26 * 3_600_000, 80 * 3_600_000].map(durationText)).toEqual(['1 min', '18 min', '2 h 5 min', '2 h', '1 day', '3 days']);
+});
+
+it('names the rep who brought a restaurant, and never shows an id (MT-35)', () => {
+  expect(['own', 'rep-1', 'rep-2'].map((channel) => channelName(channel, { 'rep-1': 'Ravi' }))).toEqual(['On their own', 'Ravi', 'A former rep']);
 });

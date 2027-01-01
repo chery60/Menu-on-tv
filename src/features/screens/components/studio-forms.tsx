@@ -218,24 +218,27 @@ export function ConnectTvForm({ screens, initialCode }: { readonly screens: read
   );
 }
 
-export function TvLinkActions({ screenId, linkId, label: tvLabel }: { readonly screenId: string; readonly linkId: string; readonly label: string }) {
+/** `canLink`: may give this TV a new link. A rep may not (MT-35). */
+export function TvLinkActions({ screenId, linkId, label: tvLabel, canLink = true }: { readonly canLink?: boolean; readonly screenId: string; readonly linkId: string; readonly label: string }) {
   const [rotated, rotate, rotating] = useActionState(rotateLinkAction, IDLE);
   const [removed, remove, removing] = useActionState(disconnectTvAction, IDLE);
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        <form
-          action={rotate}
-          onSubmit={(event) => {
-            if (!window.confirm(`Make a new link for ${tvLabel}? The TV stops showing your menu until you open the new link on it. Do this only if someone else has the old link.`)) event.preventDefault();
-          }}
-        >
-          <input type="hidden" name="screenId" value={screenId} />
-          <input type="hidden" name="linkId" value={linkId} />
-          <button type="submit" className={quiet} disabled={rotating} aria-label={`Make a new link for ${tvLabel}`}>
-            <Busy pending={rotating}>New link</Busy>
-          </button>
-        </form>
+        {canLink ? (
+          <form
+            action={rotate}
+            onSubmit={(event) => {
+              if (!window.confirm(`Make a new link for ${tvLabel}? The TV stops showing your menu until you open the new link on it. Do this only if someone else has the old link.`)) event.preventDefault();
+            }}
+          >
+            <input type="hidden" name="screenId" value={screenId} />
+            <input type="hidden" name="linkId" value={linkId} />
+            <button type="submit" className={quiet} disabled={rotating} aria-label={`Make a new link for ${tvLabel}`}>
+              <Busy pending={rotating}>New link</Busy>
+            </button>
+          </form>
+        ) : null}
         <form
           action={remove}
           onSubmit={(event) => {

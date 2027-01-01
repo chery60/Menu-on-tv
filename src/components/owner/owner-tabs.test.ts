@@ -65,6 +65,16 @@ describe('the owner app’s tabs', () => {
     }
   });
 
+  it('gives a rep in a demo the three an owner is shown, and none on their list of demos (MT-35)', () => {
+    draw(createElement(TabsHere, { current: 'tvs', job: 'rep' }), createElement(TabsHere, { current: 'tvs', job: 'rep', isPhone: true }));
+    const navs = Array.from(document.querySelectorAll<HTMLElement>('nav[aria-label="Owner app"]'));
+    expect(navs).toHaveLength(2);
+    for (const nav of navs) expect(links(nav).map(({ label }) => label)).toEqual(['Menu', 'Promos', 'TVs']);
+    expect(navs[1].querySelector('ul')?.className).toContain('grid-cols-3');
+    draw(createElement(TabsHere, { current: 'demos', job: 'rep', isPhone: true }));
+    expect(document.querySelector('nav')).toBeNull();
+  });
+
   it('has the person and Switch in Sign out’s place on a shared counter (MT-118)', () => {
     draw(createElement(CornerHere, { counter: { restaurant: 'Masala Mornings', people: [], here: { userId: 'a', name: 'Ravi' } } }));
     expect(document.body.textContent).toContain('Ravi');

@@ -4,6 +4,7 @@ import { BrandLogo } from '@/components/brand/brand-mark';
 import { siteConfig } from '@/config/site';
 import { currentAccess } from '@/features/accounts/session';
 import { loadCounter } from '@/features/counter/studio';
+import { DemoBand } from '@/features/demos/components/demo-band';
 import { OwnerBar } from '@/features/orders/components/offline/owner-bar';
 import { CounterKeeper } from '@/features/orders/offline';
 import { DemoHere } from './demo-here';
@@ -28,11 +29,7 @@ interface TabsProps {
   readonly current: OwnerSection;
   readonly isPhone?: boolean;
 }
-const JobTabs = async (props: TabsProps) => {
-  const role = (await currentAccess())?.role;
-  // A rep's own tabs come with the Demos page (MT-35, slice 4). Until then they see the owner's.
-  return <TabsHere {...props} job={role === 'rep' ? undefined : (role ?? undefined)} />;
-};
+const JobTabs = async (props: TabsProps) => <TabsHere {...props} job={(await currentAccess())?.role ?? undefined} />;
 const Tabs = (props: TabsProps) => (
   <Suspense fallback={<TabsHere {...props} />}>
     <JobTabs {...props} />
@@ -63,7 +60,7 @@ export function OwnerFrame({ current, children }: OwnerFrameProps) {
               </Suspense>
             }
           >
-            <Logo href="/studio" label="Today" />
+            <Logo href={current === 'demos' ? '/studio/demos' : '/studio'} label={current === 'demos' ? 'Demos' : 'Today'} />
             <Tabs current={current} />
             {/* Keeps this device ready to sell without internet, and sends what it sold (MT-115). */}
             <CounterKeeper />
@@ -78,7 +75,14 @@ export function OwnerFrame({ current, children }: OwnerFrameProps) {
         )}
       </header>
 
-      <main className={`mx-auto max-w-[1100px] px-4 pt-6 sm:px-6 sm:pt-10 ${current ? 'pb-28 md:pb-16' : 'pb-16'}`}>{children}</main>
+      <main className={`mx-auto max-w-[1100px] px-4 pt-6 sm:px-6 sm:pt-10 ${current && current !== 'demos' ? 'pb-28 md:pb-16' : 'pb-16'}`}>
+        {current && current !== 'demos' ? (
+          <Suspense fallback={null}>
+            <DemoBand />
+          </Suspense>
+        ) : null}
+        {children}
+      </main>
 
       {current ? <Tabs current={current} isPhone /> : null}
     </div>
