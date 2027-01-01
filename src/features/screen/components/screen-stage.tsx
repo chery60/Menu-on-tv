@@ -7,7 +7,7 @@ import { DEFAULT_TIMING, formatRupees, mainSlides, menuFrame, paginateMenu, SIDE
 import type { Shown } from '../play-count';
 import { themeStyle } from '../themes';
 import type { LayoutId, MenuCategory, MenuItem, Restaurant, ScreenLanguage, ThemeId } from '../types';
-import { AdCard, BadgePill, Facts, FactsFooter, LONG_NAME_CHARS, MenuColumns, Plate, Price, PromoCard, Sizes, TickerBand } from './parts';
+import { AdCard, BadgePill, Facts, FactsFooter, LONG_NAME_CHARS, MenuColumns, Plate, Price, PromoCard, SizedPrice, Sizes, TickerBand } from './parts';
 import { PickupStrip } from './pickup-strip';
 import { ClockOffsetContext } from './promo-countdown';
 import { useLoopPositions } from './use-loop-positions';
@@ -98,7 +98,9 @@ function Spotlight({ item, pairs: candidates, bilingual, fssai }: { readonly ite
                   {pair.name}
                   <Facts item={pair} />
                 </span>
-                <Price amount={pair.price} />
+                <SizedPrice size={pair.sizes?.[0].label}>
+                  <Price amount={pair.price} />
+                </SizedPrice>
               </li>
             ))}
           </ul>

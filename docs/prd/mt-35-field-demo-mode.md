@@ -29,7 +29,7 @@ A MenuOnTV rep walks into a shop, builds a draft of the owner's own menu on the 
 - **Demos page** (`/studio/demos`; a "Demos" tab replaces Today for reps in `owner-frame.tsx`): "Demos." with "Show an owner their menu on a TV in a minute." Then the chilli "New demo", then the rep's open drafts as rows: the shop name, its age ("2 hours old"), "Open", and a text "Delete" that asks first. Empty: "No demos yet. Start one in a shop."
 - **New demo** is a `Sheet`: the shop's name, then three choices as `choice` cards: "Photograph their menu" (when it's on), "Paste their menu" and "Start from the sample café". Saving opens the draft's Menu with the paste or sample already in, and the line "On your demo TV in a few seconds."
 - **Inside a draft:** a mono band sits under the header on every tab: "Demo for Sharma Sweets", with "Hand over" (chilli) and "All demos" (text). The draft's tabs are Menu, Promos and TVs, the owner's own, so the rep shows the real thing. Orders and Restaurant aren't there; the shop's name is changed from the band.
-- **Hand over** is a `Sheet`: "Owner's mobile number or email", then "Sharma Sweets goes to 98765 43210. You won't see it again. Their TV stays connected." and "Hand over". Done: "Handed over. Ask them to sign in with that number."
+- **Hand over** is a `Sheet`: "Owner's mobile number or email", then "Sharma Sweets goes to 98765 43210. You won't see it again.", then "These TVs stay with Sharma Sweets" with each connected TV and a "Disconnect" beside it, for a demo stick that was connected by mistake, and "Hand over". Done: "Handed over. Ask them to sign in with that number."
 - **The demo TV's standby card:** the TV's night ground, the brand mark and "Your menu, on your TV.", like the pairing screen, with nothing else on it.
 - **Reps list** (`/tracker/reps`, team area, the tracker's notebook look): add a rep by mobile number or email. A table shows each rep, their open drafts and restaurants handed over, and "Remove". Contacts show only their last four digits or the email's first letter.
 
@@ -41,10 +41,14 @@ A MenuOnTV rep walks into a shop, builds a draft of the owner's own menu on the 
 
 ## Rules and edge cases
 - Up to 20 open drafts per rep (starting value). A draft not handed over within 7 days is deleted, with its menu and TV links.
-- **What a rep can't touch in a draft,** also by calling the action: ordering, payments, bills, the owner's UPI ID (MT-93), stock, sales, people and PINs. Money and people are set up by the owner after the handover. So a rep can never leave their own UPI ID in someone's restaurant.
+- **What a rep can't touch in a draft,** also by calling the action: ordering, payments, bills, the owner's UPI ID (MT-93), stock, sales, people and PINs. Money and people are set up by the owner after the handover. So a rep can never leave their own UPI ID in someone's restaurant. They can mark a dish sold out and turn on a TV's ready numbers in their own demo, since both are part of showing it.
 - **A rep isn't one of the jobs in MT-118.** It is a mark on the person, checked with the draft's own mark. The permission table gets one column for it.
 - A number that already owns a restaurant, or works at one, can't receive a draft (one restaurant per account for now). The rep is told to hand over to another number.
 - Only reps see Demos, and every demo action checks the rep mark and that the draft is the rep's own, in `guard.ts`. A draft that was handed over is never a draft again.
+- **After the handover a rep sees nothing of the restaurant,** on no screen either. So a rep never gets a TV's link in a draft: "Add screen" and "New link" are refused for reps, also by calling the action. They connect TVs with the code only.
+- **An old tab never acts on another demo.** What a rep does carries the demo its page was opened for. If another demo is open by then, it's refused: "You've opened another demo since. Open this one again from Demos."
+- **A demo TV without internet** keeps the menu it had at the handover until it's online again. Accepted: it gets nothing newer.
+- **No rep starts before slice 4 is in.** Without "My demo TV", a rep could only connect their stick as the shop's own TV.
 - **Deleting a draft** takes its menu, photos, promos, TVs, what they played (MT-31) and settings with it. Nothing in the app deletes a restaurant today, so this is new and works on drafts only.
 - In production, the owner's sign-in after the hand over needs the email or SMS provider, like every sign-in (MT-14). In development the code shows on the sign-in page, as now.
 
@@ -77,4 +81,6 @@ As a rep on a 375 px phone, with a TV tab standing in for the demo stick:
 10. A 21st open draft is refused.
 11. Once the AI key is set: a draft from a photo of a menu reaches the demo TV within 60 seconds.
 12. As a rep inside a draft, call every action for orders, bills, UPI, stock, sales and people: each is refused. After the hand over, every action on that restaurant is.
-13. Design walks it as a rep in a shop on a 375 px phone and fixes what gets in the way.
+13. Open demo A's TVs tab, open demo B in another tab, then connect a TV and add a dish from A's tab: both are refused, and B is unchanged.
+14. As a rep, call the actions that make or renew a TV's link: each is refused. On the handover sheet, disconnect one of two TVs: after the handover it has stopped and the other plays.
+15. Design walks it as a rep in a shop on a 375 px phone and fixes what gets in the way.

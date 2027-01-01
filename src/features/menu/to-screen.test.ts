@@ -169,6 +169,58 @@ describe('today’s special on the TV', () => {
   });
 });
 
+describe('the size next to a price that shows alone (MT-26)', () => {
+  // Masala chai, a bestseller, in two sizes; Adrak elaichi chai keeps its one price.
+  const HALF = { label: 'Half', paise: 18_000 };
+  const FULL = { label: 'Full', paise: 32_000 };
+  const base = sampleMenu(NOW, ids());
+  const [masala, adrak] = base.categories[0].items;
+  const priced = (prices: Menu['categories'][number]['items'][number]['prices'], menu: Menu = base) => edit(menu, { type: 'set-prices', itemId: masala.id, prices: [...prices] });
+  const sized = priced([HALF, FULL]);
+  const made = (fields: Partial<StudioPromo> = {}): StudioPromo => ({ id: 'p1', template: 'happy-hour', dishes: [{ itemId: masala.id, size: 'Full' }], dealPaise: 25_000, headline: 'Masala chai for less', line: 'Full of ginger', festival: null, link: null, startsAt: null, endsAt: null, daypart: null, countdown: false, paused: false, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), ...fields });
+  const play = (promo: StudioPromo | null, menu: Menu = sized) => screenRestaurant(profile, menu, clockOn(TODAY), { promos: promo ? [promo] : [], timeZone: 'Asia/Kolkata' });
+
+  it('names the first size on today’s special, on the card and in the moving line', () => {
+    const screen = screenRestaurant(profile, edit(sized, { type: 'set-special', itemId: masala.id }), clockOn(TODAY));
+    expect(screen.promos[0]).toMatchObject({ label: 'Today’s special', price: 180, size: 'Half' });
+    expect(screen.ticker[0]).toBe('Today’s special: Masala chai (Half), ₹180');
+  });
+
+  it('names the first size on a featured dish, and none on a dish with one price', () => {
+    const { promos, ticker } = play(null);
+    expect(promos[0]).toMatchObject({ headline: 'Masala chai', price: 180, size: 'Half' });
+    expect(ticker[0]).toBe('Bestseller: Masala chai (Half), ₹180');
+    for (const promo of promos.slice(1)) expect(promo).not.toHaveProperty('size');
+    for (const menu of [base, priced([{ label: 'Half', paise: 18_000 }])]) expect(play(null, menu).promos[0]).not.toHaveProperty('size');
+  });
+
+  it('names the size the owner picked on a happy hour, a new item and a festival with one dish', () => {
+    const happy = play(made());
+    expect(happy.promos[0]).toMatchObject({ price: 250, wasPrice: 320, size: 'Full' });
+    expect(happy.ticker).toEqual(['Happy hour: Masala chai for less (Full), ₹250']);
+    expect(play(made({ template: 'new', dealPaise: null })).promos[0]).toMatchObject({ price: 320, size: 'Full' });
+    expect(play(made({ template: 'festival', festival: 'diwali', dealPaise: null, headline: 'Happy Diwali' })).promos[0]).toMatchObject({ price: 320, size: 'Full' });
+  });
+
+  it('says the size as the menu has it', () => {
+    expect(play(made({ dishes: [{ itemId: masala.id, size: 'full' }] })).promos[0].size).toBe('Full');
+    expect(play(made({ dishes: [{ itemId: masala.id, size: 'फुल' }] }), priced([HALF, { label: 'फुल', paise: 32_000 }])).promos[0].size).toBe('फुल');
+  });
+
+  it('says none on a combo, a festival with two dishes, or a dish with one price', () => {
+    const two = [{ itemId: masala.id, size: 'Full' }, { itemId: adrak.id, size: '' }];
+    expect(play(made({ template: 'combo', dishes: two })).promos[0]).not.toHaveProperty('size');
+    expect(play(made({ template: 'festival', festival: 'diwali', dishes: two, dealPaise: null })).promos[0]).not.toHaveProperty('size');
+    expect(play(made({ dishes: [{ itemId: adrak.id, size: '' }], dealPaise: 2_500 })).promos[0]).not.toHaveProperty('size');
+  });
+
+  it.each([['Full masala chai for less', 'Full'], ['Half price masala chai', 'Half']])('says it even when the headline has the word: %s', (headline, size) => {
+    const { promos, ticker } = play(made({ headline, dishes: [{ itemId: masala.id, size }], dealPaise: 9_000 }));
+    expect(promos[0].size).toBe(size);
+    expect(ticker).toEqual([`Happy hour: ${headline} (${size}), ₹90`]);
+  });
+});
+
 describe('promos from the studio on the TV', () => {
   // The sample café: Masala chai ₹30 (bestseller), Adrak elaichi chai ₹35, Cold coffee ₹120 (new) in Chai and coffee; Samosa ₹40 in Snacks.
   const menu = sampleMenu(NOW, ids());

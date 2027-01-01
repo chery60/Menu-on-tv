@@ -3,8 +3,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { MENU_LIMITS } from '@/features/menu/schema';
+import { PromoCard } from './components/parts';
 import { ScreenStage } from './components/screen-stage';
-import type { MenuItem } from './types';
+import type { MenuItem, Promo } from './types';
 
 /**
  * A dish with half and full prices on Spotlight. Side by side at the single price's size, the second price ran off the
@@ -76,5 +77,30 @@ describe('a full Spotlight slide', () => {
   it('keeps “Goes well with” inside the first dish’s row, so the title never stands over nothing', () => {
     expect(html([chai, bun])).toMatch(/<ul class="scr-pairs"><li><p class="scr-pairs-title">Goes well with<\/p>/);
     expect(html([chai])).not.toContain('Goes well with');
+  });
+});
+
+describe('one price of a dish with sizes says which size it is (MT-26)', () => {
+  const special: Promo = { id: 's', kind: 'special', label: 'Today’s special', headline: 'Masala chai', headlineHi: 'मसाला चाय', line: 'Fresh ginger', price: 180, emoji: '☕' };
+  const card = (promo: Promo, variant: 'takeover' | 'side' | 'hero', bilingual = false) => renderToStaticMarkup(createElement(PromoCard, { promo, variant, bilingual }));
+  const named = /<span class="scr-size-label">([^<]+)<\/span><span class="scr-price/;
+
+  it.each(['takeover', 'side', 'hero'] as const)('on a %s promo, before the price, once in either language setting', (variant) => {
+    for (const bilingual of [false, true]) {
+      const html = card({ ...special, size: 'Half' }, variant, bilingual);
+      expect(html.match(named)?.[1]).toBe('Half');
+      expect(html.match(/>Half</g)).toHaveLength(1);
+    }
+    expect(card({ ...special, kind: 'happy-hour', price: 250, wasPrice: 320, size: 'Full' }, variant)).toMatch(/Full<\/span>.*₹320.*250/);
+  });
+
+  it('leaves a promo with no size exactly as it was', () => {
+    expect(card(special, 'side')).toContain('<p class="scr-promo-line">Fresh ginger</p><span class="scr-price scr-promo-price">');
+  });
+
+  it('beside a dish that goes well with the big one, and never beside a dish with one price', () => {
+    const roll: MenuItem = { id: 'roll', name: 'Paneer roll', price: 120, sizes: [size('Half', 120), size('Full', 200)], diet: 'veg', emoji: '🌯' };
+    expect(html([chai, roll]).match(named)?.[1]).toBe('Half');
+    expect(html([chai, bun])).not.toContain('scr-size-label');
   });
 });

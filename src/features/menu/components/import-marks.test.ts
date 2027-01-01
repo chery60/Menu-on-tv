@@ -82,3 +82,22 @@ it('keeps the guesses in sight above the save button, shows them one by one, and
   fireEvent.click(screen.getByRole('button', { name: 'Add 1 dish' }));
   await vi.waitFor(() => expect(save).toHaveBeenCalled());
 });
+
+it('puts the cursor in the price when only the price is missing, and in the name for anything else', () => {
+  save.mockClear();
+  const add = (): void => void fireEvent.click(screen.getByRole('button', { name: /^Add/ }));
+  preview('Samosa 20\nChicken 65');
+  add();
+  expect(document.activeElement).toBe(screen.getByLabelText('₹Price of Chicken 65 in rupees'));
+  // The second size's price was cleared: the cursor goes to that one.
+  cleanup();
+  preview('Samosa half 20 full 35');
+  fireEvent.change(screen.getByLabelText('₹Price of Full of Samosa in rupees'), { target: { value: '' } });
+  add();
+  expect(document.activeElement).toBe(screen.getByLabelText('₹Price of Full of Samosa in rupees'));
+  cleanup();
+  preview('Roti 12 butter roti 15');
+  add();
+  expect(document.activeElement).toBe(screen.getByLabelText('Name of the dish on line 1'));
+  expect(save).not.toHaveBeenCalled();
+});
