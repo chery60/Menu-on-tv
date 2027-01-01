@@ -2,6 +2,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ALLERGENS } from '@/features/menu/allergens';
+import { sampleMenu } from '@/features/menu/sample';
+import { screenRestaurant } from '@/features/menu/to-screen';
 import { factsLines, REFERENCE_LINE } from '../fssai';
 import { LAYOUT_IDS, type LayoutId, type MenuItem, type Restaurant, type ScreenLanguage } from '../types';
 import { ScreenStage } from './screen-stage';
@@ -35,6 +37,19 @@ describe('calories and allergens on the TV (MT-29 slice 3)', () => {
   it.each(LAYOUT_IDS)('%s: with the switch off, none of it is drawn', (layout) => {
     const plain: Restaurant = { ...cafe, fssai: undefined, categories: [{ id: 'c', name: 'Chai', items: [dish('a'), dish('b')] }] };
     expect(stage(layout, plain)).not.toMatch(/scr-facts|scr-mark|kcal/);
+  });
+
+  it.each(LAYOUT_IDS)('%s: a menu full of calories looks exactly as it did before they were typed, until the switch is on', (layout) => {
+    const now = new Date('2026-11-15T04:30:00.000Z');
+    let next = 0;
+    const plain = sampleMenu(now, () => `id-${(next += 1)}`);
+    const filled = { ...plain, categories: plain.categories.map((category) => ({ ...category, items: category.items.map((item) => ({ ...item, kcal: 320, serving: '250 ml', allergens: ['milk' as const, 'gluten' as const] })) })) };
+    const bare = { ...plain, categories: plain.categories.map((category) => ({ ...category, items: category.items.map((item) => ({ ...item, kcal: null, serving: '', allergens: [] })) })) };
+    const shown = (menu: typeof plain, fssai: boolean, language: ScreenLanguage) => stage(layout, screenRestaurant({ name: 'Chai Point', tagline: '', fssai }, menu, { today: '2026-11-15', weekday: 0, minute: 600 }), language);
+    for (const language of ['en', 'en-hi', 'en-then-hi'] as const) {
+      expect(shown(filled, false, language)).toBe(shown(bare, false, language));
+      expect(shown(filled, true, language)).not.toBe(shown(bare, false, language));
+    }
   });
 
   it('draws nothing under a dish with nothing to say, and keeps the marks of a sold-out one', () => {

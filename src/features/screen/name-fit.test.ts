@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { ALLERGENS } from '@/features/menu/allergens';
 import { BILINGUAL_ROW_WEIGHT, fitsColumns, menuFrame, paginateMenu, planColumns } from './loop';
+import { inHindi } from './language';
 import { fitNames, nameWidth } from './name-fit';
-import type { MenuCategory, MenuItem, RowFit } from './types';
+import { LAYOUT_IDS, type MenuCategory, type MenuItem, type RowFit } from './types';
 
 const split = menuFrame('split');
 const dish = (name: string, extra: Partial<MenuItem> = {}): MenuItem => ({ id: name, name, price: 90, diet: 'veg', emoji: '☕', ...extra });
@@ -52,6 +54,29 @@ describe('how a dish’s name fits its row', () => {
         const plan = planColumns(fitNames(page, frame, BILINGUAL_ROW_WEIGHT, true), frame, BILINGUAL_ROW_WEIGHT);
         expect(plan.rows, `from ${from}`).toBeLessThanOrEqual(frame.rows + 0.71);
         expect(plan.starts.length).toBeLessThan(frame.columns);
+      }
+    }
+  });
+
+  it.each(LAYOUT_IDS)('%s: the fullest labels drop no dish, in any language, with and without ready numbers (MT-29, MT-40)', (layout) => {
+    const names = [['Masala dosa', 'मसाला डोसा'], ['Paneer tikka kathi roll with mint chutney', 'पुदीना चटनी के साथ पनीर टिक्का काठी रोल'], ['Idli', 'इडली'], ['Chicken biryani family pack', 'चिकन बिरयानी']] as const;
+    const sizes = [{ label: 'Half', price: 180 }, { label: 'Full', price: 320 }, { label: 'Family', price: 1640 }];
+    const labelled = (n: number) => dish(names[n % 4][0], { id: `d${n}`, nameHi: names[n % 4][1], kcal: 5000, serving: 'Full plate, about 350 g', allergens: ALLERGENS.slice(0, n % 10), badges: n % 3 ? [] : ['bestseller'], ...(n % 5 ? {} : { sizes: sizes.slice(0, 2 + (n % 2)) }) });
+    for (const perCategory of [1, 3, 7, 12, 40]) {
+      const all = Array.from({ length: 40 }, (_, n) => labelled(n));
+      const categories = Array.from({ length: Math.ceil(40 / perCategory) }, (_, c) => ({ id: `c${c}`, name: `Category ${c}`, items: all.slice(c * perCategory, (c + 1) * perCategory) }));
+      for (const [language, weight, shown] of [['en', 1, categories], ['en-hi', BILINGUAL_ROW_WEIGHT, categories], ['hi', 1, inHindi({ name: '', tagline: '', ticker: [], ads: [], promos: [], categories }).categories]] as const) {
+        for (const readyNumbers of [false, true]) {
+          const frame = menuFrame(layout, true, readyNumbers);
+          const pages = paginateMenu(shown, frame, weight);
+          const where = `${perCategory} in a category, ${language}, ready numbers ${readyNumbers}`;
+          expect(pages.flat().flatMap((category) => category.items.map(({ id }) => id)), where).toEqual(all.map(({ id }) => id));
+          for (const page of pages) {
+            const plan = planColumns(fitNames(page, frame, weight, language === 'en-hi'), frame, weight);
+            expect(plan.rows, where).toBeLessThanOrEqual(frame.rows + 0.71);
+            expect(plan.starts.length, where).toBeLessThan(frame.columns);
+          }
+        }
       }
     }
   });
