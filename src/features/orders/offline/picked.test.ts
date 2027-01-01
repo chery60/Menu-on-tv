@@ -238,6 +238,17 @@ describe('once there is internet', () => {
     expect(tab.readSales().needsLook).toHaveLength(1);
   });
 
+  it('marks the counter’s requests as nobody’s the moment a name is picked, before it is noted', () => {
+    keepSnapshot(MANAGER_IN);
+    document.cookie = 'mt_counter_locked=; path=/; max-age=0';
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    expect(() => tab.pickByName('ravi')).toThrow();
+    full.mockRestore();
+    expect(document.cookie).toBe('mt_counter_locked=1');
+  });
+
   it('doesn’t lock on someone who came in while an answer for nobody was on its way', async () => {
     keepSnapshot(NOBODY_IN);
     document.cookie = 'mt_counter_locked=1; path=/';
@@ -251,7 +262,9 @@ describe('once there is internet', () => {
     visit = () => ({ status: 200, body: { success: true, data: { status: 'in' } } });
     const { enter } = await import('@/features/counter/client');
     expect(await enter('ravi', '4072')).toEqual({ status: 'in' });
-    expect([tab.readSending().isSignedOut, document.cookie]).toEqual([false, '']);
+    expect(tab.readSending().isSignedOut).toBe(false);
+    // Only our server takes the mark away, in the answer that lets somebody in.
+    expect(document.cookie).toBe('mt_counter_locked=1');
     answer();
     await asking;
     expect(tab.readSending().isSignedOut).toBe(false);

@@ -4,7 +4,6 @@ import { sendSoon } from '@/features/orders/offline/sales';
 import { noteCameIn, tellCut } from '@/features/orders/offline/sending';
 import { forgetPerson } from '@/features/orders/offline/snapshot';
 import { pinAnswerSchema, type PinAnswer, type VisitRequest } from './contract';
-import { markLocked } from './cookie';
 
 /** What a page calls at the shared counter (MT-118), in the browser. Each throws when there is no answer: then nobody came in, and it wasn't a wrong try. */
 
@@ -33,7 +32,6 @@ async function askVisit<T>(asked: VisitRequest, data: z.ZodType<T>): Promise<T> 
 
 /** What this device keeps for a cut is for them from here on, and what waits can go. */
 function cameIn(): void {
-  markLocked(false);
   forgetPerson();
   noteCameIn();
   sendSoon();

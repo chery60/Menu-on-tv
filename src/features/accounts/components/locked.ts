@@ -41,7 +41,7 @@ function set(next: Counter | null): void {
 
 /** Whoever is let in by name in a cut stays nobody to the server. Only a right PIN takes the mark away. */
 export function lockCounter(): void {
-  markLocked(true);
+  markLocked();
   set({ ...read(), isLocked: true });
 }
 export const enterCounter = (userId: string): void => set({ isLocked: false, entered: userId });

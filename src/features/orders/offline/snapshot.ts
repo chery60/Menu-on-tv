@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { markLocked } from '@/features/counter/cookie';
 import type { ApiResponse } from '@/lib/api-response';
 import { FORGET_MS } from '../lifecycle';
 import { NOBODY_IN, offlineSnapshotSchema, SERVER_TIME_HEADER, type OfflineSend, type OfflineSnapshot } from '../offline-contract';
@@ -59,6 +60,8 @@ export const soldBy = ({ restaurantId, isOwner, personId, pickedAfter, counter }
 
 /** At a shared counter without internet, where nobody can check a PIN: this person is at it from now on. Throws a `StorageError` when there is no room to note it. */
 export function pickByName(userId: string): void {
+  // First: whoever had the PIN is out from here on, also when there is no room for the name.
+  markLocked();
   const picked = parsed(pickedSchema, read(PICKED_KEY)) ?? [];
   write(PICKED_KEY, JSON.stringify([...picked.filter((id) => id !== userId), userId]));
 }
