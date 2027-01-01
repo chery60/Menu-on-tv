@@ -116,6 +116,7 @@ function StopsCounter() {
     <>
       <h1 className="font-display text-[clamp(1.9rem,6vw,2.6rem)] leading-tight">Stop using this as the counter.</h1>
       <p className="mt-3 text-night-soft">An owner signs in here with a code. Then this is an ordinary browser again, with them signed in, and nobody can use a PIN on it.</p>
+      <p className="mt-3 text-night-soft">For 7 days, every sale made on it without internet needs a yes from an owner or a manager, your own too.</p>
       {unsent > 0 ? (
         <p className="mt-3 border-l-4 border-masala bg-masala-soft p-3 font-semibold">
           {unsentText(unsent)} {unsent === 1 ? 'It stays' : 'They stay'} on it, under “Needs a look”, for an owner or a manager to check.

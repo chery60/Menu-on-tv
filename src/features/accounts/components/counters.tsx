@@ -14,7 +14,7 @@ export interface CountersProps {
 }
 
 const STOP_SAYS =
-  'Stop this counter? Once it’s online, nobody can get in there. Sales it hasn’t sent yet stay on it. To record them, an owner or a manager signs in on that tablet and checks each one. If it has no internet now, it can still take orders and payments until it’s back online. Those wait for the same check.';
+  'Stop this counter? Once it’s online, nobody can get in there. Sales it hasn’t sent yet stay on it. To record them, an owner or a manager signs in on that tablet and checks each one. If it has no internet now, it can still take orders and payments until it’s back online. Those wait for the same check. For 7 days after that, so does every sale made on it without internet, your own too.';
 
 /** The browsers that are a shared counter, so a lost one can be shut out (MT-118). They have no names: the two times tell them apart. */
 export function Counters({ counters, timeZone, now, stop }: CountersProps) {
