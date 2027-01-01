@@ -132,7 +132,8 @@
   flex: 1;
   flex-direction: column;
   gap: 0.4cqmin;
-  min-width: 0;
+  /* "taxes included" in one piece: a long name gives way to it, or the note runs under a Split's side panel. */
+  min-width: 18cqmin;
 }
 
 /* Breaks onto a second line beside a long name rather than running under a Split's side panel. */
