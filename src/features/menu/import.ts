@@ -1,6 +1,6 @@
-import { cellDiet, headingDiet, wordDiet, writtenMark, type Diet } from './diet';
+import { cellDiet, headingDiet, readDiet, writtenMark, type DietReading } from './diet';
 import { formatPaise, parseRupees } from './money';
-import { itemInputSchema, MENU_LIMITS, type ItemInput, type MenuItemData } from './schema';
+import { itemInputSchema, MENU_LIMITS, type ItemInput } from './schema';
 
 /**
  * Reads a menu the owner already has (a WhatsApp message, a billing export, cells copied from a spreadsheet)
@@ -15,7 +15,7 @@ export interface ImportedPrice {
 /** A part of a dish a reader may be unsure of, so the preview can mark that field. */
 export type ImportedField = 'name' | 'price' | 'category' | 'diet';
 
-export interface ImportedItem {
+export interface ImportedItem extends DietReading {
   /** Where the dish was in what the owner pasted, counting from 1. */
   readonly line: number;
   /** The heading or category column above it; empty when there was none. */
@@ -23,9 +23,6 @@ export interface ImportedItem {
   readonly name: string;
   readonly nameHi: string;
   readonly prices: readonly ImportedPrice[];
-  readonly diet: MenuItemData['diet'];
-  /** It is veg only because nothing said otherwise: no mark, no word we know, no heading. The owner is told. */
-  readonly dietGuessed?: boolean;
   /** Why the owner should look at this dish before saving it; null when it read cleanly. */
   readonly flag: string | null;
   /** The fields a photo reader was unsure of; the paste reader leaves this out. */
@@ -143,12 +140,6 @@ function names(text: string): { readonly name: string; readonly nameHi: string }
   return { name: named(false), nameHi: named(true).replace(/^\(([^()]*)\)$/, '$1') };
 }
 
-/** No list knows every dish, so one that nothing speaks for is veg, and says that it is a guess. */
-function readDiet(marked: Diet | null, name: string, heading: Diet | null): Pick<ImportedItem, 'diet' | 'dietGuessed'> {
-  const said = marked ?? wordDiet(name) ?? heading;
-  return said ? { diet: said } : { diet: 'veg', dietGuessed: true };
-}
-
 /** Puts every way of writing rupees ("Rs. 80", "80/-", "₹ 1,200") as "₹80" and drops the decoration around a line. */
 function normalize(text: string): string {
   return text
@@ -249,7 +240,7 @@ function readDishes(line: string): readonly Read[] {
 function readLines(rows: readonly Cells[]): ImportedItem[] {
   const items: ImportedItem[] = [];
   let category = '';
-  let categorySays: Diet | null = null;
+  let categorySays: DietReading | null = null;
   let blank = true;
   // A line that read as a heading only because it is section words ("Special thali"), until a dish comes under it.
   let unsure: ImportedItem | null = null;

@@ -7,6 +7,12 @@ import type { MenuItemData } from './schema';
 
 export type Diet = MenuItemData['diet'];
 
+export interface DietReading {
+  readonly diet: Diet;
+  /** Nothing said so outright: no mark, no word we know, no "Veg" or "Non-veg" heading. The owner is asked to check it. */
+  readonly dietGuessed?: boolean;
+}
+
 /** Whole words only, in any script: "ham" isn't in "hamper", nor "पाया" in "पपाया". A digit ends a word, as in "Chicken65". */
 const word = (pattern: string): string => `(?<![\\p{L}\\p{M}])(?:${pattern})(?![\\p{L}\\p{M}])`;
 const any = (pattern: string, flags = 'iu'): RegExp => new RegExp(word(pattern), flags);
@@ -37,6 +43,10 @@ const WITHOUT = any(
   'giu',
 );
 
+/** Usually meat, though some kitchens make them without, and say what with. */
+const OFTEN_MEAT = any('see?kh?|shee?kh?|shamm?i|gal(?:ou|au|aw|av)a?ti|kakori|reshmi|boti|kalmi|chapli|sha[wv]arma|rog(?:h)?an\\s+josh|सीख|शामी|गलौटी|गलावटी|काकोरी|रेशमी|बोटी|शवरमा|रोगन\\s+जोश');
+const MADE_OF_VEG = any('paneer|soy[ab]?|tofu|chaap|hara|harabhara|rajma|corn|makk?ai|dahi|dal|mushroom|aloo|kathal|jackfruit|gobi|matar|palak|beetroot|nutri|su?bz|sabzi|पनीर|सोया|चाप|हरा|राजमा|कॉर्न|मक्का|मकई|दही|दाल|मशरूम|आलू|कटहल|गोभी|मटर|पालक|सब्ज|सब्जी');
+
 /** One way to write what menus write in many: "क़ीमा" and "कीमा", "अण्डा" and "अंडा", "ChickenRoll" and "Chicken Roll". */
 function plain(text: string): string {
   return text
@@ -63,12 +73,31 @@ export function writtenMark(text: string): Diet | null {
   return null;
 }
 
-/** "Non-veg starters" and "Mutton and chicken" speak for the dishes under them; "Veg / non-veg" and "Egg and paneer" don't. */
-export function headingDiet(heading: string): Diet | null {
+const isOftenMeat = (text: string): boolean => OFTEN_MEAT.test(plain(text)) && !MADE_OF_VEG.test(plain(text));
+
+/**
+ * What a heading says of the dishes under it. "Non-veg starters" is the owner's word; "CHICKEN" is a guess, as a
+ * naan may stand under it too. "Veg / non-veg" and "Egg and paneer" say nothing.
+ */
+export function headingDiet(heading: string): DietReading | null {
   const mark = writtenMark(heading);
-  if (mark) return mark;
+  if (mark) return { diet: mark };
   const [first, ...others] = heading.split(/[&/,+]|\band\b|\sऔर\s/i).map(wordDiet);
-  return others.every((diet) => diet === first) ? first : null;
+  if (others.some((diet) => diet !== first)) return null;
+  if (first === 'veg') return { diet: 'veg' };
+  if (NONVEG_SAID.test(plain(heading))) return { diet: 'nonveg' };
+  return first || isOftenMeat(heading) ? { diet: 'nonveg', dietGuessed: true } : null;
+}
+
+/**
+ * A dish's mark: what is said first, then what is likely. No list knows every dish, so the rest are veg, as a guess.
+ * A wrong non-veg mark loses a sale; a wrong veg mark feeds someone meat. So a doubt about meat goes to non-veg.
+ */
+export function readDiet(marked: Diet | null, name: string, heading: DietReading | null): DietReading {
+  const said = marked ?? wordDiet(name);
+  if (said) return { diet: said };
+  if (heading) return heading;
+  return { diet: isOftenMeat(name) ? 'nonveg' : 'veg', dietGuessed: true };
 }
 
 const YES = /^(?:yes|y|true|1|✓|✔️?|✅|हां)$/iu;

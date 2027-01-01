@@ -33,7 +33,7 @@ interface Row {
   readonly name: string;
   readonly nameHi: string;
   readonly diet: MenuItemData['diet'];
-  /** Veg only because nothing said otherwise, until the owner sets the mark. */
+  /** Nothing said which, until the owner sets the mark. */
   readonly dietGuessed: boolean;
   readonly sizes: readonly SizeDraft[];
   /** The reader's doubt about this line; cleared once the owner changes the dish or keeps it as it is. */
@@ -352,7 +352,7 @@ function Preview({ initial, menu, onImport, onBack }: PreviewProps) {
       </p>
       {guesses > 0 ? (
         <p className="mt-2 text-sm">
-          We marked {plural(guesses, 'dish', 'dishes')} veg because nothing said otherwise. Check {guesses === 1 ? 'it' : 'them'} before you save. The marks with a dashed line are guesses: tap one to change it.
+          We guessed the mark on {plural(guesses, 'dish', 'dishes')}. Check {guesses === 1 ? 'it' : 'them'} before you save. A mark with a dashed line is a guess: tap it to change it.
         </p>
       ) : null}
       {draft.note ? <p className="mt-2 text-sm font-semibold text-masala">{draft.note}</p> : null}
