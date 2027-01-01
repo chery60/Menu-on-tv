@@ -39,7 +39,9 @@ const NO_PRICE = 'No price found. Type the price.';
 const NO_NAME = 'No dish name found. Type the name.';
 const NAME_SIZES = 'Name each size, like Half and Full.';
 const GUESSED_SIZES = 'Two prices. We called them Half and Full. Check the names.';
-const numberInName = (number: string): string => `Is “${number}” part of the name? We read it that way. Check the name and the price.`;
+/** "Chicken 65" is a dish, so a price after it leaves nothing to ask. */
+const DISH_65 = /(?:chicken|mutton|fish|prawns?|egg|paneer|gobh?i|cauliflower|mushroom|corn|aloo|soya|veg|चिकन|मटन|फिश|पनीर|गोभी|मशरूम|सोया|वेज)\s65$/iu;
+const numberInName = (number: string, name: string): string | null => (DISH_65.test(name) ? null : `Is “${number}” part of the name? We read it that way. Check the name and the price.`);
 const LOOSE_SIZE = 'A size has no price next to it. Check the prices.';
 const TOO_MANY = `More than ${MENU_LIMITS.sizes} prices. Keep up to ${MENU_LIMITS.sizes}.`;
 const TWO_DISHES = 'This line may hold more than one dish. Check it.';
@@ -209,12 +211,12 @@ function readDish(text: string, slashed = false): Read {
   const unreadable = sizes.find((size) => size.paise === null);
   const prices = sizes.flatMap((size) => (size.paise === null ? [] : [{ label: unit ? '' : size.label, paise: size.paise }]));
   const guessed = prices.length === 2 && !prices[0].label && !prices[1].label && prices[0].paise < prices[1].paise;
-  // "Chicken 65 220": with only a space between them, the first number may belong to the name. Never guess a price: ask.
+  // "Chicken 90 220": with only a space between them, the first number may belong to the name. Never guess a price: ask.
   if (guessed && !slashed && !unreadable && !loose) {
-    const withNumber = names(tokens.slice(0, start + 1).map((token) => token.raw).join(' '));
-    return { ...withNumber, prices: [{ label: '', paise: prices[1].paise }], flag: numberInName(tokens[start].raw), priced: true, numbers };
+    const withNumber = tokens.slice(0, start + 1).map((token) => token.raw).join(' ');
+    return { ...names(withNumber), prices: [{ label: '', paise: prices[1].paise }], flag: numberInName(tokens[start].raw, withNumber), priced: true, numbers };
   }
-  const flag = unreadable ? `Check the price “${unreadable.raw}”.` : loose ? LOOSE_SIZE : guessed ? GUESSED_SIZES : inName ? numberInName(tail[firstSize - 1].raw) : named.name.includes('₹') ? TWO_DISHES : null;
+  const flag = unreadable ? `Check the price “${unreadable.raw}”.` : loose ? LOOSE_SIZE : guessed ? GUESSED_SIZES : inName ? numberInName(tail[firstSize - 1].raw, tokens.slice(0, start).map((token) => token.raw).join(' ')) : named.name.includes('₹') ? TWO_DISHES : null;
   return { ...named, prices: guessed ? [{ label: 'Half', paise: prices[0].paise }, { label: 'Full', paise: prices[1].paise }] : prices, flag, priced: true, numbers };
 }
 

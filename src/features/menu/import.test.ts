@@ -84,11 +84,13 @@ describe('pasted text', () => {
   });
 
   it('asks about a bare number in a Hindi name too', () => {
-    expect(one('चिकन 65 180')).toMatchObject({ name: 'चिकन 65', prices: [180], flag: expect.stringContaining('“65”') });
+    expect(one('चिकन 90 180')).toMatchObject({ name: 'चिकन 90', prices: [180], flag: expect.stringContaining('“90”') });
+    expect(one('चिकन 65 180')).toMatchObject({ name: 'चिकन 65', prices: [180], flag: null });
   });
 
-  it('keeps a number before named sizes in the name, and asks', () => {
-    expect(one('Chicken 65 half 180 full 320')).toMatchObject({ name: 'Chicken 65', prices: ['Half 180', 'Full 320'], flag: expect.stringContaining('“65”') });
+  it('keeps a number before named sizes in the name, and asks unless it is a dish like Chicken 65', () => {
+    expect(one('Chicken 90 half 180 full 320')).toMatchObject({ name: 'Chicken 90', prices: ['Half 180', 'Full 320'], flag: expect.stringContaining('“90”') });
+    expect(one('Chicken 65 half 180 full 320')).toMatchObject({ name: 'Chicken 65', prices: ['Half 180', 'Full 320'], flag: null });
     // Which size is 65 or 180 can't be told here.
     expect(one('Chicken 65 half 180')).toMatchObject({ flag: 'Name each size, like Half and Full.' });
   });
@@ -348,8 +350,10 @@ describe('toItemInput', () => {
 
 describe('numbers and headings the reader must not guess (QA, MT-18)', () => {
   it('keeps a number that may belong to the name, and asks, instead of calling two prices Half and Full', () => {
-    expect(one('Chicken 65 220')).toEqual({ category: '', name: 'Chicken 65', prices: [220], diet: 'nonveg', flag: 'Is “65” part of the name? We read it that way. Check the name and the price.' });
-    expect(one('Paneer 65 180')).toMatchObject({ name: 'Paneer 65', prices: [180], flag: expect.stringMatching(/“65” part of the name/) });
+    expect(one('Chicken 65 220')).toEqual({ category: '', name: 'Chicken 65', prices: [220], diet: 'nonveg', flag: null });
+    for (const name of ['Paneer 65', 'Gobi 65', 'Gobhi 65', 'Mushroom 65', 'Baby corn 65', 'Veg 65']) expect(one(`${name} 180`), name).toMatchObject({ name, prices: [180], flag: null });
+    // 65 may be a price elsewhere, and only 65 is a dish's name.
+    for (const name of ['Masala chai 65', 'Chicken 90']) expect(one(`${name} 120`), name).toMatchObject({ flag: expect.stringMatching(/“\d+” part of the name/) });
     // With a slash between them, two bare prices are still sizes to check.
     expect(one('Chicken curry 180/320')).toMatchObject({ name: 'Chicken curry', prices: ['Half 180', 'Full 320'], flag: expect.stringMatching(/Half and Full/) });
   });
