@@ -22,6 +22,30 @@ describe('a dish that sells out', () => {
     expect(draw(dish('Samosa', { soldOut: true, badges: ['new'] }))).not.toContain('scr-badge');
     expect(draw(dish('Samosa'))).not.toContain('scr-slot');
   });
+
+  // The row's height comes from these classes alone (screen.css), so the same classes are the same height. Every kind of row, as one missed case came back twice.
+  it('keeps the height it was given, whatever is on the row', () => {
+    const names = [['Idli', 'इडली'], ['Butter chicken', 'बटर चिकन'], ['Cold coffee with ice cream', 'आइसक्रीम के साथ कोल्ड कॉफ़ी'], ['Paneer tikka kathi roll with mint chutney', 'पुदीने की चटनी के साथ पनीर टिक्का काठी रोल'], ['आइसक्रीम के साथ कोल्ड कॉफ़ी और चॉकलेट', '']] as const;
+    const badges = [undefined, 'bestseller', 'new', 'chef', 'spicy', 'jain'] as const;
+    const prices: readonly Partial<MenuItem>[] = [{ price: 20 }, { price: 1250 }, { unpriced: true }, halfFull];
+    const facts: readonly Partial<MenuItem>[] = [{}, { kcal: 1240, serving: '1 plate, 2 rotis', allergens: ['gluten', 'milk', 'egg', 'fish', 'soy'] }];
+    const rows = (items: readonly MenuItem[], room: number, bilingual: boolean) =>
+      renderToStaticMarkup(createElement(MenuColumns, { categories: [{ id: 'c', name: 'Snacks', items }], frame: { columns: 1, rows: room }, bilingual, rowWeight: bilingual ? 1.9 : 1 })).split('<li ').slice(1);
+    const held = (row: string) => [/scr-row-name[^"]*/.exec(row)?.[0], /has-facts-\d/.exec(row)?.[0], row.match(/class="scr-size"/g)?.length];
+    for (const [name, nameHi] of names) {
+      const items = badges.flatMap((badge) => prices.flatMap((price) => facts.map((fact) => dish(name, { nameHi: nameHi || undefined, ...price, ...fact, ...(badge ? { badges: [badge] } : {}) }))));
+      for (const bilingual of [false, true]) {
+        for (const room of [40, 62, 400]) {
+          const before = rows(items, room, bilingual);
+          rows(items.map((item) => ({ ...item, soldOut: true })), room, bilingual).forEach((row, i) => {
+            expect(held(row), before[i]).toEqual(held(before[i]));
+            // A second line only where the row has the height for one.
+            if (row.includes('scr-row-label is-long is-wrap') || row.includes('scr-row-label is-wrap')) expect(row).toMatch(/has-two-lines|has-badge-line/);
+          });
+        }
+      }
+    }
+  });
 });
 
 describe('dish names on the TV', () => {
@@ -103,6 +127,8 @@ it('keeps both lines the page counted for a long Hindi name, so it stays as tall
   const css = readFileSync('src/features/screen/screen.css', 'utf8');
   const rule = css.slice(css.indexOf('.scr-row .scr-hi.is-wrap,\n.scr[lang'));
   const em = (property: string) => Number(new RegExp(`${property}: ([\\d.]+)`).exec(rule)?.[1]);
-  // The 0.2em above the letters comes from the rule for every Hindi name.
-  expect(em('min-height')).toBeCloseTo(2 * em('line-height') + 0.2 + em('padding-bottom'));
+  const [above, below] = /margin-block: -([\d.]+)em -([\d.]+)em/.exec(rule)!.slice(1).map(Number);
+  const held = Number(/has-two-hindi \{\s*--hindi: ([\d.]+)em/.exec(css)?.[1]);
+  // The row holds both lines open. The 0.2em above the letters comes from the rule for every Hindi name.
+  expect(held).toBeCloseTo(2 * em('line-height') + 0.2 + em('padding-bottom') - above - below);
 });
