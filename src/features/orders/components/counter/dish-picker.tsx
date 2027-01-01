@@ -27,10 +27,11 @@ function PriceNow({ dish, size, menu }: { readonly dish: GuestDish; readonly siz
     <span className="tabular">
       <span className={deal ? 'font-semibold text-night' : ''}>{rupees(paise)}</span>{' '}
       {deal ? (
-        <s className="font-normal text-night-soft">
-          <span className="sr-only">instead of </span>
-          {rupees(menuPaise)}
-        </s>
+        <>
+          {/* Outside the struck price, or a screen reader runs it into the price before it. */}
+          <span className="sr-only"> instead of </span>
+          <s className="font-normal text-night-soft">{rupees(menuPaise)}</s>
+        </>
       ) : null}{' '}
       {deal?.until ? <span className="text-sm font-normal whitespace-nowrap text-night-soft">until {deal.until}</span> : null}
     </span>
@@ -67,7 +68,9 @@ function DishTile({ dish, menu, count, full, onPick }: { readonly dish: GuestDis
         {dish.soldOut ? 'Sold out' : !hasSizes ? <PriceNow dish={dish} size={dish.prices[0]?.size ?? ''} menu={menu} /> : isLowestOnOffer ? null : `from ${rupees(fromPaise)}`}
         {onOffer.map(({ size }) => (
           <span key={size}>
-            {size} <PriceNow dish={dish} size={size} menu={menu} />
+            {/* One string: on its own, the space is lost to a screen reader. */}
+            {`${size} `}
+            <PriceNow dish={dish} size={size} menu={menu} />
           </span>
         ))}
         {combosWith(dish, menu).map((combo) => (

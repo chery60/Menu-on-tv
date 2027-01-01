@@ -26,6 +26,8 @@ const visitSchema = z.object({
   pickupName: z.string().max(ORDER_LIMITS.pickupName),
   /** The secret of an order that was sent and never answered: it may exist, so it is asked about before another is sent. */
   attempt: orderSecretSchema.nullable(),
+  /** What the cart costs at the prices it was chosen at: if it is more now, the guest is asked first. */
+  chosenPaise: z.number().int().optional(),
 });
 export type Visit = z.infer<typeof visitSchema>;
 
