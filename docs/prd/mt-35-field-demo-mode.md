@@ -41,7 +41,7 @@ A MenuOnTV rep walks into a shop, builds a draft of the owner's own menu on the 
 
 ## Rules and edge cases
 - Up to 20 open drafts per rep (starting value). A draft not handed over within 7 days is deleted, with its menu and TV links.
-- **What a rep can't touch in a draft,** also by calling the action: ordering, payments, bills, the owner's UPI ID (MT-93), stock, sales, people and PINs. Money and people are set up by the owner after the handover. So a rep can never leave their own UPI ID in someone's restaurant.
+- **What a rep can't touch in a draft,** also by calling the action: ordering, payments, bills, the owner's UPI ID (MT-93), stock, sales, people and PINs. Money and people are set up by the owner after the handover. So a rep can never leave their own UPI ID in someone's restaurant. They can mark a dish sold out and turn on a TV's ready numbers in their own demo, since both are part of showing it.
 - **A rep isn't one of the jobs in MT-118.** It is a mark on the person, checked with the draft's own mark. The permission table gets one column for it.
 - A number that already owns a restaurant, or works at one, can't receive a draft (one restaurant per account for now). The rep is told to hand over to another number.
 - Only reps see Demos, and every demo action checks the rep mark and that the draft is the rep's own, in `guard.ts`. A draft that was handed over is never a draft again.
