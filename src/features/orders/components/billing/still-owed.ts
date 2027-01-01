@@ -69,8 +69,7 @@ export function useStillOwed(watched: string | null, tell: (unpaid: readonly Owe
       if (document.hidden) return;
       try {
         // This may be the first we ask after a cut, and a locked counter that asks puts out whoever was in.
-        await tellCut();
-        const isCurrent = (await refreshSnapshot()) === 'current';
+        const isCurrent = (await tellCut()) && (await refreshSnapshot()) === 'current';
         const unpaid = isCurrent && isOn ? readSnapshot()?.unpaid : undefined;
         if (unpaid) told(unpaid);
       } finally {

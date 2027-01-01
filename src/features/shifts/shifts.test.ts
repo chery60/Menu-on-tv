@@ -4,12 +4,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { NextRequest } from 'next/server';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import { currentAccess, hasRestaurant, type RestaurantAccess } from '@/features/accounts/session';
+import { comeBack, enter, setOwnPin } from '@/features/counter/run';
 import { takePayment } from '@/features/orders/billing';
 import { placeCounterOrder } from '@/features/orders/counter';
 import { personOf } from '@/features/orders/done-by';
 import { moveOrders } from '@/features/orders/kitchen';
-import { offlineSaleSchema } from '@/features/orders/offline-contract';
+import { offlineSaleSchema, type OfflineSale } from '@/features/orders/offline-contract';
 import { recordSale } from '@/features/orders/offline-sales';
+import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
 import type { OrdersRepository } from '@/features/orders/orders-repository';
 import type { Order } from '@/features/orders/schema';
@@ -17,8 +19,8 @@ import type { PayRequest } from '@/features/orders/settle';
 import { sendTestOrder } from '@/features/orders/studio';
 import { cart, dishes, MINUTE, openCafe, pass, PRICES, setClock, START, type Cafe } from '@/features/orders/verify-harness';
 import { closeStorage, openStorage, query, startPostgres, stopPostgres, STORES } from '@/features/orders/verify-storage';
-import { generateToken } from '@/features/screens/tokens';
-import type { CountedShift, CountShift, NoShift, OpenShift, ShiftActionState } from './contract';
+import { generateToken, hashSecret } from '@/features/screens/tokens';
+import type { CountedShift, CountShift, NoShift, OpenShift, ShiftActionState, ShiftRecord } from './contract';
 
 /** Shifts through the real actions, on both kinds of storage (MT-118, checks 11 to 13, 17, 18 and 20). */
 
@@ -179,22 +181,88 @@ describe.each(STORES)('shifts, on %s', (store) => {
     expect(record).toMatchObject({ cardPaise: PRICES.idli, upiPaise: 0 });
   });
 
+  /** A dosa for cash without internet: the order, and its payment. */
+  const dosaInCut = (ref: number): readonly [OfflineSale, OfflineSale] => {
+    const secret = generateToken();
+    const common = { at: now().toISOString(), told: true };
+    const line = { itemId: 'dosa', categoryId: 'mains', name: 'Masala dosa', nameHi: '', diet: 'veg', size: '', paise: PRICES.dosa, quantity: 1, note: '' };
+    return [
+      offlineSaleSchema.parse({ ...common, kind: 'order', secret, ref: `KTP-${ref}`, service: 'takeaway', table: null, pickupName: '', lines: [line], totalPaise: PRICES.dosa }),
+      offlineSaleSchema.parse({ ...common, kind: 'payment', key: randomUUID(), ref: `KTP-${ref + 1}`, orders: [{ secret }], seenTotalPaise: PRICES.dosa, discount: null, payments: [{ method: 'cash', paise: PRICES.dosa }] }),
+    ];
+  };
+  /** Each name with what our record says against it, and the cash. */
+  const hands = (record: ShiftRecord | undefined) =>
+    record?.cashBy.map(({ by, takenPaise }) => (by?.kind === 'person' ? [by.name, by.sentBy?.id, by.noted?.id, by.isPicked, takenPaise] : [by?.kind]));
+
   it('keep cash in someone’s name that isn’t confirmed apart from what is theirs, with who sent it', async () => {
     await start(0);
     await as(ravi, () => sell('kebab'));
     const [raviId, { user }] = [(await as(ravi, access)).user.id, await access()];
-    const secret = generateToken();
-    const line = { itemId: 'dosa', categoryId: 'mains', name: 'Masala dosa', nameHi: '', diet: 'veg', size: '', paise: PRICES.dosa, quantity: 1, note: '' };
-    const common = { at: now().toISOString(), told: true };
-    const sales = [
-      { ...common, kind: 'order', secret, ref: 'KTP-1', service: 'takeaway', table: null, pickupName: '', lines: [line], totalPaise: PRICES.dosa },
-      { ...common, kind: 'payment', key: randomUUID(), ref: 'KTP-2', orders: [{ secret }], seenTotalPaise: PRICES.dosa, discount: null, payments: [{ method: 'cash', paise: PRICES.dosa }] },
-    ];
-    for (const sale of sales) await recordSale(cafe.restaurant, { sale: offlineSaleSchema.parse(sale), sentAt: now().toISOString(), madeById: raviId }, true, now(), { sentById: user.id });
+    for (const sale of dosaInCut(1)) await recordSale(cafe.restaurant, { sale, sentAt: now().toISOString(), madeById: raviId }, true, now(), { sentById: user.id });
     pass(1);
     await worked(count(0));
     const record = (await loadShift(await access(), (await counted()).shiftId))?.record;
-    expect(record?.cashBy.map(({ by, takenPaise }) => [by?.kind === 'person' && by.name, by?.kind === 'person' ? by.sentBy?.id : null, takenPaise])).toEqual([['Ravi', undefined, PRICES.kebab], ['Ravi', user.id, PRICES.dosa]]);
+    expect(hands(record)).toEqual([['Ravi', undefined, undefined, undefined, PRICES.kebab], ['Ravi', user.id, undefined, undefined, PRICES.dosa]]);
+  });
+
+  describe('on an evening with one cut and two cashiers at one counter', () => {
+    /** Asha is in with her PIN when the internet drops. */
+    const atCounter = async () => {
+      const idOf = async (token: string): Promise<string> => (await as(token, access)).user.id;
+      const ids = { asha: await idOf(await join('Asha')), ravi: await idOf(ravi) };
+      await setOwnPin(cafe.id, ids.asha, '4826');
+      await setOwnPin(cafe.id, ids.ravi, '9072');
+      const at = await getOrderingRepository().findCounter(await getOrderingRepository().addCounter(cafe.id, now()));
+      if (!at) throw new Error('expected a counter');
+      const comeIn = async (who: keyof typeof ids) => expect(await enter(at, ids[who], who === 'asha' ? '4826' : '9072', now())).toEqual({ status: 'in' });
+      await start(0);
+      await comeIn('asha');
+      return {
+        ids,
+        comeIn,
+        report: (...sales: readonly OfflineSale[]) => comeBack(at, sales.flatMap((sale) => (sale.kind === 'payment' ? [{ key: sale.key, offPaise: 0 }] : sale.cancelled ? [{ key: hashSecret(sale.secret), offPaise: 0 }] : [])), now()),
+        send: async (sales: readonly OfflineSale[], madeById: string, sentById: string, beside: object = {}) => {
+          for (const sale of sales) await recordSale(cafe.restaurant, { sale, sentAt: now().toISOString(), madeById, cancelledById: madeById, counterId: at.counterId, ...beside }, false, now(), { sentById, counterId: at.counterId });
+        },
+      };
+    };
+    const shiftRecord = async () => {
+      pass(1);
+      await worked(count(0));
+      return (await loadShift(await access(), (await counted()).shiftId))?.record;
+    };
+
+    // Closed before it could report: it does so once it is opened again, still before anyone comes in.
+    it.each([['at once', 1], ['hours later, as the tablet was closed', 4 * 60]])('have every name confirmed when the counter reports %s and the next one sends it', async (_when, minutes) => {
+      const { ids, comeIn, report, send } = await atCounter();
+      const sales = [...dosaInCut(1), ...dosaInCut(3)];
+      const [cancelled] = dosaInCut(5).map((sale) => ({ ...sale, cancelled: true }) as OfflineSale);
+      pass(minutes);
+      await report(...sales, cancelled);
+      await comeIn('ravi');
+      await send([...sales, cancelled], ids.asha, ids.ravi);
+      const own = dosaInCut(7);
+      await report(...own);
+      await send(own, ids.ravi, ids.ravi);
+      const record = await shiftRecord();
+      expect(hands(record)).toEqual([['Asha', undefined, undefined, undefined, 2 * PRICES.dosa], ['Ravi', undefined, undefined, undefined, PRICES.dosa]]);
+      expect(record?.cancellations).toMatchObject([{ by: { kind: 'person', id: ids.asha, name: 'Asha' } }]);
+      expect(JSON.stringify(record)).not.toMatch(/sentBy|noted/);
+    });
+
+    it('keep apart what is Ravi’s, what was renamed to him and what he took after his name was tapped', async () => {
+      const { ids, comeIn, report, send } = await atCounter();
+      const [renamed, picked] = [dosaInCut(1), dosaInCut(3)];
+      await report(...renamed, ...picked);
+      await comeIn('ravi');
+      await send(renamed, ids.ravi, ids.ravi);
+      await send(picked, ids.ravi, ids.ravi, { pickedAfter: [ids.asha] });
+      const own = dosaInCut(5);
+      await report(...own);
+      await send(own, ids.ravi, ids.ravi);
+      expect(hands(await shiftRecord())).toEqual([['Ravi', ids.ravi, ids.asha, undefined, PRICES.dosa], ['Ravi', ids.ravi, ids.asha, true, PRICES.dosa], ['Ravi', undefined, undefined, undefined, PRICES.dosa]]);
+    });
   });
 
   it('have cash that is given back days after the sale', async () => {

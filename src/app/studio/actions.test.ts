@@ -274,8 +274,9 @@ describe('owners', () => {
     expect(await nameOf()).toBe('Zarina');
 
     signInAs(owner.token);
-    expect(await addPersonAction(IDLE, form({ identifier: '9000000000', role: 'staff', name: 'Z'.repeat(31) }))).toMatchObject({ message: 'Keep the name to 30 letters.' });
-    expect(await addPersonAction(IDLE, form({ identifier: '9000000000', role: 'staff', name: 'Asha' }))).toMatchObject({ status: 'ok' });
+    expect(await addPersonAction(IDLE, form({ identifier: '9000000000', role: 'cashier', name: 'Z'.repeat(31) }))).toMatchObject({ message: 'Keep the name to 30 letters.' });
+    expect(await addPersonAction(IDLE, form({ identifier: '9000000000', role: 'staff', name: 'Asha' }))).toMatchObject({ status: 'error', message: 'Choose what they can do.' });
+    expect(await addPersonAction(IDLE, form({ identifier: '9000000000', role: 'cashier', name: 'Asha' }))).toMatchObject({ status: 'ok' });
     expect((await getAccountsRepository().team(restaurant.id)).invites).toMatchObject([{ name: 'Asha' }]);
   });
 });
