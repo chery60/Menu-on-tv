@@ -15,6 +15,10 @@ export const listPrice = (dish: GuestDish, size: string, { deals }: Pick<Listed,
   return { ...applyDeals([{ itemId: dish.id, size, paise: menuPaise, quantity: 1 }], deals)[0][0], menuPaise };
 };
 
+/** The size a dish costs least in now, for a place with room for one price. Equal prices: the one the owner put first. */
+export const cheapestSize = (dish: GuestDish, menu: Pick<Listed, 'deals'>): string =>
+  dish.prices.map(({ size }) => ({ size, paise: listPrice(dish, size, menu).paise })).reduce((best, price) => (price.paise < best.paise ? price : best)).size;
+
 export interface Combo {
   readonly id: string;
   /** This dish's size in it; empty when the dish has one price. */
