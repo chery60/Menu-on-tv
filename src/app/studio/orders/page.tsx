@@ -79,15 +79,27 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   const withNumbers = screens.filter(({ readyNumbers }) => readyNumbers);
   const showsNumbers = withNumbers.length > 0;
   const isTvOn = withNumbers.some(({ links }) => links.some(({ lastSeenAt }) => tvStatus(lastSeenAt, now.getTime()).online));
-  const callActions = { callNumberAction, collectNumberAction, moveOrderAction };
   const isOwner = role === 'owner';
   const hasDisplay = setup.devices.some((device) => device.kind === 'kitchen');
+
+  const orders = await loadOrdersToday(restaurant, now);
+  const callNumber = showsNumbers ? (
+    <CallNumber
+      isMain={setup.mode === 'off' && !isOwner}
+      isTvOn={isTvOn}
+      showing={desk.showing}
+      // Also with ordering off: an order already in the kitchen can be ready and not paid.
+      owed={Object.fromEntries(orders.open.filter((order) => !order.paid).map(({ orderId, totalPaise }) => [orderId, totalPaise]))}
+      now={now.getTime()}
+      actions={{ callNumberAction, collectNumberAction, moveOrderAction }}
+    />
+  ) : null;
 
   if (setup.mode === 'off') {
     const everSetUp = setup.tables.length > 0 || setup.devices.length > 0;
     return (
       <>
-        <Title>{showsNumbers ? <CallNumber isMain={!isOwner} isTvOn={isTvOn} showing={desk.showing} owed={{}} now={now.getTime()} actions={callActions} /> : null}</Title>
+        <Title>{callNumber}</Title>
         {!isOwner ? (
           <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p>
         ) : everSetUp ? (
@@ -102,7 +114,6 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
     );
   }
 
-  const orders = await loadOrdersToday(restaurant, now);
   // Guests' orders come before anything left to set up.
   const guestsWait = orders.open.some((order) => !order.test);
   const checklist = isOwner ? (
@@ -121,7 +132,7 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
           <Link href="/studio/orders/new" className={primary}>
             New order
           </Link>
-          {showsNumbers ? <CallNumber isTvOn={isTvOn} showing={desk.showing} owed={Object.fromEntries(orders.open.filter((order) => !order.paid).map(({ orderId, totalPaise }) => [orderId, totalPaise]))} now={now.getTime()} actions={callActions} /> : null}
+          {callNumber}
         </div>
       </Title>
       <div className="space-y-6 sm:space-y-8">
