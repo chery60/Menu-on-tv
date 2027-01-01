@@ -42,7 +42,10 @@ const form = (fields: Record<string, string>) => {
   Object.entries(fields).forEach(([key, value]) => data.set(key, value));
   return data;
 };
-const runLater = async (): Promise<void> => void (await Promise.all(later.tasks.splice(0).map((task) => task())));
+/** In order, as they come from requests made one after the other. */
+const runLater = async (): Promise<void> => {
+  for (const task of later.tasks.splice(0)) await task();
+};
 const funnel = async () => {
   await runLater();
   return getFunnelRepository().read();
