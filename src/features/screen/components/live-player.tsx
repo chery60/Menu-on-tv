@@ -59,6 +59,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   /** True until a TV that starts, or was cut off, has caught up: what it hears first is old news. */
   const catchingUpRef = useRef(true);
   const deadlineRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isFetchingRef = useRef(false);
   const [oneFetch] = useState(oneAtATime);
   const base = `/api/s/${encodeURIComponent(token)}`;
   const plays = usePlayCount(token);
@@ -96,14 +97,18 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const fetchBundle = useCallback(
     (): Promise<void> =>
       oneFetch(async () => {
+        isFetchingRef.current = true;
         const answer = await ask(`${base}/bundle`, isBundle, { headers: { 'If-None-Match': `"${versionRef.current}"` } });
+        isFetchingRef.current = false;
         if (answer.from === 'removed') return setGone(true);
         if (answer.from !== 'us') return lostNetwork();
         setOffline(false);
         const next = answer.data;
         const isNews = noteSpecial(next?.restaurant.specialSetAt);
         catchingUpRef.current = false;
-        if (!next || !isNewerBundle(next, { version: versionRef.current, servedAt: servedAtRef.current })) return;
+        // Nothing new: whatever still waits to come up was taken back.
+        if (!next) return dropPending();
+        if (!isNewerBundle(next, { version: versionRef.current, servedAt: servedAtRef.current })) return;
         if (isNews && SIDE_ZONE_LAYOUTS.includes(next.layout)) {
           setShowing(specialShowing(next.restaurant, Date.now() + clockOffsetRef.current, next.timing));
           return apply(next);
@@ -113,7 +118,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
         pendingRef.current = next;
         deadlineRef.current ??= setTimeout(() => pendingRef.current && apply(pendingRef.current), SWAP_DEADLINE_MS);
       }),
-    [apply, base, lostNetwork, noteSpecial, oneFetch],
+    [apply, base, dropPending, lostNetwork, noteSpecial, oneFetch],
   );
 
   // At start, offline too: after a reload the service worker may hold a newer bundle than the one in this page.
@@ -128,7 +133,8 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     return openLiveStream({
       url: `${base}/events`,
       onVersion: (version) => {
-        if (version !== versionRef.current) return void fetchBundle();
+        // A fetch under way may bring what was just taken back, so ask again after it.
+        if (version !== versionRef.current || isFetchingRef.current) return void fetchBundle();
         catchingUpRef.current = false;
         // Taken back before it came up: what is on screen is the latest again.
         dropPending();
