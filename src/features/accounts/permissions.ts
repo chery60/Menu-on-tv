@@ -75,6 +75,8 @@ export const PERMISSIONS = {
 
   'tvs.see': withRep(MANAGERS_AND_STAFF),
   'tvs.change': withRep(OWNER),
+  /** A TV's own link, to open on it. Not for a rep: it would still open the restaurant after the handover. They connect TVs by code. */
+  'tvs.link': OWNER,
   /** What the TVs played, and its file (MT-31). */
   'tvs.plays': OWNER,
   'restaurant.see': KITCHEN_TOO,

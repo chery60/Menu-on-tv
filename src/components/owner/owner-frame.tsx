@@ -6,6 +6,7 @@ import { currentAccess } from '@/features/accounts/session';
 import { loadCounter } from '@/features/counter/studio';
 import { OwnerBar } from '@/features/orders/components/offline/owner-bar';
 import { CounterKeeper } from '@/features/orders/offline';
+import { DemoHere } from './demo-here';
 import { CornerHere, TabsHere } from './frame-here';
 import type { OwnerSection } from './owner-tabs';
 
@@ -16,6 +17,12 @@ const Logo = ({ href, label }: { readonly href: string; readonly label: string }
     <BrandLogo />
   </Link>
 );
+
+/** For a rep in a demo, and nobody else (MT-35). */
+async function RepsDemo() {
+  const access = await currentAccess();
+  return access?.role === 'rep' && access.restaurant ? <DemoHere demoId={access.restaurant.id} /> : null;
+}
 
 interface TabsProps {
   readonly current: OwnerSection;
@@ -60,6 +67,9 @@ export function OwnerFrame({ current, children }: OwnerFrameProps) {
             <Tabs current={current} />
             {/* Keeps this device ready to sell without internet, and sends what it sold (MT-115). */}
             <CounterKeeper />
+            <Suspense fallback={null}>
+              <RepsDemo />
+            </Suspense>
           </OwnerBar>
         ) : (
           <div className="mx-auto flex h-14 max-w-[1100px] items-stretch border-x border-hairline sm:h-16">
