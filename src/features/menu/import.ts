@@ -23,6 +23,8 @@ export interface ImportedItem {
   readonly nameHi: string;
   readonly prices: readonly ImportedPrice[];
   readonly diet: MenuItemData['diet'];
+  /** It is veg only because nothing said otherwise: no mark, no word we know, no heading. The owner is told. */
+  readonly dietGuessed?: boolean;
   /** Why the owner should look at this dish before saving it; null when it read cleanly. */
   readonly flag: string | null;
   /** The fields a photo reader was unsure of; the paste reader leaves this out. */
@@ -63,6 +65,7 @@ const UNIT = new RegExp(`^\\d+(?:\\.\\d+)?(?:${UNITS})$`, 'i');
 const NONVEG = /\b(?:chicken|chikan|murgh?|mutton|lamb|goat|gosht|keema|kheema|fish|machli|machhi|prawns?|shrimps?|crabs?|lobster|eggs?|anda|omelett?e|beef|pork|bacon|ham|salami|pepperoni|sausages?|tuna|salmon|sea\s?food|meat|non[\s-]?veg)\b/i;
 /** The same in Hindi, as whole words, so "एगलेस" (eggless) stays veg. */
 const NONVEG_HINDI = /(?<![\p{L}\p{M}])(?:चिकन|मुर्ग[ाी]?|मटन|गोश्त|कीमा|मछली|फिश|झींग[ाे]|प्रॉन|अंड[ाे]|अण्ड[ाे]|एग|[आऑ]मलेट|नॉन[\s-]?वेज)(?![\p{L}\p{M}])/u;
+const VEG = /\bveg(?:gies?|etables?|etarian)?\b|(?<![\p{L}\p{M}])(?:वेज|शाकाहारी)(?![\p{L}\p{M}])/iu;
 const DEVANAGARI = /[ऀ-ॿ]+(?:\s+[ऀ-ॿ]+)*/g;
 /** Phone numbers and links: footers like "Call 98765 43210 to order", never dishes. */
 const SKIP = /https?:\/\/|www\.|(?:\+?91[\s-]?)?\b[6-9]\d{4}[\s-]?\d{5}\b/i;
@@ -87,7 +90,7 @@ const NAME_HEAD = /^(?:item|items|item name|name|dish|dishes|dish name|product|p
 const PRICE_HEAD = /\b(?:price|rate|mrp|amount|cost|rs)\b/;
 const CATEGORY_HEAD = /\b(?:category|group|section|course)\b/;
 const SIZE_HEAD = /\b(?:size|variant|variation|portion)\b/;
-const DIET_HEAD = /\bveg\b|\bdiet|food type/;
+const DIET_HEAD = /\bveg\b|\bdiet|food type|^type$/;
 
 type SizeToken = { readonly kind: 'size'; readonly raw: string; readonly label: string; readonly unit: boolean };
 type Token = { readonly kind: 'price'; readonly raw: string; readonly paise: number | null; readonly marked: boolean } | SizeToken | { readonly kind: 'word'; readonly raw: string };
@@ -132,11 +135,26 @@ function dietMark(text: string): Diet | null {
 }
 
 function dietCell(text: string): Diet | null {
-  if (/non|nv|egg|meat/i.test(text)) return 'nonveg';
+  if (/non|nv|egg(?!less)|meat/i.test(text)) return 'nonveg';
   return /veg|^v$/i.test(text.trim()) ? 'veg' : null;
 }
 
-const guessDiet = (name: string): Diet => (NONVEG.test(name) || NONVEG_HINDI.test(name) ? 'nonveg' : 'veg');
+function dietWord(text: string): Diet | null {
+  if (NONVEG.test(text) || NONVEG_HINDI.test(text)) return 'nonveg';
+  return VEG.test(text) ? 'veg' : null;
+}
+
+/** "Non-veg starters" and "Mutton and chicken" speak for their dishes; "Veg / non-veg" and "Egg and paneer" don't. */
+function headingDiet(heading: string): Diet | null {
+  const [first, ...others] = heading.split(/[&/,+]|\band\b|\sऔर\s/i).map(dietWord);
+  return others.every((word) => word === first) ? first : null;
+}
+
+/** No list knows every dish, so one that nothing speaks for is veg, and says that it is a guess. */
+function readDiet(marked: Diet | null, name: string, heading: string): Pick<ImportedItem, 'diet' | 'dietGuessed'> {
+  const said = marked ?? dietWord(name) ?? headingDiet(heading);
+  return said ? { diet: said } : { diet: 'veg', dietGuessed: true };
+}
 
 /** Puts every way of writing rupees ("Rs. 80", "80/-", "₹ 1,200") as "₹80" and drops the decoration around a line. */
 function normalize(text: string): string {
@@ -242,13 +260,13 @@ function readLines(rows: readonly Cells[]): ImportedItem[] {
     }
     const looksLikeHeading = startsBlock || HEADING_MARK.test(raw) || isShouting(withoutNote(raw));
     if (!first.priced && !first.numbers && first.name.length <= MENU_LIMITS.categoryName && (looksLikeHeading || isSectionName(withoutNote(first.name)))) {
-      unsure = looksLikeHeading ? null : { line: index + 1, category, name: first.name, nameHi: first.nameHi, prices: [], diet: dietMark(raw) ?? guessDiet(`${first.name} ${first.nameHi}`), flag: null };
+      unsure = looksLikeHeading ? null : { line: index + 1, category, name: first.name, nameHi: first.nameHi, prices: [], ...readDiet(dietMark(raw), `${first.name} ${first.nameHi}`, category), flag: null };
       category = first.name;
       return;
     }
     unsure = null;
     const diet = dietMark(raw);
-    items.push(...reads.map((read) => ({ line: index + 1, category, name: read.name, nameHi: read.nameHi, prices: read.prices, diet: diet ?? guessDiet(`${read.name} ${read.nameHi}`), flag: read.flag })));
+    items.push(...reads.map((read) => ({ line: index + 1, category, name: read.name, nameHi: read.nameHi, prices: read.prices, ...readDiet(diet, `${read.name} ${read.nameHi}`, category), flag: read.flag })));
   });
   // Nothing came under it, so it was an unpriced dish: keep it, flagged for a price, rather than drop it unseen.
   return unsure ? [...items, unsure] : items;
@@ -294,17 +312,18 @@ function readTable(rows: readonly Cells[], { at, columns }: { readonly at: numbe
     }
     // A row with a price but no name is another size of the dish above it.
     const name = named.name || (items.at(-1)?.name ?? '');
+    const heading = tidy(cell(columns.category)) || category;
     const unreadable = priceCells.find((price) => parseRupees(price.text) === null);
     items.push({
       line: at + offset + 2,
-      category: tidy(cell(columns.category)) || category,
+      category: heading,
       name,
       nameHi: named.nameHi,
       prices: priceCells.flatMap((price) => {
         const paise = parseRupees(price.text);
         return paise === null ? [] : [{ label: price.label, paise }];
       }),
-      diet: dietCell(cell(columns.diet)) ?? guessDiet(`${name} ${named.nameHi}`),
+      ...readDiet(dietCell(cell(columns.diet)), `${name} ${named.nameHi}`, heading),
       flag: unreadable ? `Check the price “${unreadable.text}”.` : null,
     });
   });
