@@ -310,12 +310,12 @@ export async function cancelSale(id: string): Promise<boolean> {
  * device could have written what is kept there. Gone after a reload or once they go out, and another tab doesn't know it:
  * the sale is refused again then, and asks again.
  */
-const allowed = new Map<string, { readonly visit: string; readonly personId: string | undefined }>();
+const allowed = new Map<string, { readonly visit: string; readonly content: string; readonly personId: string | undefined }>();
 
-/** Null when nobody who is here now allowed it. */
-export function allowedHere(id: string): { readonly personId: string | undefined } | null {
+/** Null when nobody who is here now allowed it, as it is. */
+export function allowedHere({ id, sale }: Pick<KeptSale, 'id' | 'sale'>): { readonly personId: string | undefined } | null {
   const yes = allowed.get(id);
-  return yes?.visit === visitHere() ? yes : null;
+  return yes?.visit === visitHere() && yes.content === contentOf(sale) ? yes : null;
 }
 
 /** Sends one that needs a look again. When it was for a discount, or came from a counter that was stopped, someone who may allow it does so with this, for this once. */
@@ -323,7 +323,7 @@ export async function trySaleAgain(id: string): Promise<void> {
   const again = (kept: KeptSale): KeptSale | null => {
     if (kept.state.kind !== 'look') return null;
     const isAllowed = (kept.state.refusal?.kind === 'discount' || kept.state.isStopped === true) && canSortOut();
-    if (isAllowed) allowed.set(id, { visit: visitHere(), personId: readSnapshot()?.personId });
+    if (isAllowed) allowed.set(id, { visit: visitHere(), content: contentOf(kept.sale), personId: readSnapshot()?.personId });
     else allowed.delete(id);
     return { ...kept, state: { kind: 'waiting' } };
   };

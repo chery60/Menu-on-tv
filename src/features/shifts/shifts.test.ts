@@ -269,6 +269,16 @@ describe.each(STORES)('shifts, on %s', (store) => {
     expect((await everyShift(null)).shifts.map(({ counted: row }) => row?.latePaise)).toEqual([0, 2 * PRICES.dosa]);
   });
 
+  it('have no cash from before a restaurant’s first shift, whenever it reaches us', async () => {
+    const before = now().getTime();
+    pass(30);
+    await start(500);
+    await sellCut(before);
+    pass(1);
+    await worked(count(500));
+    expect((await counted()).result).toMatchObject({ takenPaise: 0, expectedPaise: 50_000, latePaise: 0 });
+  });
+
   it('take a sale dated in the future as sold now, and say at the next start that there was one after the last count', async () => {
     await start(0);
     await sellCut(now().getTime() + 90 * MINUTE);

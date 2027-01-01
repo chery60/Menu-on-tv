@@ -156,7 +156,12 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     // The money is never lost: someone who may can say yes, and the bill says who did.
     await comeIn('manager');
     expect(await send(payment, { ...beside, allowedById: people.manager.id })).toEqual([200, undefined]);
-    expect(await storedBills(cafe.id)).toMatchObject([{ allowedBy: { id: people.manager.id }, discount: { by: { id: people[maker].id } } }]);
+    const withYes = [{ allowedBy: { id: people.manager.id }, discount: { by: { id: people[maker].id } } }];
+    expect(await storedBills(cafe.id)).toMatchObject(withYes);
+    // The answer was lost, and the yes with it. It is in already.
+    await comeIn('cashier');
+    expect(await send(payment, beside)).toEqual([200, undefined]);
+    expect(await storedBills(cafe.id)).toMatchObject(withYes);
   });
 
   it('needs a look at a discount we hear of only when it is sent, or only after the next one came in', async () => {

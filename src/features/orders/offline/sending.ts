@@ -86,8 +86,9 @@ function waitFrom(retryAfter: string | null): number {
   return Math.min(Math.max(ms || FIRST_WAIT_MS, 1_000), LONGEST_WAIT_MS);
 }
 
-async function post({ id, restaurantId, sale, takenBy, madeById, cancelledById, pickedAfter, isCancelPicked, counterId }: KeptSale): Promise<Answer> {
-  const yes = allowedHere(id);
+async function post(kept: KeptSale): Promise<Answer> {
+  const { restaurantId, sale, takenBy, madeById, cancelledById, pickedAfter, isCancelPicked, counterId } = kept;
+  const yes = allowedHere(kept);
   const send: OfflineSend = { version: 1, restaurantId, sentAt: counterNow().toISOString(), discountByStaff: takenBy === 'staff' && !yes, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, allowedById: yes?.personId, sale };
   let response: Response;
   let body: unknown;

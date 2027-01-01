@@ -541,6 +541,17 @@ describe('a discount', () => {
     expect(tab.readSales().needsLook).toHaveLength(1);
   });
 
+  it('counts a yes only for the sale as it was on screen', async () => {
+    await refusedOnce();
+    keepSnapshot({ isOwner: false, canSortOut: true, personId: 'ravi' });
+    await tab.trySaleAgain('k');
+    const key = 'menuontv.sale.k';
+    const kept = JSON.parse(localStorage.getItem(key) ?? '') as { sale: object };
+    localStorage.setItem(key, JSON.stringify({ ...kept, sale: { ...kept.sale, discount: { kind: 'percent', value: 100, reason: 'Friend' }, payments: [] } }));
+    await tab.catchUp();
+    expect(yes()).toEqual([[undefined, true]]);
+  });
+
   it('keeps a yes on this page only, so a reload asks again', async () => {
     await refusedOnce();
     keepSnapshot({ isOwner: false, canSortOut: true, personId: 'ravi' });
