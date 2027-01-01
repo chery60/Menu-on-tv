@@ -193,6 +193,8 @@ export function setPhoto(menu: Menu, itemId: string, photo: string | null, now: 
   return { menu: mapItem(menu, itemId, (item) => ({ ...item, photo }), now), replaced };
 }
 
+export const hasDish = ({ categories }: Menu): boolean => categories.some(({ items }) => items.length > 0);
+
 /** Every photo a menu uses. */
 export function menuPhotos(menu: Menu): readonly string[] {
   return menu.categories.flatMap((category) => category.items.flatMap((item) => (item.photo ? [item.photo] : [])));

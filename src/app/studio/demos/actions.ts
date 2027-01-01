@@ -7,7 +7,8 @@ import { parseIdentifier } from '@/features/accounts/identifier';
 import { getRepsRepository, type HandOverResult } from '@/features/accounts/reps';
 import { DEFAULT_LOOK, restaurantInputSchema } from '@/features/accounts/schema';
 import { deleteDraft } from '@/features/demos/delete';
-import { applyImport, emptyMenu } from '@/features/menu/edit';
+import { recordStep } from '@/features/funnel/record';
+import { applyImport, emptyMenu, hasDish } from '@/features/menu/edit';
 import { getMenusRepository } from '@/features/menu/repository';
 import { sampleMenu } from '@/features/menu/sample';
 import { menuImportSchema } from '@/features/menu/schema';
@@ -72,7 +73,12 @@ export async function handOverAction(_previous: ActionState, form: FormData): Pr
       'has-restaurant': failed('That one is already used for MenuOnTV, so it can’t take this restaurant. Use another number or email.'),
       'not-yours': failed(NOT_YOURS),
     };
-    return messages[await getRepsRepository().handOver(rep.id, id.data, owner, new Date())];
+    const now = new Date();
+    const menu = await getMenusRepository().get(id.data, now);
+    const result = await getRepsRepository().handOver(rep.id, id.data, owner, now);
+    // A demo counts from here on, and its first menu came with it instead of from an edit (MT-36).
+    if (result === 'handed-over' && hasDish(menu)) recordStep(id.data, 'menu', now);
+    return messages[result];
   });
 }
 
