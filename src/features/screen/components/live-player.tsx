@@ -47,7 +47,8 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const [pickup, onPickup] = usePickup();
   const [contentSince, setContentSince] = useState<number>();
   const versionRef = useRef(initialBundle.version);
-  const servedAtRef = useRef(initialBundle.servedAt);
+  /** The last content our server sent, on screen or not. "Nothing new" means this, whatever came up in the meantime. */
+  const latestRef = useRef(initialBundle);
   const pendingRef = useRef<ScreenBundle | null>(null);
   const slideRef = useRef<string | null>(null);
   const clockOffsetRef = useRef(0);
@@ -70,7 +71,6 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     (next: ScreenBundle): void => {
       dropPending();
       versionRef.current = next.version;
-      servedAtRef.current = next.servedAt;
       setContentSince(Date.now() + clockOffsetRef.current);
       setBundle(next);
     },
@@ -93,17 +93,19 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     (): Promise<void> =>
       oneFetch(async () => {
         isFetchingRef.current = true;
-        const answer = await ask(`${base}/bundle`, isBundle, { headers: { 'If-None-Match': `"${versionRef.current}"` } });
+        const answer = await ask(`${base}/bundle`, isBundle, { headers: { 'If-None-Match': `"${latestRef.current.version}"` } });
         isFetchingRef.current = false;
         if (answer.from === 'removed') return setGone(true);
         if (answer.from !== 'us') return lostNetwork();
         setOffline(false);
-        const next = answer.data;
-        const isNews = noteSpecial(next?.restaurant.specialSetAt);
+        const latest = latestRef.current;
+        const next = answer.data ?? latest;
+        const isNews = noteSpecial(next.restaurant.specialSetAt);
         catchingUpRef.current = false;
-        // Nothing new: whatever still waits to come up was taken back.
-        if (!next) return dropPending();
-        if (!isNewerBundle(next, { version: versionRef.current, servedAt: servedAtRef.current })) return;
+        if (next.version !== latest.version && !isNewerBundle(next, latest)) return;
+        latestRef.current = next;
+        // Whatever still waits to come up was taken back.
+        if (next.version === versionRef.current) return dropPending();
         if (isNews && SIDE_ZONE_LAYOUTS.includes(next.layout)) {
           setShowing(specialShowing(next.restaurant, Date.now() + clockOffsetRef.current, next.timing));
           return apply(next);
@@ -112,6 +114,19 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
         deadlineRef.current ??= setTimeout(() => pendingRef.current && apply(pendingRef.current), SWAP_DEADLINE_MS);
       }),
     [apply, base, dropPending, lostNetwork, noteSpecial, oneFetch],
+  );
+
+  /** The server's word on which version is the latest. */
+  const hearVersion = useCallback(
+    (version: string): void => {
+      const isOnScreen = version === versionRef.current;
+      // Taken back before it came up.
+      if (isOnScreen && !isFetchingRef.current) dropPending();
+      // A fetch under way may bring what was just taken back, so ask again after it. What was taken back is fetched over too, or it stays the offline copy.
+      if (!isOnScreen || isFetchingRef.current || version !== latestRef.current.version) return void fetchBundle();
+      catchingUpRef.current = false;
+    },
+    [dropPending, fetchBundle],
   );
 
   // At start, offline too: after a reload the service worker may hold a newer bundle than the one in this page.
@@ -125,17 +140,11 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     if (typeof EventSource === 'undefined') return;
     return openLiveStream({
       url: `${base}/events`,
-      onVersion: (version) => {
-        // A fetch under way may bring what was just taken back, so ask again after it.
-        if (version !== versionRef.current || isFetchingRef.current) return void fetchBundle();
-        catchingUpRef.current = false;
-        // Taken back before it came up: what is on screen is the latest again.
-        dropPending();
-      },
+      onVersion: hearVersion,
       onPickup,
       onGone: () => setGone(true),
     });
-  }, [base, dropPending, fetchBundle, onPickup]);
+  }, [base, hearVersion, onPickup]);
 
   // Heartbeat: the safety net for dropped streams, plus screen health and clock correction.
   useEffect(() => {
@@ -162,8 +171,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
       setUnknown(false);
       clockOffsetRef.current = nextClockOffset(clockOffsetRef.current, { sentAt, serverNow, receivedAt: Date.now() });
       setClockOffsetMs(clockOffsetRef.current);
-      if (version !== versionRef.current) void fetchBundle();
-      else catchingUpRef.current = false;
+      hearVersion(version);
     });
     const first = setTimeout(() => void beat(), FIRST_BEAT_MS);
     const every = setInterval(() => void beat(), BEAT_MS);
@@ -177,7 +185,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
       window.removeEventListener('offline', lostNetwork);
       window.removeEventListener('online', markOnline);
     };
-  }, [base, fetchBundle, lostNetwork]);
+  }, [base, hearVersion, lostNetwork]);
 
   // Offline playback: the service worker keeps this page, its assets and the last bundle.
   useEffect(() => keepForOffline([`${base}/bundle`]), [base]);
@@ -193,7 +201,8 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const onBoundary = useCallback(
     (slide: string): void => {
       slideRef.current = slide;
-      if (pendingRef.current) apply(pendingRef.current);
+      // While the TV is asking again, what waits may have been taken back. The answer, or the deadline, decides.
+      if (pendingRef.current && !isFetchingRef.current) apply(pendingRef.current);
     },
     [apply],
   );
