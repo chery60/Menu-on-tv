@@ -7,8 +7,9 @@ import { DishPicker } from './components/counter/dish-picker';
 import { priceCart } from './components/guest/cart';
 import { dish, menu } from './components/guest/fixtures';
 import { Combos, Prices } from './components/guest/parts';
+import { KioskStart } from './components/kiosk/kiosk-start';
 import type { Deal } from './deals';
-import { combosWith, listPrice } from './list-prices';
+import { cheapestSize, combosWith, listPrice } from './list-prices';
 import { dealsOnAir } from './pricing';
 import { dish as stored, menuOf } from './test-fixtures';
 
@@ -99,6 +100,24 @@ describe('any menu and any basket', () => {
         expect(combo.paise, context).toBeLessThan(together.reduce((sum, { itemId, size }) => sum + at(itemId, size), 0));
       }
     }
+  });
+});
+
+describe('one price for a dish with sizes, on the kiosk’s first slip', () => {
+  const slip = (...deals: readonly Deal[]): string => text(createElement(KioskStart, { menu: serving(...deals), onStart: () => undefined }));
+  const onFull: Deal = { ...halves, dishes: [one('dosa', 'Full')], dealPaise: 6_000 };
+
+  it('is the lowest a guest can pay now, with its size named', () => {
+    expect(slip()).toContain('DosaHalf₹80');
+    expect(slip(halves)).toContain('DosaHalf₹60 instead of ₹80 until 12:30 pm');
+    expect(slip(onFull)).toContain('DosaFull₹60 instead of ₹140 until 12:30 pm');
+    expect(slip()).toContain('Masala chai₹35');
+  });
+
+  it('is the lowest wherever the owner put it, and the first of two equal ones', () => {
+    const sized = (...prices: readonly (readonly [string, number])[]) => dish({ id: 'x', name: 'X', prices: prices.map(([size, paise]) => ({ size, paise })) });
+    expect(cheapestSize(sized(['Full', 14_000], ['Half', 8_000]), serving())).toBe('Half');
+    expect(cheapestSize(sized(['Hot', 8_000], ['Iced', 8_000]), serving())).toBe('Hot');
   });
 });
 
