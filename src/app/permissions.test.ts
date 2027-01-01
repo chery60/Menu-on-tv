@@ -44,7 +44,7 @@ vi.mock('next/headers', () => ({
   headers: async () => new Headers({ host: 'localhost:3000' }),
   cookies: async () => ({
     get: (name: string) => {
-      const value = { mt_session: session.token, mt_counter: session.counter }[name];
+      const value = name === 'mt_session' ? session.token : name === 'mt_counter' ? session.counter : null;
       return value ? { name, value } : undefined;
     },
     set: () => undefined,
