@@ -45,6 +45,12 @@ describe('the veg or non-veg mark a dish is read with', () => {
     for (const name of ['N.Veg roll', 'N-veg roll', 'Nveg roll', 'N. Veg roll']) expect(wordDiet(name), name).toBe('nonveg');
   });
 
+  it('knows "dum" as a way of cooking, which says nothing of what is in the pot', () => {
+    for (const name of ['Veg dum biryani', 'Vegetable dum biryani', 'वेज दम बिरयानी', 'Paneer dum biryani']) expect(readDiet(null, name, null), name).toEqual({ diet: 'veg' });
+    expect(readDiet(null, 'Chicken dum biryani', null)).toEqual({ diet: 'nonveg' });
+    for (const name of ['Dum biryani', 'दम बिरयानी', 'Dum biryani with raita', 'Veg dum chorizo']) expect(readDiet(null, name, null), name).toEqual({ diet: 'veg', dietGuessed: true });
+  });
+
   it('lets a description make a dish less certain, never veg', () => {
     expect(withDetails({ diet: 'veg' }, null, ['Slow cooked with mutton'])).toEqual({ diet: 'nonveg', dietGuessed: true });
     expect(withDetails({ diet: 'veg' }, 'veg', ['Rice, lentil, chicken'])).toEqual({ diet: 'veg', dietGuessed: true });
