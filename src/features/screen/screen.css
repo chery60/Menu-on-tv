@@ -363,7 +363,8 @@
   --name: 2.24em;
 }
 
-.scr[lang='hi'] .scr-row.has-two-lines {
+/* Not for an English name on the Hindi pass: only those go narrow. */
+.scr[lang='hi'] .scr-row.has-two-lines:not(:has(.scr-row-label.is-long)) {
   --name: 2.6em;
 }
 

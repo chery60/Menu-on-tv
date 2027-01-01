@@ -1,5 +1,5 @@
 import { factsLines } from './fssai';
-import { COLUMN_WIDTH, fitsColumns, formatRupees, type MenuFrame } from './loop';
+import { COLUMN_WIDTH, fitsColumns, formatRupees, HEADING_ROWS, type MenuFrame } from './loop';
 import { DEVANAGARI, textWidth } from './text-width';
 import type { Badge, MenuCategory, MenuItem, RowFit, WideRow } from './types';
 
@@ -37,9 +37,19 @@ const EVEN_BREAK = 1.12;
 /** What an extra line adds, in standard rows of 5.2cqmin. Devanagari lines are taller (.scr-hi). */
 const LINE_ROWS = 0.75;
 const HINDI_LINE_ROWS = 0.9;
-/** What a column really has beyond the rows loop.ts counts, as measured: on any layout, and on Split with nine allergen marks in the key. */
-const SPARE_ROWS = 1;
-const SPARE_ROWS_WITH_FACTS = 0.7;
+/** What a column really has beyond the rows loop.ts counts, as measured on the fullest layout: plain, and with all nine allergen marks in the key. */
+const SPARE_ROWS = { landscape: { plain: 1, facts: 0.55 }, portrait: { plain: 0.8, facts: 0.35 } } as const;
+
+/** What a heading with its Hindi under it takes beyond its count, and what each dish in two languages gives back of that, as measured. */
+const HINDI_HEADING_ROWS = 0.45;
+const HINDI_DISH_ROWS = 0.09;
+
+/** A category as tall as it is drawn. Many short ones in a column would otherwise spend the spare room twice. */
+function asDrawn(category: MenuCategory, bilingual: boolean): MenuCategory {
+  const headingRows = category.headingRows ?? HEADING_ROWS;
+  if (!bilingual || !category.nameHi || headingRows <= HEADING_ROWS) return category;
+  return { ...category, headingRows: headingRows + Math.max(0, HINDI_HEADING_ROWS - HINDI_DISH_ROWS * category.items.length) };
+}
 
 export const isHindi = (name: string): boolean => DEVANAGARI.test(name);
 
@@ -91,7 +101,9 @@ export function fitWideRows(categories: readonly MenuCategory[], { width }: Menu
   const wideRow = (item: MenuItem): WideRow => {
     const sizesBeside = item.sizes !== undefined && sizesWidth(item.sizes) <= MAX_SIZES_WIDTH;
     if (!bilingual || !item.nameHi) return { hindi: 'none', sizesBeside };
-    return { hindi: fitsBeside({ ...item, wide: { hindi: 'beside', sizesBeside } }, item.nameHi, width) ? 'beside' : 'below', sizesBeside };
+    if (fitsBeside({ ...item, wide: { hindi: 'beside', sizesBeside } }, item.nameHi, width)) return { hindi: 'beside', sizesBeside };
+    // Two sizes stand no taller than two names, so stacked they leave the names more width.
+    return { hindi: 'below', sizesBeside: sizesBeside && item.sizes?.length !== 2 };
   };
   return categories.map((category) => ({ ...category, items: category.items.map((item) => ({ ...item, wide: wideRow(item) })) }));
 }
@@ -140,11 +152,12 @@ function fitForSale(page: readonly MenuCategory[], frame: MenuFrame, rowWeight: 
     page.map((category, c) => ({ ...category, items: category.items.map((item, i) => ({ ...item, fit: rowFit(item, measured[c][i], (line) => granted.has(wishKey({ line, category: c, item: i }))) })) }));
   const wishes = WISH_ORDER.flatMap((line) => measured.flatMap((items, category) => items.flatMap((m, item) => (m.wishes.includes(line) ? [{ line, category, item }] : []))));
   const hasFacts = page.some((category) => category.items.some((item) => factsLines(item) > 0));
-  const roomy = { ...frame, rows: frame.rows + (hasFacts ? SPARE_ROWS_WITH_FACTS : SPARE_ROWS) };
+  const spare = SPARE_ROWS[frame.width === undefined ? 'landscape' : 'portrait'];
+  const roomy = { ...frame, rows: frame.rows + (hasFacts ? spare.facts : spare.plain) };
   return fitted(
     wishes.reduce<ReadonlySet<string>>((granted, wish) => {
       const more = new Set([...granted, wishKey(wish)]);
-      return fitsColumns(fitted(more), roomy, rowWeight) ? more : granted;
+      return fitsColumns(fitted(more).map((category) => asDrawn(category, bilingual)), roomy, rowWeight) ? more : granted;
     }, new Set()),
   );
 }

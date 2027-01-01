@@ -44,7 +44,7 @@ describe('how a dish’s name fits its row', () => {
   });
 
   it('never fills a column past what the TV really has, with sizes, Hindi, badges and allergens together', () => {
-    // A column has 0.7 of a row beyond its count on the fullest page. Past that the last dishes go to a column off the screen.
+    // A column has 0.58 of a row beyond its count on the fullest page. Past that the last dishes go to a column off the screen.
     const names = [['Masala dosa', 'मसाला डोसा'], ['Paneer butter masala with naan', 'पनीर बटर मसाला और नान'], ['Idli', 'इडली'], ['Chicken biryani family pack', 'चिकन बिरयानी']] as const;
     const sizes = [{ label: 'Half', price: 180 }, { label: 'Full', price: 320 }, { label: 'Family', price: 640 }];
     for (let from = 0; from < 7; from += 1) {
@@ -52,7 +52,7 @@ describe('how a dish’s name fits its row', () => {
       const frame = menuFrame('split', true);
       for (const page of paginateMenu(menu(items), frame, BILINGUAL_ROW_WEIGHT)) {
         const plan = planColumns(fitNames(page, frame, BILINGUAL_ROW_WEIGHT, true), frame, BILINGUAL_ROW_WEIGHT);
-        expect(plan.rows, `from ${from}`).toBeLessThanOrEqual(frame.rows + 0.71);
+        expect(plan.rows, `from ${from}`).toBeLessThanOrEqual(frame.rows + 0.56);
         expect(plan.starts.length).toBeLessThan(frame.columns);
       }
     }
@@ -73,7 +73,7 @@ describe('how a dish’s name fits its row', () => {
           expect(pages.flat().flatMap((category) => category.items.map(({ id }) => id)), where).toEqual(all.map(({ id }) => id));
           for (const page of pages) {
             const plan = planColumns(fitNames(page, frame, weight, language === 'en-hi'), frame, weight);
-            expect(plan.rows, where).toBeLessThanOrEqual(frame.rows + 0.71);
+            expect(plan.rows, where).toBeLessThanOrEqual(frame.rows + 0.56);
             expect(plan.starts.length, where).toBeLessThan(frame.columns);
           }
         }
@@ -111,6 +111,18 @@ describe('how a dish’s name fits its row', () => {
   });
 });
 
+it('counts a Hindi line under each heading as tall as it is drawn, so many short categories don’t push the last off the screen', () => {
+  // As measured: 2.55 rows with the gap under the category, 0.5 of which the last in a column doesn't need, and 15.1 rows of column.
+  const long = (n: number) => dish('Paneer tikka kathi roll with mint chutney and extra cheese', { id: `d${n}`, nameHi: 'पुदीने की चटनी और ज़्यादा चीज़ के साथ पनीर टिक्का काठी रोल', badges: ['bestseller'] });
+  const categories = Array.from({ length: 24 }, (_, n) => ({ id: `c${n}`, name: `Rolls ${n}`, nameHi: 'रोल', items: [long(n)] }));
+  for (const page of paginateMenu(categories, split, BILINGUAL_ROW_WEIGHT)) {
+    const fitted = fitNames(page, split, BILINGUAL_ROW_WEIGHT, true);
+    const { starts } = planColumns(fitted, split, BILINGUAL_ROW_WEIGHT);
+    const columns = [fitted.slice(0, starts[0]), fitted.slice(starts[0])];
+    for (const column of columns) expect(column.reduce((rows, category) => rows + 2.55 + itemRows(category.items[0], BILINGUAL_ROW_WEIGHT) - 0.09, -0.5)).toBeLessThanOrEqual(15.1);
+  }
+});
+
 describe('a dish in Portrait’s wide column', () => {
   const portrait = menuFrame('portrait', true, true);
   const wide = (item: MenuItem, frame = portrait, bilingual = true): MenuItem => fitWideRows(menu([item]), frame, bilingual)[0].items[0];
@@ -132,6 +144,21 @@ describe('a dish in Portrait’s wide column', () => {
   it('counts one line for a dish with no Hindi name, and stacks sizes too wide for half the row', () => {
     expect(itemRows(wide(dish('Filter coffee')), BILINGUAL_ROW_WEIGHT)).toBe(1);
     expect(wide(dish('Thali', { sizes: [...halfFull, { label: 'Family', price: 12500 }, { label: 'Party', price: 18500 }] })).wide?.sizesBeside).toBe(false);
+  });
+
+  it('stacks half and full beside two names, which are as tall, so the names have more width', () => {
+    const item = wide(dish('Paneer tikka kathi roll with mint chutney', { nameHi: 'पुदीने की चटनी के साथ पनीर टिक्का काठी रोल', sizes: halfFull }));
+    expect(item.wide).toEqual({ hindi: 'below', sizesBeside: false });
+    expect(itemRows(item, BILINGUAL_ROW_WEIGHT)).toBe(BILINGUAL_ROW_WEIGHT);
+  });
+
+  it('gets second lines only from the room a Portrait page really has', () => {
+    const long = Array.from({ length: 12 }, (_, n) => dish('Paneer tikka kathi roll with mint chutney and extra cheese, served with salad', { id: `d${n}`, nameHi: 'पुदीने की चटनी और ज़्यादा चीज़ के साथ पनीर टिक्का काठी रोल, साथ में ताज़ा सलाद और पापड़', badges: ['bestseller'] }));
+    for (const [facts, spare] of [[false, 0.83], [true, 0.37]] as const)
+      for (const weight of [1, BILINGUAL_ROW_WEIGHT]) {
+        const frame = menuFrame('portrait', facts, true);
+        for (const page of paginateMenu(menu(long.map((item) => (facts ? { ...item, kcal: 320 } : item))), frame, weight)) expect(planColumns(fitNames(page, frame, weight, weight > 1), frame, weight).rows).toBeLessThanOrEqual(frame.rows + spare);
+      }
   });
 
   it('changes nothing in the narrower columns of a landscape TV', () => {
