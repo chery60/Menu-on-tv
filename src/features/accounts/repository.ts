@@ -3,6 +3,7 @@ import { dataFilePath } from '@/lib/data-path';
 import { openDocumentStore, type DocumentStore } from '@/lib/document-store';
 import { generateToken, hashSecret, secretMatches } from '@/features/screens/tokens';
 import type { Identifier } from './identifier';
+import { roleOf, storedAs, type Role } from './roles';
 import {
   accountsFileSchema,
   DEFAULT_TIME_ZONE,
@@ -16,7 +17,6 @@ import {
   type Member,
   type Restaurant,
   type RestaurantInput,
-  type Role,
   type User,
 } from './schema';
 
@@ -56,14 +56,21 @@ export interface Access {
   readonly role: Role | null;
   /** What this restaurant calls them, or null when nobody has said yet (MT-118). */
   readonly name: string | null;
+  /** They are in with a PIN at this shared counter, not signed in. */
+  readonly counterId?: string;
 }
 
-export interface TeamMember extends Member {
+/** Someone with what they are, instead of how it is saved. */
+type WithRole<T extends Member | Invite> = Omit<T, 'role' | 'job'> & { readonly role: Role };
+
+export interface TeamMember extends WithRole<Member> {
   readonly phone: string | null;
   readonly email: string | null;
 }
 
 export type AddPersonResult = 'added' | 'invited' | 'already';
+/** `no-sign-in`: someone added only at the counter can't be an owner, who needs a number or an email to sign in with. */
+export type ChangePersonResult = 'changed' | 'last-owner' | 'no-sign-in' | 'unknown';
 export type RemovePersonResult = 'removed' | 'last-owner' | 'unknown';
 
 function emptyFile(): AccountsFile {
@@ -96,10 +103,26 @@ function knownRestaurant(file: AccountsFile, restaurantId: string): Restaurant |
 /** What a newer version said about someone when it invited them, which goes along when they join. */
 const unknownIn = (invite: Invite): object => Object.fromEntries(Object.entries(invite).filter(([field]) => !(field in inviteSchema.shape)));
 
+function withRole<T extends Member | Invite>({ role, job, ...person }: T): WithRole<T> {
+  return { ...person, role: roleOf({ role, job }) };
+}
+
 /** The restaurant a person works at. shortcut: the first one they joined; add a switcher when people work at two. */
 function firstMembership(file: AccountsFile, userId: string): Member | null {
   return file.members.filter((member) => member.userId === userId).sort((a, b) => a.addedAt.localeCompare(b.addedAt))[0] ?? null;
 }
+
+function toAccess(file: AccountsFile, userId: string, membership: Member | null): Access | null {
+  const user = file.users.find((entry) => entry.id === userId);
+  if (!user) return null;
+  const restaurant = membership ? knownRestaurant(file, membership.restaurantId) : null;
+  return { user: userSchema.parse(user), restaurant, role: restaurant && membership ? roleOf(membership) : null, name: restaurant ? (membership?.name ?? null) : null };
+}
+
+const countPeople = (file: AccountsFile, restaurantId: string): number => [...file.members, ...file.invites].filter((person) => person.restaurantId === restaurantId).length;
+const tooManyPeople = (): AccountsLimitError => new AccountsLimitError(`A restaurant can have up to ${MAX_PEOPLE} people.`);
+
+const isLastOwner = (file: AccountsFile, { restaurantId, role }: Member): boolean => role === 'owner' && file.members.filter((member) => member.restaurantId === restaurantId && member.role === 'owner').length <= 1;
 
 export class FileAccountsRepository {
   private readonly store: DocumentStore<AccountsFile>;
@@ -173,7 +196,7 @@ export class FileAccountsRepository {
       const invites = file.invites.filter((invite) => invite.destination === identifier.value);
       const joined: Member[] = invites
         .filter((invite) => !file.members.some((member) => member.userId === user.id && member.restaurantId === invite.restaurantId))
-        .map((invite) => ({ ...unknownIn(invite), restaurantId: invite.restaurantId, userId: user.id, role: invite.role, name: invite.name, addedAt: now.toISOString() }));
+        .map((invite) => ({ ...unknownIn(invite), restaurantId: invite.restaurantId, userId: user.id, role: invite.role, job: invite.job, name: invite.name, addedAt: now.toISOString() }));
       const token = generateToken();
       const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
       const own = file.sessions.filter((session) => session.userId === user.id).slice(-(MAX_SESSIONS_PER_USER - 1));
@@ -199,11 +222,14 @@ export class FileAccountsRepository {
     const file = await this.store.read();
     const session = file.sessions.find((entry) => secretMatches(token, entry.tokenHash));
     if (!session || !isLive(session.expiresAt, now)) return null;
-    const user = file.users.find((entry) => entry.id === session.userId);
-    if (!user) return null;
-    const membership = firstMembership(file, user.id);
-    const restaurant = membership ? knownRestaurant(file, membership.restaurantId) : null;
-    return { user: userSchema.parse(user), restaurant, role: restaurant ? (membership?.role ?? null) : null, name: restaurant ? (membership?.name ?? null) : null };
+    return toAccess(file, session.userId, firstMembership(file, session.userId));
+  }
+
+  /** The same for someone at one restaurant, who joined it at that moment. Null for someone who left, also when they came back since. */
+  async memberAccess(restaurantId: string, userId: string, since: string): Promise<Access | null> {
+    const file = await this.store.read();
+    const membership = file.members.find((member) => member.restaurantId === restaurantId && member.userId === userId && member.addedAt === since);
+    return membership ? toAccess(file, userId, membership) : null;
   }
 
   async endSession(token: string): Promise<void> {
@@ -275,58 +301,91 @@ export class FileAccountsRepository {
     return this.change(restaurantId, { specialNudgeAnswered: true }, now);
   }
 
-  async team(restaurantId: string): Promise<{ readonly members: readonly TeamMember[]; readonly invites: readonly Invite[] }> {
+  async team(restaurantId: string): Promise<{ readonly members: readonly TeamMember[]; readonly invites: readonly WithRole<Invite>[] }> {
     const file = await this.store.read();
     const members = file.members
       .filter((member) => member.restaurantId === restaurantId)
       .map((member) => {
         const user = file.users.find((entry) => entry.id === member.userId);
-        return { ...memberSchema.parse(member), phone: user?.phone ?? null, email: user?.email ?? null };
+        return { ...withRole(memberSchema.parse(member)), phone: user?.phone ?? null, email: user?.email ?? null };
       });
-    return { members, invites: file.invites.filter((invite) => invite.restaurantId === restaurantId).map((invite) => inviteSchema.parse(invite)) };
+    return { members, invites: file.invites.filter((invite) => invite.restaurantId === restaurantId).map((invite) => withRole(inviteSchema.parse(invite))) };
   }
 
   /** Adds someone by mobile or email. People who already have an account join now; others join when they first sign in. */
   async addPerson(restaurantId: string, identifier: Identifier, role: Role, now: Date, name?: string): Promise<AddPersonResult> {
     let result: AddPersonResult = 'already';
     await this.store.update((file) => {
-      const people = file.members.filter((member) => member.restaurantId === restaurantId).length + file.invites.filter((invite) => invite.restaurantId === restaurantId).length;
       const user = file.users.find((entry) => matchesUser(entry, identifier));
       if (user && file.members.some((member) => member.userId === user.id && member.restaurantId === restaurantId)) return file;
       if (file.invites.some((invite) => invite.restaurantId === restaurantId && invite.destination === identifier.value)) return file;
-      if (people >= MAX_PEOPLE) throw new AccountsLimitError(`A restaurant can have up to ${MAX_PEOPLE} people.`);
+      if (countPeople(file, restaurantId) >= MAX_PEOPLE) throw tooManyPeople();
       if (user) {
         result = 'added';
-        return { ...file, members: [...file.members, { restaurantId, userId: user.id, role, name, addedAt: now.toISOString() }] };
+        return { ...file, members: [...file.members, { restaurantId, userId: user.id, ...storedAs(role), name, addedAt: now.toISOString() }] };
       }
       result = 'invited';
-      const invite: Invite = { id: randomUUID(), restaurantId, channel: identifier.channel, destination: identifier.value, role, name, createdAt: now.toISOString() };
+      const invite: Invite = { id: randomUUID(), restaurantId, channel: identifier.channel, destination: identifier.value, ...storedAs(role), name, createdAt: now.toISOString() };
       return { ...file, invites: [...file.invites, invite] };
     });
     return result;
   }
 
-  /** Changes what this restaurant calls someone: a member by their user id, or an invite by its own. False when they aren't there. */
-  async renamePerson(restaurantId: string, id: string, name: string): Promise<boolean> {
-    let renamed = false;
+  /**
+   * Adds someone who only uses the shared counter: no number or email, so no way to sign in, and never an owner. Gives back
+   * their user id, or null when someone here has that name already: the counter shows nothing else.
+   */
+  async addAtCounter(restaurantId: string, name: string, role: Exclude<Role, 'owner'>, now: Date): Promise<string | null> {
+    let added: string | null = null;
+    await this.store.update((file) => {
+      added = null;
+      const sameName = (person: Member | Invite): boolean => person.restaurantId === restaurantId && person.name?.toLowerCase() === name.toLowerCase();
+      if (file.members.some(sameName) || file.invites.some(sameName)) return file;
+      if (countPeople(file, restaurantId) >= MAX_PEOPLE) throw tooManyPeople();
+      const addedAt = now.toISOString();
+      const user: User = { id: randomUUID(), phone: null, email: null, createdAt: addedAt };
+      added = user.id;
+      return { ...file, users: [...file.users, user], members: [...file.members, { restaurantId, userId: user.id, ...storedAs(role), name, addedAt }] };
+    });
+    return added;
+  }
+
+  /**
+   * Changes what this restaurant calls someone, what they are, or both at once: a member by their user id, or an invite
+   * by its own. The last owner stays one, checked in the same write, so two owners can't each take the other's away.
+   */
+  async changePerson(restaurantId: string, id: string, { name, role }: { readonly name?: string; readonly role?: Role }): Promise<ChangePersonResult> {
+    let result: ChangePersonResult = 'unknown';
+    const change = { ...(name === undefined ? {} : { name }), ...(role === undefined ? {} : storedAs(role)) };
     await this.store.update((file) => {
       const isMember = (member: Member): boolean => member.restaurantId === restaurantId && member.userId === id;
       const isInvite = (invite: Invite): boolean => invite.restaurantId === restaurantId && invite.id === id;
-      renamed = file.members.some(isMember) || file.invites.some(isInvite);
-      if (!renamed) return file;
-      return { ...file, members: file.members.map((member) => (isMember(member) ? { ...member, name } : member)), invites: file.invites.map((invite) => (isInvite(invite) ? { ...invite, name } : invite)) };
+      const target = file.members.find(isMember);
+      if (!target && !file.invites.some(isInvite)) {
+        result = 'unknown';
+        return file;
+      }
+      if (role !== undefined && role !== 'owner' && target && isLastOwner(file, target)) {
+        result = 'last-owner';
+        return file;
+      }
+      if (role === 'owner' && target && !file.users.some((user) => user.id === id && (user.phone ?? user.email))) {
+        result = 'no-sign-in';
+        return file;
+      }
+      result = 'changed';
+      return { ...file, members: file.members.map((member) => (isMember(member) ? { ...member, ...change } : member)), invites: file.invites.map((invite) => (isInvite(invite) ? { ...invite, ...change } : invite)) };
     });
-    return renamed;
+    return result;
   }
 
   /** Takes someone off the restaurant. The last owner can't be removed, so a restaurant is never left without one. */
   async removePerson(restaurantId: string, userId: string): Promise<RemovePersonResult> {
     let result: RemovePersonResult = 'unknown';
     await this.store.update((file) => {
-      const members = file.members.filter((member) => member.restaurantId === restaurantId);
-      const target = members.find((member) => member.userId === userId);
+      const target = file.members.find((member) => member.restaurantId === restaurantId && member.userId === userId);
       if (!target) return file;
-      if (target.role === 'owner' && members.filter((member) => member.role === 'owner').length <= 1) {
+      if (isLastOwner(file, target)) {
         result = 'last-owner';
         return file;
       }

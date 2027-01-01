@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useEffectEvent } from 'react';
+import { tellCut } from '../../offline/sending';
 import { readSnapshot, refreshSnapshot } from '../../offline/snapshot';
 import { rupees } from '../guest/cart';
 import { orderName, orderNames } from '../order-name';
@@ -67,6 +68,8 @@ export function useStillOwed(watched: string | null, tell: (unpaid: readonly Owe
       clearTimeout(timer);
       if (document.hidden) return;
       try {
+        // This may be the first we ask after a cut, and a locked counter that asks puts out whoever was in.
+        await tellCut();
         const isCurrent = (await refreshSnapshot()) === 'current';
         const unpaid = isCurrent && isOn ? readSnapshot()?.unpaid : undefined;
         if (unpaid) told(unpaid);

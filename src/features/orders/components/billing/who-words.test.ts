@@ -12,6 +12,7 @@ describe('who did it, in words', () => {
   it('puts each name with its own payment on a bill, and has nothing for someone who may not see names', () => {
     const page = { bill: { discount: { paise: 4_000 } }, payments: [{ kind: 'payment', method: 'cash', paise: 30_500, at: '2027-01-01T10:42:00Z' }, { kind: 'refund', method: 'upi', paise: 6_000, at: '2027-01-01T11:00:00Z' }], timeZone: 'Asia/Kolkata', who: { payments: [ravi, null], discount: { ...ravi, name: 'Farhan' } } } as unknown as BillPage;
     expect(billDone(page).map(({ what, by }) => `${what}: ${by}`)).toEqual(['Gave ₹40 off: Farhan', 'Took ₹305, cash: Ravi', 'Gave back ₹60, UPI: Not recorded']);
+    expect(billDone({ ...page, who: { payments: [ravi, ravi], allowed: { ...ravi, name: 'Meera' } } }).at(-1)?.what).toBe('Allowed by Meera');
     expect(billDone({ ...page, who: undefined })).toEqual([]);
   });
 

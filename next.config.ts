@@ -51,7 +51,7 @@ const nextConfig: NextConfig = {
   },
   // Local owner data never ships inside a deploy, even one built from a laptop; on Netlify it lives in Postgres and Blobs.
   outputFileTracingExcludes: {
-    '/**': ['./data/accounts.json', './data/menus.json', './data/screens.json', './data/promos.json', './data/ordering.json', './data/orders.json', './data/waitlist.json', './data/workspace.json', './data/photos/**', './data/*.tmp'],
+    '/**': ['./data/accounts.json', './data/menus.json', './data/screens.json', './data/promos.json', './data/ordering.json', './data/orders.json', './data/stock.json', './data/stock-levels.json', './data/shifts.json', './data/counter.json', './data/plays.json', './data/waitlist.json', './data/workspace.json', './data/photos/**', './data/*.tmp'],
   },
   async headers() {
     return [

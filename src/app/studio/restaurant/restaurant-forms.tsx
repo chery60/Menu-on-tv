@@ -6,7 +6,7 @@ import { Busy, Feedback, field, hint, label, primary, quiet } from '@/components
 import { caloriesWarning } from '@/features/menu/components/calorie-flags';
 import { closeSheet, Sheet, sheetFooter } from '@/features/menu/components/sheet';
 import { IDLE, type ActionState } from '../action-state';
-import { addPersonAction, cancelInviteAction, removePersonAction, renamePersonAction, setFssaiAction, updateRestaurantAction } from './actions';
+import { addPersonAction, cancelInviteAction, removePersonAction, changePersonAction, setFssaiAction, updateRestaurantAction } from './actions';
 
 export function RestaurantDetailsForm({ name, city, tagline }: { readonly name: string; readonly city: string; readonly tagline: string }) {
   const [state, action, pending] = useActionState(updateRestaurantAction, IDLE);
@@ -158,7 +158,7 @@ export function NamePerson({ id, name, contact, letters }: { readonly id: string
   const [isOpen, setIsOpen] = useState(false);
   const save = useRef<HTMLButtonElement>(null);
   const [state, action, pending] = useActionState(async (previous: ActionState, form: FormData) => {
-    const result = await renamePersonAction(previous, form);
+    const result = await changePersonAction(previous, form);
     if (result.status === 'ok') closeSheet(save.current);
     return result;
   }, IDLE);

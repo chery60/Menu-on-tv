@@ -1,6 +1,7 @@
 import type { MenuEdit } from '@/features/menu/schema';
+import type { OfflineSale } from '@/features/orders/offline-contract';
 import type { KitchenMove } from '@/features/orders/schema';
-import type { Role } from './schema';
+import type { Role } from './roles';
 
 /**
  * Who may do what in the owner app (MT-118, ADR-017): one name for each thing a job can differ in. Every action, page
@@ -10,59 +11,67 @@ import type { Role } from './schema';
 
 // Written out, never "all roles": a new role gets nothing until a line gives it something.
 const OWNER: readonly Role[] = ['owner'];
-const OWNER_AND_STAFF: readonly Role[] = ['owner', 'staff'];
+const MANAGERS: readonly Role[] = ['owner', 'manager'];
+/** Runs the counter with the past in view. Staff is for those who had it before the jobs came, and keeps what it had. */
+const MANAGERS_AND_STAFF: readonly Role[] = ['owner', 'manager', 'staff'];
+const COUNTER: readonly Role[] = ['owner', 'manager', 'cashier', 'staff'];
+const KITCHEN_TOO: readonly Role[] = ['owner', 'manager', 'cashier', 'kitchen', 'staff'];
 
 export const PERMISSIONS = {
   /** Orders and Today. Everyone has it, since a page someone may not open sends them to Orders. */
-  'orders.see': OWNER_AND_STAFF,
+  'orders.see': KITCHEN_TOO,
   /** Start, done, undo, ran out, collected, and back to Ready. */
-  'orders.cook': OWNER_AND_STAFF,
+  'orders.cook': KITCHEN_TOO,
   /** Pause and resume ordering, or one table. */
-  'orders.pause': OWNER_AND_STAFF,
-  'orders.call-number': OWNER_AND_STAFF,
+  'orders.pause': KITCHEN_TOO,
+  'orders.call-number': KITCHEN_TOO,
   /** Take an order, change one nobody has paid for, and move orders to another table. */
-  'orders.take': OWNER_AND_STAFF,
+  'orders.take': COUNTER,
   /** One order, or all that wait at a table. One that is paid also needs the next line. */
-  'orders.cancel': OWNER_AND_STAFF,
-  'orders.cancel-paid': OWNER_AND_STAFF,
+  'orders.cancel': COUNTER,
+  'orders.cancel-paid': MANAGERS_AND_STAFF,
   /** Turn ordering on or off, and everything set up once: tables, links, displays, bill details, the UPI ID. */
   'orders.set-up': OWNER,
 
   /** Take a payment, see the amount to pay and print a slip. */
-  'bills.take-payment': OWNER_AND_STAFF,
+  'bills.take-payment': COUNTER,
   /** Always. The others may while the owner's switch for it is on. */
-  'bills.discount': OWNER,
-  'bills.give-back': OWNER_AND_STAFF,
-  'bills.see': OWNER_AND_STAFF,
+  'bills.discount': MANAGERS,
+  'bills.give-back': MANAGERS_AND_STAFF,
+  /** Today's bills. A bill of another day, and what a day came to, need the next two. */
+  'bills.see': COUNTER,
+  'bills.past': MANAGERS_AND_STAFF,
+  /** What a day came to: on Today, on Bills and by "Finished today". */
+  'bills.totals': MANAGERS_AND_STAFF,
   /** Who took the money, gave a discount or money back, cancelled, or took a dish off: on a bill and on an order. */
-  'bills.who': OWNER,
+  'bills.who': MANAGERS,
   /** Start a shift, put cash in, take it out, count and end. And what one's own shift came to. */
-  'shifts.run': OWNER_AND_STAFF,
+  'shifts.run': COUNTER,
   /** Every shift, with who gave what. */
-  'shifts.see-all': OWNER,
+  'shifts.see-all': MANAGERS,
   /** Sales, its file, and past orders. */
   'sales.see': OWNER,
 
-  'menu.sold-out': OWNER_AND_STAFF,
+  'menu.sold-out': KITCHEN_TOO,
   /** Everything else on the menu: dishes, prices, the special, photos and adding a menu. */
-  'menu.edit': OWNER_AND_STAFF,
-  'promos.see': OWNER_AND_STAFF,
+  'menu.edit': MANAGERS_AND_STAFF,
+  'promos.see': MANAGERS_AND_STAFF,
   'promos.change': OWNER,
   /** What's left; what was bought, wasted and counted. */
-  'stock.record': OWNER_AND_STAFF,
+  'stock.record': KITCHEN_TOO,
   /** Ingredients, recipes, prices and costs. */
   'stock.set-up': OWNER,
 
   /** A device's copy for selling without internet, and sending what it sold. */
-  'offline.sell': OWNER_AND_STAFF,
+  'offline.sell': COUNTER,
   /** A sale under "Needs a look". */
-  'offline.sort-out': OWNER,
+  'offline.sort-out': MANAGERS,
 
-  'tvs.see': OWNER_AND_STAFF,
+  'tvs.see': MANAGERS_AND_STAFF,
   'tvs.change': OWNER,
   /** What the TVs played, and its file (MT-31). */
   'tvs.plays': OWNER,
-  'restaurant.see': OWNER_AND_STAFF,
+  'restaurant.see': KITCHEN_TOO,
   /** Its details, calories on TVs, and people. */
   'restaurant.change': OWNER,
 } as const;
@@ -70,6 +79,9 @@ export const PERMISSIONS = {
 export type Permission = keyof typeof PERMISSIONS;
 
 export const may = (role: Role, permission: Permission): boolean => Object.hasOwn(PERMISSIONS, permission) && PERMISSIONS[permission].includes(role);
+
+/** Who to ask, for someone it refuses. */
+export const refusalOf = (permission: Permission): string => (PERMISSIONS[permission].some((role) => role !== 'owner') ? 'You can’t do that with your job. Ask an owner or a manager.' : 'Only an owner can do that. Ask the restaurant’s owner.');
 
 /** What each tap on an order needs. */
 export const MOVE_NEEDS: Readonly<Record<KitchenMove['type'], Permission>> = {
@@ -83,6 +95,9 @@ export const MOVE_NEEDS: Readonly<Record<KitchenMove['type'], Permission>> = {
   paid: 'bills.take-payment',
   refunded: 'bills.give-back',
 };
+
+/** What each kind of sale made without internet needs, beside `offline.sell`. */
+export const SALE_NEEDS: Readonly<Record<OfflineSale['kind'], Permission>> = { order: 'orders.take', payment: 'bills.take-payment' };
 
 /** What each change to the menu needs. */
 export const EDIT_NEEDS: Readonly<Record<MenuEdit['type'], Permission>> = {

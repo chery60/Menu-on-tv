@@ -110,6 +110,12 @@ describe.each(STORES)('what TVs played, in %s', (store) => {
     });
   });
 
+  it('list a TV’s hours in the order of its day, so a late night comes after the evening', async () => {
+    await send([hour('2026-12-31T23:00', { 'menu:0': [9, 162] }), hour('2027-01-01T00:00', { 'menu:0': [2, 36] }), hour('2027-01-01T08:00', { 'menu:0': [1, 18] })]);
+    const { rows: [menu] } = await report();
+    expect(menu.tvs[0].hours.map((entry) => entry.hour)).toEqual([8, 23, 0]);
+  });
+
   it('are counted once when the same beat comes twice, and an old beat changes nothing', async () => {
     const [early, late] = [hour('2027-01-01T13:00', { 'menu:0': [1, 18] }), hour('2027-01-01T13:00', { 'menu:0': [3, 54], 'promo:promo-x': [2, 14] })];
     for (const beat of [early, late, late, early]) expect((await send([beat])).data?.counts).toEqual({ saved: 1, refused: 0 });

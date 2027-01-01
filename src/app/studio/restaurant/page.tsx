@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const ROLE_NAMES = { owner: 'Owner', staff: 'Staff' } as const;
+const ROLE_NAMES = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', kitchen: 'Kitchen', staff: 'Staff' } as const;
 
 /** Their number or email, also when they have a name. */
 const contactOf = ({ phone, email }: Pick<Parameters<typeof formatPerson>[0], 'phone' | 'email'>): string => formatPerson({ phone, email });

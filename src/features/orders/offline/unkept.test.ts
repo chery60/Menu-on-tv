@@ -67,6 +67,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (!hasLine) throw new TypeError('Failed to fetch');
     if (url === '/order-sw.js') return new Response('');
+    if (init.method === 'DELETE') return respond({ status: 200, body: { success: true, data: null } });
     if (init.method !== 'POST') return respond(menu ?? { status: 304, headers: { 'x-server-time': new Date().toISOString() } });
     const send = JSON.parse(String(init.body)) as OfflineSend;
     posts.push(send);

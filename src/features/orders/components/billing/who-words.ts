@@ -36,6 +36,8 @@ export function billDone({ bill, payments, timeZone, who }: BillPage): readonly 
   return [
     ...(bill.discount && who.discount !== undefined ? [{ what: `Gave ${rupees(bill.discount.paise)} off`, by: byText(who.discount) }] : []),
     ...payments.map(({ kind, method, paise, at }, index) => ({ what: `${kind === 'refund' ? 'Gave back' : 'Took'} ${rupees(paise)}, ${METHOD_NAMES[method] === 'UPI' ? 'UPI' : METHOD_NAMES[method].toLowerCase()}`, by: byText(who.payments[index] ?? null), at: time.format(new Date(at)) })),
+    // Made without internet, and held until someone who may said yes.
+    ...(who.allowed === undefined ? [] : [{ what: `Allowed by ${byText(who.allowed)}`, by: 'It was made without internet and needed an owner’s or a manager’s yes' }]),
   ];
 }
 

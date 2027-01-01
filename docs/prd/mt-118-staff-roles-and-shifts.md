@@ -90,7 +90,7 @@ One drawer for the restaurant. Every cash payment and refund recorded on any dev
 ## Without internet
 - The device keeps names and roles, never PINs or anything made from one: four digits can be guessed in moments.
 - Whoever was in when it dropped carries on, and it doesn't lock. To switch, pick a name; the record says "picked without a PIN". You then have only what both of you may do. If nobody was in, you have a cashier's rights with no discounts.
-- Each sale keeps who made it. It's sent with that name and that person's rights, never the rights of whoever is in later. One it doesn't allow goes to "Needs a look". Sales already waiting from before this have no name and are still sent.
+- Each sale keeps who made it. It's sent with that name and that person's rights, never the rights of whoever is in later. One it doesn't allow goes to "Needs a look". Sales already waiting from before this have no name and are still sent. So is a sale from someone removed before it arrived: it reads "Not recorded", since the server can't check who they were. A discount an owner or manager allows keeps both names, who gave it and who allowed it.
 - **A shift can end only with internet and nothing waiting on this device.** A cash sale that arrives later from another device is added under the shift, "₹120 cash reached us later"; the count and the difference stay as they were.
 
 ## Data it touches
@@ -185,7 +185,7 @@ Each is safe alone. Platform's come first; Design never edits a file Platform ow
 14. In a cut, a cashier picks the manager's name: they still can't give a discount. Nothing stored on the device holds a PIN or its hash.
 15. A discount given by a cashier in a cut, without permission, goes to "Needs a look" even when an owner is in when it's sent. A manager can sort it out.
 16. A sale kept by the version before this is sent, and says "Not recorded".
-17. Ending a shift with a sale waiting on the device is refused with the reason. A cash sale from another device that arrives after the count is listed under the shift and changes nothing else.
+17. Ending a shift with a sale waiting on the device is refused with the reason. One that "Needs a look" doesn't stop it, since a cashier can't sort it out: the result says "1 sale needed a look when this was counted: ₹280 in cash. It isn't in this count." and stays the same. A payment held up behind such an order counts with it, as one sale. One made before this shift started isn't mentioned. A cash sale from another device that arrives after the count is listed under the shift and changes nothing else. Last night's shift, if nobody counted it, never stops a new day's start: it stays in the list as "Never counted", with what should have been in the drawer and what the next shift started with, for owners and managers only. One from the same day can't be passed over, but anyone who runs shifts can count it.
 18. Two people end the same shift at once: one count is kept, and the other is told.
 19. After people have new jobs, the version before this still reads the accounts file and signs everyone in. It then saves something, and every job and name is still there when this version returns.
 20. A person of another restaurant can't be picked, named or sent as who did it.

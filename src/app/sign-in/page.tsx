@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { safeNextPath } from '@/features/accounts/next-path';
-import { currentAccess, hasRestaurant } from '@/features/accounts/session';
+import { currentAccess, entrance, hasRestaurant, isSharedCounter } from '@/features/accounts/session';
 import { SignInForm } from './sign-in-form';
 
 export const metadata: Metadata = {
@@ -20,6 +20,8 @@ async function SignInContent({ searchParams }: SignInPageProps) {
   const [query, access] = await Promise.all([searchParams, currentAccess()]);
   const next = safeNextPath(query.next);
   if (access) redirect(hasRestaurant(access) ? next : '/studio/setup');
+  // Nobody signs in there: a PIN is what lets them in.
+  if (await isSharedCounter()) redirect(await entrance(next));
   return <SignInForm next={next} />;
 }
 

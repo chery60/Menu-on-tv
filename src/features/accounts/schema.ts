@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LAYOUT_IDS, THEME_IDS } from '@/features/screen/types';
 import { typedText } from '@/lib/clean-text';
+import { storedRoleShape } from './roles';
 
 /** The accounts data file and owner input, validated at every boundary. */
 
@@ -8,8 +9,6 @@ const id = z.string().min(1).max(64);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const channel = z.enum(['phone', 'email']);
 
-export const ROLES = ['owner', 'staff'] as const;
-export type Role = (typeof ROLES)[number];
 export const PERSON_NAME_LETTERS = 30;
 export const DEFAULT_TIME_ZONE = 'Asia/Kolkata';
 
@@ -76,7 +75,7 @@ export const restaurantSchema = z.object({
 export const memberSchema = z.object({
   restaurantId: id,
   userId: id,
-  role: z.enum(ROLES),
+  ...storedRoleShape,
   /** What this restaurant calls them (MT-118). Not set until an owner says. */
   name: z.string().optional(),
   addedAt: z.string(),
@@ -88,7 +87,7 @@ export const inviteSchema = z.object({
   restaurantId: id,
   channel,
   destination: z.string(),
-  role: z.enum(ROLES),
+  ...storedRoleShape,
   /** Goes along when they join. */
   name: z.string().optional(),
   createdAt: z.string(),

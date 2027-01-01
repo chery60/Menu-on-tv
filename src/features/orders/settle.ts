@@ -57,6 +57,8 @@ export interface SettleParts {
   /** The reference on the paper the guest got for it. */
   readonly slip?: string;
   readonly by?: DoneBy;
+  /** Who said it may be recorded, when someone had to (MT-118). */
+  readonly allowedBy?: DoneBy;
 }
 
 export interface Settlement {
@@ -84,7 +86,7 @@ function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[
 }
 
 /** One bill for these orders, its payments, and the orders marked paid. Throws, changing nothing, when anything differs from what staff saw. */
-export function settle(request: PayRequest, held: readonly Order[], { billId, restaurantId, restaurant, businessDay, now, takenAt = now, slip, by }: SettleParts): Settlement {
+export function settle(request: PayRequest, held: readonly Order[], { billId, restaurantId, restaurant, businessDay, now, takenAt = now, slip, by, allowedBy }: SettleParts): Settlement {
   const orders = ordersToPay(request, held, slip !== undefined);
   const subtotalPaise = orders.reduce((sum, order) => sum + order.totalPaise, 0);
   sameAmount(orders.length === 1 ? 'This order' : 'The total', request.seenTotalPaise, subtotalPaise, { kind: 'amount', orderNumbers: orders.map((order) => order.number), totalPaise: subtotalPaise });
@@ -112,6 +114,7 @@ export function settle(request: PayRequest, held: readonly Order[], { billId, re
       totalPaise,
       ...(slip ? { slip, receivedAt: now.toISOString() } : {}),
       ...(orders.some((order) => order.offline?.pricesDiffer) ? { pricesDiffer: true } : {}),
+      ...(allowedBy ? { allowedBy } : {}),
     },
     payments: request.payments.map(({ method, paise }, index) => ({ id: `${billId}:${index + 1}`, restaurantId, billId, kind: 'payment', method, paise, businessDay, key: `${request.key}:${index + 1}`, at, by })),
     orders: orders.map((order, index) => ({

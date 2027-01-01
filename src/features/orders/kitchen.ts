@@ -71,7 +71,7 @@ export async function announceReady(restaurant: Restaurant, changes: readonly Ch
   if (ready.some(({ after }) => after.test)) await getOrderingRepository().update(restaurant.id, (ordering) => (ordering.testOrderDone ? ordering : { ...ordering, testOrderDone: true }));
 }
 
-const PAID_ALREADY = 'This order is paid, so an owner has to cancel it.';
+const PAID_ALREADY = 'This order is paid, so you can’t cancel it. Ask an owner or a manager.';
 
 /** One tap from a kitchen display or the owner app, on this restaurant's orders only. Throws when nothing could move. */
 export async function moveOrders(restaurant: Restaurant, move: KitchenMove, mayCancelPaid: boolean, now: Date, by: DoneBy): Promise<void> {

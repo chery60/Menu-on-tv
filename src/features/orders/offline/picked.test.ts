@@ -1,0 +1,178 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OfflineSend, OfflineSnapshot } from '../offline-contract';
+import { fakeLocks, keepSnapshot, newTab, order, OUR_NOON, payment, secret, snapshot } from './fixtures';
+
+/** A shared counter in a cut, on the device (MT-118, check 14): who is at it, what they may do, and what becomes of it once there is internet. */
+
+type Tab = Awaited<ReturnType<typeof newTab>>;
+interface Reply {
+  readonly status: number;
+  readonly body?: object;
+  readonly headers?: Record<string, string>;
+}
+
+const person = (id: string, mayAll: boolean) => ({ id, name: id, job: mayAll ? ('manager' as const) : ('cashier' as const), canSortOut: mayAll });
+const counter: OfflineSnapshot['counter'] = { id: 'c1', people: [person('asha', true), person('meera', true), person('ravi', false)] };
+const MANAGER_IN: Partial<OfflineSnapshot> = { isOwner: false, canDiscount: true, canSortOut: true, personId: 'asha', counter };
+const CASHIER_IN: Partial<OfflineSnapshot> = { ...MANAGER_IN, canDiscount: false, canSortOut: false, personId: 'ravi' };
+const NOBODY_IN: Partial<OfflineSnapshot> = { ...CASHIER_IN, personId: undefined };
+const unpaid = [{ orderId: 'o47', secretHash: 'a'.repeat(64), number: 47, service: 'takeaway' as const, table: null, placedAt: OUR_NOON, totalPaise: 12_000, awaitingPayment: false, lines: [] }];
+
+let tab: Tab;
+let asked: string[];
+let posts: OfflineSend[];
+let visits: unknown[];
+let menu: () => Reply | Promise<Reply>;
+let visit: () => Reply | Promise<Reply>;
+let sale: () => Reply;
+
+const fresh = (changes: Partial<OfflineSnapshot>): Reply => ({ status: 200, body: { success: true, data: snapshot({ version: 'v2', ...changes }) }, headers: { 'x-server-time': new Date().toISOString(), etag: '"v2"' } });
+const nobodyIn: Reply = { status: 401, body: { success: false, error: 'Nobody is in here.', code: 'nobody-in' } };
+const stopped: Reply = { status: 401, body: { success: false, error: 'You’ve been signed out.' } };
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'performance'], now: new Date(OUR_NOON) });
+  localStorage.clear();
+  sessionStorage.clear();
+  fakeLocks();
+  asked = [];
+  posts = [];
+  visits = [];
+  menu = () => nobodyIn;
+  visit = () => ({ status: 200, body: { success: true, data: null } });
+  sale = () => ({ status: 200, body: { success: true, data: { orderId: 'o1', number: 1, servedUntold: false } } });
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    if (url === '/order-sw.js') return new Response('');
+    asked.push(`${init.method ?? 'GET'} ${url}`);
+    const isSale = init.method === 'POST' && url.endsWith('/offline');
+    if (isSale) posts.push(JSON.parse(String(init.body)) as OfflineSend);
+    if (url.endsWith('/visit')) visits.push(JSON.parse(String(init.body)));
+    const { status, body, headers } = await (url.endsWith('/visit') ? visit() : isSale ? sale() : menu());
+    return new Response(JSON.stringify(body ?? null), { status, headers });
+  });
+  tab = await newTab();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const rights = (): readonly unknown[] => {
+  const here = tab.readSnapshot();
+  return [here?.personId, here?.canDiscount, here?.canSortOut, here?.isOwner, here?.pickedAfter];
+};
+
+describe('picking a name in a cut', () => {
+  it('gives no discount, and no more than everyone since the last PIN may do', () => {
+    keepSnapshot(MANAGER_IN);
+    expect(rights()).toEqual(['asha', true, true, false, undefined]);
+    tab.pickByName('meera');
+    expect(rights()).toEqual(['meera', false, true, false, ['asha']]);
+    tab.pickByName('ravi');
+    expect(rights()).toEqual(['ravi', false, false, false, ['asha', 'meera']]);
+    // A cashier is at it now: a manager's name opens nothing.
+    tab.pickByName('meera');
+    expect(rights()).toEqual(['meera', false, false, false, ['asha', 'ravi']]);
+  });
+
+  it.each([['a cashier was', CASHIER_IN, 'ravi'], ['nobody was', NOBODY_IN, null]] as const)('gives no discount to someone who picks a manager while %s in', async (_who, here, before) => {
+    keepSnapshot(here);
+    tab.pickByName('asha');
+    expect(rights()).toEqual(['asha', false, false, false, [before]]);
+    await tab.saveSale(order('a'));
+    await tab.cancelSale(secret('a'));
+    await tab.saveSale(payment('k', [{ orderId: 'o47' }]));
+    expect(tab.readSales().all).toMatchObject([{ madeById: 'asha', pickedAfter: [before], cancelledById: 'asha', isCancelPicked: true, counterId: 'c1' }, { madeById: 'asha', pickedAfter: [before], counterId: 'c1' }]);
+  });
+
+  it('opens nothing for a name the counter doesn’t have, and does nothing on any other device', () => {
+    keepSnapshot(MANAGER_IN);
+    tab.pickByName('a stranger');
+    expect(rights().slice(1, 3)).toEqual([false, false]);
+    keepSnapshot({ canSortOut: true, personId: 'owner' });
+    expect(rights()).toEqual(['owner', true, true, true, undefined]);
+  });
+});
+
+describe('once there is internet', () => {
+  it('puts out whoever was picked, and the one before them, before anything is asked or sent', async () => {
+    keepSnapshot(MANAGER_IN);
+    tab.pickByName('ravi');
+    await tab.saveSale(order('a'));
+    await tab.catchUp();
+    expect(asked.slice(0, 2)).toEqual(['POST /api/studio/counter/visit', 'GET /api/studio/offline']);
+    expect(posts).toEqual([]);
+    expect(rights()).toEqual([undefined, false, false, false, undefined]);
+    expect(tab.readSending().isSignedOut).toBe(true);
+    // Whoever comes in sends it, and it stays Ravi's.
+    menu = () => fresh(MANAGER_IN);
+    await tab.catchUp();
+    expect(posts).toMatchObject([{ madeById: 'ravi', pickedAfter: ['asha'], counterId: 'c1' }]);
+  });
+
+  it('first says which discounts were given in the cut, once, and never by whom or when', async () => {
+    keepSnapshot(MANAGER_IN);
+    const tenth = { discount: { kind: 'percent' as const, value: 10, reason: 'Friend' }, payments: [{ method: 'cash' as const, paise: 10_800 }] };
+    await tab.saveSale(payment('k', [{ orderId: 'o47' }], tenth));
+    await tab.saveSale(payment('plain', [{ orderId: 'o48' }]));
+    // A live page's payment whose answer was lost.
+    localStorage.setItem('menuontv.paying.noted', JSON.stringify({ restaurantId: 'r1', takenBy: 'staff', madeById: 'asha', counterId: 'c1', sale: payment('noted', [{ orderId: 'o49' }], tenth) }));
+    tab.pickByName('ravi');
+    await tab.catchUp();
+    await tab.catchUp();
+    expect(visits).toEqual([{ what: 'back', discounts: expect.arrayContaining([{ key: 'k', offPaise: 1_200 }, { key: 'noted', offPaise: 1_200 }]) }, { what: 'leave' }]);
+    expect((visits[0] as { discounts: unknown[] }).discounts).toHaveLength(2);
+    expect(asked.slice(0, 3)).toEqual(['POST /api/studio/counter/visit', 'POST /api/studio/counter/visit', 'GET /api/studio/offline']);
+  });
+
+  it.each([
+    ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a café’s Wi-Fi page', () => ({ status: 200, body: {} })],
+  ])('keeps whoever was picked after %s', async (_what, answer) => {
+    keepSnapshot(MANAGER_IN);
+    tab.pickByName('ravi');
+    visit = answer;
+    menu = () => fresh(MANAGER_IN);
+    await tab.catchUp();
+    expect(rights()).toEqual(['ravi', false, false, false, ['asha']]);
+  });
+
+  it('keeps the unpaid orders and the names while nobody is in, but nobody’s rights', async () => {
+    keepSnapshot({ ...MANAGER_IN, unpaid });
+    await tab.catchUp();
+    expect(tab.readSnapshot()).toMatchObject({ unpaid: [{ orderId: 'o47' }], counter: { id: 'c1', people: [{ id: 'asha' }, { id: 'meera' }, { id: 'ravi' }] } });
+    expect(rights()).toEqual([undefined, false, false, false, undefined]);
+  });
+
+  it('drops the names and the unpaid orders of a counter that was stopped, keeps its sales, and marks what is still made there', async () => {
+    keepSnapshot({ ...MANAGER_IN, unpaid });
+    await tab.saveSale(order('a'));
+    menu = () => stopped;
+    await tab.catchUp();
+    expect(tab.readSnapshot()).toMatchObject({ unpaid: [], counter: { id: 'c1', people: [] } });
+    await tab.saveSale(order('b'));
+    expect(tab.readSales().waiting).toMatchObject([{ counterId: 'c1' }, { counterId: 'c1' }]);
+    // Someone signs in on it as on any other device.
+    menu = () => fresh({ personId: 'asha', isOwner: false, canSortOut: true });
+    sale = () => ({ status: 409, body: { success: false, error: 'Stopped.', refusal: { kind: 'stopped-counter' } } });
+    await tab.catchUp();
+    // As an older version can read it.
+    expect(tab.readSales().needsLook.map(({ state }) => state)).toEqual(Array(2).fill({ kind: 'look', message: 'Stopped.', refusal: null, isStopped: true }));
+    sale = () => ({ status: 200, body: { success: true, data: { orderId: 'o1', number: 1, servedUntold: false } } });
+    await tab.trySaleAgain(secret('a'));
+    await tab.catchUp();
+    expect(posts.at(-1)).toMatchObject({ counterId: 'c1', allowedById: 'asha' });
+    expect(tab.readSales().needsLook).toHaveLength(1);
+  });
+
+  it('never gives back the rights of someone who went out while their copy was on its way', async () => {
+    keepSnapshot(MANAGER_IN);
+    menu = () => {
+      tab.forgetPerson();
+      return fresh(MANAGER_IN);
+    };
+    await tab.catchUp();
+    expect(rights()).toEqual([undefined, false, false, false, undefined]);
+  });
+});

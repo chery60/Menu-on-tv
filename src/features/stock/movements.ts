@@ -1,4 +1,4 @@
-import type { Role } from '@/features/accounts/schema';
+import type { StoredRole } from '@/features/accounts/roles';
 import type { Order, OrderLine } from '@/features/orders/schema';
 import type { LastCount, NewerCount, RecordKind } from './contract';
 import type { Recipe } from './schema';
@@ -32,7 +32,7 @@ export interface RecordMovement {
   readonly at: string;
   readonly day: string;
   readonly key: string;
-  readonly by: { readonly userId: string; readonly role: Role };
+  readonly by: { readonly userId: string; readonly role: StoredRole };
 }
 
 export type Movement = MadeMovement | RecordMovement;

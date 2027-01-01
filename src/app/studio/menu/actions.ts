@@ -16,7 +16,7 @@ import { localDate } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
 import type { ActionState } from '../action-state';
-import { failed, gate, guarded, TRY_AGAIN, userMessage } from '../guard';
+import { actionGate, failed, guarded, TRY_AGAIN, userMessage } from '../guard';
 import type { MenuResult } from './menu-result';
 
 /** Menu changes from the editor and the Today page. What each needs is in `permissions.ts`. */
@@ -44,7 +44,7 @@ async function deletePhotos(ids: readonly string[]): Promise<void> {
 
 /** Runs a menu change for a signed-in member who may make it. Known problems come back as a message with the latest menu. */
 async function changeMenu(permission: Permission, event: string, change: (menu: Menu, access: RestaurantAccess, now: Date) => Menu, extra: { createdId?: () => string | undefined } = {}): Promise<MenuResult> {
-  const checked = await gate(permission);
+  const checked = await actionGate(permission);
   if (!checked.ok) return { ok: false, menu: null, message: checked.message };
   const { access } = checked;
   const now = new Date();
@@ -98,7 +98,7 @@ export async function startFromSampleAction(): Promise<MenuResult> {
 }
 
 export async function uploadPhotoAction(form: FormData): Promise<MenuResult> {
-  const checked = await gate('menu.edit');
+  const checked = await actionGate('menu.edit');
   if (!checked.ok) return { ok: false, menu: null, message: checked.message };
   const target = itemId.safeParse(form.get('itemId'));
   const file = form.get('photo');
@@ -132,7 +132,7 @@ export type PhotoReadResult = { readonly ok: true; readonly items: readonly Impo
  * dishes and saves them with importMenuAction. The photo itself is kept nowhere.
  */
 export async function readMenuPhotoAction(form: FormData): Promise<PhotoReadResult> {
-  const checked = await gate('menu.edit');
+  const checked = await actionGate('menu.edit');
   if (!checked.ok) return { ok: false, message: checked.message };
   if (!canReadMenuPhotos()) return { ok: false, message: 'Reading menus from photos isn’t switched on yet. Paste your menu instead.' };
   const file = form.get('photo');

@@ -15,6 +15,8 @@ import type { PlayedHour } from './schema';
 /** What a restaurant's TVs played in the last 7 ordering days (MT-31, ADR-018). */
 
 const REPORT_DAYS = 7;
+/** The days the CSV file covers. */
+export const FILE_DAYS = 30;
 
 /** This many ordering days up to today, the oldest first. */
 export const lastDays = (count: number, now: Date, timeZone: string): readonly string[] => {
@@ -37,6 +39,12 @@ export async function countPlays({ restaurant, role }: RestaurantAccess, now: Da
   if (!may(role, 'tvs.plays')) return null;
   const timeZone = zoneOf(restaurant);
   return getPlaysRepository().total(restaurant.id, startOf(lastDays(REPORT_DAYS, now, timeZone)[0], timeZone));
+}
+
+/** Whether the last 30 days, what the file covers, have anything: the report says so when its own 7 days are empty. */
+export async function hasPlayedThisMonth(restaurant: Restaurant, now: Date): Promise<boolean> {
+  const timeZone = zoneOf(restaurant);
+  return (await getPlaysRepository().total(restaurant.id, startOf(lastDays(FILE_DAYS, now, timeZone)[0], timeZone))) > 0;
 }
 
 export async function readPlayed(restaurant: Restaurant, fromDay: string, now: Date): Promise<{ readonly hours: readonly PlayedHour[]; readonly names: Names }> {
@@ -80,8 +88,11 @@ export function addUp(hours: readonly PlayedHour[], names: Names, days: readonly
 const byTv = (ofRow: readonly Played[]): readonly PlayedOnTv[] =>
   [...Map.groupBy(ofRow, ({ tv }) => tv)].map(([key, ofTv]) => ({ key, name: ofTv[0].tvName, plays: sum(ofTv), hours: byHour(ofTv) })).sort(byPlays);
 
+/** An ordering day starts at 4 am, so a late night's 12 am comes after its 11 pm. */
+const fromOpening = (hour: number): number => (hour + 20) % 24;
+
 const byHour = (ofTv: readonly Played[]): readonly PlayedHourOfDay[] =>
-  [...Map.groupBy(ofTv, ({ hour }) => hour)].map(([hour, inHour]) => ({ hour, plays: sum(inHour) })).sort((a, b) => byPlays(a, b) || a.hour - b.hour);
+  [...Map.groupBy(ofTv, ({ hour }) => hour)].map(([hour, inHour]) => ({ hour, plays: sum(inHour) })).sort((a, b) => fromOpening(a.hour) - fromOpening(b.hour));
 
 /** The ordering day and the hour of an hour's start. Working one out is slow, and many rows share it. */
 function placeIn(timeZone: string): (hour: string) => { readonly day: string; readonly hour: number } {

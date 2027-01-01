@@ -28,7 +28,8 @@ export interface BillRow {
 export interface BillsPage {
   readonly day: string;
   readonly today: string;
-  readonly takings: Takings;
+  /** Only for someone who may see what a day came to (`bills.totals`). */
+  readonly takings?: Takings;
   readonly bills: readonly BillRow[];
 }
 
@@ -46,6 +47,8 @@ export interface BillWho {
   readonly payments: readonly (DoneBy | null)[];
   /** Set when there is a discount. */
   readonly discount?: DoneBy | null;
+  /** Set when someone had to say yes to it: its discount was given without internet by someone who may not, or it came from a counter that had been stopped. */
+  readonly allowed?: DoneBy | null;
 }
 
 /** Before payment: no number, and not a bill. */
@@ -66,9 +69,9 @@ export interface BillSlipState extends ActionState {
 }
 
 export interface BillingActions {
-  /** Owners and staff; a discount needs an owner, or the owner's permission. */
+  /** A discount needs `bills.discount`, or the owner's switch. */
   takePaymentAction(request: PayRequest): Promise<PaymentState>;
-  /** A bill to print, for owners and staff. Asked for on its own, so a payment never waits for it. */
+  /** A bill to print, of today for someone without `bills.past`. Asked for on its own, so a payment never waits for it. */
   billSlipAction(billId: string): Promise<BillSlipState>;
   /** Owners only. */
   saveBillDetailsAction(details: BillDetails): Promise<ActionState>;

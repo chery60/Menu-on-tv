@@ -3,13 +3,17 @@
 import { z } from 'zod';
 import { formatIdentifier, parseIdentifier } from '@/features/accounts/identifier';
 import { getAccountsRepository, type AddPersonResult } from '@/features/accounts/repository';
-import { personNameSchema, restaurantInputSchema, ROLES } from '@/features/accounts/schema';
+import { GIVEN_ROLES } from '@/features/accounts/roles';
+import { personNameSchema, restaurantInputSchema } from '@/features/accounts/schema';
+import { makeFirstPin } from '@/features/counter/run';
+import { logger } from '@/lib/logger';
 import type { ActionState } from '../action-state';
 import { failed, guarded } from '../guard';
 
 /** The restaurant's details and the people who can use MenuOnTV for it. Owners only. */
 
 const id = z.string().min(1).max(64);
+const NEEDS_AN_OWNER = 'A restaurant needs at least one owner. Make someone else an owner first.';
 
 export async function updateRestaurantAction(_previous: ActionState, form: FormData): Promise<ActionState> {
   return guarded('restaurant.change', 'restaurant.update_failed', async ({ restaurant }) => {
@@ -23,7 +27,8 @@ export async function updateRestaurantAction(_previous: ActionState, form: FormD
 export async function addPersonAction(_previous: ActionState, form: FormData): Promise<ActionState> {
   return guarded('restaurant.change', 'restaurant.add_person_failed', async ({ restaurant }) => {
     const identifier = parseIdentifier(String(form.get('identifier') ?? ''));
-    const role = z.enum(ROLES).safeParse(form.get('role'));
+    // shortcut: 'staff' too, which today's form still sends; drop it when Design's form with the four jobs is in.
+    const role = z.enum([...GIVEN_ROLES, 'staff']).safeParse(form.get('role'));
     if (!identifier) return failed('Enter their 10-digit mobile number or email address.');
     if (!role.success) return failed('Choose what they can do.');
     const typedName = form.get('name');
@@ -39,14 +44,40 @@ export async function addPersonAction(_previous: ActionState, form: FormData): P
   });
 }
 
-/** Names someone, or changes their name. `id`: a member's user id, or an invite's id. What is recorded already keeps the name it has (MT-118). */
-export async function renamePersonAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded('restaurant.change', 'restaurant.rename_person_failed', async ({ restaurant }) => {
-    const personId = id.safeParse(form.get('id'));
+/** Someone with a name, a job and a PIN who only uses the shared counter (MT-118). The answer is the only place their first PIN is ever shown. */
+export async function addAtCounterAction(_previous: ActionState, form: FormData): Promise<ActionState & { readonly pin?: string }> {
+  return guarded<ActionState & { readonly pin?: string }>('restaurant.change', 'restaurant.add_at_counter_failed', async ({ restaurant }) => {
     const name = personNameSchema.safeParse(form.get('name'));
-    if (!personId.success) return failed('Choose someone to rename.');
+    const role = z.enum(GIVEN_ROLES).exclude(['owner']).safeParse(form.get('role'));
     if (!name.success) return failed(name.error.issues[0].message);
-    return (await getAccountsRepository().renamePerson(restaurant.id, personId.data, name.data)) ? { status: 'ok', message: 'Saved. Old bills keep the name from that day.' } : failed('They’re not on your team any more.');
+    if (!role.success) return failed('Choose what they can do.');
+    const userId = await getAccountsRepository().addAtCounter(restaurant.id, name.data, role.data, new Date());
+    if (!userId) return failed(`Someone is already called ${name.data}. Add a last name or a letter, so people can tell them apart.`);
+    try {
+      return { status: 'ok', message: `Added. Give ${name.data} this PIN. They pick their own the first time.`, pin: await makeFirstPin(restaurant.id, userId) };
+    } catch (error) {
+      logger.error('restaurant.first_pin_failed', error, { restaurantId: restaurant.id });
+      return { status: 'ok', message: `${name.data} is added, but has no PIN yet. Make one below.` };
+    }
+  });
+}
+
+/**
+ * Changes someone's name, what they are, or both: what isn't sent stays. `id`: a member's user id, or an invite's id.
+ * It counts from their next tap. What is recorded already keeps the name it has (MT-118).
+ */
+export async function changePersonAction(_previous: ActionState, form: FormData): Promise<ActionState> {
+  return guarded('restaurant.change', 'restaurant.change_person_failed', async ({ restaurant }) => {
+    const personId = id.safeParse(form.get('id'));
+    const name = personNameSchema.optional().safeParse(form.get('name') ?? undefined);
+    const role = z.enum(GIVEN_ROLES).optional().safeParse(form.get('role') ?? undefined);
+    if (!personId.success) return failed('Choose who to change.');
+    if (!name.success) return failed(name.error.issues[0].message);
+    if (!role.success) return failed('Choose what they can do.');
+    const result = await getAccountsRepository().changePerson(restaurant.id, personId.data, { name: name.data, role: role.data });
+    if (result === 'last-owner') return failed(NEEDS_AN_OWNER);
+    if (result === 'no-sign-in') return failed('They only use the counter, so they can’t be an owner. Remove them, then add them with their mobile number or email.');
+    return result === 'changed' ? { status: 'ok', message: 'Saved. Old bills keep the name from that day.' } : failed('They’re not on your team any more.');
   });
 }
 
@@ -55,7 +86,7 @@ export async function removePersonAction(_previous: ActionState, form: FormData)
     const userId = id.safeParse(form.get('userId'));
     if (!userId.success) return failed('Choose someone to remove.');
     const result = await getAccountsRepository().removePerson(restaurant.id, userId.data);
-    if (result === 'last-owner') return failed('A restaurant needs at least one owner. Make someone else an owner first.');
+    if (result === 'last-owner') return failed(NEEDS_AN_OWNER);
     return result === 'removed' ? { status: 'ok', message: 'Removed. They can no longer change your menu or TVs.' } : failed('They were already removed.');
   });
 }

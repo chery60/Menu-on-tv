@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAccountsRepository } from '@/features/accounts/repository';
+import type { Role } from '@/features/accounts/roles';
 import { generateToken } from '@/features/screens/tokens';
 import { loadBills } from './billing';
 import type { BillingActions } from './billing-contract';
@@ -23,7 +24,7 @@ vi.mock('next/headers', () => ({
   headers: async () => new Headers({ host: 'localhost:3000' }),
   cookies: async () => ({ get: (name: string) => (session.token && name === 'mt_session' ? { name, value: session.token } : undefined), set: () => undefined, delete: () => undefined }),
 }));
-const { GET, POST } = await import('@/app/api/studio/offline/route');
+const { DELETE, GET, POST } = await import('@/app/api/studio/offline/route');
 const actions: OrderingActions & CounterActions & BillingActions = await import('@/app/studio/orders/actions');
 
 beforeAll(startPostgres, 60_000);
@@ -56,19 +57,13 @@ describe.each(STORES)('a discount given in a cut, on %s', (store) => {
     await openStorage(store);
     for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => undefined);
     cafe = await openCafe();
-    const accounts = getAccountsRepository();
-    await accounts.addPerson(cafe.id, { channel: 'phone', value: '+919811111111' }, 'staff', new Date());
-    const started = await accounts.startSignIn({ channel: 'phone', value: '+919811111111' }, new Date());
-    if (started.status !== 'sent') throw new Error('expected a code');
-    const verified = await accounts.verifySignIn(started.challengeId, started.code, new Date());
-    if (verified.status !== 'signed-in') throw new Error('expected to sign in');
-    staff = verified.token;
+    staff = await joins('+919811111111', 'staff');
     hasInternet = true;
     vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
       if (!hasInternet) throw new TypeError('Failed to fetch');
       if (url === '/order-sw.js') return new Response('');
       const request = new Request(`http://localhost:3000${url}`, { method: init.method, headers: { ...(init.headers as Record<string, string>), origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin' }, body: init.body });
-      return init.method === 'POST' ? POST(request) : GET(request);
+      return init.method === 'POST' ? POST(request) : init.method === 'DELETE' ? DELETE(request) : GET(request);
     });
     tab = await newTab();
   });
@@ -80,6 +75,15 @@ describe.each(STORES)('a discount given in a cut, on %s', (store) => {
     vi.useRealTimers();
   });
 
+  const joins = async (value: string, role: Role): Promise<string> => {
+    const accounts = getAccountsRepository();
+    await accounts.addPerson(cafe.id, { channel: 'phone', value }, role, new Date());
+    const started = await accounts.startSignIn({ channel: 'phone', value }, new Date());
+    if (started.status !== 'sent') throw new Error('expected a code');
+    const verified = await accounts.verifySignIn(started.challengeId, started.code, new Date());
+    if (verified.status !== 'signed-in') throw new Error('expected to sign in');
+    return verified.token;
+  };
   /** Opens an owner page as this person, with internet: the menu is fetched and what waits is sent. */
   const opensAPage = async (token: string): Promise<void> => {
     session.token = token;
@@ -163,5 +167,28 @@ describe.each(STORES)('a discount given in a cut, on %s', (store) => {
     await tab.trySaleAgain(key);
     await tab.catchUp();
     expect([waits(), await taken()]).toEqual([[], 10_800]);
+  });
+
+  it('by a cashier is allowed, or sorted out, by a manager; by the manager it goes by itself (MT-118)', async () => {
+    const [cashier, manager] = [await joins('+919811111112', 'cashier'), await joins('+919811111113', 'manager')];
+    const [first, second] = [await givesTenth(cashier), await givesTenth(cashier)];
+    await opensAPage(cashier);
+    expect(waits().toSorted()).toEqual([first, second].toSorted());
+    // A cashier can do neither, whatever the page shows.
+    await tab.trySaleAgain(first);
+    expect(await tab.sortOutSale(second)).toBe(false);
+    await tab.catchUp();
+    expect([waits().toSorted(), await taken()]).toEqual([[first, second].toSorted(), 0]);
+
+    await opensAPage(manager);
+    expect(tab.readSnapshot()).toMatchObject({ isOwner: false, canSortOut: true, canDiscount: true });
+    await tab.trySaleAgain(first);
+    expect(await tab.sortOutSale(second)).toBe(true);
+    await tab.catchUp();
+    expect([waits(), await taken()]).toEqual([[], 10_800]);
+
+    await givesTenth(manager);
+    await opensAPage(manager);
+    expect([waits(), await taken()]).toEqual([[], 21_600]);
   });
 });

@@ -13,24 +13,34 @@ import { ORDERING_LIMITS } from './setup-contract';
  * usual `{ success, data, error }` envelope. Safe to import in the browser.
  *
  *   GET  /api/studio/offline   OfflineSnapshot, with an ETag: send it back in If-None-Match and an unchanged one is a 304.
- *                              Both carry SERVER_TIME_HEADER. 401 signed out.
- *                              403 signed in, but not allowed to sell: the device keeps everything it has.
+ *                              Both carry SERVER_TIME_HEADER. 401 signed out, or with NOBODY_IN a shared counter nobody is in at.
+ *                              403 signed in, but not allowed to sell (NOT_ALLOWED): the device keeps everything it has.
  *   POST /api/studio/offline   one OfflineSend → SentSale. Orders go before the payments that name them.
+ *   DELETE /api/studio/offline May whoever is signed in put a sale under "Needs a look" away? 200 yes, 401 signed out, 403 no.
+ *                              The sale itself is only on the device, which asks this first.
  *
  * What a POST answers, and what the device does with the sale:
  *   200           Recorded, now or by an earlier try. Forget it. SERVER_TIME_HEADER: what we list from then on has it.
  *   409           Staff must sort it out. `error` says why, ready to show; `refusal` (SaleRefusal) has the details when there are any.
  *   422           We can't read it, or its lines don't add up. Staff must sort it out.
- *   401           Signed out. Keep it, and ask someone to sign in.
- *   403           Whoever is signed in may not send it: it belongs to another restaurant, their job doesn't sell, or it came from another site. Keep it.
+ *   401           Signed out, or nobody is in at the counter. Keep it, and ask someone to sign in.
+ *   403           Whoever is signed in may not send it. Keep it. With the code NOT_ALLOWED their job doesn't do this kind of sale: the
+ *                 other kind still goes. Without it, it belongs to another restaurant or came from another site.
  *   429, 503      Too much at once. Send it again after `Retry-After` seconds.
  *   anything else A fault, or no answer. Send it again later.
  */
+
+/** The `code` beside `error` on a 403 for someone's job. A device from before it takes that for another restaurant's, and keeps the sale too. */
+export const NOT_ALLOWED = 'not-allowed';
+/** The `code` on a 401 from a shared counter that nobody is in at (MT-118). It keeps the unpaid orders and the names, for a cut. Without it: signed out, or the counter was stopped. */
+export const NOBODY_IN = 'nobody-in';
 
 /** Our clock when we answered, as an ISO time: on every 200 and 304. The device's clock may be wrong. */
 export const SERVER_TIME_HEADER = 'x-server-time';
 
 const id = typedText().min(1).max(64);
+/** Each person counts once, so a counter never gets near it. */
+const MOST_PICKED = 500;
 const paise = z.number().int().min(0);
 /** By our clock as the device knows it from SERVER_TIME_HEADER. The server still corrects it by how far `sentAt` is from its own. */
 const deviceTime = z.iso.datetime();
@@ -93,6 +103,9 @@ export const offlinePaymentSchema = z.object({
 });
 export type OfflinePayment = z.infer<typeof offlinePaymentSchema>;
 
+/** What a discount took off a payment. The server and the device say the same. */
+export const offPaise = ({ seenTotalPaise, payments }: Pick<OfflinePayment, 'seenTotalPaise' | 'payments'>): number => seenTotalPaise - payments.reduce((sum, payment) => sum + payment.paise, 0);
+
 export const offlineSaleSchema = z.discriminatedUnion('kind', [offlineOrderSchema, offlinePaymentSchema]);
 export type OfflineSale = z.infer<typeof offlineSaleSchema>;
 
@@ -101,7 +114,10 @@ export const offlineSendSchema = z.object({
   restaurantId: id,
   /** The time as it sends this, by the same clock as the sale's `at`, set anew for each try. */
   sentAt: deviceTime,
-  /** Staff gave this payment's discount, and no owner has tapped "Try again" for it here. It is refused as theirs, also while an owner is signed in. */
+  /**
+   * Someone who isn't an owner gave this payment's discount, and nobody has allowed it here with "Try again". Only counts
+   * when `madeById` isn't sent: else our own list says what whoever made it may do.
+   */
   discountByStaff: z.boolean().optional(),
   /**
    * The user id of whoever made this sale, and of whoever cancelled it here: never whoever sends it. The name comes from
@@ -110,6 +126,17 @@ export const offlineSendSchema = z.object({
    */
   madeById: id.optional().catch(undefined),
   cancelledById: id.optional().catch(undefined),
+  /** The user id of whoever allowed its discount with "Try again" (MT-118). It counts only while they are the one signed in. */
+  allowedById: id.optional().catch(undefined),
+  /**
+   * Set when whoever made it was picked by name at a shared counter in a cut (MT-118): everyone who was there before them
+   * since the last PIN, that person first, or null when nobody was in. They can only have given what all of them may.
+   */
+  pickedAfter: z.array(id.nullable()).max(MOST_PICKED).optional().catch([null]),
+  /** Whoever cancelled it was picked like that. */
+  isCancelPicked: z.boolean().optional().catch(true),
+  /** The shared counter it was made at. Once that is stopped, an owner or a manager has to allow it with "Try again". */
+  counterId: id.optional().catch(undefined),
   sale: offlineSaleSchema,
 });
 export type OfflineSend = z.infer<typeof offlineSendSchema>;
@@ -140,6 +167,8 @@ export const saleRefusalSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('amount'), orderNumbers: z.array(z.number().int()), totalPaise: paise }),
   z.object({ kind: z.literal('cancelled'), orderNumber: z.number().int() }),
   z.object({ kind: z.literal('discount') }),
+  /** Made at a shared counter that an owner has stopped since (MT-118). "Try again" by someone who may sort it out records it. */
+  z.object({ kind: z.literal('stopped-counter') }),
   /** It names an order by a secret we haven't had: send that order first. */
   z.object({ kind: z.literal('order-first') }),
   /** An order we had already, sent with the same secret and other dishes. It stays as it is, and this one can never be recorded. */
@@ -164,6 +193,9 @@ export const unpaidOrderSchema = z.object({
   lines: z.array(billLineSchema.extend({ diet: orderLineSchema.shape.diet.optional(), note: z.string().optional() })),
 });
 export type UnpaidOrder = z.infer<typeof unpaidOrderSchema>;
+
+/** Someone with a PIN who sells. The right is theirs alone: see `pickByName`. Picked by name, nobody gives a discount. */
+const counterPersonSchema = z.object({ id, name: z.string(), job: z.enum(['owner', 'manager', 'cashier', 'kitchen', 'staff']).catch('staff'), canSortOut: z.boolean() });
 
 /**
  * What a device needs to sell without internet. No guest's name, and a note only where `unpaidOrderSchema` says. Read it
@@ -195,8 +227,13 @@ export const offlineSnapshotSchema = z.object({
   upi: z.object({ id: z.string(), name: z.string() }).optional().catch(undefined),
   /** This person may give a discount. */
   canDiscount: z.boolean(),
+  /** A real owner. Someone else may have some of their rights: ask the field for it. */
   isOwner: z.boolean(),
+  /** This person may sort out a sale under "Needs a look", and allow a discount there (MT-118). Not set in a copy from before that: then an owner may. */
+  canSortOut: z.boolean().optional().catch(undefined),
   /** The user id of whoever is signed in, for the sales they make (MT-118). Not set in a copy from before that, or once nobody who sells is. */
   personId: z.string().optional().catch(undefined),
+  /** Only at a shared counter (MT-118): who can be picked by name in a cut. Names and jobs, never a PIN or anything made from one. */
+  counter: z.object({ id, people: z.array(counterPersonSchema) }).optional().catch(undefined),
 });
 export type OfflineSnapshot = z.infer<typeof offlineSnapshotSchema>;

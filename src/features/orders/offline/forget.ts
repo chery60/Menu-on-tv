@@ -3,6 +3,8 @@ import { read, remove, StorageError, write } from './storage';
 /** What an owner's browser no longer keeps once it is signed out (MT-115). Small on purpose: the pairing screen uses it, on TVs too. */
 
 export const SNAPSHOT_KEY = 'menuontv.counter.snapshot';
+/** Who was picked by name at a shared counter in a cut, by user id, the last one last (MT-118). */
+export const PICKED_KEY = 'menuontv.counter.picked';
 const DRAFT_KEY = 'menuontv.counter.draft';
 const FORGOTTEN_KEY = 'menuontv.counter.forgotten';
 /** Longer than signing out takes, so a refresh in the middle of it doesn't bring the menu back. */
@@ -56,6 +58,7 @@ export const isForgetting = (): boolean => Math.abs(Date.now() - Number(forgotte
 /** For signing out, and for handing the browser to a kitchen or to guests: the menu, the unpaid orders and the half-taken order go. Unsent sales stay. */
 export function forgetSnapshot(): void {
   clearDrafts();
+  remove(PICKED_KEY);
   // Before the mark: it makes room for it.
   remove(SNAPSHOT_KEY);
   try {
