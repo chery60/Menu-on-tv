@@ -26,7 +26,7 @@ export const PIN_SHAPE = /^\d{4}$/;
 const userId = z.string().min(1).max(64);
 const pin = z.string().regex(PIN_SHAPE);
 
-/** A payment from a cut: its key, and how much came off. 0 without a discount. */
+/** A payment from a cut: its key, and how much came off. 0 without a discount. Or an order cancelled in it: its secret's hash, and 0. */
 const cutDiscountSchema = z.object({ key: z.string().min(1).max(64), offPaise: z.number().int().min(0) });
 export type CutDiscount = z.infer<typeof cutDiscountSchema>;
 export const MOST_CUT_DISCOUNTS = 500;
@@ -38,7 +38,7 @@ export const visitRequestSchema = z.discriminatedUnion('what', [
   z.object({ what: z.literal('leave') }),
   /** Someone tapped lately. It keeps whoever is in, and never lets anyone in. */
   z.object({ what: z.literal('tapped') }),
-  /** Back from a cut, with the payments taken in it (`tellCut`). We note who was in, before anyone comes in or goes out. */
+  /** Back from a cut, with the payments taken and the orders cancelled in it (`tellCut`). We note who was in, before anyone comes in or goes out. */
   z.object({ what: z.literal('back'), discounts: z.array(cutDiscountSchema).max(MOST_CUT_DISCOUNTS) }),
 ]);
 export type VisitRequest = z.infer<typeof visitRequestSchema>;

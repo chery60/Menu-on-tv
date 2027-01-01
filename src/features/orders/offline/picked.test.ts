@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OfflineSend, OfflineSnapshot } from '../offline-contract';
 import { fakeLocks, keepSnapshot, newTab, order, OUR_NOON, payment, secret, snapshot } from './fixtures';
@@ -25,7 +26,7 @@ let posts: OfflineSend[];
 let visits: unknown[];
 let menu: () => Reply | Promise<Reply>;
 let visit: () => Reply | Promise<Reply>;
-let sale: () => Reply;
+let sale: () => Reply | Promise<Reply>;
 
 const fresh = (changes: Partial<OfflineSnapshot>): Reply => ({ status: 200, body: { success: true, data: snapshot({ version: 'v2', ...changes }) }, headers: { 'x-server-time': new Date().toISOString(), etag: '"v2"' } });
 const nobodyIn: Reply = { status: 401, body: { success: false, error: 'Nobody is in here.', code: 'nobody-in' } };
@@ -123,6 +124,55 @@ describe('once there is internet', () => {
     await tab.catchUp();
     expect(visits).toEqual([{ what: 'back', discounts: [expect.objectContaining({ offPaise: 1_200 }), expect.objectContaining({ offPaise: 1_200 }), { key: 'plain', offPaise: 0 }] }, { what: 'leave' }]);
     expect(asked.slice(0, 3)).toEqual(['POST /api/studio/counter/visit', 'POST /api/studio/counter/visit', 'GET /api/studio/offline']);
+  });
+
+  it('says which orders were cancelled in the cut as well, by a hash of their secret', async () => {
+    keepSnapshot(MANAGER_IN);
+    await tab.saveSale(order('a'));
+    await tab.saveSale(order('b'));
+    await tab.cancelSale(secret('a'));
+    await tab.catchUp();
+    expect(visits).toEqual([{ what: 'back', discounts: [{ key: createHash('sha256').update(secret('a')).digest('hex'), offPaise: 0 }] }]);
+  });
+
+  it('also when the page was closed before it could, and the next one opens it: before they come in', async () => {
+    keepSnapshot(MANAGER_IN);
+    await tab.saveSale(payment('k', [{ orderId: 'o47' }]));
+    tab = await newTab();
+    const { enter } = await import('@/features/counter/client');
+    visit = () => ({ status: 200, body: { success: true, data: { status: 'in' } } });
+    await enter('ravi', '9072');
+    expect(visits).toEqual([{ what: 'back', discounts: [{ key: 'k', offPaise: 0 }] }, { what: 'enter', userId: 'ravi', pin: '9072' }]);
+    menu = () => fresh(CASHIER_IN);
+    sale = () => ({ status: 200, body: { success: true, data: { billId: 'b1', number: 1, servedUntold: [] } } });
+    await tab.catchUp();
+    expect(posts).toMatchObject([{ madeById: 'asha' }]);
+  });
+
+  it('lets nobody in and asks for nothing until it has been heard, or what it has would be put to the wrong person', async () => {
+    keepSnapshot(MANAGER_IN);
+    await tab.saveSale(payment('k', [{ orderId: 'o47' }]));
+    visit = () => Promise.reject(new TypeError('Failed to fetch'));
+    await tab.catchUp();
+    expect(asked.filter((one) => one.startsWith('GET /api/studio/offline'))).toEqual([]);
+    const { enter, pickOwn } = await import('@/features/counter/client');
+    await expect(enter('ravi', '9072')).rejects.toThrow();
+    await expect(pickOwn('ravi', '9072')).rejects.toThrow();
+    expect(visits.every((one) => (one as { what: string }).what === 'back')).toBe(true);
+  });
+
+  it('tells us of what was taken while it was sending, before it sends that too', async () => {
+    keepSnapshot(MANAGER_IN);
+    menu = () => fresh(MANAGER_IN);
+    await tab.saveSale(payment('k', [{ orderId: 'o47' }]));
+    const taken = [payment('late', [{ orderId: 'o48' }])];
+    sale = async () => {
+      for (const one of taken.splice(0)) await tab.saveSale(one);
+      return { status: 200, body: { success: true, data: { billId: `b${posts.length}`, number: posts.length, servedUntold: [] } } };
+    };
+    await tab.catchUp();
+    expect(posts.map(({ sale: sent }) => sent.kind === 'payment' && sent.key)).toEqual(['k', 'late']);
+    expect(asked.filter((one) => one.startsWith('POST'))).toEqual(['POST /api/studio/counter/visit', 'POST /api/studio/offline', 'POST /api/studio/counter/visit', 'POST /api/studio/offline']);
   });
 
   it.each([

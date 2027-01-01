@@ -27,15 +27,20 @@ function cameIn(): void {
   sendSoon();
 }
 
+/** Otherwise what was taken before they came in would be put to them. */
+async function toldCut(): Promise<void> {
+  if (!(await tellCut())) throw new Error('There was no answer.');
+}
+
 export async function enter(userId: string, pin: string): Promise<PinAnswer> {
-  await tellCut();
+  await toldCut();
   const answer = await visit({ what: 'enter', userId, pin }, pinAnswerSchema);
   if (answer.status === 'in') cameIn();
   return answer;
 }
 /** Null when it was taken and they are in; otherwise why not, in words. */
 export async function pickOwn(userId: string, pin: string): Promise<string | null> {
-  await tellCut();
+  await toldCut();
   const { why } = await visit({ what: 'pick-own', userId, pin }, z.object({ why: z.string().nullable() }));
   if (why === null) cameIn();
   return why;

@@ -27,8 +27,7 @@ export async function updateRestaurantAction(_previous: ActionState, form: FormD
 export async function addPersonAction(_previous: ActionState, form: FormData): Promise<ActionState> {
   return guarded('restaurant.change', 'restaurant.add_person_failed', async ({ restaurant }) => {
     const identifier = parseIdentifier(String(form.get('identifier') ?? ''));
-    // shortcut: 'staff' too, which today's form still sends; drop it when Design's form with the four jobs is in.
-    const role = z.enum([...GIVEN_ROLES, 'staff']).safeParse(form.get('role'));
+    const role = z.enum(GIVEN_ROLES).safeParse(form.get('role'));
     if (!identifier) return failed('Enter their 10-digit mobile number or email address.');
     if (!role.success) return failed('Choose what they can do.');
     const typedName = form.get('name');

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MOST_CUT_DISCOUNTS, type VisitRequest } from '@/features/counter/contract';
+import { MOST_CUT_DISCOUNTS, type CutDiscount, type VisitRequest } from '@/features/counter/contract';
 import { NOT_ALLOWED, offPaise, saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
 import { keepLostPayments, noteRecorded } from './noted';
@@ -193,7 +193,9 @@ const sendNoted = async (id: string): Promise<Outcome> =>
 
 /** Posts one and does what its answer asks for. */
 async function sendAs(kept: KeptSale, { onSent, onLook }: { readonly onSent: (answer: Sent) => void | Promise<void>; readonly onLook: (state: Look) => void | Promise<void> }): Promise<Outcome> {
-  const answer = await post(kept);
+  // It may have been taken since we last told.
+  const isHeard = toTell(kept).every(({ key }) => told.has(key)) || (await tellCut());
+  const answer: Answer = isHeard ? await post(kept) : { kind: 'no-answer' };
   switch (answer.kind) {
     case 'sent':
       await onSent(answer);
@@ -272,46 +274,62 @@ const sendInTurn = async (): Promise<boolean> =>
     return false;
   });
 
-/** False when we weren't reached: a café's Wi-Fi page says 200 as well. A 401 is ours too: an owner stopped this counter. */
-async function visitCounter(asked: VisitRequest): Promise<boolean> {
+/** `no-answer` when we weren't reached: a café's Wi-Fi page says 200 as well. A 401 is ours too: an owner stopped this counter. */
+async function visitCounter(asked: VisitRequest): Promise<'done' | 'refused' | 'no-answer'> {
   try {
     const response = await fetch('/api/studio/counter/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked), redirect: 'error', signal: AbortSignal.timeout(POST_MS) });
-    return response.status === 401 || envelopeSchema.safeParse(await response.json()).data?.success === true;
+    if (response.status === 401) return 'done';
+    const isDone = envelopeSchema.safeParse(await response.json()).data?.success;
+    return isDone === undefined ? 'no-answer' : isDone ? 'done' : 'refused';
   } catch {
-    return false;
+    return 'no-answer';
   }
 }
 
-/** The payments the server knows of. After a reload it is told again, which changes nothing. */
+/** What the server knows of, by its key. After a reload it is told again, which changes nothing. */
 const told = new Set<string>();
 
 /**
- * At a shared counter, before anyone comes in or goes out and before anything is asked or sent: the payments taken in the
- * cut, and a live one whose answer was lost. The server notes who was in. Only that counts for a discount, and without it
- * the name on a payment isn't confirmed.
+ * At a shared counter, before anyone comes in or goes out and before anything is asked or sent: the payments taken and the
+ * orders cancelled in the cut, and a live payment whose answer was lost. The server notes who was in. Only that counts for
+ * a discount, and without it the name isn't confirmed. False when we weren't reached: ask for nothing and let nobody in
+ * yet, or it would be put to the wrong person or to nobody.
  */
-export async function tellCut(): Promise<void> {
+export async function tellCut(): Promise<boolean> {
   const counterId = readSnapshot()?.counter?.id;
-  if (!counterId) return;
+  if (!counterId) return true;
   const { waiting, needsLook, paying } = readSales();
   const discounts = [...waiting, ...needsLook, ...paying]
-    .flatMap(({ sale, counterId: madeAt }) => (madeAt === counterId && sale.kind === 'payment' && !told.has(sale.key) ? [{ key: sale.key, offPaise: offPaise(sale) }] : []))
+    .flatMap((kept) => (kept.counterId === counterId ? toTell(kept) : []))
+    .filter(({ key }) => !told.has(key))
     .sort((a, b) => b.offPaise - a.offPaise)
     .slice(0, MOST_CUT_DISCOUNTS);
-  if (discounts.length > 0 && (await visitCounter({ what: 'back', discounts }))) discounts.forEach(({ key }) => told.add(key));
+  if (discounts.length === 0) return true;
+  const answer = await visitCounter({ what: 'back', discounts });
+  if (answer === 'done') discounts.forEach(({ key }) => told.add(key));
+  return answer !== 'no-answer';
+}
+
+/** An order goes by its hash: nobody may learn its secret from what is noted. */
+function toTell({ sale, secretHash }: { readonly sale: SaleDraft; readonly secretHash?: string }): readonly CutDiscount[] {
+  if (sale.kind === 'payment') return [{ key: sale.key, offPaise: offPaise(sale) }];
+  return sale.cancelled && secretHash ? [{ key: secretHash, offPaise: 0 }] : [];
 }
 
 /** Whoever was picked by name in a cut has to come in with their PIN now. Until then nobody is in, also not the one who was before. */
 async function endPick(): Promise<void> {
-  if (isPicked() && (await visitCounter({ what: 'leave' }))) forgetPerson();
+  if (isPicked() && (await visitCounter({ what: 'leave' })) === 'done') forgetPerson();
 }
 
 /** False when we weren't reached. */
 async function refresh(): Promise<boolean> {
   const slow = setTimeout(checkInternet, SLOW_MS);
   const answer = await tellCut()
-    .then(endPick)
-    .then(refreshSnapshot)
+    .then(async (isHeard) => {
+      if (!isHeard) return 'no-answer';
+      await endPick();
+      return refreshSnapshot();
+    })
     .finally(() => clearTimeout(slow));
   if (answer === 'no-answer') {
     wait(FIRST_WAIT_MS);

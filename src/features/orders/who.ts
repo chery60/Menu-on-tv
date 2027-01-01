@@ -20,7 +20,7 @@ export async function readWho(restaurantId: string): Promise<ShowWho> {
     const member = members.find(({ userId }) => userId === person.id);
     return { ...person, name: member ? formatPerson(member) : null };
   };
-  return (by) => (by?.kind === 'person' ? { ...named(by), ...(by.sentBy ? { sentBy: named(by.sentBy) } : {}) } : (by ?? null));
+  return (by) => (by?.kind === 'person' ? { ...named(by), ...(by.sentBy ? { sentBy: named(by.sentBy) } : {}), ...(by.noted ? { noted: named(by.noted) } : {}) } : (by ?? null));
 }
 
 function dishesOff({ lines, takenOff = [] }: Order, show: ShowWho): OrderWho['dishesOff'] {

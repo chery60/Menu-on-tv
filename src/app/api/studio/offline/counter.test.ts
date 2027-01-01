@@ -4,7 +4,7 @@ import type { Role } from '@/features/accounts/roles';
 import { signInHere } from '@/features/accounts/session';
 import { enter, goOut, setOwnPin, stopCounter, type At } from '@/features/counter/run';
 import { loadBill } from '@/features/orders/billing';
-import { offlinePaymentSchema, offlineSnapshotSchema, offPaise, type OfflineSnapshot } from '@/features/orders/offline-contract';
+import { offlineSaleSchema, offlineSnapshotSchema, offPaise, type OfflineSnapshot } from '@/features/orders/offline-contract';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
 import { loadOrdersToday } from '@/features/orders/studio';
@@ -125,9 +125,9 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     expect([after.status, after.code]).toEqual([401, undefined]);
   });
 
-  /** The first the tablet says after a cut. */
-  const back = async (...payments: readonly object[]): Promise<void> => {
-    const discounts = payments.map((sent) => offlinePaymentSchema.parse(sent)).map((payment) => ({ key: payment.key, offPaise: offPaise(payment) }));
+  /** The first the tablet says after a cut: its payments, and the orders cancelled in it. */
+  const back = async (...sales: readonly object[]): Promise<void> => {
+    const discounts = sales.map((sent) => offlineSaleSchema.parse(sent)).map((sale) => (sale.kind === 'order' ? { key: hashSecret(sale.secret), offPaise: 0 } : { key: sale.key, offPaise: offPaise(sale) }));
     const request = new Request('http://localhost:3000/api/studio/counter/visit', { method: 'POST', headers: { origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', cookie: `mt_counter=${jar.get('mt_counter')}` }, body: JSON.stringify({ what: 'back', discounts }) });
     expect((await VISIT(request)).status).toBe(200);
   };
@@ -250,63 +250,95 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
   });
 
   describe('the name on a payment', () => {
-    const named = (who: Name) => ({ kind: 'person', id: people[who].id, name: `The ${who}` });
-    const sender = (who: Name) => ({ id: people[who].id, name: `The ${who}` });
+    const who = (name: Name) => ({ id: people[name].id, name: `The ${name}` });
+    const named = (name: Name) => ({ kind: 'person', ...who(name) });
     const tookLast = async () => (await loadBill(cafe.restaurant, String((await storedBills(cafe.id)).at(-1)?.id), true))?.who?.payments;
 
-    it('isn’t confirmed when our record doesn’t show it, and keeps who sent it', async () => {
+    it('is confirmed for whoever was in when the internet dropped, whoever sends it', async () => {
       await comeIn('cashier');
       const order = sold();
-      await send(order, { madeById: people.cashier.id });
-      const payment = paidFor(order);
-      // Telling us of it doesn't help: it was the cashier who was in.
-      await back(payment);
-      expect(await send(payment, { madeById: people.manager.id })).toEqual([200, undefined]);
-      expect(await tookLast()).toEqual([{ ...named('manager'), sentBy: sender('cashier') }]);
-      // Nor does leaving out the counter.
-      const other = sold();
-      await send(other);
-      expect(await send(paidFor(other), { madeById: people.manager.id, counterId: undefined })).toEqual([200, undefined]);
-      expect(await tookLast()).toEqual([{ ...named('manager'), sentBy: sender('cashier') }]);
-    });
-
-    it('is confirmed for whoever was in when the internet dropped, and for whoever sends it', async () => {
-      await comeIn('cashier');
-      const [order, own] = [sold(), sold()];
       const payment = paidFor(order);
       pass(LONG_CUT);
       await back(payment);
       await comeIn('manager');
-      for (const one of [order, own]) await send(one);
+      await send(order);
       await send(payment, { madeById: people.cashier.id });
       expect(await tookLast()).toEqual([named('cashier')]);
-      await send(paidFor(own), { madeById: people.manager.id });
-      expect(await tookLast()).toEqual([named('manager')]);
     });
 
-    it('isn’t confirmed on a cancellation that someone else sends', async () => {
+    it.each(['manager', 'cashier'] as const)('isn’t confirmed when our record names someone else, and keeps them, also when the %s sends it', async (sender) => {
       await comeIn('cashier');
-      for (const who of ['manager', 'cashier'] as const) await send({ ...sold(), cancelled: true }, { madeById: people.cashier.id, cancelledById: people[who].id });
-      const { done } = await loadOrdersToday(cafe.restaurant, now(), true);
-      expect(done.map(({ who }) => who?.cancelledBy)).toEqual(expect.arrayContaining([{ ...named('manager'), sentBy: sender('cashier') }, named('cashier')]));
+      const [order, other] = [sold(), sold()];
+      const [payment, otherPayment] = [paidFor(order), paidFor(other)];
+      await back(payment, otherPayment);
+      // Changed on the tablet after we heard of it, for the manager to send.
+      await comeIn(sender);
+      for (const one of [order, other]) await send(one);
+      const unconfirmed = [{ ...named('manager'), sentBy: who(sender), noted: who('cashier') }];
+      expect(await send(payment, { madeById: people.manager.id })).toEqual([200, undefined]);
+      expect(await tookLast()).toEqual(unconfirmed);
+      // Nor does leaving out the counter help.
+      expect(await send(otherPayment, { madeById: people.manager.id, counterId: undefined })).toEqual([200, undefined]);
+      expect(await tookLast()).toEqual(unconfirmed);
     });
-  });
 
-  it('records that someone was picked without a PIN, on the order and on the bill', async () => {
-    await comeIn('manager');
-    const order = sold();
-    const beside = { madeById: people.cashier.id, pickedAfter: [null] };
-    await send(order, beside);
-    await send(paidFor(order), beside);
-    const by = { kind: 'person', id: people.cashier.id, name: 'The cashier', isPicked: true };
-    const tookLast = async () => (await loadBill(cafe.restaurant, String((await storedBills(cafe.id)).at(-1)?.id), true))?.who?.payments;
-    expect(await tookLast()).toEqual([{ ...by, sentBy: { id: people.manager.id, name: 'The manager' } }]);
-    expect((await getOrdersRepository().bySecret(hashSecret(order.secret), now()))?.placedBy).toEqual(by);
-    await send({ ...sold(), cancelled: true }, { madeById: people.cashier.id, cancelledById: people.manager.id, isCancelPicked: true });
-    const plain = sold();
-    await send(plain, { madeById: people.cashier.id });
-    await send(paidFor(plain), { madeById: people.manager.id });
-    expect(await tookLast()).toEqual([{ kind: 'person', id: people.manager.id, name: 'The manager' }]);
+    it('isn’t confirmed for whoever sends it either when we hear of it only then', async () => {
+      await comeIn('manager');
+      const order = sold();
+      await send(order);
+      expect(await send(paidFor(order), { madeById: people.manager.id })).toEqual([200, undefined]);
+      expect(await tookLast()).toEqual([{ ...named('manager'), sentBy: who('manager') }]);
+    });
+
+    it('still keeps whoever we noted once they have left', async () => {
+      await comeIn('cashier');
+      const order = sold();
+      const payment = paidFor(order);
+      await back(payment);
+      await getAccountsRepository().removePerson(cafe.id, people.cashier.id);
+      await comeIn('manager');
+      await send(order);
+      await send(payment, { madeById: people.manager.id });
+      expect(await tookLast()).toEqual([{ ...named('manager'), sentBy: who('manager'), noted: { id: people.cashier.id, name: null } }]);
+    });
+
+    it('is confirmed for whoever sends it from their own sign-in, and not when it was made at a counter', async () => {
+      const [order, other] = [sold(), sold()];
+      jar.clear();
+      jar.set('mt_session', people.manager.session);
+      for (const one of [order, other]) await send(one, { counterId: undefined });
+      await send(paidFor(order), { madeById: people.manager.id, counterId: undefined });
+      expect(await tookLast()).toEqual([named('manager')]);
+      await send(paidFor(other), { madeById: people.manager.id });
+      expect(await tookLast()).toEqual([{ ...named('manager'), sentBy: who('manager') }]);
+    });
+
+    it('goes by the same record on a cancellation', async () => {
+      await comeIn('cashier');
+      const [own, renamed, unheard] = [sold(), sold(), sold()].map((order) => ({ ...order, cancelled: true }));
+      await back(own, renamed);
+      await comeIn('manager');
+      await send(own, { cancelledById: people.cashier.id });
+      await send(renamed, { cancelledById: people.manager.id });
+      await send(unheard, { cancelledById: people.manager.id });
+      const { done } = await loadOrdersToday(cafe.restaurant, now(), true);
+      const expected = [named('cashier'), { ...named('manager'), sentBy: who('manager'), noted: who('cashier') }, { ...named('manager'), sentBy: who('manager') }];
+      expect(done).toHaveLength(expected.length);
+      expect(done.map((row) => row.who?.cancelledBy)).toEqual(expect.arrayContaining(expected));
+    });
+
+    it('says that someone was picked without a PIN, on the order and on the bill, and who was in before', async () => {
+      await comeIn('manager');
+      const order = sold();
+      const payment = paidFor(order);
+      await back(payment);
+      const beside = { madeById: people.cashier.id, pickedAfter: [people.manager.id] };
+      await send(order, beside);
+      await send(payment, beside);
+      const picked = { ...named('cashier'), isPicked: true };
+      expect(await tookLast()).toEqual([{ ...picked, sentBy: who('manager'), noted: who('manager') }]);
+      expect((await getOrdersRepository().bySecret(hashSecret(order.secret), now()))?.placedBy).toEqual(picked);
+    });
   });
 
   it('takes nothing new from a counter that was stopped until an owner or a manager allows it, and loses nothing', async () => {
@@ -370,6 +402,9 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
       expect(await storedBills(cafe.id)).toEqual([]);
       expect(await send(free, yes)).toEqual([200, undefined]);
       expect(await storedBills(cafe.id)).toMatchObject([{ allowedBy: { id: people.owner.id } }]);
+      const cash = { ...sold(), cancelled: true };
+      await send(cash, { ...yes, cancelledById: people.owner.id });
+      expect((await getOrdersRepository().bySecret(hashSecret(cash.secret), now()))?.cancelledBy).toMatchObject({ id: people.owner.id, sentBy: { id: people.owner.id } });
       // After a lost reply it says the same again, without another yes.
       expect([await send(order, tampered()[0]), await send(free, tampered()[0])]).toEqual([[200, undefined], [200, undefined]]);
       expect(await storedBills(cafe.id)).toHaveLength(1);

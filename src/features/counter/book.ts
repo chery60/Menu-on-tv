@@ -22,7 +22,7 @@ const DEVICE_LOCK_MS = 15 * MINUTE_MS;
 const TROUBLE_MS = 7 * DAY_MS;
 /** How late a sale made without internet can be. */
 const CUT_MS = 7 * DAY_MS;
-/** More discounts than a counter gives in a week, and more payments than it takes in a day. Once it is full, what is noted stays. Other discounts need a look, and other payments aren't confirmed. */
+/** More discounts than a counter gives in a week, and more payments than it takes in a day. Once it is full, what is noted stays, a payment for a day at least. Other discounts need a look, and other payments aren't confirmed. */
 export const MOST_CUT = 500;
 
 export const EMPTY_BOOK: Book = { pins: {}, counters: {} };
@@ -136,11 +136,10 @@ function lastIn(book: Book, counterId: string): string | null {
   return visit && !visit.isPicking && book.pins[visit.userId]?.id === visit.pinId ? visit.userId : null;
 }
 
-/** A discount for a week, any other payment for a day. */
-const stillCounts = ({ at, offPaise }: Counter['cut'][number], now: Date): boolean => at > ago(now, offPaise > 0 ? CUT_MS : DAY_MS);
+const stillCounts = ({ at }: Counter['cut'][number], now: Date): boolean => at > ago(now, CUT_MS);
 
 /**
- * The first we hear from a counter after a cut: the payments taken in it, before anyone comes in or goes out. Each is
+ * The first we hear from a counter after a cut: the payments taken and the orders cancelled in it, before anyone comes in or goes out. Each is
  * put to whoever was last in with a PIN. What is noted stays, so it can't be given to anyone who comes in later.
  */
 export function noteCut(book: Book, counterId: string, discounts: readonly CutDiscount[], now: Date): Book {
@@ -152,8 +151,10 @@ export function noteCut(book: Book, counterId: string, discounts: readonly CutDi
   // Apart, so that a day's payments never push out a discount.
   const kept = all.filter((one) => stillCounts(one, now));
   const given = kept.filter(({ offPaise }) => offPaise > 0).slice(0, MOST_CUT);
-  const plain = kept.filter(({ offPaise }) => offPaise === 0).slice(0, MOST_CUT);
-  return withCounter(book, counterId, { cut: [...given, ...plain] });
+  const plain = kept.filter(({ offPaise }) => offPaise === 0);
+  // Only what is older than a day makes room: otherwise a made-up pile would push out what we noted today, to be noted again under the next one in.
+  const room = plain.length > MOST_CUT ? plain.filter(({ at }) => at > ago(now, DAY_MS)) : plain;
+  return withCounter(book, counterId, { cut: [...given, ...room.slice(0, MOST_CUT)] });
 }
 
 /** Who was last in with a PIN when the internet dropped, for this payment. Null when nobody was, or it isn't one we noted, or that was too long ago. */
