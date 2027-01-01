@@ -33,16 +33,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 it('says how many marks are a guess, and counts down as the owner changes them', async () => {
-  preview('Starters\nShami kebab 320\nMysore bonda 90\nVeg burger 90\nFish fry 240');
+  preview('Starters\nShami kebab 320\nHouse special 90\nVeg burger 90\nFish fry 240');
   expect(line()).toBe('We guessed veg or non-veg for 2 dishes, shown in a dashed box. Check each one, and tap it if it’s wrong.');
   expect(screen.getAllByRole('button', { name: /our guess/i })).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', { name: 'Non-veg, our guess. Change Shami kebab to veg' }));
   expect(line()).toBe('We guessed veg or non-veg for 1 dish, shown in a dashed box. Check it, and tap it if it’s wrong.');
-  fireEvent.change(screen.getByLabelText('Name of the dish on line 3'), { target: { value: 'Mysore bonda special' } });
+  fireEvent.change(screen.getByLabelText('Name of the dish on line 3'), { target: { value: 'House special thali' } });
   expect(line()).toMatch(/1 dish,/);
   fireEvent.click(screen.getByRole('button', { name: 'Add 4 dishes' }));
   await vi.waitFor(() => expect(save).toHaveBeenCalled());
-  expect(save.mock.calls[0][0][0].items.map(({ name, diet }) => `${name}: ${diet}`)).toEqual(['Shami kebab: veg', 'Mysore bonda special: veg', 'Veg burger: veg', 'Fish fry: nonveg']);
+  expect(save.mock.calls[0][0][0].items.map(({ name, diet }) => `${name}: ${diet}`)).toEqual(['Shami kebab: veg', 'House special thali: veg', 'Veg burger: veg', 'Fish fry: nonveg']);
 });
 
 it('says nothing when every mark was written, or the dish has one on the menu', () => {

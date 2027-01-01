@@ -1,4 +1,4 @@
-import { cellDiet, headingDiet, readDiet, writtenMark, type DietReading } from './diet';
+import { cellDiet, headingDiet, picturedDiet, readDiet, writtenMark, type DietReading } from './diet';
 import { formatPaise, parseRupees } from './money';
 import { itemInputSchema, MENU_LIMITS, type ItemInput } from './schema';
 
@@ -88,7 +88,7 @@ const NAME_HEAD = /^(?:item|items|item name|name|dish|dishes|dish name|product|p
 const PRICE_HEAD = /\b(?:price|rate|mrp|amount|cost|rs)\b/;
 const CATEGORY_HEAD = /\b(?:category|group|section|course)\b/;
 const SIZE_HEAD = /\b(?:size|variant|variation|portion)\b/;
-const DIET_HEAD = /\bveg\b|\bvegetarian\b|\bdiet|वेज|शाकाहारी/;
+const DIET_HEAD = /\b(?:non|n)?veg(?:etarian)?\b|\bdiet|\begg\b|वेज|शाकाहारी/;
 const TYPE_HEAD = /\btype$/;
 const HINDI_HEAD = /\bhindi\b|हिंदी|हिन्दी/;
 
@@ -264,7 +264,7 @@ function readLines(rows: readonly Cells[]): ImportedItem[] {
     }
     unsure = null;
     const diet = writtenMark(raw);
-    items.push(...reads.map((read) => ({ line: index + 1, category, name: read.name, nameHi: read.nameHi, prices: read.prices, ...readDiet(diet, `${read.name} ${read.nameHi}`, categorySays), flag: read.flag })));
+    items.push(...reads.map((read) => ({ line: index + 1, category, name: read.name, nameHi: read.nameHi, prices: read.prices, ...readDiet(diet, `${read.name} ${read.nameHi}`, categorySays ?? picturedDiet(raw)), flag: read.flag })));
   });
   // Nothing came under it, so it was an unpriced dish: keep it, flagged for a price, rather than drop it unseen.
   return unsure ? [...items, unsure] : items;
@@ -276,9 +276,8 @@ interface Columns {
   readonly price: number;
   readonly category: number;
   readonly size: number;
-  readonly diet: number;
-  /** What that column's heading says, as "No" under "Veg" is non-veg. */
-  readonly dietHead: string;
+  /** Columns on veg, non-veg or egg, with their headings, as "No" under "Veg" is non-veg. */
+  readonly diets: readonly { readonly index: number; readonly head: string }[];
   /** Columns headed by a size, like "Half" and "Full", holding that size's price. */
   readonly sizes: readonly { readonly index: number; readonly label: string }[];
 }
@@ -288,8 +287,9 @@ function findHeader(rows: readonly Cells[]): { readonly at: number; readonly col
     const heads = rows[at].map((cell) => cell.toLowerCase().replace(/[^\p{L}\p{M}\s]/gu, ' ').replace(/\s+/g, ' ').trim());
     const find = (pattern: RegExp, not?: RegExp) => heads.findIndex((head) => pattern.test(head) && !not?.test(head));
     const sizes = heads.flatMap((head, index) => (head.length > 1 && SIZE_WORDS[head] ? [{ index, label: SIZE_WORDS[head] }] : []));
-    const diet = [find(DIET_HEAD), find(TYPE_HEAD)].find((index) => index >= 0) ?? -1;
-    const columns = { name: find(NAME_HEAD), nameHi: find(HINDI_HEAD), price: find(PRICE_HEAD), category: find(CATEGORY_HEAD), size: find(SIZE_HEAD, PRICE_HEAD), diet, dietHead: heads[diet] ?? '', sizes };
+    const headed = (pattern: RegExp) => heads.flatMap((head, index) => (pattern.test(head) && !PRICE_HEAD.test(head) ? [{ index, head }] : []));
+    const diets = headed(DIET_HEAD).length > 0 ? headed(DIET_HEAD) : headed(TYPE_HEAD);
+    const columns = { name: find(NAME_HEAD), nameHi: find(HINDI_HEAD), price: find(PRICE_HEAD), category: find(CATEGORY_HEAD), size: find(SIZE_HEAD, PRICE_HEAD), diets, sizes };
     if (columns.name >= 0 && (columns.price >= 0 || sizes.length > 0)) return { at, columns };
   }
   return null;
@@ -317,6 +317,9 @@ function readTable(rows: readonly Cells[], { at, columns }: { readonly at: numbe
     // A row with a price but no name is another size of the dish above it.
     const name = named.name || (items.at(-1)?.name ?? '');
     const heading = tidy(cell(columns.category)) || category;
+    const marks = columns.diets.map(({ index, head }) => cellDiet(cell(index), head));
+    // "Both" in a veg column says something, but not which.
+    const unclear = !marks.some(Boolean) && columns.diets.some(({ index, head }) => cell(index) !== '' && !TYPE_HEAD.test(head) && !/\begg\b/.test(head));
     const unreadable = priceCells.find((price) => parseRupees(price.text) === null);
     items.push({
       line: at + offset + 2,
@@ -327,7 +330,8 @@ function readTable(rows: readonly Cells[], { at, columns }: { readonly at: numbe
         const paise = parseRupees(price.text);
         return paise === null ? [] : [{ label: price.label, paise }];
       }),
-      ...readDiet(cellDiet(cell(columns.diet), columns.dietHead), `${name} ${named.nameHi}`, headingDiet(heading)),
+      ...readDiet(marks.find((mark) => mark === 'nonveg') ?? marks.find(Boolean) ?? null, `${name} ${named.nameHi}`, headingDiet(heading)),
+      ...(unclear ? { dietGuessed: true } : {}),
       flag: unreadable ? `Check the price “${unreadable.text}”.` : null,
     });
   });
