@@ -7,6 +7,7 @@ import type { CounterMenu, CounterOrder as OpenOrder } from '../../counter-contr
 import { addLine, rupees, type Cart, type PricedCart } from '../guest/cart';
 import { DishPicker } from './dish-picker';
 import { lockBox, OrderPanel, showLine, type Destination } from './order-panel';
+import { usePriceNews } from './price-news';
 
 const PANEL_TOP_PX = 80;
 
@@ -65,6 +66,8 @@ interface OrderDeskProps {
   readonly onDestination: (value: Destination) => void;
   readonly totalPaise: number | null;
   readonly lock?: string | null;
+  /** The answer above the buttons already says what the new total is. */
+  readonly isTotalTold?: boolean;
   /** On a phone the order is a sheet, opened from the bar at the foot. */
   readonly title: string;
   /** What the bar says; null hides it. */
@@ -79,11 +82,12 @@ interface OrderDeskProps {
 }
 
 /** The counter: every dish on one side, the order on the other. The live page and the page for a cut both take orders here (MT-111, MT-115). */
-export function OrderDesk({ menu, cart, priced, onCart, busy, order = null, removed = [], onRemove = () => undefined, destination, onDestination, totalPaise, lock = null, title, bar, barClass, panel, clear, children }: OrderDeskProps) {
+export function OrderDesk({ menu, cart, priced, onCart, busy, order = null, removed = [], onRemove = () => undefined, destination, onDestination, totalPaise, lock = null, isTotalTold = false, title, bar, barClass, panel, clear, children }: OrderDeskProps) {
   const [reviewing, setReviewing] = useState(false);
   const aside = useFitPanel();
+  const news = usePriceNews(menu, cart, priced, totalPaise ?? priced.totalPaise);
   const contents = (
-    <OrderPanel menu={menu} cart={cart} priced={priced} onCart={onCart} busy={busy} order={order} removed={removed} onRemove={onRemove} destination={destination} onDestination={onDestination} totalPaise={totalPaise} lock={lock} clear={clear}>
+    <OrderPanel menu={menu} cart={cart} priced={priced} onCart={onCart} busy={busy} order={order} removed={removed} onRemove={onRemove} destination={destination} onDestination={onDestination} totalPaise={totalPaise} news={lock || isTotalTold ? null : news} lock={lock} clear={clear}>
       {children}
     </OrderPanel>
   );
