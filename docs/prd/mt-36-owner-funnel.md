@@ -21,13 +21,17 @@ A **Funnel** page in the team area (`/tracker/funnel`, behind the team password)
 - Empty state: "No restaurants yet in this period."
 
 ## Design
-**Job:** the team reads, in a minute on Monday, how many restaurants reach a screen on air and where the rest stop. **Direction:** the tracker's notebook look (`--tk-*`, light and dark), one quiet hue for bars, numbers always printed on the marks, never colour alone.
+**Job:** in a minute, where do restaurants get stuck, and which ones do we call today? **Direction:** the tracker's notebook look (`--tk-*`, light and dark), the answer in words first, one quiet hue for bars, every number written out.
 
-- **Controls:** a segmented "7 days, 30 days, 90 days" (30 selected) and a "Channel" select (All, On their own, each rep), at the top. Changing either updates the URL, so a view can be shared.
-- **The funnel:** one row per step, from signed up to paid. Each row has a horizontal bar sized to its count, then the count, then "62% of the step before" in the dim ink. The step that loses the most is outlined, with "Most stop here". Paid shows "Not counted until billing (MT-33)" until it exists.
-- **Time to first screen:** the median as one big number ("18 min") with "median, sign-up to screen on air". Under it, a table of restaurants: name, time (or the step they stopped at), channel. Slowest first, test restaurants hidden.
-- **Weekly active:** an 8-week column chart. Each week has three columns, active, quick actions, and orders or payments, each labelled with its share. A dashed line marked "Target 60%" is for quick actions. The same numbers sit in a table under it for screen readers.
-- **Empty:** "No restaurants yet in this period." Every chart has a text or table twin. At 375px the funnel rows stack the bar under the label.
+Top to bottom, the same order on a phone and a computer:
+
+- **Controls:** "7 days, 30 days, 90 days" (30 selected), and the channels beside it once there is more than one. Both are links, so a view can be shared.
+- **The answer:** "22 signed up in the last 30 days, and 9 have a screen on air." Under it, "6 of 17 stop before picking a look, the most at any step.", and how many signed up without setting up a restaurant, since they have no name to show.
+- **Call today:** first the restaurants on air that nobody has used for a week, whenever they signed up: the period at the top doesn't apply to them, since one that was on air for months and has gone quiet is the most important call of all. Then those in the period that stopped for a day or more before a screen was on air; someone who stopped halfway before that doesn't come back. In each group the latest comes first, since they still remember us. A day and a week are starting values. The channel applies to both. Each restaurant has its name and one line, "On air, last used 9 days ago" or "Has a menu, no look or TV yet. Stopped 2 days ago", with the rep if there is one. Ten show, the rest are behind "Show 4 more". Those who started less than a day ago are named in one line, to be left alone. A restaurant with no days recorded is never called "not used". "Mark as test" is on each row, and ours are listed at the end of the page with "Count it again". The list has no phone numbers or emails: one shared password isn't enough to guard them.
+- **Where they stop:** one row per step, from signed up to paid: a bar sized to its count, the count, then "65% of the step before". The step that loses the most is outlined, with "Most stop before this". Paid shows "Not counted until billing (MT-33)" until it exists. On a phone the bar goes under the label.
+- **Time to first screen:** the median as one big number ("25 min"). Every restaurant with its time, slowest first, opens under it.
+- **Used each week:** a table of the last 8 weeks, newest first, out of every restaurant set up by then: used at all, a quick action, an order or a payment. Each cell has its share, its count and a bar; quick actions have a dashed mark at the 60% target. A table and not a column chart: 24 columns don't fit on a phone, and the numbers are what we read.
+- **Empty:** "No restaurants yet in this period."
 
 ## Data it touches
 - **Milestones**, one per restaurant per step: the step and when it first happened, and the channel (on their own, or the rep from MT-35). Recorded on the server by the action that completes the step. The first screen on air is the first heartbeat from one of the restaurant's TVs.

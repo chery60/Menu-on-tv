@@ -53,7 +53,7 @@ describe('the funnel', () => {
   it('gives restaurants from before the funnel the steps their data shows, and the earliest time wins', () => {
     const report = funnelReport(sources, { now: NOW, days: 90 });
     expect(counts(report)).toEqual({ 'signed-up': 4, 'set-up': 3, menu: 2, look: 2, tv: 2, 'on-air': 1, paid: null });
-    expect(report.restaurants.find((row) => row.restaurantId === 'r3')).toEqual({ restaurantId: 'r3', name: 'Old Cafe', channel: 'own', ms: null, reached: 'tv' });
+    expect(report.restaurants.find((row) => row.restaurantId === 'r3')).toEqual({ restaurantId: 'r3', name: 'Old Cafe', channel: 'own', ms: null, reached: 'tv', reachedAt: '2026-09-02T04:00:00.000Z', lastUsed: null });
     // Dosa Corner's sign-up comes from its owner's account: two days ago, inside 7 days.
     expect(funnelReport(sources, { now: NOW, days: 7 }).restaurants.map((row) => row.restaurantId)).toContain('r2');
   });
@@ -83,6 +83,22 @@ describe('the funnel', () => {
 it('says a restaurant that kept a look and went no further stopped there', () => {
   const report = funnelReport({ ...sources, funnel: { ...funnel, restaurants: { r2: entry({ steps: { look: '2026-11-12T04:12:00.000Z' } }) } } }, { now: NOW, days: 7 });
   expect(report.restaurants.find(({ restaurantId }) => restaurantId === 'r2')).toMatchObject({ ms: null, reached: 'look' });
+});
+
+it('names every channel whatever is shown, and the last day each restaurant was used', () => {
+  const report = funnelReport(sources, { now: NOW, days: 90, channel: 'own' });
+  expect(report.channels).toEqual(['own', 'rep-1']);
+  expect(report.restaurants.find(({ restaurantId }) => restaurantId === 'r1')?.lastUsed).toBe('2026-11-16');
+});
+
+it('lists every restaurant on air whatever the period, within the channel and never a test one', () => {
+  const onAir = (now: Date, options = {}) => funnelReport(sources, { now, days: 7, ...options }).onAir.map(({ restaurantId }) => restaurantId);
+  const later = new Date('2027-06-01T04:30:00.000Z');
+  expect(funnelReport(sources, { now: later, days: 7 }).restaurants).toEqual([]);
+  expect(onAir(later)).toEqual(['r1']);
+  expect(onAir(later, { channel: 'rep-1' })).toEqual([]);
+  const test = { ...sources, funnel: { ...funnel, restaurants: { ...funnel.restaurants, r1: { ...funnel.restaurants.r1, test: true } } } };
+  expect(funnelReport(test, { now: later, days: 7 }).onAir).toEqual([]);
 });
 
 describe('time to first screen', () => {

@@ -156,6 +156,7 @@ const NOT_BY_ROLE: Readonly<Record<string, readonly string[]>> = {
     'layout /tracker',
     'page /tracker',
     'page /tracker/docs/[slug]',
+    'page /tracker/funnel',
     'action setTestRestaurantAction',
     'route GET /api/tracker/items',
     'route POST /api/tracker/items',
