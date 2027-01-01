@@ -1318,7 +1318,12 @@
 
 /* Two lines of English and one of Hindi, in the same height. */
 .scr-ready-label.is-two {
-  font-size: 3.4cqmin;
+  font-size: 3.3cqmin;
+}
+
+/* The marks over the Hindi clear the tail of the "p" above them. */
+.scr-ready-label.is-two [lang='hi'] {
+  margin-top: 0.3em;
 }
 
 .scr-ready-numbers {
