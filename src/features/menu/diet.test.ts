@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellDiet, headingDiet, readDiet, wordDiet } from './diet';
+import { cellDiet, headingAfter, headingDiet, readDiet, withDetails, wordDiet } from './diet';
 
 const list = (text: string): string[] => text.split('|').map((word) => word.trim());
 
@@ -11,7 +11,34 @@ describe('the veg or non-veg mark a dish is read with', () => {
     ),
   )('knows meat, fish or egg, however it is spelled: %s', (name) => expect(wordDiet(name)).toBe('nonveg'));
 
-  it.each(list('Egg-less pastry|Eggless omelette|Egg less brownie|Egg free cake|Cake (no egg)|Fishless fry|Soya keema|Paneer keema|Veg keema pav|Mock chicken|Vegetarian chicken|Veggie burger|बिना अंडे का केक|एग-लेस केक|सोया कीमा|वेज कीमा|शाकाहारी थाली'))('knows when a name says there is none: %s', (name) => expect(wordDiet(name)).toBe('veg'));
+  it.each(list('Veggie burger|Mock chicken|Vegetarian chicken|Veg keema pav|Veg seekh kebab|Mix veg|Veg hakka noodles|वेज कीमा|शाकाहारी थाली'))('takes "veg" at its word when it knows the other words: %s', (name) => expect(wordDiet(name)).toBe('veg'));
+
+  it.each(list('Egg-less pastry|Eggless omelette|Egg less brownie|Egg free cake|Cake (no egg)|Eggless chocolate cake|Soya keema|Paneer keema|बिना अंडे का केक|एग-लेस केक|सोया कीमा'))('knows a name that clears the egg or meat and leaves nothing unknown: %s', (name) => expect(readDiet(null, name, null)).toEqual({ diet: 'veg' }));
+
+  it.each(list('Eggless chorizo pizza|Eggless hot dog|No egg nethili fry|Without egg chorizo burger|Eggless wings|Fishless fry|Chicken-less spicy|Veg or nethili momos|Veg or chorizo pizza|Veg - nethili fry|Veg – nethili fry|Veg chorizo pizza|Veg bratwurst|Kebab aloo|Chicken-less spicy dal'))('doesn’t let "veg" or "eggless" speak for a word it doesn’t know: %s', (name) => expect(readDiet(null, name, null)).toEqual({ diet: 'veg', dietGuessed: true }));
+
+  it('reads every dash, space or none the same', () => {
+    for (const gap of ['-', '–', '—', '‑', '−', ' ', ' - ', '\u00a0', '']) {
+      expect(wordDiet(`House special non${gap}veg`), gap).toBe('nonveg');
+      expect(headingDiet(`Non${gap}veg starters`), gap).toEqual({ diet: 'nonveg' });
+      expect(cellDiet(`Non${gap}veg`, 'diet'), gap).toBe('nonveg');
+    }
+  });
+
+  it('lets "Veg" speak only while it understands the lines under it', () => {
+    const veg = headingDiet('Veg');
+    expect(headingAfter(veg, 'Paneer roll 80', true)).toEqual({ diet: 'veg' });
+    expect(headingAfter(veg, 'Kosha specials', false)).toBeNull();
+    expect(headingAfter(veg, 'Chicken roll 120', true)).toBeNull();
+    expect(headingAfter(veg, 'Chicken rolls', false)).toEqual({ diet: 'nonveg', dietGuessed: true });
+    expect(headingAfter(headingDiet('Non-veg'), 'Kosha specials', false)).toEqual({ diet: 'nonveg' });
+  });
+
+  it('lets a description make a dish less certain, never veg', () => {
+    expect(withDetails({ diet: 'veg' }, null, ['Slow cooked with mutton'])).toEqual({ diet: 'nonveg', dietGuessed: true });
+    expect(withDetails({ diet: 'veg' }, 'veg', ['Rice, lentil, chicken'])).toEqual({ diet: 'veg', dietGuessed: true });
+    expect(withDetails({ diet: 'veg', dietGuessed: true }, null, ['Pure veg'])).toEqual({ diet: 'veg', dietGuessed: true });
+  });
 
   it.each(list('Chicken less spicy|Fish less oil|Egg less spicy|चिकन लेस स्पाइसी|Veg chickn roll|Mtn dal|Khima matar|Dal gosth|Aloo anday|Palak mans|Mushroom amlet|दाल गोस्त|चिकण कॉर्न सूप|N.V. Dal special|Dal special N/V|Dal special non-vegeterian|Dal, not veg|गैर शाकाहारी थाली'))('isn’t talked out of a meat word by "less", "veg" or a spelling: %s', (name) => expect(wordDiet(name)).toBe('nonveg'));
 
@@ -19,9 +46,9 @@ describe('the veg or non-veg mark a dish is read with', () => {
 
   it('takes a heading that says veg or non-veg at its word, and guesses from one that only names meat', () => {
     for (const text of ['Non veg starters', 'NON-VEG', 'Starters (NV)', '🔴 Kebabs', 'नॉन वेज']) expect(headingDiet(text), text).toEqual({ diet: 'nonveg' });
-    for (const text of ['Veg starters', 'Eggless cakes', 'शाकाहारी']) expect(headingDiet(text), text).toEqual({ diet: 'veg' });
+    for (const text of ['Veg starters', 'Pure veg', 'Veg main course', 'शाकाहारी']) expect(headingDiet(text), text).toEqual({ diet: 'veg' });
     for (const text of ['CHICKEN', 'Mutton and chicken', 'Egg items', 'चिकन', 'Seekh kebabs']) expect(headingDiet(text), text).toEqual({ diet: 'nonveg', dietGuessed: true });
-    for (const text of ['Veg / non-veg', 'Veg and non veg starters', 'Egg and paneer rolls', 'Kebabs', 'Breads']) expect(headingDiet(text), text).toBeNull();
+    for (const text of ['Veg / non-veg', 'Veg and non veg starters', 'Egg and paneer rolls', 'Kebabs', 'Breads', 'Eggless cakes', 'Veg Tunday specials']) expect(headingDiet(text), text).toBeNull();
   });
 
   it.each(list('Seekh kebab|Sheekh kabab|Shami kebab|Shammi kabab|Galouti kebab|Galawti kabab|Kakori kebab|Reshmi kebab|Boti kebab|Rogan josh|सीख कबाब|शामी कबाब|गलौटी कबाब|काकोरी कबाब|रेशमी कबाब|बोटी कबाब|रोगन जोश'))('guesses non-veg for a dish that is usually meat: %s', (name) => {
@@ -63,10 +90,10 @@ describe('the veg or non-veg mark a dish is read with', () => {
   it('reads the sheet’s own column by what its heading asks', () => {
     for (const head of ['veg non veg', 'diet', 'type', 'वेज नॉन वेज']) {
       for (const value of ['N', 'N/V', 'nv', 'Non-veg', 'Egg', 'नॉन वेज', 'मांसाहारी', '🔴']) expect(cellDiet(value, head), `${head}: ${value}`).toBe('nonveg');
-      for (const value of ['V', 'Veg', 'Pure veg', 'Eggless', 'Jain', 'वेज', 'शाकाहारी', '🟢']) expect(cellDiet(value, head), `${head}: ${value}`).toBe('veg');
-      for (const value of ['', 'Main course', 'Yes']) expect(cellDiet(value, head), `${head}: ${value}`).toBeNull();
+      for (const value of ['V', 'Veg', 'Pure veg', 'Vegetarian', 'Jain', 'वेज', 'शाकाहारी', '🟢']) expect(cellDiet(value, head), `${head}: ${value}`).toBe('veg');
+      for (const value of ['', 'Main course', 'Yes', 'Both', 'Veg/Non-veg', 'Veg chorizo', 'Eggless']) expect(cellDiet(value, head), `${head}: ${value}`).toBeNull();
     }
-    for (const head of ['veg', 'is veg']) {
+    for (const head of ['veg', 'is veg', 'pure veg', 'veg or not']) {
       for (const value of ['No', 'N', 'FALSE', '0', 'Non-veg']) expect(cellDiet(value, head), `${head}: ${value}`).toBe('nonveg');
       for (const value of ['Yes', 'Y', 'TRUE', '1', 'Veg']) expect(cellDiet(value, head), `${head}: ${value}`).toBe('veg');
     }
