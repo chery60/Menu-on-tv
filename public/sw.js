@@ -7,8 +7,9 @@
  * - Server-sent events and heartbeats always go to the network.
  */
 const CACHE = 'menutelly-screen-v2';
-/** Our server's word that someone removed this TV (src/features/screens/tv-answer.ts). */
+/** Our server's word that a link was removed or isn't known, in the header or in the body (src/features/screens/tv-answer.ts). */
 const MARK = 'X-MenuOnTV-Screen';
+const LINK_WORDS = /menuontv: this screen (was removed|is not known here)/;
 /** How long a page or bundle may take while there is a saved copy to play instead. */
 const PATIENCE_MS = 10_000;
 /** A request with no answer by then is hung up: a browser opens only a few connections to us, and each one holds one. */
@@ -50,10 +51,17 @@ async function fetchInTime(request) {
   }
 }
 
-/** Whether this is what was asked for: a page with a screen in it, a bundle, or a file that is no page or message. */
+const saysLinkGone = async (response) =>
+  response.status === 404 && (['removed', 'unknown'].includes(response.headers.get(MARK)) || LINK_WORDS.test(await response.clone().text()));
+
+/**
+ * Whether this is what was asked for: a page with a screen in it, a bundle, or a file that is no page or message. Our page
+ * that says the link doesn't work counts too: saved over the menu, it keeps old prices off a TV that was removed.
+ */
 async function isOurs(address, response) {
-  if (response.status !== 200) return false;
   const { pathname } = new URL(address, self.location.origin);
+  if (pathname.startsWith('/s/') && (await saysLinkGone(response))) return true;
+  if (response.status !== 200) return false;
   if (pathname.startsWith('/s/')) return (await response.clone().text()).includes('id="screen-data"');
   if (pathname.endsWith('/bundle')) return (await response.clone().text()).includes('"categories":');
   return !/html|json/.test(response.headers.get('Content-Type') ?? '');
@@ -78,7 +86,7 @@ async function networkFirst(request) {
   const answered = fetchInTime(request).then(async (response) => {
     const ours = await keep(cache, request.url, response);
     // A 304 means the TV already has this version.
-    return ours || response.status === 304 || response.headers.get(MARK) === 'removed' ? response : saved;
+    return ours || response.status === 304 || (await saysLinkGone(response)) ? response : saved;
   });
   try {
     return await Promise.race([answered, new Promise((_, tooLate) => setTimeout(() => tooLate(new Error('No answer yet')), PATIENCE_MS))]);

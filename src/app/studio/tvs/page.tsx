@@ -43,7 +43,7 @@ const themeName = (id: string) => THEMES.find((theme) => theme.id === id)?.name 
 /** Dishes guests can see that still have no Hindi name (MT-28). */
 const withoutHindi = (menu: Menu): number => menu.categories.flatMap((category) => category.items).filter((item) => !item.hidden && !item.nameHi.trim()).length;
 
-function ScreenCard({ screen, isOwner, now, playing }: { readonly screen: Screen; readonly isOwner: boolean; readonly now: number; readonly playing: PickerMenu }) {
+function ScreenCard({ screen, isOwner, canLink, now, playing }: { readonly screen: Screen; readonly isOwner: boolean; readonly canLink: boolean; readonly now: number; readonly playing: PickerMenu }) {
   const timing = screen.timing ?? DEFAULT_TIMING;
   const missingHindi = withoutHindi(playing.menu);
   return (
@@ -79,7 +79,7 @@ function ScreenCard({ screen, isOwner, now, playing }: { readonly screen: Screen
                     {showing ? `${status.text}, showing ${showing}` : status.text}
                   </p>
                 </div>
-                {isOwner ? <TvLinkActions screenId={screen.id} linkId={link.id} label={link.label} /> : null}
+                {isOwner ? <TvLinkActions canLink={canLink} screenId={screen.id} linkId={link.id} label={link.label} /> : null}
               </li>
             );
           })}
@@ -129,6 +129,8 @@ async function TvsContent({ searchParams }: TvsPageProps) {
   const now = new Date();
   const [screens, menu, origin] = await Promise.all([getScreensRepository().listScreens(restaurant.id), getMenusRepository().get(restaurant.id, now), requestOrigin()]);
   const isOwner = may(role, 'tvs.change');
+  // A rep connects TVs by their code only: a link would still show the menu after the handover (MT-35).
+  const canLink = may(role, 'tvs.link');
   const playing: PickerMenu = { menu, clock: localClock(now, restaurant.outlets[0].timeZone), profile: screenProfile(restaurant) };
 
   return (
@@ -147,6 +149,11 @@ async function TvsContent({ searchParams }: TvsPageProps) {
           <ConnectSteps pairAddress={typedAddress(origin, '/pair')} checkAddress={typedAddress(origin, '/tv-check')} />
           {initialCode ? <p className="mt-5 font-semibold">Connect only a TV in front of you that shows this same code.</p> : null}
           <div className="mt-5">
+            {role === 'rep' ? (
+              <p className="mb-4 border-l-4 border-chilli bg-masala-soft p-4">
+                Only the shop’s own TV goes here. It stays with {restaurant.name}. Your demo TV goes in <strong>Demos</strong>.
+              </p>
+            ) : null}
             <ConnectTvForm screens={screens.map(({ id, name, links }) => ({ id, name, tvs: links.length }))} initialCode={initialCode} />
           </div>
         </section>
@@ -159,11 +166,11 @@ async function TvsContent({ searchParams }: TvsPageProps) {
           Screens.
         </h2>
         {screens.length === 0 ? (
-          <p className="text-night-soft">{isOwner ? 'No screens yet. Connect a TV above, or add a screen below to get a link for it.' : 'No screens yet.'}</p>
+          <p className="text-night-soft">{canLink ? 'No screens yet. Connect a TV above, or add a screen below to get a link for it.' : isOwner ? 'No screens yet. Connect a TV above.' : 'No screens yet.'}</p>
         ) : (
           <ul className="space-y-6">
             {screens.map((screen) => (
-              <ScreenCard key={screen.id} screen={screen} isOwner={isOwner} now={now.getTime()} playing={playing} />
+              <ScreenCard key={screen.id} screen={screen} isOwner={isOwner} canLink={canLink} now={now.getTime()} playing={playing} />
             ))}
           </ul>
         )}
@@ -175,7 +182,7 @@ async function TvsContent({ searchParams }: TvsPageProps) {
         </Suspense>
       ) : null}
 
-      {isOwner ? (
+      {canLink ? (
         <OpenLater className={card} summary={<summary className="flex h-11 cursor-pointer items-center font-semibold underline underline-offset-4">Other ways to connect a TV</summary>}>
           <p className="mt-3 max-w-[44rem] text-night-soft">Make a screen and get its link, for a TV where typing a long link is easier than a code, or for a computer driving a TV.</p>
           <div className="mt-5">

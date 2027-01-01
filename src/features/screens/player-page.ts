@@ -1,4 +1,5 @@
 import type { ScreenBundle } from './bundle';
+import { LINK_WORDS, type LinkAnswer } from './tv-answer';
 
 /**
  * The HTML a TV's link returns (ADR-005): the standalone player's one stylesheet and one script, built by
@@ -38,10 +39,10 @@ export function playerPage(data: PlayerData): string {
   return page(`<script id="screen-data" type="application/json">${scriptJson(data)}</script>\n<script defer src="${PLAYER_ASSETS.js}"></script>\n`, '<div id="screen"></div>');
 }
 
-/** Shown on a TV whose link was removed or rotated; it needs no script. */
-export function linkGonePage(pairUrl: string): string {
+/** Shown on a TV whose link was removed or isn't known. A removed one needs no script; the other keeps asking (unknown-link.ts). */
+export function linkGonePage(pairUrl: string, why: LinkAnswer): string {
   return page(
-    '',
+    `<!-- ${LINK_WORDS[why]} -->\n${why === 'unknown' ? `<script id="link-unknown" defer src="${PLAYER_ASSETS.js}"></script>\n` : ''}`,
     `<div class="scr-message" role="alert"><p class="scr-message-title">This screen link no longer works.</p><p class="scr-message-body">Open <strong>${escapeHtml(pairUrl)}</strong> on this TV to connect it again.</p></div>`,
   );
 }

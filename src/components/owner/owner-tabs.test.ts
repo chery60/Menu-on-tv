@@ -12,6 +12,8 @@ import type { Job } from '@/features/accounts/components/jobs';
 import { CornerHere, TabsHere } from './frame-here';
 import { OwnerFrame, type OwnerSection } from './owner-frame';
 
+// The band in a demo brings its Server Actions along, which a page in a browser can't load.
+vi.mock('@/features/demos/components/demo-band', () => ({ DemoBand: () => null }));
 vi.mock('@/app/sign-in/actions', () => ({ signOutAction: async () => undefined }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 // Who is here comes later, from the server. This is the bar until then, or for who the last page had.
@@ -63,6 +65,16 @@ describe('the owner app’s tabs', () => {
       expect(links(nav).map(({ label, href }) => [label, href])).toEqual([['Today', '/studio'], ['Orders', '/studio/orders'], ['Stock', '/studio/stock'], ['Restaurant', '/studio/restaurant']]);
       expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Stock');
     }
+  });
+
+  it('gives a rep in a demo the three an owner is shown, and none on their list of demos (MT-35)', () => {
+    draw(createElement(TabsHere, { current: 'tvs', job: 'rep' }), createElement(TabsHere, { current: 'tvs', job: 'rep', isPhone: true }));
+    const navs = Array.from(document.querySelectorAll<HTMLElement>('nav[aria-label="Owner app"]'));
+    expect(navs).toHaveLength(2);
+    for (const nav of navs) expect(links(nav).map(({ label }) => label)).toEqual(['Menu', 'Promos', 'TVs']);
+    expect(navs[1].querySelector('ul')?.className).toContain('grid-cols-3');
+    draw(createElement(TabsHere, { current: 'demos', job: 'rep', isPhone: true }));
+    expect(document.querySelector('nav')).toBeNull();
   });
 
   it('has the person and Switch in Sign out’s place on a shared counter (MT-118)', () => {

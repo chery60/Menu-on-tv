@@ -9,6 +9,9 @@ import type { Role } from './roles';
  * actions, pages and routes itself, so a new one fails there until it says what it asks.
  */
 
+/** Who asks: someone by what they are at the restaurant, or a rep inside one of their drafts (MT-35). */
+export type Who = Role | 'rep';
+
 // Written out, never "all roles": a new role gets nothing until a line gives it something.
 const OWNER: readonly Role[] = ['owner'];
 const MANAGERS: readonly Role[] = ['owner', 'manager'];
@@ -16,6 +19,9 @@ const MANAGERS: readonly Role[] = ['owner', 'manager'];
 const MANAGERS_AND_STAFF: readonly Role[] = ['owner', 'manager', 'staff'];
 const COUNTER: readonly Role[] = ['owner', 'manager', 'cashier', 'staff'];
 const KITCHEN_TOO: readonly Role[] = ['owner', 'manager', 'cashier', 'kitchen', 'staff'];
+
+/** What a rep shows an owner: the menu, promos and TVs. Nothing that takes orders, money or people. */
+const withRep = (roles: readonly Role[]): readonly Who[] => [...roles, 'rep'];
 
 export const PERMISSIONS = {
   /** Orders and Today. Everyone has it, since a page someone may not open sends them to Orders. */
@@ -52,11 +58,11 @@ export const PERMISSIONS = {
   /** Sales, its file, and past orders. */
   'sales.see': OWNER,
 
-  'menu.sold-out': KITCHEN_TOO,
+  'menu.sold-out': withRep(KITCHEN_TOO),
   /** Everything else on the menu: dishes, prices, the special, photos and adding a menu. */
-  'menu.edit': MANAGERS_AND_STAFF,
-  'promos.see': MANAGERS_AND_STAFF,
-  'promos.change': OWNER,
+  'menu.edit': withRep(MANAGERS_AND_STAFF),
+  'promos.see': withRep(MANAGERS_AND_STAFF),
+  'promos.change': withRep(OWNER),
   /** What's left; what was bought, wasted and counted. */
   'stock.record': KITCHEN_TOO,
   /** Ingredients, recipes, prices and costs. */
@@ -67,8 +73,10 @@ export const PERMISSIONS = {
   /** A sale under "Needs a look". */
   'offline.sort-out': MANAGERS,
 
-  'tvs.see': MANAGERS_AND_STAFF,
-  'tvs.change': OWNER,
+  'tvs.see': withRep(MANAGERS_AND_STAFF),
+  'tvs.change': withRep(OWNER),
+  /** A TV's own link, to open on it. Not for a rep: it would still open the restaurant after the handover. They connect TVs by code. */
+  'tvs.link': OWNER,
   /** What the TVs played, and its file (MT-31). */
   'tvs.plays': OWNER,
   'restaurant.see': KITCHEN_TOO,
@@ -76,14 +84,17 @@ export const PERMISSIONS = {
   'counter.own-pin': KITCHEN_TOO,
   /** Its details, calories on TVs, and people. */
   'restaurant.change': OWNER,
-} as const;
+} as const satisfies Readonly<Record<string, readonly Who[]>>;
 
 export type Permission = keyof typeof PERMISSIONS;
 
-export const may = (role: Role, permission: Permission): boolean => Object.hasOwn(PERMISSIONS, permission) && PERMISSIONS[permission].includes(role);
+export const may = (who: Who, permission: Permission): boolean => Object.hasOwn(PERMISSIONS, permission) && (PERMISSIONS[permission] as readonly Who[]).includes(who);
 
 /** Who to ask, for someone it refuses. */
-export const refusalOf = (permission: Permission): string => (PERMISSIONS[permission].some((role) => role !== 'owner') ? 'You can’t do that with your job. Ask an owner or a manager.' : 'Only an owner can do that. Ask the restaurant’s owner.');
+export function refusalOf(permission: Permission, who?: Who): string {
+  if (who === 'rep') return 'You can’t do that in a demo. The owner sets it up once it’s theirs.';
+  return PERMISSIONS[permission].some((role) => role !== 'owner' && role !== 'rep') ? 'You can’t do that with your job. Ask an owner or a manager.' : 'Only an owner can do that. Ask the restaurant’s owner.';
+}
 
 /** What each tap on an order needs. */
 export const MOVE_NEEDS: Readonly<Record<KitchenMove['type'], Permission>> = {

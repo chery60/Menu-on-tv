@@ -3,6 +3,7 @@ import { dataFilePath } from '@/lib/data-path';
 import { openDocumentStore, type DocumentStore } from '@/lib/document-store';
 import { generateToken, hashSecret, secretMatches } from '@/features/screens/tokens';
 import type { Identifier } from './identifier';
+import type { Who } from './permissions';
 import { roleOf, storedAs, type Role } from './roles';
 import {
   accountsFileSchema,
@@ -53,7 +54,7 @@ export type VerifyResult =
 export interface Access {
   readonly user: User;
   readonly restaurant: Restaurant | null;
-  readonly role: Role | null;
+  readonly role: Who | null;
   /** What this restaurant calls them, or null when nobody has said yet (MT-118). */
   readonly name: string | null;
   /** They are in with a PIN at this shared counter, not signed in. */
@@ -81,7 +82,7 @@ const isLive = (expiresAt: string, now: Date): boolean => Date.parse(expiresAt) 
 /** Salted with the challenge id, so the same code twice never gives the same hash. */
 const codeSecret = (challengeId: string, code: string): string => `${challengeId}:${code}`;
 const generateCode = (): string => String(randomInt(0, 1_000_000)).padStart(6, '0');
-const matchesUser = (user: User, { channel, value }: Identifier): boolean => (channel === 'phone' ? user.phone === value : user.email === value);
+export const matchesUser = (user: User, { channel, value }: Identifier): boolean => (channel === 'phone' ? user.phone === value : user.email === value);
 
 /** Drops expired codes and sessions, and send records older than an hour. */
 function prune(file: AccountsFile, now: Date): AccountsFile {
@@ -95,7 +96,7 @@ function prune(file: AccountsFile, now: Date): AccountsFile {
 }
 
 /** A restaurant with only the fields we know: the file may hold more. */
-function knownRestaurant(file: AccountsFile, restaurantId: string): Restaurant | null {
+export function knownRestaurant(file: AccountsFile, restaurantId: string): Restaurant | null {
   const restaurant = file.restaurants.find((entry) => entry.id === restaurantId);
   return restaurant ? restaurantSchema.parse(restaurant) : null;
 }
@@ -112,9 +113,21 @@ function firstMembership(file: AccountsFile, userId: string): Member | null {
   return file.members.filter((member) => member.userId === userId).sort((a, b) => a.addedAt.localeCompare(b.addedAt))[0] ?? null;
 }
 
+const isOpenDraft = ({ field }: Pick<Restaurant, 'field'>): boolean => field?.handedOverAt === null && !field.isGoing;
+
+/** A rep's own draft that isn't handed over yet (MT-35). */
+export const isDraftOf = (repId: string, { field }: Restaurant): boolean => field?.repId === repId && isOpenDraft({ field });
+
+/** What a rep is in: the draft they opened last, while it is still theirs. Everything a rep may do hangs on this one check. */
+function repAccess(file: AccountsFile, user: User): Access {
+  const open = file.restaurants.find((restaurant) => restaurant.id === user.rep?.draftId && isDraftOf(user.id, restaurant));
+  return { user: userSchema.parse(user), restaurant: open ? restaurantSchema.parse(open) : null, role: open ? 'rep' : null, name: null };
+}
+
 function toAccess(file: AccountsFile, userId: string, membership: Member | null): Access | null {
   const user = file.users.find((entry) => entry.id === userId);
   if (!user) return null;
+  if (user.rep) return repAccess(file, user);
   const restaurant = membership ? knownRestaurant(file, membership.restaurantId) : null;
   return { user: userSchema.parse(user), restaurant, role: restaurant && membership ? roleOf(membership) : null, name: restaurant ? (membership?.name ?? null) : null };
 }
@@ -122,13 +135,39 @@ function toAccess(file: AccountsFile, userId: string, membership: Member | null)
 const countPeople = (file: AccountsFile, restaurantId: string): number => [...file.members, ...file.invites].filter((person) => person.restaurantId === restaurantId).length;
 const tooManyPeople = (): AccountsLimitError => new AccountsLimitError(`A restaurant can have up to ${MAX_PEOPLE} people.`);
 
+const IS_A_REP = 'That’s someone on MenuOnTV’s own team, so they can’t join a restaurant. Use another number or email.';
+
 const isLastOwner = (file: AccountsFile, { restaurantId, role }: Member): boolean => role === 'owner' && file.members.filter((member) => member.restaurantId === restaurantId && member.role === 'owner').length <= 1;
+
+export const openAccounts = (filePath: string): DocumentStore<AccountsFile> => openDocumentStore<AccountsFile>({ name: 'accounts', filePath, createInitial: emptyFile, parse: (raw) => accountsFileSchema.parse(raw) });
+
+/** A new restaurant with its first outlet. */
+export function newRestaurant(input: RestaurantInput, now: Date): Restaurant {
+  const stamp = now.toISOString();
+  return {
+    id: randomUUID(),
+    ...input,
+    outlets: [{ id: randomUUID(), name: input.name, city: input.city, timeZone: DEFAULT_TIME_ZONE }],
+    fssai: false,
+    look: null,
+    specialNudgeAnswered: false,
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+}
+
+/** What it is called, on its first outlet too. */
+export function renamed(restaurant: Restaurant, input: Partial<RestaurantInput>, now: Date): Restaurant {
+  const [first, ...others] = restaurant.outlets;
+  const { name = restaurant.name, city = restaurant.city } = input;
+  return { ...restaurant, ...input, outlets: [{ ...first, name, city }, ...others], updatedAt: now.toISOString() };
+}
 
 export class FileAccountsRepository {
   private readonly store: DocumentStore<AccountsFile>;
 
   constructor(filePath: string) {
-    this.store = openDocumentStore<AccountsFile>({ name: 'accounts', filePath, createInitial: emptyFile, parse: (raw) => accountsFileSchema.parse(raw) });
+    this.store = openAccounts(filePath);
   }
 
   async read(): Promise<AccountsFile> {
@@ -245,21 +284,13 @@ export class FileAccountsRepository {
   async createRestaurant(userId: string, input: RestaurantInput, now: Date): Promise<Restaurant> {
     let created: Restaurant | null = null;
     await this.store.update((file) => {
-      if (!file.users.some((user) => user.id === userId)) throw new AccountsLimitError('Sign in again, then try again.');
+      const user = file.users.find((entry) => entry.id === userId);
+      if (!user) throw new AccountsLimitError('Sign in again, then try again.');
+      if (user.rep) throw new AccountsLimitError('You’re on MenuOnTV’s own team. Start a demo instead.');
       if (file.members.some((member) => member.userId === userId)) throw new AccountsLimitError('You already have a restaurant on MenuOnTV.');
-      const stamp = now.toISOString();
-      const restaurant: Restaurant = {
-        id: randomUUID(),
-        ...input,
-        outlets: [{ id: randomUUID(), name: input.name, city: input.city, timeZone: DEFAULT_TIME_ZONE }],
-        fssai: false,
-        look: null,
-        specialNudgeAnswered: false,
-        createdAt: stamp,
-        updatedAt: stamp,
-      };
+      const restaurant = newRestaurant(input, now);
       created = restaurant;
-      return { ...file, restaurants: [...file.restaurants, restaurant], members: [...file.members, { restaurantId: restaurant.id, userId, role: 'owner', addedAt: stamp }] };
+      return { ...file, restaurants: [...file.restaurants, restaurant], members: [...file.members, { restaurantId: restaurant.id, userId, role: 'owner', addedAt: restaurant.createdAt }] };
     });
     if (!created) throw new Error('Creating the restaurant finished without one.');
     return created;
@@ -268,11 +299,7 @@ export class FileAccountsRepository {
   async updateRestaurant(restaurantId: string, input: RestaurantInput, now: Date): Promise<Restaurant | null> {
     const file = await this.store.update((current) => ({
       ...current,
-      restaurants: current.restaurants.map((restaurant) => {
-        if (restaurant.id !== restaurantId) return restaurant;
-        const [first, ...others] = restaurant.outlets;
-        return { ...restaurant, ...input, outlets: [{ ...first, name: input.name, city: input.city }, ...others], updatedAt: now.toISOString() };
-      }),
+      restaurants: current.restaurants.map((restaurant) => (restaurant.id === restaurantId ? renamed(restaurant, input, now) : restaurant)),
     }));
     return knownRestaurant(file, restaurantId);
   }
@@ -317,6 +344,7 @@ export class FileAccountsRepository {
     let result: AddPersonResult = 'already';
     await this.store.update((file) => {
       const user = file.users.find((entry) => matchesUser(entry, identifier));
+      if (user?.rep) throw new AccountsLimitError(IS_A_REP);
       if (user && file.members.some((member) => member.userId === user.id && member.restaurantId === restaurantId)) return file;
       if (file.invites.some((invite) => invite.restaurantId === restaurantId && invite.destination === identifier.value)) return file;
       if (countPeople(file, restaurantId) >= MAX_PEOPLE) throw tooManyPeople();
@@ -405,6 +433,8 @@ export class FileAccountsRepository {
   }
 }
 
+export const accountsFile = (): string => dataFilePath('accounts.json', process.env.ACCOUNTS_DATA_FILE);
+
 export function getAccountsRepository(): FileAccountsRepository {
-  return new FileAccountsRepository(dataFilePath('accounts.json', process.env.ACCOUNTS_DATA_FILE));
+  return new FileAccountsRepository(accountsFile());
 }

@@ -1,7 +1,7 @@
 import { playingUntil } from '@/features/promos/schedule';
 import { FESTIVALS, type Promo as StudioPromo, type PromoTemplate } from '@/features/promos/schema';
 import { promoDishes, promoStatus } from '@/features/promos/status';
-import { formatRupees } from '@/features/screen/loop';
+import { tickerLines } from '@/features/screen/ticker';
 import type { Badge, MenuCategory, MenuItem, Promo, Restaurant } from '@/features/screen/types';
 import { emojiFor } from '@/features/screen/visitor-menu';
 import { instantAt, type LocalClock } from '@/lib/local-date';
@@ -119,14 +119,7 @@ export function screenRestaurant(profile: ScreenProfile, menu: Menu, clock: Loca
   const rest = made.length > 0 ? made : featured;
   const promos = special ? [special.promo, ...rest] : rest;
   const canAllEnd = promos.length > 0 && promos.every(({ endsAt }) => endsAt !== undefined);
-  const ticker = promos.length > 0 ? promos.map(tickerLine) : [profile.name, profile.tagline].filter(Boolean);
-  return { name: profile.name, tagline: profile.tagline, categories, promos, ...(canAllEnd && featured.length > 0 ? { featured } : {}), ads: [], ticker, ...(special ? { specialId: special.itemId } : {}), ...(special?.setAt !== undefined ? { specialSetAt: special.setAt } : {}), ...(profile.fssai ? { fssai: true } : {}) };
-}
-
-/** "Combo: Chai and samosa, ₹45", or each dish's price on a festival with two: the ticker is the only place Ticker shows a promo. */
-function tickerLine({ label, headline, price, size, dishPrices = [] }: Promo): string {
-  const prices = price !== undefined ? [`₹${formatRupees(price)}`] : dishPrices.map((dish) => `${dish.label} ₹${formatRupees(dish.price)}`);
-  return [`${label}: ${headline}${size ? ` (${size})` : ''}`, ...prices].join(', ');
+  return { name: profile.name, tagline: profile.tagline, categories, promos, ...(canAllEnd && featured.length > 0 ? { featured } : {}), ads: [], ticker: tickerLines(promos, profile), ...(special ? { specialId: special.itemId } : {}), ...(special?.setAt !== undefined ? { specialSetAt: special.setAt } : {}), ...(profile.fssai ? { fssai: true } : {}) };
 }
 
 /** The owner's promos from the promo studio (MT-26), with the outlet's time zone their times are in. */

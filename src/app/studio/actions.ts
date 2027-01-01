@@ -11,6 +11,7 @@ import { screenInputSchema } from '@/features/screens/schema';
 import { isPairingCode } from '@/features/screens/tokens';
 import { requestOrigin } from '@/lib/origin';
 import type { ActionState, IssuedLink } from './action-state';
+import { CLAIM_MESSAGES, NOT_A_CODE, typedCode } from './claim-code';
 import { failed, guarded, TRY_AGAIN } from './guard';
 
 /** Screens and TVs, and the look and nudge of getting started (MT-34). Owners only; every call is scoped to the signed-in owner's restaurant. */
@@ -36,7 +37,7 @@ function readScreenInput(form: FormData) {
 }
 
 export async function createScreenAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded('tvs.change', 'studio.create_failed', async ({ restaurant }) => {
+  return guarded('tvs.link', 'studio.create_failed', async ({ restaurant }) => {
     const parsed = readScreenInput(form);
     if (!parsed.success) return failed(parsed.error.issues[0]?.message ?? 'Check the form and try again.');
     const { token } = await getScreensRepository().createScreen(restaurant.id, parsed.data, new Date());
@@ -54,15 +55,6 @@ export async function updateScreenAction(_previous: ActionState, form: FormData)
   });
 }
 
-const CLAIM_MESSAGES: Readonly<Record<ClaimResult, ActionState>> = {
-  claimed: { status: 'ok', message: 'Connected. The TV shows your menu in a few seconds.' },
-  unknown: failed('No TV is showing that code. Check the code on the TV and try again.'),
-  expired: failed('That code has expired. The TV will show a new one; enter that instead.'),
-  'already-claimed': failed('That TV is already connected.'),
-  'no-screen': failed('Choose which screen this TV should show.'),
-  'too-many-links': failed('This screen already has the most TVs it can show on. Disconnect one first.'),
-};
-
 /** The claim's message. A TV that connected is a step in the team's funnel (MT-36). */
 function claimMessage(restaurantId: string, claimed: ClaimResult, now: Date): ActionState {
   if (claimed === 'claimed') recordStep(restaurantId, 'tv', now);
@@ -74,9 +66,9 @@ const NEW_SCREEN = 'new';
 
 export async function connectTvAction(_previous: ActionState, form: FormData): Promise<ActionState> {
   return guarded('tvs.change', 'studio.connect_failed', async ({ restaurant }) => {
-    const code = String(form.get('code') ?? '').toUpperCase().replace(/[\s-]/g, '');
+    const code = typedCode(form);
     const screenId = id.safeParse(form.get('screenId'));
-    if (!isPairingCode(code)) return failed('Enter the 6-character code shown on the TV.');
+    if (!isPairingCode(code)) return NOT_A_CODE;
     if (!screenId.success) return CLAIM_MESSAGES['no-screen'];
     const screens = getScreensRepository();
     const now = new Date();
@@ -92,7 +84,7 @@ export async function connectTvAction(_previous: ActionState, form: FormData): P
 }
 
 export async function rotateLinkAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded('tvs.change', 'studio.rotate_failed', async ({ restaurant }) => {
+  return guarded('tvs.link', 'studio.rotate_failed', async ({ restaurant }) => {
     const screenId = id.safeParse(form.get('screenId'));
     const linkId = id.safeParse(form.get('linkId'));
     if (!screenId.success || !linkId.success) return failed('Choose a TV.');

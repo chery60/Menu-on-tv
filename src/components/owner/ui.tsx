@@ -14,6 +14,8 @@ export const hint = 'mt-1 text-sm text-night-dim';
 export const primary = 'inline-flex h-12 items-center justify-center gap-2 rounded-control border border-chilli bg-chilli px-5 font-semibold text-night transition-colors hover:border-night hover:bg-night hover:text-mist disabled:cursor-wait disabled:opacity-70';
 export const quiet = 'inline-flex h-11 items-center justify-center gap-2 rounded-control border border-night px-4 text-sm font-semibold text-night transition-colors hover:bg-night hover:text-mist disabled:opacity-60';
 export const textLink = 'font-semibold text-night underline decoration-1 underline-offset-4 hover:text-masala';
+/** One of a few ways on: a radio button in a card. */
+export const choice = 'flex cursor-pointer gap-3 rounded-card border border-night/30 bg-page p-4 has-[:checked]:border-night has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-night';
 export const card = 'rounded-card border border-hairline bg-page p-5 sm:p-7';
 export const heading = 'font-display text-[1.45rem] leading-tight sm:text-[1.65rem]';
 /** Small mono label above a group, like the site's drawing labels. */
