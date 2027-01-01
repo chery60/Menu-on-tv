@@ -101,6 +101,36 @@ it('lists every restaurant on air whatever the period, within the channel and ne
   expect(funnelReport(test, { now: later, days: 7 }).onAir).toEqual([]);
 });
 
+describe('a restaurant whose TV was on before the funnel began', () => {
+  const seen = (createdAt: string) => ({ ...link(createdAt), lastSeenAt: '2026-11-16T04:00:00.000Z' });
+  const withTv = (...screens: FunnelSources['screens']): FunnelSources => ({ ...sources, screens: [sources.screens[0], ...screens] });
+  const old = (from: FunnelSources) => funnelReport(from, { now: NOW, days: 90 }).restaurants.find(({ restaurantId }) => restaurantId === 'r3');
+
+  it('is on air, since the first of its links that was ever seen', () => {
+    const report = funnelReport(withTv({ restaurantId: 'r3', links: [link('2026-09-02T04:00:00.000Z'), seen('2026-09-04T04:00:00.000Z'), seen('2026-09-03T04:00:00.000Z')] }), { now: NOW, days: 90 });
+    expect(counts(report)).toMatchObject({ tv: 2, 'on-air': 2 });
+    expect(report.onAir.map(({ restaurantId }) => restaurantId)).toEqual(['r3', 'r1']);
+    expect(report.restaurants.find(({ restaurantId }) => restaurantId === 'r3')).toMatchObject({ reached: 'on-air', reachedAt: '2026-09-03T04:00:00.000Z' });
+  });
+
+  it('isn’t while its links were never opened, nor by the TV a rep shows demos on', () => {
+    expect(old(withTv({ restaurantId: 'r3', links: [link('2026-09-02T04:00:00.000Z')] }))?.reached).toBe('tv');
+    // A rep's demo TV is under the rep's own id (MT-35).
+    expect(old(withTv({ restaurantId: 'u5', links: [seen('2026-09-02T04:00:00.000Z')] }))?.reached).toBe('set-up');
+  });
+
+  it('has no time to first screen and leaves the median alone: nobody measured it', () => {
+    const report = funnelReport(withTv({ restaurantId: 'r3', links: [seen('2026-11-15T04:00:00.000Z')] }), { now: NOW, days: 90 });
+    expect(report.restaurants.map(({ restaurantId, ms }) => [restaurantId, ms])).toEqual([['r2', null], ['r3', null], ['r1', 18 * MINUTE]]);
+    expect(report.medianToFirstScreenMs).toBe(18 * MINUTE);
+  });
+
+  it('keeps the time of a first heartbeat we recorded, whenever the link was made', () => {
+    const report = funnelReport({ ...sources, screens: [{ restaurantId: 'r1', links: [seen('2026-11-10T04:16:00.000Z')] }] }, { now: NOW, days: 7 });
+    expect(report.restaurants.find(({ restaurantId }) => restaurantId === 'r1')).toMatchObject({ ms: 18 * MINUTE, reachedAt: '2026-11-10T04:18:00.000Z' });
+  });
+});
+
 describe('time to first screen', () => {
   it('lists restaurants not on air first, longest waiting first, then the slowest times, with the median', () => {
     const report = funnelReport(sources, { now: NOW, days: 90 });
