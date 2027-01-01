@@ -117,7 +117,7 @@ describe('MT-36 milestones', () => {
 
   it('never counts invited staff as a sign-up', async () => {
     await owner();
-    expect(await addPersonAction(IDLE, form({ identifier: '9876500062', role: 'staff' }))).toMatchObject({ status: 'ok' });
+    expect(await addPersonAction(IDLE, form({ identifier: '9876500062', role: 'cashier' }))).toMatchObject({ status: 'ok' });
     jar.clear();
     expect(await signIn('+919876500062')).toBe('/studio');
     expect((await funnel()).signups).toEqual({});
@@ -220,7 +220,7 @@ describe('MT-36 weekly activity', () => {
 
   it('keeps no phone number, email or name of anyone or anything', async () => {
     await owner();
-    expect(await addPersonAction(IDLE, form({ identifier: 'asha@example.com', role: 'staff', name: 'Asha' }))).toMatchObject({ status: 'ok' });
+    expect(await addPersonAction(IDLE, form({ identifier: 'asha@example.com', role: 'cashier', name: 'Asha' }))).toMatchObject({ status: 'ok' });
     await funnel();
     expect(await readFile(funnelFile(), 'utf8')).not.toMatch(/98765|example|Asha|Chai|Pune|198\.51/);
   });

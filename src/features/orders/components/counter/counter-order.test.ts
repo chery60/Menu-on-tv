@@ -476,6 +476,9 @@ describe('while something is typed, whatever the line does', () => {
     // Then there is no news, and the button moves up all the same.
     ['Send to kitchen', true],
   ])('takes no late tap on "%s" when the newer menu comes by itself, one more dish added: %s', async (name, isMore) => {
+    // The menu on the device has a happy hour from 4 to 6 pm, and then the new total is another one.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(LOADED) });
+    onTestFinished(() => void vi.useRealTimers());
     keepSnapshot({ savedAt: '2026-12-29T06:00:00.000Z' });
     const action = vi.fn().mockResolvedValue(REFUSED);
     const older = { ...menu, categories: [{ ...menu.categories[0], dishes: [dish('coffee', 'Cold coffee', 11_000)] }] } as unknown as CounterMenu;
