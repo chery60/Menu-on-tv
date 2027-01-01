@@ -166,39 +166,47 @@ describe('a discount from a cut', () => {
 
   it('is given by whoever was last in with a PIN, however long the cut was and whoever comes in after', () => {
     const noted = noteCut(ashaIn, 'till', [off('k')], at(180));
-    expect(giverOf(noted, 'till', off('k'))).toBe('asha');
+    expect(giverOf(noted, 'till', off('k'), at(200))).toBe('asha');
     const later = right(leave(noted, 'till'), 'ravi', 181).book;
-    expect(giverOf(later, 'till', off('k'))).toBe('asha');
+    expect(giverOf(later, 'till', off('k'), at(200))).toBe('asha');
     // What was noted stays, also when it is told again.
     expect(noteCut(later, 'till', [off('k')], at(182))).toBe(later);
     // Another one is another one's.
-    expect(giverOf(noteCut(later, 'till', [off('k'), off('l')], at(182)), 'till', off('l'))).toBe('ravi');
+    expect(giverOf(noteCut(later, 'till', [off('k'), off('l')], at(182)), 'till', off('l'), at(200))).toBe('ravi');
   });
 
   it('is nobody’s when nobody was in, and stays so for a manager who comes in then', () => {
     for (const book of [both, leave(ashaIn, 'till'), lockOver(ashaIn, 'till', at(16)), givePin(ashaIn, 'asha', made('a2'), false, TEAM)]) {
       const noted = noteCut(book, 'till', [off('k')], at(20));
-      expect(giverOf(noted, 'till', off('k'))).toBeNull();
-      expect(giverOf(noteCut(right(noted, 'ravi', 21).book, 'till', [off('k')], at(22)), 'till', off('k'))).toBeNull();
+      expect(giverOf(noted, 'till', off('k'), at(200))).toBeNull();
+      expect(giverOf(noteCut(right(noted, 'ravi', 21).book, 'till', [off('k')], at(22)), 'till', off('k'), at(200))).toBeNull();
     }
     // Someone who still had to pick a PIN wasn't in.
     const first = givePin(EMPTY_BOOK, 'ravi', made('r1'), true, TEAM);
-    expect(giverOf(noteCut(right(first, 'ravi', 0).book, 'till', [off('k')], at(1)), 'till', off('k'))).toBeNull();
+    expect(giverOf(noteCut(right(first, 'ravi', 0).book, 'till', [off('k')], at(1)), 'till', off('k'), at(200))).toBeNull();
   });
 
   it('is unknown at another counter, for another amount, and when we never heard of it', () => {
     const noted = noteCut(ashaIn, 'till', [off('k')], at(1));
-    expect([giverOf(noted, 'another', off('k')), giverOf(noted, 'till', off('k', 5_000)), giverOf(noted, 'till', off('l'))]).toEqual([null, null, null]);
+    expect([giverOf(noted, 'another', off('k'), at(200)), giverOf(noted, 'till', off('k', 5_000), at(200)), giverOf(noted, 'till', off('l'), at(200))]).toEqual([null, null, null]);
   });
 
   it('is kept for a week, and no more of them than a counter can need', () => {
     const noted = noteCut(ashaIn, 'till', [off('k')], at(1));
     const week = 7 * 24 * 60;
-    expect(giverOf(noteCut(noted, 'till', [off('l')], at(week)), 'till', off('k'))).toBe('asha');
-    expect(giverOf(noteCut(noted, 'till', [off('l')], at(week + 2)), 'till', off('k'))).toBeNull();
+    expect(giverOf(noteCut(noted, 'till', [off('l')], at(week)), 'till', off('k'), at(week))).toBe('asha');
+    expect(giverOf(noteCut(noted, 'till', [off('l')], at(week + 2)), 'till', off('k'), at(week + 2))).toBeNull();
+    // Also when nothing came after it that would have cleared it away.
+    expect(giverOf(noted, 'till', off('k'), at(week))).toBe('asha');
+    expect(giverOf(noted, 'till', off('k'), at(week + 2))).toBeNull();
     const full = noteCut(noted, 'till', Array.from({ length: MOST_CUT + 50 }, (_, index) => off(`n${index}`)), at(2));
     expect(full.counters.till.cut).toHaveLength(MOST_CUT);
-    expect(giverOf(full, 'till', off('k'))).toBe('asha');
+    // Payments without a discount are kept for a day, and never push one out.
+    const both = noteCut(full, 'till', Array.from({ length: MOST_CUT + 50 }, (_, index) => off(`p${index}`, 0)), at(3));
+    expect(both.counters.till.cut).toHaveLength(2 * MOST_CUT);
+    expect(noteCut(both, 'till', [off('new', 0)], at(24 * 60 + 4)).counters.till.cut).toHaveLength(MOST_CUT + 1);
+    expect(giverOf(full, 'till', off('k'), at(200))).toBe('asha');
+    expect([at(24 * 60 + 2), at(24 * 60 + 4)].map((then) => giverOf(both, 'till', off('p0', 0), then))).toEqual(['asha', null]);
   });
 
   it('can’t be put to someone whose visit locked while we could hear the counter', () => {

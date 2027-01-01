@@ -9,7 +9,7 @@ import { unpaidTabs } from '@/features/orders/components/studio/order-groups';
 import { billRows, billSlip } from '@/features/orders/print/slip';
 import type { Order } from '@/features/orders/schema';
 import { loadOrdersToday } from '@/features/orders/studio';
-import { boardOf, cart, changeOrdering, dishes, editMenu, linesOf, MINUTE, openCafe, pass, PRICES, setClock, setPrice, sellOut, START, tap, ticketOf, type Cafe } from '@/features/orders/verify-harness';
+import { boardOf, cart, changeOrdering, dishes, editMenu, linesOf, MINUTE, openCafe, pass, PRICES, setClock, setPrice, sellOut, START, tap, ticketOf, userOf, type Cafe } from '@/features/orders/verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, storedOrders, storedText, STORES } from '@/features/orders/verify-storage';
 import { getPromosRepository } from '@/features/promos/repository';
 import { promoInputSchema } from '@/features/promos/schema';
@@ -61,7 +61,7 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
   });
   const post = (body: unknown, headers: Record<string, string> = FROM_OUR_PAGE): Promise<Response> => POST(new Request('http://internal/api/studio/offline', { method: 'POST', headers, body: JSON.stringify(body) }));
   const send = async <T extends OfflineSale>(made: T, change: object = {}): Promise<Answer<T extends OfflineOrder ? SentOrder : SentPayment>> => {
-    const response = await post({ version: 1, restaurantId: cafe.id, sentAt: deviceTime(), sale: made, ...change });
+    const response = await post({ version: 1, restaurantId: cafe.id, sentAt: deviceTime(), madeById: await userOf(session.token), sale: made, ...change });
     return { status: response.status, ...(await response.json()) };
   };
   const snapshot = async (): Promise<OfflineSnapshot> => offlineSnapshotSchema.parse((await (await GET(new Request('http://internal/api'))).json()).data);
@@ -545,13 +545,16 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       const [one, two] = [await live('dosa'), await live('dosa')];
       const discounted = ({ id }: Order) => payment([{ orderId: id }], 12_000, { discount: { kind: 'percent', value: 10, reason: 'Friend' }, payments: [{ method: 'cash', paise: 10_800 }] });
       const [held, allowed] = [discounted(one), discounted(two)];
-      expect(await send(held, { discountByStaff: true })).toMatchObject({ status: 409, refusal: { kind: 'discount' } });
+      await signInStaff();
+      const theirs = { madeById: await userOf(session.token) };
+      session.token = cafe.token;
+      expect(await send(held, theirs)).toMatchObject({ status: 409, refusal: { kind: 'discount' } });
       expect(await bills()).toEqual([]);
-      const first = await send(held, { discountByStaff: false });
+      const first = await send(held, { ...theirs, allowedById: await userOf(cafe.token) });
       expect(first.status).toBe(200);
-      expect(await send(held, { discountByStaff: true })).toEqual(first);
+      expect(await send(held, theirs)).toEqual(first);
       await changeOrdering(cafe, { staffDiscounts: true });
-      expect((await send(allowed, { discountByStaff: true })).status).toBe(200);
+      expect((await send(allowed, theirs)).status).toBe(200);
     });
 
     it('taken in the evening and sent the next morning is on the evening’s day', async () => {

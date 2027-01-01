@@ -98,42 +98,55 @@ function saleTime(at: string, sentAt: string, now: Date): Date {
   return new Date(now.getTime() - Math.min(Math.max(age, 0), OLDEST_SALE_MS));
 }
 
+/** Where a sale comes from, by our own cookies. */
+export interface SaleFrom {
+  /** Whoever sends it. */
+  readonly sentById?: string;
+  /** The shared counter it is. */
+  readonly counterId?: string;
+  /** It was one that has been stopped. */
+  readonly wasCounter?: boolean;
+}
+
 /**
  * Records a sale once: the same one again gives back what the first one made. An `OrderingError` is for staff to sort out.
  * `mayDiscount`: whoever sends it may give one. `allowedById` is only ever whoever sends it: the caller checks that.
- * `atCounter`: the shared counter it is sent from.
  */
-export async function recordSale(restaurant: Restaurant, { sale, sentAt, pickedAfter, ...said }: Omit<OfflineSend, 'version' | 'restaurantId'>, mayDiscount: boolean, now: Date, atCounter?: string): Promise<SentSale> {
+export async function recordSale(restaurant: Restaurant, { sale, sentAt, pickedAfter, ...said }: Omit<OfflineSend, 'version' | 'restaurantId'>, mayDiscount: boolean, now: Date, { sentById, counterId: atCounter, wasCounter = false }: SaleFrom = {}): Promise<SentSale> {
   const soldAt = saleTime(sale.at, sentAt, now);
-  const [madeBy, cancelledBy, allowedBy] = await peopleBehind(restaurant, [said.madeById, said.cancelledById, said.allowedById]);
-  const isStopped = await isFromStopped(restaurant, said.counterId);
+  const [madeBy, cancelledBy, allowedBy, sentBy] = await peopleBehind(restaurant, [said.madeById, said.cancelledById, said.allowedById, sentById]);
+  // A tablet can leave out its counter, so from a browser that was one only what its counter of now made is taken on its word.
+  const isStopped = (wasCounter && (atCounter === undefined || said.counterId !== atCounter)) || (await isFromStopped(restaurant, said.counterId));
   const stopped = isStopped && !allows(allowedBy, 'offline.sort-out') ? new OrderingError(STOPPED, { kind: 'stopped-counter' }) : undefined;
   const saidYes = isStopped ? allowedBy?.by : undefined;
   const maker = pickedAfter ? picked(madeBy?.by) : madeBy?.by;
-  if (sale.kind === 'order') return recordOrder(restaurant, sale, { madeBy: maker, cancelledBy: said.isCancelPicked ? picked(cancelledBy?.by) : cancelledBy?.by, allowedBy: saidYes, refusal: stopped }, soldAt, now);
+  // shortcut: only payments are noted after a cut. So a cancellation is confirmed only when whoever made it sends it, and the name on an order is taken as it comes.
+  if (sale.kind === 'order') return recordOrder(restaurant, sale, { madeBy: maker, cancelledBy: unlessSent(said.isCancelPicked ? picked(cancelledBy?.by) : cancelledBy?.by, sentBy?.by), allowedBy: saidYes, refusal: stopped }, soldAt, now);
 
   const isFromCounter = atCounter !== undefined || said.counterId !== undefined;
-  // Judged by our own list, not by what the device calls them. A sale that names nobody is from a device of before that.
-  const makerMay = said.madeById === undefined ? !said.discountByStaff : allows(madeBy, 'bills.discount');
-  const isTheirs = async (): Promise<boolean> => (isFromCounter ? !pickedAfter && said.counterId === atCounter && (await wasLastIn(restaurant, atCounter, said.madeById, sale)) : mayDiscount);
-  const isShown = sale.discount !== null && (await isTheirs());
-  const hasRight = isShown && makerMay;
+  const isRecorded = !pickedAfter && said.counterId === atCounter && (await wasLastIn(restaurant, atCounter, said.madeById, sale, now));
+  const isShown = isFromCounter ? isRecorded : mayDiscount;
+  const hasRight = sale.discount !== null && isShown && allows(madeBy, 'bills.discount');
   const isAllowed = sale.discount !== null && !hasRight && allows(allowedBy, 'bills.discount');
-  // At a counter our record has to show whose it is, also while the owner lets cashiers and staff give them: a tablet could leave out that nobody was in.
-  const noDiscount = sale.discount && isFromCounter && !isShown && !isAllowed ? new OrderingError(NO_DISCOUNT, { kind: 'discount' }) : undefined;
-  return recordPayment(restaurant, sale, { refusal: stopped ?? noDiscount, by: maker, mayDiscount: hasRight || isAllowed, allowedBy: isAllowed ? allowedBy?.by : saidYes }, soldAt, now);
+  // Also while the owner lets cashiers and staff give them: somebody who takes payments has to have given it, and at a counter our record has to show who. A device can leave out anything.
+  const noDiscount = sale.discount && !isAllowed && (!allows(madeBy, 'bills.take-payment') || (isFromCounter && !isShown)) ? new OrderingError(NO_DISCOUNT, { kind: 'discount' }) : undefined;
+  return recordPayment(restaurant, sale, { refusal: stopped ?? noDiscount, by: isRecorded ? maker : unlessSent(maker, sentBy?.by), mayDiscount: hasRight || isAllowed, allowedBy: isAllowed ? allowedBy?.by : saidYes }, soldAt, now);
 }
 
 const allows = (person: Behind | undefined, permission: Permission): boolean => person !== undefined && may(person.role, permission);
 
-/** By our own record of that counter: a name from a tablet isn't enough for a discount, and who is in by now doesn't matter. */
-async function wasLastIn(restaurant: Restaurant, counterId: string | undefined, userId: string | undefined, payment: OfflinePayment): Promise<boolean> {
+/** By our own record of that counter: a name from a tablet isn't enough, and who is in by now doesn't matter. */
+async function wasLastIn(restaurant: Restaurant, counterId: string | undefined, userId: string | undefined, payment: OfflinePayment, now: Date): Promise<boolean> {
   if (counterId === undefined || userId === undefined) return false;
-  return (await lastInWhenCut({ restaurantId: restaurant.id, counterId }, payment.key, offPaise(payment))) === userId;
+  return (await lastInWhenCut({ restaurantId: restaurant.id, counterId }, payment.key, offPaise(payment), now)) === userId;
 }
 
 /** Nobody showed it was them. */
 const picked = (by: DoneBy | undefined): DoneBy | undefined => (by?.kind === 'person' ? { ...by, isPicked: true } : by);
+
+/** As it is when they sent it themselves. In someone else's name it isn't confirmed, and keeps who sent it. */
+const unlessSent = (by: DoneBy | undefined, sender: DoneBy | undefined): DoneBy | undefined =>
+  by?.kind === 'person' && sender?.kind === 'person' && by.id !== sender.id ? { ...by, sentBy: { id: sender.id, name: sender.name } } : by;
 
 /** Everything a stopped counter still had, whenever it was made: when that was, only the tablet could say. */
 async function isFromStopped(restaurant: Restaurant, counterId: string | undefined): Promise<boolean> {

@@ -2,6 +2,7 @@ import { gate } from '@/app/studio/guard';
 import { isSharedCounter, noteLocked } from '@/features/accounts/session';
 import { may, refusalOf, SALE_NEEDS } from '@/features/accounts/permissions';
 import { NOBODY_IN, NOT_ALLOWED, offlineSendSchema, SERVER_TIME_HEADER } from '@/features/orders/offline-contract';
+import { wasCounter } from '@/features/counter/counter-cookie';
 import { offlineSnapshotFor, recordSale } from '@/features/orders/offline-sales';
 import { failure, versioned } from '@/features/orders/order-api';
 import { rateLimited } from '@/features/screens/live';
@@ -52,7 +53,7 @@ export async function POST(request: Request): Promise<Response> {
   // Only whoever is signed in can allow something: a device may name anyone.
   const allowedById = parsed.data.allowedById === user.id ? user.id : undefined;
   try {
-    const response = ok(await recordSale(restaurant, { ...parsed.data, allowedById }, may(role, 'bills.discount'), new Date(), counterId));
+    const response = ok(await recordSale(restaurant, { ...parsed.data, allowedById }, may(role, 'bills.discount'), new Date(), { sentById: user.id, counterId, wasCounter: await wasCounter(counterId) }));
     response.headers.set(SERVER_TIME_HEADER, new Date().toISOString());
     return response;
   } catch (error) {

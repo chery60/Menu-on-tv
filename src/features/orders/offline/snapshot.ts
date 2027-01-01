@@ -128,6 +128,9 @@ export function forgetPerson(): void {
   keepWithoutRights();
 }
 
+/** Another one as soon as someone else is here, or the same person comes back. */
+export const visitHere = (): string => JSON.stringify([forgottenMark(), read(PERSON_KEY), readSnapshot()?.personId]);
+
 /** `current`: this device has what we have now. `kept`: we were reached, but there was no room for it, so the old copy stays. */
 export type Refreshed = 'current' | 'kept' | 'signed-out' | 'not-allowed' | 'fault' | 'no-answer';
 
