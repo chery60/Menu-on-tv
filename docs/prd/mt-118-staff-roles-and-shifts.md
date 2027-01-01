@@ -123,7 +123,7 @@ Each is safe alone. Platform's come first; Design never edits a file Platform ow
 ## How we'll know it works
 1. One test runs every action, move type, menu edit type, page and route as each of the five roles, and matches the table. It fails when something new isn't in the table.
 2. Someone signed in as staff before this can do exactly what they could, until an owner changes their role.
-3. A cashier takes an order and a payment. They can't give money back, cancel a paid order, change a price or open Sales, even by calling the action. The day's takings aren't in anything sent to them.
+3. A cashier takes an order and a payment. They can't give money back, cancel a paid order, change a price or open Sales, even by calling the action. No total of the day is in anything sent to them. Each order and bill they work with shows its own amount, so someone patient could add them up, and we accept that.
 4. Kitchen marks a dish done and sold out, and can't take a payment or get the offline copy.
 5. An owner makes a cashier a manager: it counts on that person's next tap. The last owner can't be changed or removed.
 6. Set up a counter: the owner is signed out there, and with nobody in, no action works. Switching takes a tap and four digits, and a half-taken order is still there.
