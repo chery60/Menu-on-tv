@@ -4,7 +4,13 @@ import { z } from 'zod';
 
 export const doneBySchema = z.discriminatedUnion('kind', [
   /** `name` is a copy from that day. Null for someone who had none yet: a phone number or an email is never copied. */
-  z.object({ kind: z.literal('person'), id: z.string().min(1).max(64), name: z.string().nullable() }),
+  z.object({
+    kind: z.literal('person'),
+    id: z.string().min(1).max(64),
+    name: z.string().nullable(),
+    /** Someone tapped their name at a counter without internet, and no PIN said it was them: "picked without a PIN". */
+    isPicked: z.literal(true).optional().catch(undefined),
+  }),
   /** A kitchen display, by its name. It has a link and no person. */
   z.object({ kind: z.literal('display'), name: z.string() }),
   z.object({ kind: z.literal('guest') }),

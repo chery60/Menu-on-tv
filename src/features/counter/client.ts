@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { sendSoon } from '@/features/orders/offline/sales';
+import { forgetPerson } from '@/features/orders/offline/snapshot';
 import { pinAnswerSchema, type PinAnswer, type VisitRequest } from './contract';
 
 /** What a page calls at the shared counter (MT-118), in the browser. Each throws when there is no answer: then nobody came in, and it wasn't a wrong try. */
@@ -18,10 +20,28 @@ async function visit<T>(asked: VisitRequest, data: z.ZodType<T>): Promise<T> {
   return z.object({ data }).parse(await response.json()).data;
 }
 
-export const enter = (userId: string, pin: string): Promise<PinAnswer> => visit({ what: 'enter', userId, pin }, pinAnswerSchema);
+/** What this device keeps for a cut is for them from here on, and what waits can go. */
+function cameIn(): void {
+  forgetPerson();
+  sendSoon();
+}
+
+export async function enter(userId: string, pin: string): Promise<PinAnswer> {
+  const answer = await visit({ what: 'enter', userId, pin }, pinAnswerSchema);
+  if (answer.status === 'in') cameIn();
+  return answer;
+}
 /** Null when it was taken and they are in; otherwise why not, in words. */
-export const pickOwn = async (userId: string, pin: string): Promise<string | null> => (await visit({ what: 'pick-own', userId, pin }, z.object({ why: z.string().nullable() }))).why;
-export const leave = (): Promise<unknown> => visit({ what: 'leave' }, z.unknown());
+export async function pickOwn(userId: string, pin: string): Promise<string | null> {
+  const { why } = await visit({ what: 'pick-own', userId, pin }, z.object({ why: z.string().nullable() }));
+  if (why === null) cameIn();
+  return why;
+}
+export function leave(): Promise<unknown> {
+  // First, so a cut in the middle of it leaves nobody's rights behind.
+  forgetPerson();
+  return visit({ what: 'leave' }, z.unknown());
+}
 
 let lastSent = -Infinity;
 let sending: ReturnType<typeof setTimeout> | null = null;
@@ -41,6 +61,9 @@ export function noteTap(): void {
 /** Null when this browser is the counter now, and nobody is signed in on it; otherwise why not, in words. */
 export async function makeCounter(): Promise<string | null> {
   const response = await post('/api/studio/counter');
-  if (response.ok) return null;
+  if (response.ok) {
+    forgetPerson();
+    return null;
+  }
   return z.object({ error: z.string() }).parse(await response.json()).error;
 }

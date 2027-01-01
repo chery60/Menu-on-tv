@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import type { VisitRequest } from '@/features/counter/contract';
 import { NOT_ALLOWED, saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
 import { keepLostPayments, noteRecorded } from './noted';
 import { changeSale, forgetSent, isStuck, markSent, NOTE_PREFIX, readSales, rememberNoted, saleFromNote, type KeptSale, type SaleDraft, type Sales } from './sales';
-import { counterNow, forgetOldNotes, keepOnlyMenu, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
+import { counterNow, forgetOldNotes, forgetPerson, isPicked, noteSignedOut, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
 import { StorageError } from './storage';
 
 /** Sends what this device sold without internet, one tab at a time and each sale once (MT-115). What an answer means is in `offline-contract.ts`. */
@@ -62,7 +63,8 @@ type Answer =
   /** `at`: when, by the server's clock. */
   | { readonly kind: 'sent'; readonly serverId: string; readonly number: number; readonly untold: readonly number[]; readonly at: string }
   | { readonly kind: 'look'; readonly message: string; readonly refusal: z.infer<typeof saleRefusalSchema> | null }
-  | { readonly kind: 'signed-out' | 'not-allowed' | 'elsewhere' | 'fault' | 'no-answer' }
+  | { readonly kind: 'signed-out'; readonly code: unknown }
+  | { readonly kind: 'not-allowed' | 'elsewhere' | 'fault' | 'no-answer' }
   | { readonly kind: 'busy'; readonly waitMs: number };
 
 const envelopeSchema = z.object({ success: z.boolean(), data: z.unknown().optional(), error: z.string().optional(), refusal: z.unknown().optional(), code: z.unknown().optional() });
@@ -82,8 +84,8 @@ function waitFrom(retryAfter: string | null): number {
   return Math.min(Math.max(ms || FIRST_WAIT_MS, 1_000), LONGEST_WAIT_MS);
 }
 
-async function post({ restaurantId, sale, takenBy, madeById, cancelledById, isAllowed, allowedById }: KeptSale): Promise<Answer> {
-  const send: OfflineSend = { version: 1, restaurantId, sentAt: counterNow().toISOString(), discountByStaff: takenBy === 'staff' && !isAllowed, madeById, cancelledById, allowedById, sale };
+async function post({ restaurantId, sale, takenBy, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, isAllowed, allowedById }: KeptSale): Promise<Answer> {
+  const send: OfflineSend = { version: 1, restaurantId, sentAt: counterNow().toISOString(), discountByStaff: takenBy === 'staff' && !isAllowed, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, allowedById, sale };
   let response: Response;
   let body: unknown;
   try {
@@ -101,7 +103,7 @@ async function post({ restaurantId, sale, takenBy, madeById, cancelledById, isAl
       // Without our envelope it isn't our answer.
       return envelope ? { kind: 'look', message: envelope.error ?? NO_REASON, refusal: saleRefusalSchema.safeParse(envelope.refusal).data ?? null } : { kind: 'fault' };
     case 401:
-      return { kind: 'signed-out' };
+      return { kind: 'signed-out', code: envelope?.code };
     case 403:
       return { kind: envelope?.code === NOT_ALLOWED ? 'not-allowed' : 'elsewhere' };
     case 429:
@@ -201,7 +203,7 @@ async function sendAs(kept: KeptSale, { onSent, onLook }: { readonly onSent: (an
       wait(answer.waitMs * (1 + Math.random() / 2));
       return 'stop';
     case 'signed-out':
-      keepOnlyMenu();
+      noteSignedOut(answer.code);
       report({ isSignedOut: true });
       return 'stop';
     case 'not-allowed':
@@ -266,8 +268,21 @@ const sendInTurn = async (): Promise<boolean> =>
     return false;
   });
 
+/** Whoever was picked by name in a cut has to come in with their PIN now. Until then nobody is in, also not the one who was before. */
+async function endPick(): Promise<void> {
+  if (!isPicked()) return;
+  try {
+    const response = await fetch('/api/studio/counter/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what: 'leave' } satisfies VisitRequest), redirect: 'error', signal: AbortSignal.timeout(POST_MS) });
+    // Stopped, or ours: a café's Wi-Fi page says 200 as well.
+    if (response.status === 401 || envelopeSchema.safeParse(await response.json()).data?.success) forgetPerson();
+  } catch {
+    // Not reached. They stay picked.
+  }
+}
+
 /** False when we weren't reached. */
 async function refresh(): Promise<boolean> {
+  await endPick();
   const slow = setTimeout(checkInternet, SLOW_MS);
   const answer = await refreshSnapshot().finally(() => clearTimeout(slow));
   if (answer === 'no-answer') {

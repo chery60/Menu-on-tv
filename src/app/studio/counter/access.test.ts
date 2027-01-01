@@ -99,7 +99,7 @@ describe.each(STORES)('someone at the shared counter, on %s', (store) => {
     expect(await addCategory('Snacks')).toMatchObject({ ok: false, message: NOBODY });
     const offline = await OFFLINE(new Request('http://localhost:3000/api/studio/offline'));
     expect(offline.status).toBe(401);
-    expect(await offline.json()).toEqual({ success: false, error: NOBODY });
+    expect(await offline.json()).toEqual({ success: false, error: NOBODY, code: 'nobody-in' });
     await expect(requirePermission('/studio/orders?pay=1', 'orders.see')).rejects.toThrow('Sent to /studio/counter?next=%2Fstudio%2Forders%3Fpay%3D1');
   });
 

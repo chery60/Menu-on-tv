@@ -1,6 +1,6 @@
 import type { OfflinePayment } from '../offline-contract';
 import { keepSale, NOTE_PREFIX, noteSchema, SALE_PREFIX, sendSoon, type Note } from './sales';
-import { counterNow, readSnapshot } from './snapshot';
+import { counterNow, readSnapshot, soldBy } from './snapshot';
 import { keysFrom, parsed, read, remove, StorageError, write } from './storage';
 
 /**
@@ -17,7 +17,7 @@ function note(sale: Omit<OfflinePayment, 'ref'>): void {
   const snapshot = readSnapshot();
   if (!snapshot) return;
   try {
-    write(NOTE_PREFIX + sale.key, JSON.stringify({ restaurantId: snapshot.restaurantId, takenBy: snapshot.isOwner ? 'owner' : 'staff', madeById: snapshot.personId, sale } satisfies Note));
+    write(NOTE_PREFIX + sale.key, JSON.stringify({ ...soldBy(snapshot), sale } satisfies Note));
   } catch (error) {
     // Without room for the note the payment goes ahead all the same, as it always did.
     if (!(error instanceof StorageError)) throw error;

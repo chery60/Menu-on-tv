@@ -8,6 +8,15 @@
  *                                            Once we said nobody is signed in, the menu and tables stay, `unpaid` is empty and
  *                                            `canDiscount`, `canSortOut` and `isOwner` are false, until someone signs in with internet.
  *                                            Ask `canSortOut ?? isOwner`: a copy from before 2027 has only the second.
+ *   At a shared counter (MT-118), once `useInternet()` is false:
+ *       snapshot.counter?.people             who can be picked: `id`, `name`, `job`. Undefined on any other device.
+ *       snapshot.personId                    who is at it: the last one in with a PIN, until someone is picked. Undefined: nobody was in.
+ *       snapshot.pickedAfter                 set: they were picked, so say "picked without a PIN".
+ *       pickByName(userId)                   this person is at it from now on. It throws when the storage is full. The rights above and
+ *                                            every sale follow by themselves. Once we are reached again, whoever was picked is out, and so
+ *                                            is the one before: show the lock. `enter` and `leave` in `counter/client.ts` do the rest.
+ *       kept.state.refusal.kind              'stopped-counter': an owner stopped the counter it was made at. It works as 'discount' does:
+ *                                            someone with `canSortOut` allows it with "Try again".
  *   const menu = useCounterMenu();           what is served at this minute, for `DishPicker` and `priceCart`.
  *   const { waiting, needsLook, elsewhere, unreadable, all } = useSales();
  *       kept.sale.ref, kept.sale.told        "KTP-2"; false: ask about the kitchen (not for a cancelled one).
@@ -100,4 +109,4 @@ export { hasOfflinePage, OFFLINE_PAGE } from './page-cache';
 export { isLoose, cancelSale, markTold, paymentsBehind, saveSale, seenUntold, sortOutSale, trySaleAgain, type KeptSale, type SaleDraft, type Sales, type Saved } from './sales';
 export { amountSlip, beingPaidHere, menuAt, nameOf, orderSale, paidSlip, paymentSale, tabsHere, ticketsOf, type SlipHere, type TabHere, type TicketHere, type UnpaidHere } from './selling';
 export { catchUp, type Arrival, type Sending } from './sending';
-export { counterNow } from './snapshot';
+export { counterNow, pickByName, type SnapshotHere } from './snapshot';
