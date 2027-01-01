@@ -62,7 +62,7 @@ function report(changes: Partial<Sending>): void {
 type Answer =
   /** `at`: when, by the server's clock. */
   | { readonly kind: 'sent'; readonly serverId: string; readonly number: number; readonly untold: readonly number[]; readonly at: string }
-  | { readonly kind: 'look'; readonly message: string; readonly refusal: z.infer<typeof saleRefusalSchema> | null }
+  | { readonly kind: 'look'; readonly message: string; readonly refusal: z.infer<typeof saleRefusalSchema> | null; readonly isStopped?: true }
   | { readonly kind: 'signed-out'; readonly code: unknown }
   | { readonly kind: 'not-allowed' | 'elsewhere' | 'fault' | 'no-answer' }
   | { readonly kind: 'busy'; readonly waitMs: number };
@@ -77,6 +77,8 @@ function sentAnswer(sale: KeptSale['sale'], data: unknown, at: string): Answer {
   const bill = sentPaymentSchema.safeParse(data).data;
   return bill ? { kind: 'sent', serverId: bill.billId, number: bill.number, untold: bill.servedUntold, at } : { kind: 'fault' };
 }
+
+const lookAnswer = (message: string, refusal: z.infer<typeof saleRefusalSchema> | null): Answer => (refusal?.kind === 'stopped-counter' ? { kind: 'look', message, refusal: null, isStopped: true } : { kind: 'look', message, refusal });
 
 function waitFrom(retryAfter: string | null): number {
   const seconds = retryAfter ? Number(retryAfter) : NaN;
@@ -101,7 +103,7 @@ async function post({ restaurantId, sale, takenBy, madeById, cancelledById, pick
     case 409:
     case 422:
       // Without our envelope it isn't our answer.
-      return envelope ? { kind: 'look', message: envelope.error ?? NO_REASON, refusal: saleRefusalSchema.safeParse(envelope.refusal).data ?? null } : { kind: 'fault' };
+      return envelope ? lookAnswer(envelope.error ?? NO_REASON, saleRefusalSchema.safeParse(envelope.refusal).data ?? null) : { kind: 'fault' };
     case 401:
       return { kind: 'signed-out', code: envelope?.code };
     case 403:

@@ -15,8 +15,8 @@
  *       pickByName(userId)                   this person is at it from now on. It throws when the storage is full. The rights above and
  *                                            every sale follow by themselves. Once we are reached again, whoever was picked is out, and so
  *                                            is the one before: show the lock. `enter` and `leave` in `counter/client.ts` do the rest.
- *       kept.state.refusal.kind              'stopped-counter': an owner stopped the counter it was made at. It works as 'discount' does:
- *                                            someone with `canSortOut` allows it with "Try again".
+ *       kept.state.isStopped                 an owner stopped the counter it was made at. Someone with `canSortOut` allows it with "Try again".
+ *                                            That allows its discount as well, so show `sale.discount` on the card.
  *   const menu = useCounterMenu();           what is served at this minute, for `DishPicker` and `priceCart`.
  *   const { waiting, needsLook, elsewhere, unreadable, all } = useSales();
  *       kept.sale.ref, kept.sale.told        "KTP-2"; false: ask about the kitchen (not for a cancelled one).

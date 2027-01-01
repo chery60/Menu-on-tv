@@ -139,7 +139,8 @@ describe('once there is internet', () => {
     menu = () => fresh({ personId: 'asha', isOwner: false, canSortOut: true });
     sale = () => ({ status: 409, body: { success: false, error: 'Stopped.', refusal: { kind: 'stopped-counter' } } });
     await tab.catchUp();
-    expect(tab.readSales().needsLook).toHaveLength(2);
+    // As an older version can read it.
+    expect(tab.readSales().needsLook.map(({ state }) => state)).toEqual(Array(2).fill({ kind: 'look', message: 'Stopped.', refusal: null, isStopped: true }));
     sale = () => ({ status: 200, body: { success: true, data: { orderId: 'o1', number: 1, servedUntold: false } } });
     await tab.trySaleAgain(secret('a'));
     await tab.catchUp();

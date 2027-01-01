@@ -16,7 +16,13 @@ export const SEND_SOON = 'menuontv-counter-send';
 const stateSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('waiting') }),
   /** We refused it: staff see why, and nothing sends it again by itself. */
-  z.object({ kind: z.literal('look'), message: z.string(), refusal: saleRefusalSchema.nullable() }),
+  z.object({
+    kind: z.literal('look'),
+    message: z.string(),
+    refusal: saleRefusalSchema.nullable(),
+    /** An owner stopped the counter it was made at (MT-118). Beside the refusal, which is null then: an older version can't read a sale with a refusal it doesn't know. */
+    isStopped: z.boolean().optional().catch(undefined),
+  }),
   /** We have it. It stays until the unpaid orders here are newer than it, and until staff have seen `untold`. */
   z.object({
     kind: z.literal('sent'),
@@ -306,7 +312,7 @@ export async function cancelSale(id: string): Promise<boolean> {
 export async function trySaleAgain(id: string): Promise<void> {
   const again = (kept: KeptSale): KeptSale | null => {
     if (kept.state.kind !== 'look') return null;
-    const isAllowed = (kept.state.refusal?.kind === 'discount' || kept.state.refusal?.kind === 'stopped-counter') && canSortOut();
+    const isAllowed = (kept.state.refusal?.kind === 'discount' || kept.state.isStopped === true) && canSortOut();
     return { ...kept, isAllowed, allowedById: isAllowed ? readSnapshot()?.personId : undefined, state: { kind: 'waiting' } };
   };
   const noted = fromNote(id);
