@@ -1,7 +1,7 @@
 import 'server-only';
 import { refresh } from 'next/cache';
 import { AccountsLimitError } from '@/features/accounts/repository';
-import { may, type Permission } from '@/features/accounts/permissions';
+import { may, refusalOf, type Permission } from '@/features/accounts/permissions';
 import { currentAccess, hasRestaurant, type RestaurantAccess } from '@/features/accounts/session';
 import { MenuEditError } from '@/features/menu/edit';
 import { PhotoRejectedError } from '@/features/menu/photos';
@@ -18,7 +18,6 @@ import type { ActionState } from './action-state';
  */
 
 export const SIGN_IN_AGAIN = 'You’ve been signed out. Sign in again, then try again.';
-export const OWNERS_ONLY = 'Only an owner can do that. Ask the restaurant’s owner.';
 export const TRY_AGAIN = 'Something went wrong. Try again.';
 
 export const failed = (message: string): ActionState => ({ status: 'error', message });
@@ -28,7 +27,7 @@ export type Gate = { readonly ok: true; readonly access: RestaurantAccess } | { 
 export async function gate(permission: Permission): Promise<Gate> {
   const access = await currentAccess();
   if (!hasRestaurant(access)) return { ok: false, message: SIGN_IN_AGAIN, status: 401 };
-  if (!may(access.role, permission)) return { ok: false, message: OWNERS_ONLY, status: 403 };
+  if (!may(access.role, permission)) return { ok: false, message: refusalOf(permission), status: 403 };
   return { ok: true, access };
 }
 

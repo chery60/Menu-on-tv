@@ -142,14 +142,14 @@ describe('restaurants and people', () => {
     await repo.addPerson(mine.id, helper, 'staff', NOW, 'Zarina');
     const [invite] = (await repo.team(mine.id)).invites;
     expect(invite.name).toBe('Zarina');
-    expect(await repo.renamePerson(theirs.id, invite.id, 'Nobody')).toBe(false);
-    expect(await repo.renamePerson(mine.id, invite.id, 'Zarina K')).toBe(true);
+    expect(await repo.changePerson(theirs.id, invite.id, { name: 'Nobody' })).toBe('unknown');
+    expect(await repo.changePerson(mine.id, invite.id, { name: 'Zarina K' })).toBe('changed');
 
     const staff = await signIn(helper);
     expect(await repo.access(staff.token, NOW)).toMatchObject({ role: 'staff', name: 'Zarina K' });
-    expect(await repo.renamePerson(theirs.id, staff.userId, 'Nobody')).toBe(false);
-    expect(await repo.renamePerson(mine.id, 'gone', 'Nobody')).toBe(false);
-    expect(await repo.renamePerson(mine.id, staff.userId, 'Zed')).toBe(true);
+    expect(await repo.changePerson(theirs.id, staff.userId, { name: 'Nobody' })).toBe('unknown');
+    expect(await repo.changePerson(mine.id, 'gone', { name: 'Nobody' })).toBe('unknown');
+    expect(await repo.changePerson(mine.id, staff.userId, { name: 'Zed' })).toBe('changed');
     expect((await repo.team(mine.id)).members.map(({ userId: id, name }) => [id, name])).toEqual([[userId, undefined], [staff.userId, 'Zed']]);
   });
 

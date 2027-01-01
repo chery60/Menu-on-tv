@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ROLES } from '@/features/accounts/schema';
+import { STORED_ROLES } from '@/features/accounts/roles';
 import { MENU_LIMITS } from '@/features/menu/schema';
 import { typedText } from '@/lib/clean-text';
 import { RECORD_KINDS, STOCK_LIMITS, STOCK_UNITS } from './contract';
@@ -47,7 +47,7 @@ export const stockFileSchema = z.object({ version: z.literal(1), restaurants: z.
 /** What happened to an ingredient: see `movements.ts`. */
 const movementSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('made'), ingredientId: id, orderId: z.string(), lineId: z.string(), portions: count, amount: count, at: time, day: time, settled: z.boolean() }),
-  z.object({ kind: z.enum(RECORD_KINDS), ingredientId: id, amount: count, at: time, day: time, key: z.string(), by: z.object({ userId: z.string(), role: z.enum(ROLES) }) }),
+  z.object({ kind: z.enum(RECORD_KINDS), ingredientId: id, amount: count, at: time, day: time, key: z.string(), by: z.object({ userId: z.string(), role: z.enum(STORED_ROLES) }) }),
 ]);
 
 const levelSchema = z.object({ level: count.nullable(), counted: z.object({ amount: count, at: time }).nullable() });
