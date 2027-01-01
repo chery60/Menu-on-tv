@@ -194,6 +194,23 @@ describe('pasted text', () => {
     for (const text of ['पनीर टिक्का 220', 'आलू पराठा 60', 'एगलेस केक 90']) expect(one(text).diet, text).toBe('veg');
   });
 
+  it('says which dishes are veg only because nothing said otherwise', () => {
+    const guessed = (text: string) => parseMenuText(text).filter((item) => item.dietGuessed).map((item) => item.name);
+    expect(guessed('Kosha mangsho 320\nகோழி குழம்பு 220\nMasala dosa 90')).toEqual(['Kosha mangsho', 'கோழி குழம்பு', 'Masala dosa']);
+    // A mark, or the word, on the line itself.
+    expect(guessed('🟢 Kofta 180\nKofta (veg) 180\nVeg burger 90\nवेज पुलाव 120\nFish fry 240')).toEqual([]);
+    // A column for it, except where its cell is empty.
+    for (const head of ['Veg/Non-veg', 'Type']) expect(guessed(`Item,Price,${head}\nKofta,180,Veg\nTikka,220,Non-veg\nPulao,120,`), head).toEqual(['Pulao']);
+    expect(parseMenuText('Item,Price,Type\nBrownie,120,Eggless\nBhurji,90,Egg').map((item) => item.diet)).toEqual(['veg', 'nonveg']);
+  });
+
+  it('takes the mark from a heading that says it, unless the dish says otherwise', () => {
+    const marks = (text: string) => parseMenuText(text).map((item) => `${item.name}: ${item.diet}${item.dietGuessed ? ', guessed' : ''}`);
+    expect(marks('Non-veg starters\nTandoori platter 420\nVeg platter 300\n\nVeg starters\nHara bhara 180\nEgg roll 90')).toEqual(['Tandoori platter: nonveg', 'Veg platter: veg', 'Hara bhara: veg', 'Egg roll: nonveg']);
+    expect(marks('CHICKEN\nLollipop 220\n\nMutton and chicken\nKadai 320\n\nनॉन वेज\nटिक्का 250')).toEqual(['Lollipop: nonveg', 'Kadai: nonveg', 'टिक्का: nonveg']);
+    expect(marks('Veg / non-veg\nManchurian 180\n\nEgg and paneer rolls\nKathi roll 90')).toEqual(['Manchurian: veg, guessed', 'Kathi roll: veg, guessed']);
+  });
+
   it('flags prices it can’t read, a name it can’t find, long names and prices that look too high', () => {
     expect(one('Thali ₹1,50,000').flag).toMatch(/Check the price/);
     expect(one('Thali 180320').flag).toBe('Check the price “180320”.');
