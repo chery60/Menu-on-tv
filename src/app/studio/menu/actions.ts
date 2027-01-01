@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { EDIT_NEEDS, type Permission } from '@/features/accounts/permissions';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { recordActivity, recordStep } from '@/features/funnel/record';
-import { applyEdit, applyImport, MenuEditError, menuPhotos, setPhoto, type EditContext } from '@/features/menu/edit';
+import { applyEdit, applyImport, hasDish, MenuEditError, menuPhotos, setPhoto, type EditContext } from '@/features/menu/edit';
 import type { ImportedItem } from '@/features/menu/import';
 import { MENU_PHOTO_LIMITS, toImportedItems } from '@/features/menu/photo-import';
 import { canReadMenuPhotos, MenuPhotoError, readMenuPhoto } from '@/features/menu/photo-reader';
@@ -27,8 +27,6 @@ const itemId = z.string(NO_ITEM).min(1, NO_ITEM).max(64, NO_ITEM);
 
 /** MT-25's quick actions: sold out, today's special and a price, from Today or the Menu tab. */
 const QUICK_EDITS: readonly MenuEdit['type'][] = ['set-sold-out', 'set-special', 'set-prices'];
-
-const hasDish = ({ categories }: Menu): boolean => categories.some(({ items }) => items.length > 0);
 
 function editContext(access: RestaurantAccess, now: Date, onNewId?: (id: string) => void): EditContext {
   return {

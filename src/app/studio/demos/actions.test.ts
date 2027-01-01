@@ -142,6 +142,20 @@ describe('a rep’s demos', () => {
     expect(await give('98765 43211')).toMatchObject({ message: 'That demo isn’t yours to open any more.' });
   });
 
+  it('count as a menu added from the handover on, and never without a dish', async () => {
+    const rep = await beRep('ravi@team.in');
+    vi.mocked(recordStep).mockClear();
+    for (const [name, menu] of [['Sharma Sweets', 'sample'], ['Anna Tiffin', PASTE], ['Photo Shop', null]]) await expect(startDemoAction({ name, menu })).rejects.toThrow('Sent to /studio/menu');
+    const drafts = await getRepsRepository().drafts(rep);
+    const give = (name: string, identifier: string) => handOverAction(IDLE, formOf({ draftId: drafts.find((draft) => draft.name === name)?.id ?? '', identifier }));
+    expect(await give('Sharma Sweets', 'ravi@team.in')).toMatchObject({ status: 'error' });
+    expect(recordStep).not.toHaveBeenCalled();
+
+    for (const [name, identifier] of [['Sharma Sweets', 'one@cafe.in'], ['Anna Tiffin', 'two@cafe.in'], ['Photo Shop', 'three@cafe.in']]) expect(await give(name, identifier)).toMatchObject({ status: 'ok' });
+    const idOf = (name: string) => drafts.find((draft) => draft.name === name)?.id;
+    expect(vi.mocked(recordStep).mock.calls.map(([id, step]) => [id, step])).toEqual([[idOf('Sharma Sweets'), 'menu'], [idOf('Anna Tiffin'), 'menu']]);
+  });
+
   it('show ready numbers on their TVs while the demo is the rep’s, and never once it is handed over', async () => {
     const rep = await beRep('ravi@team.in');
     const { id } = await getRepsRepository().start(rep, 'Sharma Sweets', new Date());
