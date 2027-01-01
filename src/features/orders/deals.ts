@@ -31,6 +31,8 @@ export interface PricedPart {
   readonly paise: number;
   readonly quantity: number;
   readonly deal: Deal | null;
+  /** In a combo: the happy hour it would have been in on its own. */
+  readonly alone?: Deal;
 }
 
 const RUPEE = 100;
@@ -50,7 +52,7 @@ export function shareDeal(prices: readonly number[], dealPaise: number): readonl
 }
 
 /** What the list says a line's dish costs: the lowest happy hour on it, or the menu's price. */
-function listedAt(line: DealLine, deals: readonly Deal[]): Omit<PricedPart, 'quantity'> {
+export function listedAt(line: Omit<DealLine, 'quantity'>, deals: readonly Deal[]): Pick<PricedPart, 'paise' | 'deal'> {
   const [happy] = deals
     .filter(({ dishes, dealPaise }) => dishes.length === 1 && isSame(dishes[0], line) && dealPaise < line.paise)
     .sort((a, b) => a.dealPaise - b.dealPaise || a.id.localeCompare(b.id));
@@ -81,7 +83,7 @@ export function applyDeals(lines: readonly DealLine[], deals: readonly Deal[]): 
         if (taken === 0) return;
         left[index] -= taken;
         wanted -= taken;
-        parts[index].push({ paise: shares[at], quantity: taken, deal });
+        parts[index].push({ paise: shares[at], quantity: taken, deal, alone: listed[index].deal ?? undefined });
       });
     });
   }

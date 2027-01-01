@@ -47,8 +47,11 @@ export const orderLineSchema = z.object({
   state: z.enum(LINE_STATES),
   startedAt: time.nullable(),
   doneAt: time.nullable(),
-  /** The promo whose price this is, by its headline then, and what the menu charged. */
-  deal: z.object({ id, name: z.string(), menuPaise: paise }).optional(),
+  /**
+   * The promo whose price this is, by its headline then, and what the menu charged. `alone` is the happy hour a combo's
+   * dish was also in when it was ordered: its price once the combo is broken, instead of the menu's.
+   */
+  deal: z.object({ id, name: z.string(), menuPaise: paise, alone: z.object({ id, name: z.string(), paise }).optional() }).optional(),
   /** When staff added it to an order already placed: the kitchen counts from here. */
   addedAt: time.optional(),
 });
@@ -131,7 +134,7 @@ const { table, payment, offline } = orderSchema.shape;
  * `orderSchema` leaves it out of every order the rest of the app is given.
  */
 export const storedOrderSchema = orderSchema.loose().extend({
-  lines: z.array(orderLineSchema.loose().extend({ deal: deal.unwrap().loose().optional() })).min(1).max(STORED_LINES),
+  lines: z.array(orderLineSchema.loose().extend({ deal: deal.unwrap().loose().extend({ alone: deal.unwrap().shape.alone.unwrap().loose().optional() }).optional() })).min(1).max(STORED_LINES),
   table: table.unwrap().loose().nullable(),
   firstTable: table.unwrap().loose().optional(),
   payment: payment.unwrap().loose().optional(),
