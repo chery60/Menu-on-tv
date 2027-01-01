@@ -50,6 +50,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const [contentSince, setContentSince] = useState<number>();
   const versionRef = useRef(initialBundle.version);
   const servedAtRef = useRef(initialBundle.servedAt);
+  const standbyRef = useRef(initialBundle.standby);
   const pendingRef = useRef<ScreenBundle | null>(null);
   const slideRef = useRef<string | null>(null);
   const clockOffsetRef = useRef(0);
@@ -73,6 +74,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
       dropPending();
       versionRef.current = next.version;
       servedAtRef.current = next.servedAt;
+      standbyRef.current = next.standby;
       setContentSince(Date.now() + clockOffsetRef.current);
       setBundle(next);
     },
@@ -106,6 +108,8 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
           setShowing(specialShowing(next.restaurant, Date.now() + clockOffsetRef.current, next.timing));
           return apply(next);
         }
+        // The standby card has no slides to wait for, and a demo that was handed over leaves at once.
+        if (next.standby || standbyRef.current) return apply(next);
         pendingRef.current = next;
         deadlineRef.current ??= setTimeout(() => pendingRef.current && apply(pendingRef.current), SWAP_DEADLINE_MS);
       }),
@@ -208,6 +212,15 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
         <p className="scr-message-body">
           Open <strong>{pairUrl}</strong> on this TV to connect it again.
         </p>
+      </div>
+    );
+  }
+
+  if (bundle.standby) {
+    return (
+      <div className="scr-message" data-version={bundle.version}>
+        <p className="scr-message-title">MenuOnTV</p>
+        <p className="scr-message-body">Your menu, on your TV.</p>
       </div>
     );
   }

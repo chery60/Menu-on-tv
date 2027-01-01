@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { generateToken, hashSecret, secretMatches } from '@/features/screens/tokens';
 import { dataFilePath } from '@/lib/data-path';
 import { openDocumentStore, type DocumentStore } from '@/lib/document-store';
+import { without } from '@/lib/without';
 import { addCounter, addDevice, newOrdering, orderingFileSchema, orderingSchema, storedOrderingSchema, type Device, type DeviceInput, type Mint, type Ordering, type OrderingFile, type Place } from './settings';
 import type { DeviceKind } from './setup-contract';
 
@@ -46,6 +47,10 @@ export class OrderingRepository {
       return after === before ? current : { ...current, restaurants: { ...current.restaurants, [restaurantId]: storedOrderingSchema.parse(after) } };
     });
     return orderingSchema.parse(file.restaurants[restaurantId]);
+  }
+
+  async removeRestaurant(restaurantId: string): Promise<void> {
+    await this.store.update((file) => ({ ...file, restaurants: without(file.restaurants, restaurantId) }));
   }
 
   async findPlace(link: string): Promise<FoundPlace | null> {

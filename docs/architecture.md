@@ -15,6 +15,7 @@ Written 18 October 2026. The product plan is in the [platform plan](platform-pla
 | Tracker | `/tracker`, `/api/tracker/*` | Ported from the Fundraise tracker; Basic Auth in production; data in `data/tracker.json` |
 | TV player (live) | `/s/<token>` | A TV's own link: plays its screen's bundle with live updates, offline cache, clock correction and a daily reload that waits for the server |
 | Pairing | `/pair` | The TV shows a 6-character code and a QR; the owner enters it in the console |
+| Field demos | `/studio/demos`, `/tracker/reps` | A rep is a mark on a person, and a draft is a restaurant nobody works at, marked with its rep; deleted after 7 days unless handed over. The rep's demo TV is a screen that belongs to the rep and plays the draft they are in, or the standby card (MT-35) |
 | Owner sign-in | `/sign-in` | A mobile number or email, then a 6-digit code. Signing in the first time makes the account. See [accounts and the menu editor](accounts-and-menu.md) |
 | Owner app | `/studio`, `/studio/menu`, `/studio/restaurant`, `/studio/setup` | Restaurant accounts with owner and staff roles. Today (sold out, TVs, first-screen checklist), the phone-first menu editor with photos and a live preview, and the restaurant's details and people |
 | Dish photos | `GET /api/photos/<id>` | Shrunk on the phone, checked by their bytes, cached forever; TVs keep them offline |

@@ -3,7 +3,6 @@
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { Permission } from '@/features/accounts/permissions';
-import { storedAs } from '@/features/accounts/roles';
 import type { Restaurant } from '@/features/accounts/schema';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { applyEdit, findItem, isSoldOut } from '@/features/menu/edit';
@@ -47,7 +46,7 @@ export async function recordStockAction(record: StockRecord): Promise<StockActio
     const amounts = readEntries(await getStockBooks().get(restaurant.id), kind, entries);
     const day = businessDay(now, restaurant.outlets[0].timeZone);
     const request: RecordRequest = {
-      movements: amounts.map(({ ingredientId, amount }) => ({ kind, ingredientId, amount: kind === 'wasted' ? -amount : amount, at: now.toISOString(), day, key, by: { userId: user.id, role: storedAs(role).role } })),
+      movements: amounts.map(({ ingredientId, amount }) => ({ kind, ingredientId, amount: kind === 'wasted' ? -amount : amount, at: now.toISOString(), day, key, by: { userId: user.id, role: role === 'owner' ? role : 'staff' } })),
       seenCounts: new Map(entries.map(({ ingredientId, seenCountAt }) => [ingredientId, seenCountAt ?? null])),
     };
     const outcome = await getStockLedger().record(restaurant.id, request);

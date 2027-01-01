@@ -21,7 +21,11 @@ interface TabsProps {
   readonly current: OwnerSection;
   readonly isPhone?: boolean;
 }
-const JobTabs = async (props: TabsProps) => <TabsHere {...props} job={(await currentAccess())?.role ?? undefined} />;
+const JobTabs = async (props: TabsProps) => {
+  const role = (await currentAccess())?.role;
+  // A rep's own tabs come with the Demos page (MT-35, slice 4). Until then they see the owner's.
+  return <TabsHere {...props} job={role === 'rep' ? undefined : (role ?? undefined)} />;
+};
 const Tabs = (props: TabsProps) => (
   <Suspense fallback={<TabsHere {...props} />}>
     <JobTabs {...props} />

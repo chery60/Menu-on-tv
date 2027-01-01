@@ -16,8 +16,8 @@ const perAddress = new RateLimiter(600, 60 * 1000);
 const MAX_BODY_BYTES = 512 * 1024;
 
 /** Whether no TV of this restaurant was ever on before this one. Only a link that was never on has to look at the others. */
-async function isFirstOnAir({ link, screen }: LiveScreen): Promise<boolean> {
-  if (link.lastSeenAt !== null) return false;
+async function isFirstOnAir({ link, screen, isDemo }: LiveScreen): Promise<boolean> {
+  if (isDemo || link.lastSeenAt !== null) return false;
   const screens = await getScreensRepository().listScreens(screen.restaurantId);
   return screens.every(({ links }) => links.every(({ lastSeenAt }) => lastSeenAt === null));
 }

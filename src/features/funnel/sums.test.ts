@@ -70,6 +70,22 @@ describe('the funnel', () => {
     expect(report.tests).toEqual([{ restaurantId: 'r4', name: 'Test Kitchen' }]);
   });
 
+  it('leaves out reps and their demos, until a demo is handed over and counts under its rep (MT-35)', () => {
+    const made = '2026-11-13T04:00:00.000Z';
+    const demo = (handedOverAt: string | null): FunnelSources => ({
+      ...sources,
+      accounts: {
+        ...sources.accounts,
+        users: sources.accounts.users.map((one) => (one.id === 'u5' ? { ...one, rep: { name: 'Ravi', addedAt: made } } : one)),
+        restaurants: [...sources.accounts.restaurants, { ...restaurant('r5', 'Sharma Sweets', made), field: { repId: 'u5', handedOverAt } }],
+      },
+    });
+    const before = funnelReport(demo(null), { now: NOW, days: 7 });
+    expect(counts(before)).toMatchObject({ 'signed-up': 2, 'set-up': 2 });
+    expect(before.channels).toEqual(['own', 'rep-1']);
+    expect(counts(funnelReport(demo(made), { now: NOW, days: 7, channel: 'u5' }))).toMatchObject({ 'signed-up': 1, 'set-up': 1 });
+  });
+
   it('is empty for a period with no restaurants', () => {
     const report = funnelReport({ funnel: { version: 1, signups: {}, restaurants: {} }, accounts: { users: [], restaurants: [], members: [] }, screens: [] }, { now: NOW, days: 30 });
     expect(counts(report)).toEqual({ 'signed-up': 0, 'set-up': 0, menu: 0, look: 0, tv: 0, 'on-air': 0, paid: null });

@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { formatIdentifier } from '@/features/accounts/identifier';
-import { currentAccess } from '@/features/accounts/session';
+import { currentAccess, DEMOS } from '@/features/accounts/session';
 import { SignOut } from '@/features/orders/components/offline/sign-out';
 import { canReadMenuPhotos } from '@/features/menu/photo-reader';
 import { SetupForm } from './setup-form';
@@ -16,6 +16,7 @@ export const metadata: Metadata = {
 async function SetupContent() {
   const access = await currentAccess();
   if (!access) redirect('/sign-in?next=%2Fstudio%2Fsetup');
+  if (access.user.rep) redirect(DEMOS);
   if (access.restaurant) redirect('/studio');
   const signedInAs = access.user.phone ? formatIdentifier({ channel: 'phone', value: access.user.phone }) : (access.user.email ?? '');
   return (

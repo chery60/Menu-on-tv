@@ -114,8 +114,9 @@ function derivedSteps(sources: FunnelSources, restaurant: FunnelSources['account
   return { 'signed-up': Date.parse(signedUp), 'set-up': Date.parse(restaurant.createdAt), ...(links.length > 0 ? { tv: Math.min(...links) } : {}) };
 }
 
+/** A rep's demo counts once it is handed over, under that rep (MT-35). */
 function histories(sources: FunnelSources): readonly History[] {
-  return sources.accounts.restaurants.map((restaurant) => {
+  return sources.accounts.restaurants.filter(({ field }) => field?.handedOverAt !== null).map((restaurant) => {
     const recorded = sources.funnel.restaurants[restaurant.id];
     const derived = derivedSteps(sources, restaurant);
     const steps = Object.fromEntries(
@@ -125,13 +126,13 @@ function histories(sources: FunnelSources): readonly History[] {
         return first === undefined ? [] : [[step, first]];
       }),
     );
-    return { restaurantId: restaurant.id, name: restaurant.name, channel: recorded?.channel ?? OWN_CHANNEL, test: recorded?.test ?? false, steps, active: recorded?.active ?? {} };
+    return { restaurantId: restaurant.id, name: restaurant.name, channel: restaurant.field?.repId ?? recorded?.channel ?? OWN_CHANNEL, test: recorded?.test ?? false, steps, active: recorded?.active ?? {} };
   });
 }
 
-/** People counted as signed up with no restaurant: still in accounts, and not a member anywhere. */
+/** People counted as signed up with no restaurant: still in accounts, not a member anywhere, and not a rep. */
 function pendingSignUps(sources: FunnelSources, from: number, to: number): number {
-  const users = new Set(sources.accounts.users.map((user) => user.id));
+  const users = new Set(sources.accounts.users.filter((user) => !user.rep).map((user) => user.id));
   const members = new Set(sources.accounts.members.map((member) => member.userId));
   return Object.entries(sources.funnel.signups).filter(([userId, at]) => users.has(userId) && !members.has(userId) && Date.parse(at) > from && Date.parse(at) <= to).length;
 }

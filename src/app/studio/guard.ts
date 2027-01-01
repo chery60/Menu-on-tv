@@ -4,6 +4,7 @@ import { AccountsLimitError } from '@/features/accounts/repository';
 import { may, refusalOf, type Permission } from '@/features/accounts/permissions';
 import { currentAccess, hasRestaurant, isSharedCounter, type RestaurantAccess } from '@/features/accounts/session';
 import { tapped } from '@/features/counter/who-is-in';
+import type { User } from '@/features/accounts/schema';
 import { recordActivity } from '@/features/funnel/record';
 import type { Activity } from '@/features/funnel/schema';
 import { MenuEditError } from '@/features/menu/edit';
@@ -23,6 +24,8 @@ import type { ActionState } from './action-state';
 export const SIGN_IN_AGAIN = 'You’ve been signed out. Sign in again, then try again.';
 /** At a shared counter that nobody is in at (MT-118). */
 export const NOBODY_IN = 'Nobody is in here. Tap your name first, then try again.';
+/** A rep between two demos, or whose demo was handed over (MT-35). */
+export const NO_DEMO_OPEN = 'That demo isn’t open any more. Open it again from Demos.';
 export const TRY_AGAIN = 'Something went wrong. Try again.';
 
 export const failed = (message: string): ActionState => ({ status: 'error', message });
@@ -31,8 +34,9 @@ export type Gate = { readonly ok: true; readonly access: RestaurantAccess } | { 
 
 export async function gate(permission: Permission): Promise<Gate> {
   const access = await currentAccess();
+  if (access?.user.rep && !access.restaurant) return { ok: false, message: NO_DEMO_OPEN, status: 403 };
   if (!hasRestaurant(access)) return { ok: false, message: (await isSharedCounter()) ? NOBODY_IN : SIGN_IN_AGAIN, status: 401 };
-  if (!may(access.role, permission)) return { ok: false, message: refusalOf(permission), status: 403 };
+  if (!may(access.role, permission)) return { ok: false, message: refusalOf(permission, access.role), status: 403 };
   return { ok: true, access };
 }
 
@@ -63,13 +67,25 @@ interface GuardedOptions {
 export async function guarded<T extends ActionState>(permission: Permission, event: string, run: (access: RestaurantAccess) => Promise<T | ActionState>, { leaving = false, changesNothing = false }: GuardedOptions = {}): Promise<T | ActionState> {
   const checked = await actionGate(permission);
   if (!checked.ok) return failed(checked.message);
+  return attempt(event, () => run(checked.access), () => {
+    const activity = changesNothing ? undefined : ACTIVITY[permission];
+    if (activity) recordActivity(checked.access.restaurant.id, activity);
+    if (!leaving) refresh();
+  });
+}
+
+/** Runs an action that only a rep may do (MT-35), whichever demo they have open. */
+export async function asRep(event: string, run: (rep: User) => Promise<ActionState>, staysHere = false): Promise<ActionState> {
+  const access = await currentAccess();
+  if (!access) return failed((await isSharedCounter()) ? NOBODY_IN : SIGN_IN_AGAIN);
+  if (!access.user.rep) return failed('Only MenuOnTV’s own team can do that.');
+  return attempt(event, () => run(access.user), () => staysHere && refresh());
+}
+
+async function attempt<T extends ActionState>(event: string, run: () => Promise<T | ActionState>, whenDone: () => void): Promise<T | ActionState> {
   try {
-    const result = await run(checked.access);
-    if (result.status === 'ok') {
-      const activity = changesNothing ? undefined : ACTIVITY[permission];
-      if (activity) recordActivity(checked.access.restaurant.id, activity);
-      if (!leaving) refresh();
-    }
+    const result = await run();
+    if (result.status === 'ok') whenDone();
     return result;
   } catch (error) {
     const message = userMessage(error);
