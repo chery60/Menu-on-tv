@@ -15,6 +15,8 @@ import { OrderingStatus } from '@/features/orders/components/studio/status';
 import { loadOrderingSetup, ordersTodayFor } from '@/features/orders/studio';
 import { CallNumber } from '@/features/pickup/components/call-number';
 import { loadPickupDesk } from '@/features/pickup/desk';
+import { getScreensRepository } from '@/features/screens/repository';
+import { tvStatus } from '@/features/screens/status';
 import { requestOrigin } from '@/lib/origin';
 import { callNumberAction, collectNumberAction } from '../pickup/actions';
 import { billSlipAction, cancelWaitingAction, moveOrderAction, moveToTableAction, pairDeviceAction, sendTestOrderAction, setOrderingModeAction, takePaymentAction, turnOnOrderingAction, useThisDeviceAction } from './actions';
@@ -77,32 +79,53 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   const access = await requirePermission('/studio/orders', 'orders.see');
   const { restaurant, role } = access;
   const now = new Date();
-  const [setup, origin, desk] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin(), loadPickupDesk(restaurant.id, now)]);
-  const showsNumbers = desk.screens.some(({ readyNumbers }) => readyNumbers);
-  const callActions = { callNumberAction, collectNumberAction, moveOrderAction };
+  const [setup, origin, desk, screens] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin(), loadPickupDesk(restaurant.id, now), getScreensRepository().listScreens(restaurant.id)]);
+  const withNumbers = screens.filter(({ readyNumbers }) => readyNumbers);
+  const showsNumbers = withNumbers.length > 0;
+  const isTvOn = withNumbers.some(({ links }) => links.some(({ lastSeenAt }) => tvStatus(lastSeenAt, now.getTime()).online));
   const isOwner = may(role, 'orders.set-up');
   const hasDisplay = setup.devices.some((device) => device.kind === 'kitchen');
+
+  const orders = await ordersTodayFor(access, now);
+  // Turning ordering off stops new orders; today's still have to be handed over and paid for. Finished ones stay too, or Undo and the bill would go with the last one.
+  const hasOrders = orders.open.length > 0 || orders.done.length > 0;
+  const liveOrders = (
+    <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} moveToTable={moveToTableAction} places={setup.tables.map(({ id, name }) => ({ id, name }))} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={may(role, 'bills.discount') || setup.staffDiscounts} can={{ take: may(role, 'orders.take'), pay: may(role, 'bills.take-payment'), cancel: may(role, 'orders.cancel'), cancelPaid: may(role, 'orders.cancel-paid'), giveBack: may(role, 'bills.give-back') }} upi={setup.upi} payFor={payFor} isOff={setup.mode === 'off'} />
+  );
+  const callNumber = showsNumbers ? (
+    <CallNumber
+      isMain={setup.mode === 'off' && !isOwner && !hasOrders}
+      isTvOn={isTvOn}
+      showing={desk.showing}
+      // Also with ordering off: an order already in the kitchen can be ready and not paid.
+      owed={Object.fromEntries(orders.open.filter((order) => !order.paid).map(({ orderId, totalPaise }) => [orderId, totalPaise]))}
+      now={now.getTime()}
+      actions={{ callNumberAction, collectNumberAction, moveOrderAction }}
+    />
+  ) : null;
 
   if (setup.mode === 'off') {
     const everSetUp = setup.tables.length > 0 || setup.devices.length > 0;
     return (
       <>
-        <Title>{showsNumbers ? <CallNumber isMain showing={desk.showing} owed={{}} now={now.getTime()} actions={callActions} /> : null}</Title>
-        {!isOwner ? (
-          <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p>
-        ) : everSetUp ? (
-          <div className="space-y-6 sm:space-y-8">
-            <OrderingOff turnOn={setOrderingModeAction} />
-            <MorePages role={role} hasSetup={false} />
-          </div>
-        ) : (
-          <TurnOnOrdering hasMenu={setup.hasMenu} turnOn={turnOnOrderingAction} />
-        )}
+        <Title>{callNumber}</Title>
+        <div className="space-y-6 sm:space-y-8">
+          {hasOrders ? liveOrders : null}
+          {!isOwner ? (
+            <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p>
+          ) : everSetUp ? (
+            <>
+              <OrderingOff turnOn={setOrderingModeAction} />
+              <MorePages role={role} hasSetup={false} />
+            </>
+          ) : (
+            <TurnOnOrdering hasMenu={setup.hasMenu} turnOn={turnOnOrderingAction} />
+          )}
+        </div>
       </>
     );
   }
 
-  const orders = await ordersTodayFor(access, now);
   // Guests' orders come before anything left to set up.
   const guestsWait = orders.open.some((order) => !order.test);
   const checklist = isOwner ? (
@@ -123,14 +146,14 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
               New order
             </Link>
           ) : null}
-          {showsNumbers ? <CallNumber showing={desk.showing} owed={Object.fromEntries(orders.open.filter((order) => !order.paid).map(({ orderId, totalPaise }) => [orderId, totalPaise]))} now={now.getTime()} actions={callActions} /> : null}
+          {callNumber}
         </div>
       </Title>
       <div className="space-y-6 sm:space-y-8">
         <OrderingStatus restaurantId={restaurant.id} isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} waiting={orders.waiting} maxWaiting={setup.maxWaiting} actions={{ setOrderingModeAction, useThisDeviceAction }} />
         <PausedPlaces places={[setup.reception, ...setup.tables].filter((place) => place.paused && place.waiting > 0).map(({ id, name, waiting }) => ({ id, name, waiting }))} action={cancelWaitingAction} />
         {guestsWait ? null : checklist}
-        <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} moveToTable={moveToTableAction} places={setup.tables.map(({ id, name }) => ({ id, name }))} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={may(role, 'bills.discount') || setup.staffDiscounts} can={{ take: may(role, 'orders.take'), pay: may(role, 'bills.take-payment'), cancel: may(role, 'orders.cancel'), cancelPaid: may(role, 'orders.cancel-paid'), giveBack: may(role, 'bills.give-back') }} upi={setup.upi} payFor={payFor} />
+        {liveOrders}
         {guestsWait ? checklist : null}
         <MorePages role={role} hasSetup />
       </div>

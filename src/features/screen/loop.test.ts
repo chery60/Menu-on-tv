@@ -108,6 +108,13 @@ describe('planColumns', () => {
     expect(planColumns([category('a', 3)], frame(3, 12)).starts).toEqual([]);
   });
 
+  it('never leaves a heading over fewer dishes than the next column has, while they fit', () => {
+    // Ticker with both names: 5 dishes used to come out as 1, 2 and 2.
+    expect(planColumns([category('a', 5)], frame(3, 10), BILINGUAL_ROW_WEIGHT)).toMatchObject({ isRunning: true, starts: [2, 4] });
+    const tight = planColumns([category('a', 18)], frame(2, 10.8));
+    expect(tight.rows).toBeLessThanOrEqual(10.8);
+  });
+
   it('starts a column at a dish when one category is taller than a column, in no more columns than there are', () => {
     for (let count = 11; count <= 22; count += 1) {
       const plan = planColumns([category('a', count)], frame(2, 12));

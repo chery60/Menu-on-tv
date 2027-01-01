@@ -26,10 +26,10 @@ export function caloriesText({ kcal, serving }: Pick<MenuItem, 'kcal' | 'serving
   return serving ? `${calories}, ${serving}` : calories;
 }
 
-/** What fits on one line under a dish in the narrowest menu column, in cqmin, with what a letter and a mark take (screen.css). */
+/** What fits on one line under a dish in the narrowest menu column, in cqmin, with what a letter and a mark with its gap take, measured (screen.css). */
 const LINE_FITS = 44;
 const LETTER = 1.27;
-const MARK = 3.5;
+const MARK = 3.8;
 
 /** Lines the calories and marks take under a dish: 0 with nothing to say, 2 when a long serving and many allergens don't fit on one. */
 export function factsLines(item: Pick<MenuItem, 'kcal' | 'serving' | 'allergens'>): 0 | 1 | 2 {

@@ -29,7 +29,9 @@ interface CallNumberProps {
   readonly owed: Readonly<Record<string, number>>;
   /** The server's clock when it read all this. */
   readonly now: number;
-  /** The page's one action while there is no New order. */
+  /** Whether a TV that shows ready numbers is on. If not, someone has to call the number out. */
+  readonly isTvOn: boolean;
+  /** The page's one action: no New order, and nothing to turn on. */
   readonly isMain?: boolean;
   readonly actions: Pick<PickupActions, 'callNumberAction' | 'collectNumberAction'> & Pick<OrderingActions, 'moveOrderAction'>;
 }
@@ -49,24 +51,27 @@ export function CallNumber({ isMain = false, ...sheet }: CallNumberProps) {
 /** Says so when nothing reached us: it isn't kept for later, since the guest will have gone. */
 const reached = (action: () => Promise<ActionState>) => (): Promise<ActionState> => action().catch(() => NO_INTERNET);
 
-function CallSheet({ showing, owed, now, actions, onClose }: Omit<CallNumberProps, 'isMain'> & { readonly onClose: () => void }) {
+function CallSheet({ showing, owed, now, isTvOn, actions, onClose }: Omit<CallNumberProps, 'isMain'> & { readonly onClose: () => void }) {
   const [typed, setTyped] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const call = useRun();
-  const [said, setSaid] = useState('');
+  /** The number last put up, until something else happens. */
+  const [called, setCalled] = useState('');
+  const said = !called ? '' : isTvOn ? `${called} shows on the TV in a few seconds.` : `${called} shows if the TV comes on within 15 minutes.`;
   useFresh(call.pending, undefined, true);
   const type = (text: string): void => {
-    setSaid('');
+    setCalled('');
     setTyped(text.replace(/\D/g, '').replace(/^0+/, '').slice(0, DIGITS));
   };
   const show = (): void =>
     call.run(reached(() => actions.callNumberAction(Number(typed))), () => {
-      setSaid(`${typed} shows on the TV in a few seconds.`);
+      setCalled(typed);
       setTyped('');
       input.current?.focus();
     });
   return (
     <Sheet title="Call a number" onClose={onClose}>
+      <div role="status">{isTvOn ? null : <p className="mb-5 border border-night/30 bg-telly-soft px-4 py-3">No TV with ready numbers is on right now. Turn it on, or call the number out.</p>}</div>
       <div className="grid gap-6 sm:grid-cols-2">
         <form
           onSubmit={(event) => {
@@ -110,14 +115,14 @@ function CallSheet({ showing, owed, now, actions, onClose }: Omit<CallNumberProp
             <Feedback state={call.pending ? { status: 'idle' } : call.state.status === 'error' && !said ? call.state : { status: 'ok', message: said }} />
           </div>
         </form>
-        <OnTv showing={showing} owed={owed} now={now} actions={actions} onChange={() => setSaid('')} />
+        <OnTv isTvOn={isTvOn} showing={showing} owed={owed} now={now} actions={actions} onChange={() => setCalled('')} />
       </div>
     </Sheet>
   );
 }
 
 /** `onChange`: what was said about a number may not hold any more. */
-function OnTv({ showing, owed, now, actions, onChange }: Omit<CallNumberProps, 'isMain'> & { readonly onChange: () => void }) {
+function OnTv({ showing, owed, now, isTvOn, actions, onChange }: Omit<CallNumberProps, 'isMain'> & { readonly onChange: () => void }) {
   const { pending, state, run } = useRun();
   const [last, setLast] = useState<(Showing & { /** As it was then: a collected order isn't in `owed` any more. */ readonly unpaid: number }) | null>(null);
   const here = useRef<HTMLHeadingElement>(null);
@@ -138,7 +143,7 @@ function OnTv({ showing, owed, now, actions, onChange }: Omit<CallNumberProps, '
   return (
     <section aria-labelledby="on-tv">
       <h3 ref={here} id="on-tv" tabIndex={-1} className="font-semibold outline-none">
-        On the TV now <span className="tabular text-night-dim">{showing.length || ''}</span>
+        {isTvOn ? 'On the TV now' : 'Waiting for the TV'} <span className="tabular text-night-dim">{showing.length || ''}</span>
       </h3>
       <div role="status">
         {last && !showing.some((entry) => isSame(entry, last)) ? (

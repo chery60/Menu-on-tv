@@ -56,6 +56,22 @@ describe('how a dish’s name fits its row', () => {
     }
   });
 
+  it('gives a dish that sells out the lines it had, so no other dish moves', () => {
+    const items = [
+      dish('Paneer tikka kathi roll with mint chutney', { id: 'long' }),
+      dish('Chocolate walnut brownie', { id: 'badge', badges: ['bestseller'] }),
+      dish('Mutton rogan josh', { id: 'tag' }),
+      dish('Idli', { id: 'sizes', sizes: [{ label: 'Half', price: 70 }, { label: 'Full', price: 120 }] }),
+      ...Array.from({ length: 13 }, (_, i) => dish('Idli', { id: `d${i}` })),
+    ];
+    const before = fitNames(menu(items), split, 1, false);
+    for (const { id } of items) {
+      const after = fitNames(menu(items.map((item) => (item.id === id ? { ...item, soldOut: true } : item))), split, 1, false);
+      expect(planColumns(after, split), id).toEqual(planColumns(before, split));
+      expect(after[0].items.map((item) => ({ ...item.fit, narrow: null })), id).toEqual(before[0].items.map((item) => ({ ...item.fit, narrow: null })));
+    }
+  });
+
   it('leaves every dish on the page it was on', () => {
     const items = Array.from({ length: 30 }, (_, i) => dish(i % 2 ? 'Hakka noodles with vegetables' : 'Idli', { id: `d${i}` }));
     for (const page of paginateMenu(menu(items), split)) expect(fitNames(page, split, 1, false).flatMap((c) => c.items.map((item) => item.id))).toEqual(page.flatMap((c) => c.items.map((item) => item.id)));

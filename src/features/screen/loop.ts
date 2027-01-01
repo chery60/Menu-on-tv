@@ -57,8 +57,8 @@ export const BILINGUAL_ROW_WEIGHT = 1.9;
 export const FSSAI_LINE_ROWS = 0.5;
 /** The FSSAI footer band, with its gap under the time bar: the allergen key over the reference line, which takes two lines on Portrait. */
 export const FSSAI_FOOTER_ROWS = { landscape: 1.5, portrait: 2 } as const;
-/** What the ready numbers' strip takes from the menu zone (MT-40): 12cqmin and its gap, less the ticker it stands in for. */
-export const READY_STRIP_ROWS: Readonly<Record<LayoutId, number>> = { board: 2.8, split: 2.8, spotlight: 2.8, lbar: 1.2, ticker: 1.2, portrait: 2.9 };
+/** What the ready numbers' strip takes from the menu zone (MT-40), as measured on the TV: 12cqmin and its gap, less the ticker it stands in for. */
+export const READY_STRIP_ROWS: Readonly<Record<LayoutId, number>> = { board: 2.9, split: 2.9, spotlight: 2.9, lbar: 1.6, ticker: 1.6, portrait: 2.9 };
 /** A category heading is taller than an item row: the title plus its gap. */
 export const HEADING_ROWS = 1.7;
 /** The most a row may grow when a page has room to spare. */
@@ -160,20 +160,29 @@ export interface MenuColumnsPlan {
  */
 export function planColumns(page: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): MenuColumnsPlan {
   const isRunning = page.length === 1 && busiestColumn(page, 1, rowWeight) > frame.rows;
-  const sizes = isRunning
-    ? page[0].items.map((item, index) => itemRows(item, rowWeight) + (index === 0 ? HEADING_ROWS : 0))
-    : page.map((category) => categorySize(category, rowWeight));
-  const rows = evenLimit(sizes, frame.columns);
+  if (!isRunning) return { ...breakColumns(page.map((category) => categorySize(category, rowWeight)), frame.columns), isRunning };
+  // Dishes are shared out as if the heading weren't there, so it never stands over fewer than the next column has, unless that is too tall.
+  const dishes = page[0].items.map((item) => itemRows(item, rowWeight));
+  const even = breakColumns(dishes, frame.columns, HEADING_ROWS);
+  if (even.rows <= frame.rows) return { ...even, isRunning };
+  return { ...breakColumns(dishes.map((rows, index) => rows + (index === 0 ? HEADING_ROWS : 0)), frame.columns), isRunning };
+}
+
+/** Even columns of these sizes, in order; `heading` stands over the first and isn't shared out. */
+function breakColumns(sizes: readonly number[], columns: number, heading = 0): Pick<MenuColumnsPlan, 'rows' | 'starts'> {
+  const limit = evenLimit(sizes, columns);
   const starts: number[] = [];
   let used = 0;
+  let first = 0;
   sizes.forEach((size, index) => {
-    if (used > 0 && used + size > rows + 0.01) {
+    if (used > 0 && used + size > limit + 0.01) {
       starts.push(index);
       used = 0;
     }
     used += size;
+    if (starts.length === 0) first = used;
   });
-  return { rows, isRunning, starts };
+  return { rows: Math.max(limit, first + heading), starts };
 }
 
 function fillPages(categories: readonly MenuCategory[], frame: MenuFrame, rowWeight: number, rowLimit: number): MenuCategory[][] {

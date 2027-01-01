@@ -73,6 +73,8 @@ interface OrderSheetProps {
   readonly paidSlip: string | undefined;
   /** Its dishes: not while a payment for them waits on this device. */
   readonly canChange: boolean;
+  /** Ordering is off, and its dishes change on the page for new orders. */
+  readonly isOff: boolean;
   readonly startWithCancel: boolean;
   /** Everything unpaid at its table, and the tables to move to. Null when it can't be moved. */
   readonly moves: { readonly together: readonly OrderRow[]; readonly tables: readonly TableToPick[] } | null;
@@ -83,7 +85,7 @@ interface OrderSheetProps {
   readonly onClose: () => void;
 }
 
-function OrderSheet({ order, can, paidSlip, canChange, startWithCancel, moves, move, moveToTable, onPay, onMoved, onClose }: OrderSheetProps) {
+function OrderSheet({ order, can, paidSlip, canChange, isOff, startWithCancel, moves, move, moveToTable, onPay, onMoved, onClose }: OrderSheetProps) {
   // With the way it was given, so another way after a lost reply is refused instead of passing for the first.
   const [key] = useState(newOrderSecret);
   const [cancelling, setCancelling] = useState(startWithCancel);
@@ -156,6 +158,8 @@ function OrderSheet({ order, can, paidSlip, canChange, startWithCancel, moves, m
             )}
             {!can.take || isFinished(order) || order.paid || order.test ? null : !canChange ? (
               <p className="text-sm">{paidSlip === BEING_PAID ? 'It’s being paid' : 'Its payment waits'} on this device, so its dishes can’t change. For more food, take a new order.</p>
+            ) : isOff ? (
+              <p className="text-sm">To add or take off dishes, turn on ordering first.</p>
             ) : (
               <Link href={`/studio/orders/new?order=${order.orderId}`} onClick={onClose} className={`${quiet} h-12`}>
                 Add or take off dishes
@@ -266,10 +270,12 @@ interface LiveOrdersProps {
   readonly upi?: Upi | null;
   /** Open the payment for this order's table, or for the order, straight away. */
   readonly payFor: string | null;
+  /** Ordering is off: these are the last ones, and no new ones come. */
+  readonly isOff?: boolean;
 }
 
 /** Today's orders at the counter, live, for owners and staff. */
-export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, take, loadSlip, canDiscount, can, upi, payFor }: LiveOrdersProps) {
+export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, take, loadSlip, canDiscount, can, upi, payFor, isOff = false }: LiveOrdersProps) {
   const router = useRouter();
   const tabs = unpaidTabs(orders);
   const [paying, setPaying] = useState<(Pick<Tab, 'id' | 'title'> & { /** Of the payment recorded in its sheet. */ readonly key?: string }) | null>(() => (can.pay ? tabs : []).find((tab) => tab.orders.some((order) => order.orderId === payFor)) ?? null);
@@ -374,7 +380,7 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
         </div>
       </div>
       <Feedback state={back.state.status === 'error' ? back.state : { status: 'idle' }} />
-      {groups.length === 0 ? <p className={`${card} text-night-soft`}>No orders right now. New ones show here by themselves.</p> : null}
+      {groups.length === 0 ? <p className={`${card} text-night-soft`}>{isOff ? 'Every order is finished.' : 'No orders right now. New ones show here by themselves.'}</p> : null}
       {groups.filter(isUrgent).map(section)}
       {can.pay && tables.length > 0 ? (
         <div>
@@ -435,7 +441,7 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
           </button>
         ) : null}
       </details>
-      {order ? <OrderSheet key={order.orderId} order={order} can={can} paidSlip={slips.get(order.orderId)} canChange={!slips.has(order.orderId) || corrects.has(order.orderId)} startWithCancel={open?.cancel ?? false} moves={movesFor(order)} move={move} moveToTable={moveToTable} onPay={() => pay(order)} onMoved={atNewTable} onClose={() => setOpen(null)} /> : null}
+      {order ? <OrderSheet key={order.orderId} order={order} can={can} paidSlip={slips.get(order.orderId)} canChange={!slips.has(order.orderId) || corrects.has(order.orderId)} isOff={isOff} startWithCancel={open?.cancel ?? false} moves={movesFor(order)} move={move} moveToTable={moveToTable} onPay={() => pay(order)} onMoved={atNewTable} onClose={() => setOpen(null)} /> : null}
       {paying ? (
         <TakePayment
           key={paying.id}
@@ -453,6 +459,7 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
           // Opened by its address, it closes with it, so a reload doesn't open it again.
           onClose={() => (payFor ? router.replace('/studio/orders', { scroll: false }) : setPaying(null))}
           onLeave={() => setPaying(null)}
+          isOff={isOff}
         />
       ) : null}
     </section>

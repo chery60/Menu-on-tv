@@ -93,7 +93,9 @@ export const LONG_NAME_CHARS = 24;
 
 function ItemRow({ item, bilingual, startsColumn }: { readonly item: MenuItem; readonly bilingual: boolean; readonly startsColumn: boolean }) {
   const { fit } = item;
-  const badge = item.soldOut || fit?.badge === 'none' ? undefined : item.badges?.[0];
+  // A badge under the name keeps its line when the dish sells out, unseen, so nothing below moves.
+  const badge = fit?.badge === 'none' || (item.soldOut && fit?.badge !== 'below') ? undefined : item.badges?.[0];
+  const price = item.sizes ? <Sizes sizes={item.sizes} /> : item.unpriced ? null : <Price amount={item.price} />;
   const facts = factsLines(item);
   const hindi = bilingual && item.nameHi;
   const labelClass = ['scr-row-label', fit?.narrow ? 'is-long' : '', fit?.twoLines ? 'is-wrap' : ''].filter(Boolean).join(' ');
@@ -112,7 +114,14 @@ function ItemRow({ item, bilingual, startsColumn }: { readonly item: MenuItem; r
         ) : null}
       </span>
       <span className="scr-leader" aria-hidden="true" />
-      {item.soldOut ? <span className="scr-sold-out">Sold out</span> : item.sizes ? <Sizes sizes={item.sizes} /> : item.unpriced ? null : <Price amount={item.price} />}
+      {item.soldOut ? (
+        <span className="scr-slot">
+          {price}
+          <span className="scr-sold-out">Sold out</span>
+        </span>
+      ) : (
+        price
+      )}
       <Facts item={item} />
     </li>
   );
@@ -169,6 +178,8 @@ const LONG_HEADLINE_CHARS = 20;
 
 /** Both names of a dish on one card: longer than this, the pair goes a step smaller, and past the second a step more, so the price stays on the card. */
 const LONG_PAIR_CHARS = [30, 45] as const;
+/** Few dish names are this long (80 is the limit). One name or two, the card sets them smallest. */
+const LONGEST_CHARS = 60;
 
 /** Hindi needs taller lines than English, whoever typed it and wherever: its vowel signs sit above and below the letters. */
 const DEVANAGARI = /[\u0900-\u097F]/;
@@ -179,11 +190,12 @@ const OLD_PRICE_ABOVE_FROM = { takeover: Infinity, side: 10_000, hero: 1_000 } a
 export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readonly promo: Promo; readonly qrSvg?: string; readonly variant: 'takeover' | 'side' | 'hero'; readonly bilingual?: boolean }) {
   // MT-28: with both names on, a dish promo shows its Hindi name under the headline at the same size.
   const hindi = bilingual && promo.headlineHi ? promo.headlineHi : null;
-  const pairSteps = hindi ? LONG_PAIR_CHARS.filter((limit) => Math.max(promo.headline.length, hindi.length) > limit).length : 0;
+  const longest = Math.max(promo.headline.length, hindi?.length ?? 0);
+  const pairSteps = hindi ? LONG_PAIR_CHARS.filter((limit) => longest > limit).length : 0;
   // A featured dish with no badge is labelled with its category, which is also its line: say it once.
   const label = promo.label === promo.line ? null : promo.label;
   return (
-    <article className={`scr-promo scr-promo-${variant} scr-kind-${promo.kind}${hindi ? ' has-hi' : ''}${pairSteps > 0 ? ` is-long-pair-${pairSteps}` : ''}`}>
+    <article className={`scr-promo scr-promo-${variant} scr-kind-${promo.kind}${hindi ? ' has-hi' : ''}${pairSteps > 0 ? ` is-long-pair-${pairSteps}` : ''}${longest > LONGEST_CHARS ? ' is-longest' : ''}`}>
       <div className="scr-promo-art">
         {qrSvg ? (
           <figure className="scr-qr-wrap">
