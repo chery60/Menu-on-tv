@@ -48,8 +48,8 @@ export const notBefore = (now: Date, last: string | undefined): string => (last 
 
 const total = (entries: readonly { readonly paise: number }[]): number => entries.reduce((sum, { paise }) => sum + paise, 0);
 
-/** Someone with another name since the morning is still one person. */
-const sameHand = (by: DoneBy | undefined): string => (by?.kind === 'person' ? `person/${by.id}` : JSON.stringify(by ?? null));
+/** Someone with another name since the morning is still one person. What isn't confirmed as theirs stays apart. */
+const sameHand = (by: DoneBy | undefined): string => (by?.kind === 'person' ? `person/${by.id}/${by.sentBy?.id ?? ''}` : JSON.stringify(by ?? null));
 
 /** Everything a shift came to at one moment. */
 export function recordOf(shift: Shift, happened: MoneyDuring): FrozenRecord {

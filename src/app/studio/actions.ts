@@ -126,7 +126,7 @@ export async function keepLookAction(_previous: ActionState, form: FormData): Pr
 
 /** Answers "Add today's special?" (MT-34), from "Not now" or after picking a special, so it never shows again. */
 export async function answerSpecialNudgeAction(): Promise<ActionState> {
-  return guarded('tvs.change', 'studio.nudge_failed', async ({ restaurant }) => {
+  return guarded('menu.edit', 'studio.nudge_failed', async ({ restaurant }) => {
     if (!(await getAccountsRepository().answerSpecialNudge(restaurant.id, new Date()))) return failed(TRY_AGAIN);
     return { status: 'ok' };
   });

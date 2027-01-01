@@ -130,6 +130,9 @@ export interface Cafe {
 
 let phones = 9_800_000_000;
 
+/** Whose session it is, as a device says who made a sale. */
+export const userOf = async (token: string | null): Promise<string | undefined> => (token ? (await getAccountsRepository().access(token, new Date()))?.user.id : undefined);
+
 /** A restaurant that takes orders at 12 tables, the reception and a kiosk, with its kitchen display on. */
 export async function openCafe(change: (ordering: Ordering) => Ordering = (ordering) => ordering): Promise<Cafe> {
   const now = new Date();

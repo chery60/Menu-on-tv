@@ -201,7 +201,12 @@ describe('a discount from a cut', () => {
     expect(giverOf(noted, 'till', off('k'), at(week + 2))).toBeNull();
     const full = noteCut(noted, 'till', Array.from({ length: MOST_CUT + 50 }, (_, index) => off(`n${index}`)), at(2));
     expect(full.counters.till.cut).toHaveLength(MOST_CUT);
+    // Payments without a discount are kept for a day, and never push one out.
+    const both = noteCut(full, 'till', Array.from({ length: MOST_CUT + 50 }, (_, index) => off(`p${index}`, 0)), at(3));
+    expect(both.counters.till.cut).toHaveLength(2 * MOST_CUT);
+    expect(noteCut(both, 'till', [off('new', 0)], at(24 * 60 + 4)).counters.till.cut).toHaveLength(MOST_CUT + 1);
     expect(giverOf(full, 'till', off('k'), at(200))).toBe('asha');
+    expect([at(24 * 60 + 2), at(24 * 60 + 4)].map((then) => giverOf(both, 'till', off('p0', 0), then))).toEqual(['asha', null]);
   });
 
   it('can’t be put to someone whose visit locked while we could hear the counter', () => {

@@ -282,19 +282,21 @@ async function visitCounter(asked: VisitRequest): Promise<boolean> {
   }
 }
 
-/** The discounts the server knows of. After a reload it is told again, which changes nothing. */
+/** The payments the server knows of. After a reload it is told again, which changes nothing. */
 const told = new Set<string>();
 
 /**
- * At a shared counter, before anyone comes in or goes out and before anything is asked or sent: the discounts given in the
- * cut, and those of a live payment whose answer was lost. The server notes who was in, and only that counts for them.
+ * At a shared counter, before anyone comes in or goes out and before anything is asked or sent: the payments taken in the
+ * cut, and a live one whose answer was lost. The server notes who was in. Only that counts for a discount, and without it
+ * the name on a payment isn't confirmed.
  */
 export async function tellCut(): Promise<void> {
   const counterId = readSnapshot()?.counter?.id;
   if (!counterId) return;
   const { waiting, needsLook, paying } = readSales();
   const discounts = [...waiting, ...needsLook, ...paying]
-    .flatMap(({ sale, counterId: madeAt }) => (madeAt === counterId && sale.kind === 'payment' && sale.discount && !told.has(sale.key) ? [{ key: sale.key, offPaise: offPaise(sale) }] : []))
+    .flatMap(({ sale, counterId: madeAt }) => (madeAt === counterId && sale.kind === 'payment' && !told.has(sale.key) ? [{ key: sale.key, offPaise: offPaise(sale) }] : []))
+    .sort((a, b) => b.offPaise - a.offPaise)
     .slice(0, MOST_CUT_DISCOUNTS);
   if (discounts.length > 0 && (await visitCounter({ what: 'back', discounts }))) discounts.forEach(({ key }) => told.add(key));
 }

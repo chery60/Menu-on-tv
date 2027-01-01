@@ -10,6 +10,8 @@ export const doneBySchema = z.discriminatedUnion('kind', [
     name: z.string().nullable(),
     /** Someone tapped their name at a counter without internet, and no PIN said it was them: "picked without a PIN". */
     isPicked: z.literal(true).optional().catch(undefined),
+    /** Our own record doesn't show that it was them, and someone else sent it: "Ravi, not confirmed". This is who sent it. */
+    sentBy: z.object({ id: z.string().min(1).max(64), name: z.string().nullable() }).optional().catch(undefined),
   }),
   /** A kitchen display, by its name. It has a link and no person. */
   z.object({ kind: z.literal('display'), name: z.string() }),

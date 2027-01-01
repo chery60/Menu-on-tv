@@ -6,7 +6,7 @@ import { CounterError, makeFirstPin, setOwnPin, stopCounter } from '@/features/c
 import type { ActionState } from '../action-state';
 import { failed, guarded } from '../guard';
 
-/** What an owner does about the shared counter (MT-118), signed in on their own phone. At the counter itself nobody is an owner. */
+/** About the shared counter (MT-118), signed in on one's own phone. At the counter itself nobody is an owner. */
 
 const id = z.string().min(1).max(64);
 
@@ -28,9 +28,11 @@ export async function newPinAction(userId: string): Promise<ActionState & { read
   });
 }
 
-/** The owner's own, before they make a counter. */
+/** Anyone's own, whatever their job: an owner's before they make a counter, and a new one later. */
 export async function pickMyPinAction(pin: string): Promise<ActionState> {
-  return guarded('restaurant.change', 'counter.own_pin_failed', async ({ restaurant, user }) => {
+  return guarded('counter.own-pin', 'counter.own_pin_failed', async ({ restaurant, user, counterId }) => {
+    // Someone else may have walked up while they are still in, and could make the PIN theirs.
+    if (counterId) return failed('You can’t change your PIN here. Sign in on your own phone to change it.');
     const parsed = z.string().regex(PIN_SHAPE).safeParse(pin);
     if (!parsed.success) return failed('Type four digits.');
     return said(async () => {

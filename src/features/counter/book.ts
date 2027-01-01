@@ -22,7 +22,7 @@ const DEVICE_LOCK_MS = 15 * MINUTE_MS;
 const TROUBLE_MS = 7 * DAY_MS;
 /** How late a sale made without internet can be. */
 const CUT_MS = 7 * DAY_MS;
-/** More than a counter gives in a week. Once it is full, what is noted stays and the rest needs a look. */
+/** More discounts than a counter gives in a week, and more payments than it takes in a day. Once it is full, what is noted stays. Other discounts need a look, and other payments aren't confirmed. */
 export const MOST_CUT = 500;
 
 export const EMPTY_BOOK: Book = { pins: {}, counters: {} };
@@ -136,8 +136,11 @@ function lastIn(book: Book, counterId: string): string | null {
   return visit && !visit.isPicking && book.pins[visit.userId]?.id === visit.pinId ? visit.userId : null;
 }
 
+/** A discount for a week, any other payment for a day. */
+const stillCounts = ({ at, offPaise }: Counter['cut'][number], now: Date): boolean => at > ago(now, offPaise > 0 ? CUT_MS : DAY_MS);
+
 /**
- * The first we hear from a counter after a cut: the discounts given in it, before anyone comes in or goes out. Each is
+ * The first we hear from a counter after a cut: the payments taken in it, before anyone comes in or goes out. Each is
  * put to whoever was last in with a PIN. What is noted stays, so it can't be given to anyone who comes in later.
  */
 export function noteCut(book: Book, counterId: string, discounts: readonly CutDiscount[], now: Date): Book {
@@ -145,12 +148,16 @@ export function noteCut(book: Book, counterId: string, discounts: readonly CutDi
   const fresh = [...new Map(discounts.map((one) => [one.key, one])).values()].filter(({ key }) => !cut.some((one) => one.key === key));
   if (fresh.length === 0) return book;
   const userId = lastIn(book, counterId);
-  const kept = cut.filter(({ at }) => at > ago(now, CUT_MS));
-  return withCounter(book, counterId, { cut: [...kept, ...fresh.map(({ key, offPaise }) => ({ key, offPaise, userId, at: now.toISOString() }))].slice(0, MOST_CUT) });
+  const all = [...cut, ...fresh.map(({ key, offPaise }) => ({ key, offPaise, userId, at: now.toISOString() }))];
+  // Apart, so that a day's payments never push out a discount.
+  const kept = all.filter((one) => stillCounts(one, now));
+  const given = kept.filter(({ offPaise }) => offPaise > 0).slice(0, MOST_CUT);
+  const plain = kept.filter(({ offPaise }) => offPaise === 0).slice(0, MOST_CUT);
+  return withCounter(book, counterId, { cut: [...given, ...plain] });
 }
 
-/** Who was last in with a PIN when the internet dropped, for this discount. Null when nobody was, or it isn't one we noted in the last week. */
-export const giverOf = (book: Book, counterId: string, { key, offPaise }: CutDiscount, now: Date): string | null => counterIn(book, counterId).cut.find((one) => one.key === key && one.offPaise === offPaise && one.at > ago(now, CUT_MS))?.userId ?? null;
+/** Who was last in with a PIN when the internet dropped, for this payment. Null when nobody was, or it isn't one we noted, or that was too long ago. */
+export const giverOf = (book: Book, counterId: string, { key, offPaise }: CutDiscount, now: Date): string | null => counterIn(book, counterId).cut.find((one) => one.key === key && one.offPaise === offPaise && stillCounts(one, now))?.userId ?? null;
 
 export type MadePin = Pick<Pin, 'id' | 'salt' | 'hash'>;
 
