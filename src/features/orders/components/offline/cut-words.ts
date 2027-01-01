@@ -32,7 +32,8 @@ const OURS: CutWords = {
   fine: 'Your internet is fine.',
   isBack: 'MenuOnTV works again',
   waitsFor: 'MenuOnTV',
-  carryOn: 'Carry on here',
+  // It breaks after "on" when there is little room, never into three lines.
+  carryOn: 'Carry\u00a0on here',
   sell: 'Sell from this device.',
   works: 'What works now',
   alone: 'by itself yet',

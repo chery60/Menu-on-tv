@@ -101,19 +101,29 @@ export function OwnerBar({ corner, children }: { /** Sign out, or who is in on a
         <div className={isCut ? 'hidden' : 'flex min-w-0 flex-1 items-stretch'}>{children}</div>
         <div role="status" className={isCut ? 'min-w-0 flex-1' : undefined}>
           {isCut ? (
-            <div className="flex h-14 items-center justify-between gap-2 px-4 sm:h-16 sm:px-6">
-              <p className="flex items-center gap-2 text-[0.95rem] leading-tight sm:text-base">
-                <Mark tone="chilli" />
-                <span>
-                  <strong className="font-bold whitespace-nowrap">{words.what}.</strong>
-                  {words.fine ? <span className="block text-[0.8rem] sm:text-sm">{words.fine}</span> : null}
-                </span>
-              </p>
-              {canCarryOn ? <CarryOn place={work?.place ?? null} className={`${quiet} px-3! text-center leading-tight sm:px-4!`} /> : canCarryOn === false ? <span className="text-right text-sm leading-tight text-night-soft">This device can’t sell {words.alone}. Keep this page open.</span> : null}
+            <div className={`flex h-14 items-center justify-between gap-2 pl-4 sm:h-16 sm:px-6 ${words.fine ? 'pr-2' : 'pr-4'}`}>
+              {words.fine ? (
+                // Two lines beside Carry on and Switch, so on a phone it is small and those two are as narrow as they can be.
+                <p className="flex shrink-0 items-center gap-2 text-[0.78rem] leading-tight sm:text-base">
+                  <span className="max-[389px]:hidden">
+                    <Mark tone="chilli" />
+                  </span>
+                  <span>
+                    <strong className="block font-bold">{words.what}.</strong>
+                    <span className="block sm:text-sm">{words.fine}</span>
+                  </span>
+                </p>
+              ) : (
+                <strong className="flex items-center gap-2 text-[0.95rem] font-bold whitespace-nowrap sm:text-base">
+                  <Mark tone="chilli" />
+                  {words.what}.
+                </strong>
+              )}
+              {canCarryOn ? <CarryOn place={work?.place ?? null} className={`${quiet} ${words.fine ? 'w-min shrink-0 px-2! sm:w-auto' : 'px-3!'} text-center leading-tight sm:px-4!`} /> : canCarryOn === false ? <span className="text-right text-sm leading-tight text-night-soft">{words.fine ? '' : `This device can’t sell ${words.alone}. `}Keep this page open.</span> : null}
             </div>
           ) : null}
         </div>
-        <div className="flex shrink-0">{corner}</div>
+        <div className={`flex shrink-0 ${isCut && words.fine ? 'max-w-32 sm:max-w-none' : ''}`}>{corner}</div>
       </div>
       <div role="status">{banner && banner.kind !== 'cut' && !work ? <Row banner={banner} untold={untoldOf(sales.all)} isCounter={isCounter} onChecked={checked} /> : isChecked ? <span className="sr-only">Checked.</span> : null}</div>
     </>

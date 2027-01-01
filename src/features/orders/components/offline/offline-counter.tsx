@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, type ReactNode } from 'react';
-import { BrandLogo } from '@/components/brand/brand-mark';
+import { BrandLogo, BrandMark } from '@/components/brand/brand-mark';
 import { WhoSells } from '@/features/accounts/components/who-sells';
 import { CounterKeeper, useCounterMenu, useInternet } from '../../offline';
 import { useCutWords } from './cut-words';
@@ -46,7 +46,9 @@ export function OfflineCounter() {
       <header className="sticky top-0 z-30 border-b border-hairline bg-mist/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-[1100px] items-stretch border-x border-hairline sm:h-16">
           <div className="flex min-w-0 flex-1 items-center gap-3 pr-3 pl-4 sm:px-6">
-            <BrandLogo />
+            {/* Beside Switch there is no room for our name as well on a phone, and what is wrong matters more. */}
+            <BrandMark className="size-7 shrink-0 sm:hidden" />
+            <BrandLogo className="max-sm:hidden" />
             <Internet />
           </div>
           <WhoSells />
