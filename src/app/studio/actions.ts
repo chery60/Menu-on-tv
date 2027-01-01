@@ -4,11 +4,12 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import { newScreenLook } from '@/features/accounts/schema';
-import { getScreensRepository, type ClaimResult } from '@/features/screens/repository';
+import { getScreensRepository } from '@/features/screens/repository';
 import { screenInputSchema } from '@/features/screens/schema';
 import { isPairingCode } from '@/features/screens/tokens';
 import { requestOrigin } from '@/lib/origin';
 import type { ActionState, IssuedLink } from './action-state';
+import { CLAIM_MESSAGES, NOT_A_CODE, typedCode } from './claim-code';
 import { failed, guarded, TRY_AGAIN } from './guard';
 
 /** Screens and TVs, and the look and nudge of getting started (MT-34). Owners only; every call is scoped to the signed-in owner's restaurant. */
@@ -52,23 +53,14 @@ export async function updateScreenAction(_previous: ActionState, form: FormData)
   });
 }
 
-const CLAIM_MESSAGES: Readonly<Record<ClaimResult, ActionState>> = {
-  claimed: { status: 'ok', message: 'Connected. The TV shows your menu in a few seconds.' },
-  unknown: failed('No TV is showing that code. Check the code on the TV and try again.'),
-  expired: failed('That code has expired. The TV will show a new one; enter that instead.'),
-  'already-claimed': failed('That TV is already connected.'),
-  'no-screen': failed('Choose which screen this TV should show.'),
-  'too-many-links': failed('This screen already has the most TVs it can show on. Disconnect one first.'),
-};
-
 /** Value of the "show this screen" choice that makes a new screen for the TV. */
 const NEW_SCREEN = 'new';
 
 export async function connectTvAction(_previous: ActionState, form: FormData): Promise<ActionState> {
   return guarded('tvs.change', 'studio.connect_failed', async ({ restaurant }) => {
-    const code = String(form.get('code') ?? '').toUpperCase().replace(/[\s-]/g, '');
+    const code = typedCode(form);
     const screenId = id.safeParse(form.get('screenId'));
-    if (!isPairingCode(code)) return failed('Enter the 6-character code shown on the TV.');
+    if (!isPairingCode(code)) return NOT_A_CODE;
     if (!screenId.success) return CLAIM_MESSAGES['no-screen'];
     const screens = getScreensRepository();
     const now = new Date();

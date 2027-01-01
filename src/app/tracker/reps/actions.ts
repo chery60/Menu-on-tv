@@ -7,6 +7,7 @@ import type { ActionState } from '@/app/studio/action-state';
 import { parseIdentifier } from '@/features/accounts/identifier';
 import { getRepsRepository, type AddRepResult } from '@/features/accounts/reps';
 import { personNameSchema } from '@/features/accounts/schema';
+import { getScreensRepository } from '@/features/screens/repository';
 import { logger } from '@/lib/logger';
 import { teamAccess } from '@/lib/team-access';
 
@@ -44,6 +45,8 @@ export async function addRepAction(_previous: ActionState, form: FormData): Prom
 export async function removeRepAction(_previous: ActionState, form: FormData): Promise<ActionState> {
   return byTheTeam('reps.remove_failed', async () => {
     const userId = z.uuid().safeParse(form.get('userId'));
-    return userId.success && (await getRepsRepository().remove(userId.data)) ? { status: 'ok', message: 'Removed. They can’t open their demos any more.' } : failed('They’re not a rep any more.');
+    if (!userId.success || !(await getRepsRepository().remove(userId.data))) return failed('They’re not a rep any more.');
+    await getScreensRepository().removeRestaurant(userId.data);
+    return { status: 'ok', message: 'Removed. They can’t open their demos any more.' };
   });
 }

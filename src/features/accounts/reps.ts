@@ -91,6 +91,14 @@ export class FileRepsRepository {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
+  /** The draft a rep is in, for their demo TV: null when they are in none, undefined when this is no rep. */
+  async showing(repId: string): Promise<Restaurant | null | undefined> {
+    const file = await this.store.read();
+    const rep = file.users.find((user) => user.id === repId)?.rep;
+    if (!rep) return undefined;
+    return file.restaurants.some((restaurant) => restaurant.id === rep.draftId && isDraftOf(repId, restaurant)) ? knownRestaurant(file, rep.draftId ?? '') : null;
+  }
+
   /** A new draft, which the rep is in from now on. */
   async start(repId: string, name: string, now: Date): Promise<Restaurant> {
     const draft: Restaurant = { ...newRestaurant({ name, city: '', tagline: '' }, now), field: { repId, handedOverAt: null } };

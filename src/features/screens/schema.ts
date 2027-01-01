@@ -37,6 +37,7 @@ export const screenSchema = z.preprocess(
   upgradeLanguage,
   z.object({
     id: z.string().min(1),
+    /** On a rep's demo TV this is the rep's own id: it shows the draft they are in (MT-35). */
     restaurantId: z.string().min(1),
     name: z.string().min(1).max(NAME_MAX),
     layout: z.enum(LAYOUT_IDS),

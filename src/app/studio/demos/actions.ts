@@ -5,14 +5,17 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { parseIdentifier } from '@/features/accounts/identifier';
 import { getRepsRepository, type HandOverResult } from '@/features/accounts/reps';
-import { restaurantInputSchema } from '@/features/accounts/schema';
+import { DEFAULT_LOOK, restaurantInputSchema } from '@/features/accounts/schema';
 import { deleteDraft } from '@/features/demos/delete';
 import { applyImport, emptyMenu } from '@/features/menu/edit';
 import { getMenusRepository } from '@/features/menu/repository';
 import { sampleMenu } from '@/features/menu/sample';
 import { menuImportSchema } from '@/features/menu/schema';
+import { getScreensRepository } from '@/features/screens/repository';
+import { isPairingCode } from '@/features/screens/tokens';
 import { localDate } from '@/lib/local-date';
 import type { ActionState } from '../action-state';
+import { CLAIM_MESSAGES, NOT_A_CODE, typedCode } from '../claim-code';
 import { asRep, failed } from '../guard';
 
 /** A rep's demos (MT-35): start one, go into one, put its name right, hand it over or delete it. Each asks for the rep's mark, and only ever reaches the rep's own drafts. */
@@ -79,5 +82,20 @@ export async function deleteDemoAction(_previous: ActionState, form: FormData): 
     if (!id.success || !(await getRepsRepository().close(rep.id, id.data))) return failed(NOT_YOURS);
     await deleteDraft(id.data);
     return { status: 'ok', message: 'Deleted.' };
+  }, true);
+}
+
+/** Connects the rep's demo stick. One at a time: the stick before it stops, so a lost one shows nobody's menu. */
+export async function pairDemoTvAction(_previous: ActionState, form: FormData): Promise<ActionState> {
+  return asRep('demos.pair_failed', async (rep) => {
+    const code = typedCode(form);
+    if (!isPairingCode(code)) return NOT_A_CODE;
+    const screens = getScreensRepository();
+    const now = new Date();
+    const before = await screens.listScreens(rep.id);
+    const screen = await screens.addScreen(rep.id, { name: 'My demo TV', ...DEFAULT_LOOK, language: 'en' }, now);
+    const claimed = await screens.claimPairing(code, rep.id, screen.id, now);
+    for (const old of claimed === 'claimed' ? before : [screen]) await screens.removeScreen(rep.id, old.id);
+    return claimed === 'claimed' ? { status: 'ok', message: 'Connected. Your demo TV shows each demo you open.' } : CLAIM_MESSAGES[claimed];
   }, true);
 }

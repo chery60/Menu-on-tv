@@ -4,7 +4,11 @@ import { getAccountsRepository } from '@/features/accounts/repository';
 import { getRepsRepository } from '@/features/accounts/reps';
 import { getMenusRepository } from '@/features/menu/repository';
 import { closeStorage, openStorage } from '@/features/orders/verify-storage';
-import { deleteDemoAction, handOverAction, openDemoAction, renameDemoAction, startDemoAction } from './actions';
+import { keepCounts } from '@/features/plays/keep-counts';
+import { getPlaysRepository } from '@/features/plays/plays-store';
+import { loadLiveScreen } from '@/features/screens/live';
+import { getScreensRepository } from '@/features/screens/repository';
+import { deleteDemoAction, handOverAction, openDemoAction, pairDemoTvAction, renameDemoAction, startDemoAction } from './actions';
 
 /** A rep's demos and the team's list of reps (MT-35), as a browser would call them. */
 
@@ -156,5 +160,72 @@ describe('the team’s list of reps', () => {
   it('says what is wrong with a name or a number', async () => {
     expect(await addRepAction(IDLE, formOf({ name: '', identifier: '9876500007' }))).toMatchObject({ message: 'Type their name.' });
     expect(await addRepAction(IDLE, formOf({ name: 'Ravi', identifier: '12' }))).toMatchObject({ status: 'error' });
+  });
+});
+
+describe('a rep’s demo TV', () => {
+  /** What the TV shows: a shop's name, "standby", or "gone" when its link is. */
+  const shows = async (tv: string): Promise<string> => {
+    const live = await loadLiveScreen(tv, new Date());
+    if (!live) return 'gone';
+    return live.bundle.standby ? 'standby' : live.bundle.restaurant.name;
+  };
+  async function pair(): Promise<string> {
+    const screens = getScreensRepository();
+    const { code, deviceSecret } = await screens.startPairing(new Date());
+    expect(await pairDemoTvAction(IDLE, formOf({ code: `${code.slice(0, 3)} ${code.slice(3).toLowerCase()}` }))).toMatchObject({ status: 'ok' });
+    const collected = await screens.collectPairing(code, deviceSecret, new Date());
+    return collected.status === 'paired' ? collected.token : '';
+  }
+
+  it('is paired once, and follows the demo the rep is in, or stands by', async () => {
+    const rep = await beRep('ravi@team.in');
+    const tv = await pair();
+    expect(await shows(tv)).toBe('standby');
+    await expect(startDemoAction({ name: 'Sharma Sweets', menu: PASTE })).rejects.toThrow('Sent to');
+    expect(await shows(tv)).toBe('Sharma Sweets');
+    expect((await loadLiveScreen(tv, new Date()))?.bundle.restaurant.categories[0].items[0].name).toBe('Jalebi');
+    await expect(startDemoAction({ name: 'Anna Tiffin', menu: 'sample' })).rejects.toThrow('Sent to');
+    expect(await shows(tv)).toBe('Anna Tiffin');
+
+    // What a demo stick plays is counted for nobody, and the TV needn't keep it.
+    const live = await loadLiveScreen(tv, new Date());
+    const save = vi.spyOn(getPlaysRepository().constructor.prototype, 'save');
+    expect(live && (await keepCounts(live, [{ run: 'a'.repeat(32), hour: Date.now(), slides: { 'promo:x': [1, 7] } }], new Date()))).toEqual({ saved: 0, refused: 0 });
+    expect(save).not.toHaveBeenCalled();
+
+    const drafts = await getRepsRepository().drafts(rep);
+    const idOf = (name: string) => drafts.find((draft) => draft.name === name)?.id ?? '';
+    // Handed over: the next shop's menu doesn't come up in front of this one's owner.
+    await handOverAction(IDLE, formOf({ draftId: idOf('Anna Tiffin'), identifier: 'owner@cafe.in' }));
+    expect(await shows(tv)).toBe('standby');
+    await expect(openDemoAction(IDLE, formOf({ draftId: idOf('Sharma Sweets') }))).rejects.toThrow('Sent to');
+    expect(await shows(tv)).toBe('Sharma Sweets');
+    await deleteDemoAction(IDLE, formOf({ draftId: idOf('Sharma Sweets') }));
+    expect(await shows(tv)).toBe('standby');
+  });
+
+  it('shows only its own rep’s demos, and stops when another stick takes its place or the rep is removed', async () => {
+    const ravi = await beRep('ravi@team.in');
+    const first = await pair();
+    const second = await pair();
+    expect(await shows(first)).toBe('gone');
+    await beRep('tara@team.in');
+    await expect(startDemoAction({ name: 'Tara’s shop', menu: 'sample' })).rejects.toThrow('Sent to');
+    expect(await shows(second)).toBe('standby');
+    vi.stubEnv('TRACKER_PASSWORD', 'for the test');
+    browser.authorization = `Basic ${Buffer.from('team:for the test').toString('base64')}`;
+    expect(await removeRepAction(IDLE, formOf({ userId: ravi }))).toMatchObject({ status: 'ok' });
+    expect(await shows(second)).toBe('gone');
+    expect((await getScreensRepository().read()).screens).toEqual([]);
+  });
+
+  it('keeps the stick it has when the code is wrong, and is refused to anyone who isn’t a rep', async () => {
+    await beRep('ravi@team.in');
+    const tv = await pair();
+    for (const code of ['', 'ABC', 'ZZZZZZ']) expect(await pairDemoTvAction(IDLE, formOf({ code }))).toMatchObject({ status: 'error' });
+    expect(await shows(tv)).toBe('standby');
+    await getAccountsRepository().createRestaurant(await signIn('owner@cafe.in'), { name: 'Chai Point', city: 'x', tagline: '' }, new Date());
+    expect(await pairDemoTvAction(IDLE, formOf({ code: 'ABC234' }))).toMatchObject({ message: 'Only MenuOnTV’s own team can do that.' });
   });
 });
