@@ -15,11 +15,12 @@ export type ShowWho = (by: DoneBy | undefined) => DoneBy | null;
 /** Someone who had no name yet shows as People shows them now, and without one once they have left. A name from that day stays. */
 export async function readWho(restaurantId: string): Promise<ShowWho> {
   const { members } = await getAccountsRepository().team(restaurantId);
-  return (by) => {
-    if (by?.kind !== 'person' || by.name !== null) return by ?? null;
-    const member = members.find(({ userId }) => userId === by.id);
-    return { ...by, name: member ? formatPerson(member) : null };
+  const named = <P extends { readonly id: string; readonly name: string | null }>(person: P): P => {
+    if (person.name !== null) return person;
+    const member = members.find(({ userId }) => userId === person.id);
+    return { ...person, name: member ? formatPerson(member) : null };
   };
+  return (by) => (by?.kind === 'person' ? { ...named(by), ...(by.sentBy ? { sentBy: named(by.sentBy) } : {}) } : (by ?? null));
 }
 
 function dishesOff({ lines, takenOff = [] }: Order, show: ShowWho): OrderWho['dishesOff'] {

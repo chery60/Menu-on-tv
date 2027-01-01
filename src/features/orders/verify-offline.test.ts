@@ -14,7 +14,7 @@ import { billRows } from './print/slip';
 import type { Order } from './schema';
 import type { OrderingActions } from './setup-contract';
 import { loadOrdersToday } from './studio';
-import { boardOf, cart, dishes, editMenu, MINUTE, openCafe, pass, PRICES, sellOut, setClock, setPrice, START, tap, ticketOf, type Cafe } from './verify-harness';
+import { boardOf, cart, dishes, editMenu, MINUTE, openCafe, pass, PRICES, sellOut, setClock, setPrice, START, tap, ticketOf, userOf, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, query, startPostgres, stopPostgres, storedOrders, STORES } from './verify-storage';
 
 /**
@@ -78,7 +78,7 @@ describe.each(STORES)('money taken without internet, on %s', (store) => {
 
   /** As the page sends it, by a clock that is `off` from ours. */
   const send = async (sale: object, off = 0): Promise<Answer<SentOrder & SentPayment>> =>
-    answered(await POST(new Request('http://localhost:3000/api/studio/offline', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ version: 1, restaurantId: cafe.id, sentAt: iso(Date.now() + off), sale }) })));
+    answered(await POST(new Request('http://localhost:3000/api/studio/offline', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ version: 1, restaurantId: cafe.id, sentAt: iso(Date.now() + off), madeById: await userOf(session.token), sale }) })));
   /** Sends one that must be recorded. */
   const record = async (sale: object, off = 0): Promise<SentOrder & SentPayment> => {
     const reply = await send(sale, off);

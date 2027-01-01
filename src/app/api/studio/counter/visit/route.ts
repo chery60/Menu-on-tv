@@ -11,7 +11,7 @@ import { isSameOrigin } from '@/lib/origin';
 /** Coming in at a shared counter and going out (MT-118): see `contract.ts`. Only a browser with a counter's key gets as far as a PIN. */
 
 /** With `MOST_CUT_DISCOUNTS` of the longest. */
-const MOST_BYTES = 12_000;
+const MOST_BYTES = 60_000;
 
 export async function POST(request: Request): Promise<Response> {
   if (!(await isSameOrigin(request))) return fail('Send this from MenuOnTV itself.', 403);

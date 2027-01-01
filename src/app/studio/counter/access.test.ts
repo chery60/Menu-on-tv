@@ -232,7 +232,7 @@ describe.each(STORES)('someone at the shared counter, on %s', (store) => {
       await comeIn(ravi.userId);
       const before = key();
       await expect(signInHere(owner)).rejects.toThrow('Sent to /studio');
-      expect(jar.has('mt_counter')).toBe(false);
+      expect([jar.has('mt_counter'), jar.has('mt_counter_stopped')]).toEqual([false, true]);
       expect(await getOrderingRepository().findCounter(before)).toBeNull();
       const access = await currentAccess();
       expect(access).toMatchObject({ user: { id: owner }, role: 'owner' });

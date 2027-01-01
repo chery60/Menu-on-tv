@@ -11,7 +11,7 @@ import { loadOfflineSnapshot } from './offline-sales';
 import { billRows, type BillSlip, type SlipRow } from './print/slip';
 import type { OrderingActions } from './setup-contract';
 import { loadOrdersToday } from './studio';
-import { boardOf, cart, dishes, editMenu, openCafe, pass, placed, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
+import { boardOf, cart, dishes, editMenu, openCafe, pass, placed, START, statusOf, tap, ticketOf, userOf, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, STORES } from './verify-storage';
 
 /**
@@ -182,11 +182,16 @@ describe.each(STORES)('bills beside the build before 2027, on %s', (store) => {
     vi.setSystemTime(sentAt);
     const orders = [...sales.waiting].sort((a, b) => a.sale.kind.localeCompare(b.sale.kind) || a.sale.at.localeCompare(b.sale.at));
     let billId = '';
-    for (const { sale, restaurantId } of [...orders, ...orders]) {
-      const body: OfflineSend = { version: 1, restaurantId, sentAt: new Date().toISOString(), discountByStaff: false, sale };
+    const post = async ({ sale, restaurantId }: (typeof orders)[number], allowedById?: string) => {
+      const body: OfflineSend = { version: 1, restaurantId, sentAt: new Date().toISOString(), discountByStaff: false, allowedById, sale };
       const response = await POST(new Request('http://localhost:3000/api/studio/offline', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify(body) }));
-      const answer = (await response.json()) as { data?: { billId?: string } };
-      expect({ status: response.status, answer }).toMatchObject({ status: 200 });
+      return { status: response.status, answer: (await response.json()) as { data?: { billId?: string }; refusal?: { kind: string } } };
+    };
+    // That build didn't say who gave the discount, so an owner allows it with "Try again" (MT-118).
+    for (const kept of orders) expect(await post(kept)).toMatchObject(kept.sale.kind === 'order' ? { status: 200 } : { status: 409, answer: { refusal: { kind: 'discount' } } });
+    for (const kept of [...orders, ...orders]) {
+      const { status, answer } = await post(kept, await userOf(cafe.token));
+      expect({ status, answer }).toMatchObject({ status: 200 });
       billId = answer.data?.billId ?? billId;
     }
     expect((await loadBills(cafe.restaurant, null, new Date())).bills).toHaveLength(1);

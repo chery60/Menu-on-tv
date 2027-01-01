@@ -179,6 +179,24 @@ describe.each(STORES)('shifts, on %s', (store) => {
     expect(record).toMatchObject({ cardPaise: PRICES.idli, upiPaise: 0 });
   });
 
+  it('keep cash in someone’s name that isn’t confirmed apart from what is theirs, with who sent it', async () => {
+    await start(0);
+    await as(ravi, () => sell('kebab'));
+    const [raviId, { user }] = [(await as(ravi, access)).user.id, await access()];
+    const secret = generateToken();
+    const line = { itemId: 'dosa', categoryId: 'mains', name: 'Masala dosa', nameHi: '', diet: 'veg', size: '', paise: PRICES.dosa, quantity: 1, note: '' };
+    const common = { at: now().toISOString(), told: true };
+    const sales = [
+      { ...common, kind: 'order', secret, ref: 'KTP-1', service: 'takeaway', table: null, pickupName: '', lines: [line], totalPaise: PRICES.dosa },
+      { ...common, kind: 'payment', key: randomUUID(), ref: 'KTP-2', orders: [{ secret }], seenTotalPaise: PRICES.dosa, discount: null, payments: [{ method: 'cash', paise: PRICES.dosa }] },
+    ];
+    for (const sale of sales) await recordSale(cafe.restaurant, { sale: offlineSaleSchema.parse(sale), sentAt: now().toISOString(), madeById: raviId }, true, now(), { sentById: user.id });
+    pass(1);
+    await worked(count(0));
+    const record = (await loadShift(await access(), (await counted()).shiftId))?.record;
+    expect(record?.cashBy.map(({ by, takenPaise }) => [by?.kind === 'person' && by.name, by?.kind === 'person' ? by.sentBy?.id : null, takenPaise])).toEqual([['Ravi', undefined, PRICES.kebab], ['Ravi', user.id, PRICES.dosa]]);
+  });
+
   it('have cash that is given back days after the sale', async () => {
     const sold = await sell('kebab');
     await moveOrders(cafe.restaurant, { type: 'cancel', orderId: sold.id, reason: 'Ran out' }, true, now(), personOf(await access()));
