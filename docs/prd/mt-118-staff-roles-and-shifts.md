@@ -24,7 +24,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 | Pause and resume ordering or one table (`setOrderingModeAction`, `pausePlaceAction`); call a number (MT-40) | Yes | Yes | Yes | Yes | Yes |
 | Take an order, add dishes, take off dishes nobody started (`placeCounterOrderAction`, `changeOrderAction`), `/orders/new`; move to another table (MT-103) | Yes | Yes | Yes | No | Yes |
 | Cancel an unpaid order (`moveOrderAction`), or all waiting ones at a table (`cancelWaitingAction`) | Yes | Yes | Yes | No | Yes |
-| Cancel a paid order, or take any dish off one, so money is due back (`moveOrderAction`, `changeOrderAction`) | Yes | Yes | No | No | Yes |
+| Cancel a paid order, so money is due back (`moveOrderAction`) | Yes | Yes | No | No | Yes |
 | **Money** | | | | | |
 | Take a payment (`takePaymentAction`; "paid" in `moveOrderAction`); the amount to pay; print a slip (`billSlipAction`) | Yes | Yes | Yes | No | Yes |
 | Give a discount | Yes | Yes | If allowed | No | If allowed |
@@ -52,6 +52,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 | Restaurant details, calories on TVs, people, roles, PINs, invites (`restaurant/actions.ts`) | Yes | No | No | No | No |
 | See the Restaurant page | Yes | Yes | Yes | Yes | Yes |
 
+- **Nobody takes dishes off a paid order,** whatever their role, as today. It's cancelled, or the kitchen marks a dish as run out.
 - **"Ran out" on a paid order stays with the kitchen,** though it makes money due back: only the cook knows. Giving that money back is the manager's, and both say who.
 - **Someone refused is not someone signed out.** The offline route tells a device which of the two it is, so a person without the right never costs it a kept order or a sale.
 - **The server enforces "Sort out a sale" itself.** Hiding the button isn't enough.
@@ -100,10 +101,10 @@ One drawer for the restaurant. Every cash payment and refund recorded on any dev
 ## Without internet
 - The device keeps names and roles, never PINs or anything made from one: four digits can be guessed in moments.
 - Whoever was in when it dropped carries on, and it doesn't lock. To switch, pick a name; the record says "picked without a PIN". You then have only what both of you may do, but no discount. If nobody was in, you have a cashier's rights with no discounts.
-- Each sale keeps who made it. It's sent with that name and that person's rights, never the rights of whoever is in later. One it doesn't allow goes to "Needs a look". Sales already waiting from before this have no name and are still sent. So is a sale from someone removed before it arrived: it reads "Not recorded", since the server can't check who they were. A discount an owner or manager allows keeps both names, who gave it and who allowed it.
+- Each sale keeps who made it. It's sent with that name and that person's rights, never the rights of whoever is in later. A discount that person may not give goes to "Needs a look". An order or a payment is never refused for who made it. Sales already waiting from before this have no name and are still sent. So is a sale from someone removed before it arrived: it reads "Not recorded", since the server can't check who they were. A discount an owner or manager allows keeps both names, who gave it and who allowed it.
 - **A discount needs more than a name from the device,** because a tampered tablet could name a manager. At a shared counter it counts if our own record shows that person was the last one in there with a PIN when the internet dropped. On someone's own sign-in it counts if the person who made it and the person signed in when it's sent may both give it. Any other goes to "Needs a look", where an owner or manager can allow it. The cash already taken is never lost from view.
 - **A yes is an act, never something stored.** "Try again" counts for the sale on screen, while that owner or manager is in. It's never kept on the device, so a reload asks again, and a sale that brings its own "allowed by" is treated as if it had none.
-- **A discount without a name is never taken on trust.** It goes to "Needs a look". So does every sale from a browser whose counter was stopped, whether or not the sale says so: the browser stays marked after an owner signs in on it.
+- **A discount without a name is never taken on trust.** It goes to "Needs a look". So does every sale from a browser whose counter was stopped, whether or not the sale says so: the browser stays marked for 7 days after an owner signs in on it, since no older sale is counted. Until then a sale made there without internet needs a yes, the owner's own too.
 - **A name we can't confirm says so.** A payment is never refused for it. If our record doesn't support the name, and it isn't the person who sent it, the bill and the shift say "Ravi, not confirmed" and keep who sent it.
 - **A shift can end only with internet and nothing waiting on this device.** A cash sale that arrives later from another device is added under the shift, "₹120 cash reached us later"; the count and the difference stay as they were. Cash dated between that count and the next start goes there too, so no cash sale is ever in no shift.
 
