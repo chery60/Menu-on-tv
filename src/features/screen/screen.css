@@ -568,6 +568,15 @@
   --pair: 3.4cqmin;
 }
 
+/* The full-screen card has far more room, so only names past 45 letters step down. */
+.scr-promo-takeover.is-long-pair-2 {
+  --pair: 7.8cqmin;
+}
+
+.scr-promo-takeover.is-longest {
+  --pair: 5.6cqmin;
+}
+
 .scr-promo.scr-promo-side.is-longest:not(.has-hi) .scr-promo-headline.is-long,
 .scr-promo.scr-promo-hero.is-longest:not(.has-hi) .scr-promo-headline.is-long {
   font-size: 4.6cqmin;
@@ -849,6 +858,19 @@
   text-wrap: balance;
 }
 
+/* On a full card the line gives way before the picture, and never the price: fewer rows, then none (promo-line.tsx). */
+.scr-promo-line[hidden] {
+  display: none;
+}
+
+.scr-promo-line.is-cut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--rows);
+  line-clamp: var(--rows);
+}
+
 /* A festival with two dishes: each with its menu price, right-aligned to compare, under a hairline. */
 .scr-promo-dishes {
   display: grid;
@@ -864,6 +886,34 @@
   padding: 1.2cqmin 0;
   border-top: var(--scr-hair) solid var(--scr-line);
   font-weight: 600;
+}
+
+/* A full card with no description left: its words take half the edge and its dishes go narrow, then its picture goes (promo-line.tsx). */
+.scr-promo.is-tight .scr-promo-dishes {
+  font-family: var(--font-archivo), var(--font-geist), ui-sans-serif, sans-serif;
+  font-stretch: var(--scr-narrow);
+  font-size: 3.2cqmin;
+  line-height: 1.15;
+}
+
+.scr-promo.is-tight .scr-promo-dishes li {
+  padding-block: 0.8cqmin;
+}
+
+.scr-promo.is-tight .scr-promo-dishes .scr-price {
+  font-size: 6cqmin;
+}
+
+.scr-promo.scr-promo-hero.is-tight {
+  padding-block: 1.5cqmin;
+}
+
+.scr-promo.is-bare {
+  grid-template: auto / minmax(0, 1fr);
+}
+
+.scr-promo.is-bare .scr-promo-art {
+  display: none;
 }
 
 /* The width is the code's own; the padding is white round it, at least the four modules a phone's camera needs
