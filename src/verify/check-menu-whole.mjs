@@ -24,10 +24,14 @@ const MENU = [
 const dish = ([name, nameHi, badge], id, price) => ({ id, name, nameHi, price, diet: 'veg', emoji: 'x', ...(badge ? { badges: [badge] } : {}) });
 const ordinary = (count) => MENU.slice(0, count).map(([name, nameHi, items], c) => ({ id: `c${c}`, name, nameHi, items: items.map((item, i) => dish(item, `c${c}-${i}`, 80 + 20 * (c * 4 + i))) }));
 const LONG = ['Paneer tikka kathi roll with mint chutney and extra cheese', 'पुदीने की चटनी और ज़्यादा चीज़ के साथ पनीर टिक्का काठी रोल', 'bestseller'];
+/** The tallest row with nothing to give up. */
+const halves = (count) => [{ id: 'half', name: 'Biryani', nameHi: 'बिरयानी', items: Array.from({ length: count }, (_, i) => ({ ...dish([`${LONG[0].slice(0, 46)} ${i}`, LONG[1]], `h${i}`, 120), sizes: [{ label: 'Half', price: 120 }, { label: 'Full', price: 1210 }] })) }];
 const MENUS = {
   'four categories': ordinary(4),
   'five categories': ordinary(5),
   'one category of 40': [{ id: 'all', name: 'Menu', nameHi: 'मेन्यू', items: Array.from({ length: 40 }, (_, i) => dish(MENU[i % 5][2][i % 2], `d${i}`, 90)) }],
+  '15 with half and full prices': halves(15),
+  '30 with half and full prices': halves(30),
   'twelve categories of two long names': Array.from({ length: 12 }, (_, c) => ({ id: `l${c}`, name: `Rolls ${c}`, nameHi: 'रोल', items: [dish(LONG, `l${c}-0`, 240), dish(LONG, `l${c}-1`, 1240)] })),
 };
 
