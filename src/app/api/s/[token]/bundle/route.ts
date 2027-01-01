@@ -15,7 +15,7 @@ export async function GET(request: Request, context: RouteContext<'/api/s/[token
   if (refusal) return refusal;
   try {
     const live = await loadLiveScreen(token);
-    if (!live) return await sayIfRemoved(token, fail(LINK_GONE, 404));
+    if (!live) return await sayIfRemoved(token, (words) => fail(LINK_GONE, 404, words));
     const headers = { ETag: bundleEtag(live.bundle.version), 'Cache-Control': 'no-cache' };
     if (isFresh(request.headers.get('if-none-match'), live.bundle.version)) return new Response(null, { status: 304, headers });
     const response = ok(live.bundle);

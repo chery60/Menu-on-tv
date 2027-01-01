@@ -96,9 +96,12 @@ it.each([
   }
 });
 
-it('stops when our server says that it was removed', async () => {
+it.each([
+  ['in the header', reply(404, '{"success":false}', { 'X-MenuOnTV-Screen': 'removed' })],
+  ['in the body alone, when something on the way drops our header', reply(404, '{"success":false,"details":["menuontv: this screen was removed"]}')],
+])('stops when our server says that it was removed, %s', async (_, removed) => {
   await start();
-  answer = reply(404, '{"success":false}', { 'X-MenuOnTV-Screen': 'removed' });
+  answer = removed;
   await pass(MINUTE);
   expect(playing()).toBeUndefined();
   expect(document.body.textContent).toContain('This screen link no longer works.');

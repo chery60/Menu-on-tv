@@ -18,7 +18,7 @@ export async function POST(request: Request, context: RouteContext<'/api/s/[toke
   if (!parsed.success) return fail('Send the heartbeat as JSON with version, slide and sentAt.', 422, describeIssues(parsed.error));
   try {
     const live = await loadLiveScreen(token);
-    if (!live) return await sayIfRemoved(token, fail(LINK_GONE, 404));
+    if (!live) return await sayIfRemoved(token, (words) => fail(LINK_GONE, 404, words));
     await getScreensRepository().recordBeat(token, { version: parsed.data.version, slide: parsed.data.slide }, new Date());
     return ok({ version: live.bundle.version, serverNow: Date.now() });
   } catch (error) {

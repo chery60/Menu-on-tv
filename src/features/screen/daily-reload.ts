@@ -1,4 +1,3 @@
-import { TV_ANSWER } from '@/features/screens/tv-answer';
 import { fetchInTime } from './ask';
 
 /**
@@ -18,10 +17,10 @@ export function msUntilNextReload(now: Date): number {
   return target.getTime() - now.getTime();
 }
 
-/** Whether our server has the TV's page now. HEAD, so nothing is downloaded; the service worker leaves HEAD to the network. */
+/** Whether our server has the TV's page now, by what is in it. The service worker leaves this to the network: it answers only for a page that is being opened. */
 export async function pageReachable(url: string): Promise<boolean> {
   try {
-    return await fetchInTime(url, { method: 'HEAD' }, (response) => response.headers.get(TV_ANSWER) === 'playing');
+    return await fetchInTime(url, {}, async (response) => response.ok && (await response.text()).includes('id="screen-data"'));
   } catch {
     return false;
   }

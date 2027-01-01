@@ -47,7 +47,7 @@ The rest of this document is the design for v0 onwards; the player section marks
 
 The player is the part competitors get wrong (every vendor warns about TV browsers), so it gets the strictest rules.
 
-- **Only we stop a TV.** A TV takes an answer only when it is what it asked for (`src/features/screen/ask.ts`, `public/sw.js`), and every request has a time limit. "Connect again" shows only when our server says that someone removed this TV (`X-MenuOnTV-Screen: removed`), which it knows from the hashes of removed links, kept for a year. A plain 404 stops nothing: the server that doesn't know a link may be the one that is wrong.
+- **Only we stop a TV.** A TV takes an answer only when it is what it asked for (`src/features/screen/ask.ts`, `public/sw.js`), and every request has a time limit. "Connect again" shows only when our server says that someone removed this TV (`X-MenuOnTV-Screen: removed`, and the same in the body in case something on the way drops the header), which it knows from the hashes of removed links, kept for a year. A plain 404 stops nothing: the server that doesn't know a link may be the one that is wrong.
 - **A link is a screen.** `/s/<token>` where the token is 32 random bytes, stored only as a hash. Rotating the token from the phone kills the old link. A 6-character pairing code and a QR are the second path, for TVs where typing a long link is painful.
 - **Wall-clock loop.** `slideAt(slides, Date.now())` decides what's on screen. Two TVs in one shop agree without talking, and a reload lands on the right slide.
 - **Bundle, then play.** The player fetches one JSON bundle (menu, promos, approved ads, layout, theme, dayparts, version) and plays it. Updates swap the bundle between slides, never mid-slide.
