@@ -1548,6 +1548,16 @@
   justify-content: center;
 }
 
+/* With the old price over the new one, the size stands over both, so the two prices keep one edge. */
+.scr-promo-sized:has(.has-was-above) {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.scr-promo-side .scr-promo-sized:has(.has-was-above) {
+  align-items: center;
+}
+
 .scr-promo-sized .scr-size-label {
   font-size: 3.2cqmin;
   line-height: 1.2;
