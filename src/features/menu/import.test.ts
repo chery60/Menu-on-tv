@@ -169,6 +169,13 @@ describe('pasted text', () => {
     expect(brief(parseMenuText(text))).toEqual([{ category: '', name: 'Samosa', prices: [20], diet: 'veg', flag: null }]);
   });
 
+  it('asks when a line with commas may hold more than one dish', () => {
+    const ask = 'This line may hold more than one dish. Check it.';
+    expect(one('Lassi sweet, salted 60, Chai 20').flag).toBe(ask);
+    expect(one('Samosa 20 | Lassi sweet | salted 60').flag).toBe(ask);
+    for (const text of ['Lassi sweet, salted 60', 'Gulab jamun, 2 pieces 60', 'Chicken biryani half 180, full 320', '1 | Samosa | 20', 'Paneer tikka | spicy | 200', 'Samosa 20, Kachori 25']) expect(one(text).flag, text).toBeNull();
+  });
+
   it('reads Hindi names, veg marks and capital letters', () => {
     expect(parseMenuText('Masala chai मसाला चाय 30')[0]).toMatchObject({ name: 'Masala chai', nameHi: 'मसाला चाय' });
     expect(parseMenuText('समोसा 20')[0]).toMatchObject({ name: 'समोसा', nameHi: '' });

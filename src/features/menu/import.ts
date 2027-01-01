@@ -242,11 +242,13 @@ function readDishes(line: string): readonly Read[] {
     .split(DISH_BREAK)
     .filter((part) => part.trim())
     .reduce<readonly string[]>((joined, part) => (joined.length > 0 && isNameless(read(part)) ? [...joined.slice(0, -1), `${joined.at(-1)} ${part}`] : [...joined, part]), []);
-  if (parts.length > 1) {
-    const reads = parts.map(read);
-    if (reads.every((dish) => dish.priced && dish.name)) return reads;
-  }
-  return [read(line)];
+  const whole = read(line);
+  if (parts.length < 2) return [whole];
+  const reads = parts.map(read);
+  const dishes = reads.filter((dish) => dish.priced && dish.name);
+  if (dishes.length === reads.length) return reads;
+  // "Lassi sweet, salted 60, Chai 20": a comma in a name, or between two dishes? Two prices, so ask.
+  return [dishes.length > 1 ? { ...whole, flag: whole.flag ?? TWO_DISHES } : whole];
 }
 
 /** Text, a line at a time. A line without a price is a heading when it starts a block or looks like one. */
