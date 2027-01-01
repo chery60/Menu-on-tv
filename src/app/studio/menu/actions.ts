@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { EDIT_NEEDS, type Permission } from '@/features/accounts/permissions';
 import type { RestaurantAccess } from '@/features/accounts/session';
+import { recordActivity, recordStep } from '@/features/funnel/record';
 import { applyEdit, applyImport, MenuEditError, menuPhotos, setPhoto, type EditContext } from '@/features/menu/edit';
 import type { ImportedItem } from '@/features/menu/import';
 import { MENU_PHOTO_LIMITS, toImportedItems } from '@/features/menu/photo-import';
@@ -11,7 +12,7 @@ import { canReadMenuPhotos, MenuPhotoError, readMenuPhoto } from '@/features/men
 import { getPhotoStore, sniffImage } from '@/features/menu/photos';
 import { getMenusRepository } from '@/features/menu/repository';
 import { sampleMenu } from '@/features/menu/sample';
-import { menuEditSchema, menuImportSchema, type Menu } from '@/features/menu/schema';
+import { menuEditSchema, menuImportSchema, type Menu, type MenuEdit } from '@/features/menu/schema';
 import { localDate } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
@@ -23,6 +24,11 @@ import type { MenuResult } from './menu-result';
 
 const NO_ITEM = { error: 'Choose an item.' };
 const itemId = z.string(NO_ITEM).min(1, NO_ITEM).max(64, NO_ITEM);
+
+/** MT-25's quick actions: sold out, today's special and a price, from Today or the Menu tab. */
+const QUICK_EDITS: readonly MenuEdit['type'][] = ['set-sold-out', 'set-special', 'set-prices'];
+
+const hasDish = ({ categories }: Menu): boolean => categories.some(({ items }) => items.length > 0);
 
 function editContext(access: RestaurantAccess, now: Date, onNewId?: (id: string) => void): EditContext {
   return {
@@ -43,18 +49,20 @@ async function deletePhotos(ids: readonly string[]): Promise<void> {
 }
 
 /** Runs a menu change for a signed-in member who may make it. Known problems come back as a message with the latest menu. */
-async function changeMenu(permission: Permission, event: string, change: (menu: Menu, access: RestaurantAccess, now: Date) => Menu, extra: { createdId?: () => string | undefined } = {}): Promise<MenuResult> {
+async function changeMenu(permission: Permission, event: string, change: (menu: Menu, access: RestaurantAccess, now: Date) => Menu, extra: { createdId?: () => string | undefined; isQuick?: boolean } = {}): Promise<MenuResult> {
   const checked = await actionGate(permission);
   if (!checked.ok) return { ok: false, menu: null, message: checked.message };
   const { access } = checked;
   const now = new Date();
   const menus = getMenusRepository();
   let removed: readonly string[] = [];
+  let isFirstDish = false;
   try {
     const menu = await menus.update(
       access.restaurant.id,
       (before) => {
         const after = change(before, access, now);
+        isFirstDish = !hasDish(before) && hasDish(after);
         const kept = new Set(menuPhotos(after));
         removed = menuPhotos(before).filter((photo) => !kept.has(photo));
         return after;
@@ -62,6 +70,8 @@ async function changeMenu(permission: Permission, event: string, change: (menu: 
       now,
     );
     await deletePhotos(removed);
+    recordActivity(access.restaurant.id, extra.isQuick ? 'quick' : 'change');
+    if (isFirstDish) recordStep(access.restaurant.id, 'menu', now);
     return { ok: true, menu, createdId: extra.createdId?.() };
   } catch (error) {
     const message = userMessage(error);
@@ -82,6 +92,7 @@ export async function editMenuAction(input: unknown): Promise<MenuResult> {
   let created: string | undefined;
   return changeMenu(parsed.success ? EDIT_NEEDS[parsed.data.type] : 'menu.sold-out', 'menu.edit_failed', (menu, access, now) => applyEdit(menu, readSent(parsed, 'Check what you typed and try again.'), editContext(access, now, (id) => (created = id))), {
     createdId: () => (parsed.data?.type === 'add-item' ? created : undefined),
+    isQuick: parsed.success && QUICK_EDITS.includes(parsed.data.type),
   });
 }
 

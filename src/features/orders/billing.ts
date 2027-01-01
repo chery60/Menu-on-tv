@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { may } from '@/features/accounts/permissions';
 import type { Restaurant } from '@/features/accounts/schema';
 import type { RestaurantAccess } from '@/features/accounts/session';
+import { recordActivity } from '@/features/funnel/record';
 import { stockFollows } from '@/features/stock/after-order';
 import { logger } from '@/lib/logger';
 import { takingsOf, type Bill } from './bill';
@@ -64,6 +65,8 @@ export async function takePayment(restaurant: Restaurant, request: PayRequest, m
     now,
   );
   stockFollows(restaurant, request.orderIds);
+  // The same payment sent again is no new one.
+  if (bill.id === billId) recordActivity(restaurant.id, 'sale');
   logger.info('bills.made', { orders: bill.orderNumbers.length, payments: request.payments.length, discount: bill.discount !== null, again: bill.id !== billId });
   return bill;
 }

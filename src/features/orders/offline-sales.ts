@@ -7,6 +7,7 @@ import type { Restaurant } from '@/features/accounts/schema';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { loadWithPin } from '@/features/counter/studio';
 import { lastInWhenCut } from '@/features/counter/who-is-in';
+import { recordActivity } from '@/features/funnel/record';
 import { getMenusRepository } from '@/features/menu/repository';
 import { getPromosRepository } from '@/features/promos/repository';
 import { scheduleState } from '@/features/promos/schedule';
@@ -201,6 +202,7 @@ async function placeSold(restaurant: Restaurant, sale: OfflineOrder, by: SoldBy,
   const order = soldOrder(restaurant, { ...sale, lines }, by, differs, soldAt, now);
   const outcome = await getOrdersRepository().place({ order, secretHash: hashSecret(sale.secret), startNumber: ordering.startNumber, maxWaiting: null }, now);
   if (!outcome.ok) throw new OrderingError(outcome.refusal.message);
+  recordActivity(restaurant.id, 'sale');
   logger.info('orders.offline_placed', { orderId: outcome.order.id, lines: order.lines.length, minutesLate: Math.round((now.getTime() - soldAt.getTime()) / 60_000), again: outcome.order.id !== order.id });
   return outcome.order;
 }
