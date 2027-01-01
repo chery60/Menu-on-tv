@@ -71,7 +71,8 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'orders.cancel': ['action moveOrderAction cancel', 'action cancelWaitingAction'],
   'orders.set-up': [
     ...['turnOnOrdering', 'updateOrdering', 'addTables', 'renameTable', 'removeTable', 'replaceLink', 'saveStation', 'removeStation', 'setPrepMinutes'].map((name) => `action ${name}Action`),
-    ...['useThisDevice', 'pairDevice', 'updateDevice', 'removeDevice', 'sendTestOrder', 'saveBillDetails', 'setStaffDiscounts', 'saveUpi'].map((name) => `action ${name}Action`),
+    ...['useThisDevice', 'pairDevice', 'updateDevice', 'removeDevice', 'sendTestOrder', 'saveBillDetails', 'setStaffDiscounts', 'saveUpi', 'stopCounter'].map((name) => `action ${name}Action`),
+    'route POST /api/studio/counter',
     'page /studio/orders/setup',
     'page /studio/orders/print',
   ],
@@ -96,7 +97,7 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'tvs.change': ['createScreen', 'updateScreen', 'connectTv', 'rotateLink', 'disconnectTv', 'removeScreen', 'keepLook', 'answerSpecialNudge', 'setReadyNumbers'].map((name) => `action ${name}Action`),
   'tvs.plays': ['page /studio/tvs/plays', 'route GET /studio/tvs/plays/file'],
   'restaurant.see': ['page /studio/restaurant'],
-  'restaurant.change': ['updateRestaurant', 'addPerson', 'changePerson', 'removePerson', 'setFssai', 'cancelInvite'].map((name) => `action ${name}Action`),
+  'restaurant.change': ['updateRestaurant', 'addPerson', 'changePerson', 'removePerson', 'setFssai', 'cancelInvite', 'newPin', 'pickMyPin'].map((name) => `action ${name}Action`),
 };
 
 /** These ask for no permission, and why. */
@@ -104,6 +105,7 @@ const NOT_BY_ROLE: Readonly<Record<string, readonly string[]>> = {
   'signing in and out, before anyone has a role': ['action startSignInAction', 'action verifySignInAction', 'action signOutAction', 'page /sign-in'],
   'making a restaurant, for someone signed in who has none': ['action createRestaurantAction', 'page /studio/setup'],
   'no session and no data: it shows what the device kept': ['page /studio/offline'],
+  'the shared counter, by its own key, before anyone is in': ['route POST /api/studio/counter/visit'],
   'guests, by the link on the card or their own order’s secret': [
     'page /t/[link]',
     'route GET /api/t/[link]/menu',

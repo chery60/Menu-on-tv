@@ -2,6 +2,8 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { SESSION_COOKIE } from '@/features/accounts/cookie';
 import { revokeSession } from '@/features/accounts/session';
+import { COUNTER_COOKIE } from '@/features/counter/cookie';
+import { stopCounter } from '@/features/counter/run';
 import { fail, ok, readJson } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
@@ -20,10 +22,19 @@ type Collected = { readonly status: 'waiting' | 'expired' | 'unknown' } | { read
 
 const paired = (token: string, path: string): Collected => ({ status: 'paired', token, path: `${path}${token}` });
 
-async function addDevice({ restaurantId, claimedBy, ...device }: PairedDevice, session: string | undefined, now: Date): Promise<Collected> {
+/** What this browser was until now. */
+interface Before {
+  readonly session: string | undefined;
+  readonly counter: string | undefined;
+}
+
+async function addDevice({ restaurantId, claimedBy, ...device }: PairedDevice, { session, counter }: Before, now: Date): Promise<Collected> {
   // Guests and cooks use another screen from now on, so nobody stays signed in on it. The browser that entered the code
   // is the owner's own: ending its session would sign them out of the Orders page they are looking at.
   if (session && !(claimedBy && secretMatches(session, claimedBy))) await revokeSession(session);
+  // Nor is it a shared counter any more: a guest at a kiosk must not find the names of who works here.
+  const wasCounter = counter ? await getOrderingRepository().findCounter(counter) : null;
+  if (wasCounter) await stopCounter(wasCounter.restaurantId, wasCounter.counterId);
   try {
     return paired(await getOrderingRepository().addDevice(restaurantId, device, now), device.kind === 'kiosk' ? '/kiosk/' : '/k/');
   } catch (error) {
@@ -33,10 +44,10 @@ async function addDevice({ restaurantId, claimedBy, ...device }: PairedDevice, s
   }
 }
 
-async function collect(code: string, deviceSecret: string, session: string | undefined, now: Date): Promise<Collected> {
+async function collect(code: string, deviceSecret: string, before: Before, now: Date): Promise<Collected> {
   const result = await getScreensRepository().collectPairing(code, deviceSecret, now);
   if (result.status === 'paired') return paired(result.token, '/s/');
-  return result.status === 'device' ? addDevice(result.device, session, now) : result;
+  return result.status === 'device' ? addDevice(result.device, before, now) : result;
 }
 
 /** The waiting screen checks in. Once the owner has entered its code, it receives its own link, once: a TV's, a kitchen display's or a kiosk's. */
@@ -46,9 +57,10 @@ export async function POST(request: Request, context: RouteContext<'/api/pairing
   const { code } = await context.params;
   const parsed = bodySchema.safeParse(await readJson(request));
   if (!isPairingCode(code) || !parsed.success) return fail('Send the pairing code and this screen’s secret.', 422);
-  const session = new NextRequest(request.url, { headers: request.headers }).cookies.get(SESSION_COOKIE)?.value;
+  const { cookies } = new NextRequest(request.url, { headers: request.headers });
+  const before = { session: cookies.get(SESSION_COOKIE)?.value, counter: cookies.get(COUNTER_COOKIE)?.value };
   try {
-    return ok(await collect(code, parsed.data.deviceSecret, session, new Date()));
+    return ok(await collect(code, parsed.data.deviceSecret, before, new Date()));
   } catch (error) {
     logger.error('pairing.collect_failed', error);
     return fail('We couldn’t check the pairing. It will try again.', 500);

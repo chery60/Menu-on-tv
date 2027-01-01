@@ -15,7 +15,7 @@ export const DEVICE_KINDS = ['kitchen', 'kiosk'] as const;
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
 export type OrderingMode = 'off' | 'on' | 'paused';
 
-export const ORDERING_LIMITS = { tables: 100, tableName: 40, stations: 8, stationName: 24, devices: 12, deviceName: 40, prepMinutes: 120, startNumber: 9000, maxWaiting: 200 } as const;
+export const ORDERING_LIMITS = { tables: 100, tableName: 40, stations: 8, stationName: 24, devices: 12, counters: 12, deviceName: 40, prepMinutes: 120, startNumber: 9000, maxWaiting: 200 } as const;
 
 /** Orders that may wait at once: the fewest an owner can set, and what a new restaurant starts with. */
 export const MIN_WAITING = 5;

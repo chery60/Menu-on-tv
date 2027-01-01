@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { generateToken, hashSecret, secretMatches } from '@/features/screens/tokens';
 import { dataFilePath } from '@/lib/data-path';
 import { openDocumentStore, type DocumentStore } from '@/lib/document-store';
-import { addDevice, newOrdering, orderingFileSchema, orderingSchema, storedOrderingSchema, type Device, type DeviceInput, type Mint, type Ordering, type OrderingFile, type Place } from './settings';
+import { addCounter, addDevice, newOrdering, orderingFileSchema, orderingSchema, storedOrderingSchema, type Device, type DeviceInput, type Mint, type Ordering, type OrderingFile, type Place } from './settings';
 import type { DeviceKind } from './setup-contract';
 
 /** Storage boundary for each restaurant's ordering settings, places, stations and devices. Changes run on the latest copy. */
@@ -66,6 +66,21 @@ export class OrderingRepository {
       return { restaurantId, ordering, device: ordering.devices[at] };
     }
     return null;
+  }
+
+  async findCounter(token: string): Promise<{ readonly restaurantId: string; readonly counterId: string } | null> {
+    for (const [restaurantId, { counters }] of Object.entries((await this.store.read()).restaurants)) {
+      const found = counters.find((counter) => secretMatches(token, counter.tokenHash));
+      if (found) return { restaurantId, counterId: found.id };
+    }
+    return null;
+  }
+
+  /** A new shared counter's key, returned once; only the hash is kept. */
+  async addCounter(restaurantId: string, now: Date): Promise<string> {
+    const token = generateToken();
+    await this.update(restaurantId, (current) => addCounter(current, { id: randomUUID(), tokenHash: hashSecret(token), createdAt: now.toISOString() }));
+    return token;
   }
 
   /** A new display or kiosk and its token, returned once; only the hash is kept. */
