@@ -3,7 +3,7 @@ import { MOST_CUT_DISCOUNTS, type VisitRequest } from '@/features/counter/contra
 import { NOT_ALLOWED, offPaise, saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
 import { keepLostPayments, noteRecorded } from './noted';
-import { changeSale, forgetSent, isStuck, markSent, NOTE_PREFIX, readSales, rememberNoted, saleFromNote, type KeptSale, type SaleDraft, type Sales } from './sales';
+import { allowedHere, changeSale, forgetSent, isStuck, markSent, NOTE_PREFIX, readSales, rememberNoted, saleFromNote, type KeptSale, type SaleDraft, type Sales } from './sales';
 import { counterNow, forgetOldNotes, forgetPerson, isPicked, noteSignedOut, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
 import { StorageError } from './storage';
 
@@ -86,8 +86,10 @@ function waitFrom(retryAfter: string | null): number {
   return Math.min(Math.max(ms || FIRST_WAIT_MS, 1_000), LONGEST_WAIT_MS);
 }
 
-async function post({ restaurantId, sale, takenBy, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, isAllowed, allowedById }: KeptSale): Promise<Answer> {
-  const send: OfflineSend = { version: 1, restaurantId, sentAt: counterNow().toISOString(), discountByStaff: takenBy === 'staff' && !isAllowed, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, allowedById, sale };
+async function post(kept: KeptSale): Promise<Answer> {
+  const { restaurantId, sale, takenBy, madeById, cancelledById, pickedAfter, isCancelPicked, counterId } = kept;
+  const yes = allowedHere(kept);
+  const send: OfflineSend = { version: 1, restaurantId, sentAt: counterNow().toISOString(), discountByStaff: takenBy === 'staff' && !yes, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, allowedById: yes?.personId, sale };
   let response: Response;
   let body: unknown;
   try {

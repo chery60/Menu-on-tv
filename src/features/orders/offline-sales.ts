@@ -123,7 +123,7 @@ export async function recordSale(restaurant: Restaurant, { sale, sentAt, pickedA
   if (sale.kind === 'order') return recordOrder(restaurant, sale, { madeBy: maker, cancelledBy: unlessSent(said.isCancelPicked ? picked(cancelledBy?.by) : cancelledBy?.by, sentBy?.by), allowedBy: saidYes, refusal: stopped }, soldAt, now);
 
   const isFromCounter = atCounter !== undefined || said.counterId !== undefined;
-  const isRecorded = !pickedAfter && said.counterId === atCounter && (await wasLastIn(restaurant, atCounter, said.madeById, sale));
+  const isRecorded = !pickedAfter && said.counterId === atCounter && (await wasLastIn(restaurant, atCounter, said.madeById, sale, now));
   const isShown = isFromCounter ? isRecorded : mayDiscount;
   const hasRight = sale.discount !== null && isShown && allows(madeBy, 'bills.discount');
   const isAllowed = sale.discount !== null && !hasRight && allows(allowedBy, 'bills.discount');
@@ -135,9 +135,9 @@ export async function recordSale(restaurant: Restaurant, { sale, sentAt, pickedA
 const allows = (person: Behind | undefined, permission: Permission): boolean => person !== undefined && may(person.role, permission);
 
 /** By our own record of that counter: a name from a tablet isn't enough, and who is in by now doesn't matter. */
-async function wasLastIn(restaurant: Restaurant, counterId: string | undefined, userId: string | undefined, payment: OfflinePayment): Promise<boolean> {
+async function wasLastIn(restaurant: Restaurant, counterId: string | undefined, userId: string | undefined, payment: OfflinePayment, now: Date): Promise<boolean> {
   if (counterId === undefined || userId === undefined) return false;
-  return (await lastInWhenCut({ restaurantId: restaurant.id, counterId }, payment.key, offPaise(payment))) === userId;
+  return (await lastInWhenCut({ restaurantId: restaurant.id, counterId }, payment.key, offPaise(payment), now)) === userId;
 }
 
 /** Nobody showed it was them. */

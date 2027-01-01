@@ -136,6 +136,9 @@ function lastIn(book: Book, counterId: string): string | null {
   return visit && !visit.isPicking && book.pins[visit.userId]?.id === visit.pinId ? visit.userId : null;
 }
 
+/** A discount for a week, any other payment for a day. */
+const stillCounts = ({ at, offPaise }: Counter['cut'][number], now: Date): boolean => at > ago(now, offPaise > 0 ? CUT_MS : DAY_MS);
+
 /**
  * The first we hear from a counter after a cut: the payments taken in it, before anyone comes in or goes out. Each is
  * put to whoever was last in with a PIN. What is noted stays, so it can't be given to anyone who comes in later.
@@ -147,13 +150,14 @@ export function noteCut(book: Book, counterId: string, discounts: readonly CutDi
   const userId = lastIn(book, counterId);
   const all = [...cut, ...fresh.map(({ key, offPaise }) => ({ key, offPaise, userId, at: now.toISOString() }))];
   // Apart, so that a day's payments never push out a discount.
-  const given = all.filter(({ at, offPaise }) => offPaise > 0 && at > ago(now, CUT_MS)).slice(0, MOST_CUT);
-  const plain = all.filter(({ at, offPaise }) => offPaise === 0 && at > ago(now, DAY_MS)).slice(0, MOST_CUT);
+  const kept = all.filter((one) => stillCounts(one, now));
+  const given = kept.filter(({ offPaise }) => offPaise > 0).slice(0, MOST_CUT);
+  const plain = kept.filter(({ offPaise }) => offPaise === 0).slice(0, MOST_CUT);
   return withCounter(book, counterId, { cut: [...given, ...plain] });
 }
 
-/** Who was last in with a PIN when the internet dropped, for this payment. Null when nobody was, or it isn't one we noted. */
-export const giverOf = (book: Book, counterId: string, { key, offPaise }: CutDiscount): string | null => counterIn(book, counterId).cut.find((one) => one.key === key && one.offPaise === offPaise)?.userId ?? null;
+/** Who was last in with a PIN when the internet dropped, for this payment. Null when nobody was, or it isn't one we noted, or that was too long ago. */
+export const giverOf = (book: Book, counterId: string, { key, offPaise }: CutDiscount, now: Date): string | null => counterIn(book, counterId).cut.find((one) => one.key === key && one.offPaise === offPaise && stillCounts(one, now))?.userId ?? null;
 
 export type MadePin = Pick<Pin, 'id' | 'salt' | 'hash'>;
 

@@ -4,6 +4,7 @@ import { getAccountsRepository } from '@/features/accounts/repository';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { MINUTE, openCafe, pass, setClock, START, type Cafe } from '@/features/orders/verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, STORES } from '@/features/orders/verify-storage';
+import { getScreensRepository } from '@/features/screens/repository';
 import { generateToken } from '@/features/screens/tokens';
 import { MOST_CUT_DISCOUNTS, type PinAnswer, type VisitRequest } from './contract';
 import { getCounterRepository } from './repository';
@@ -26,6 +27,7 @@ vi.mock('next/headers', () => ({
   }),
 }));
 const { POST: setUp } = await import('@/app/api/studio/counter/route');
+const { POST: pair } = await import('@/app/api/pairing/[code]/route');
 const { POST: visit } = await import('@/app/api/studio/counter/visit/route');
 const { newPinAction, pickMyPinAction, stopCounterAction } = await import('@/app/studio/counter/actions');
 const { loadCounter, loadCounters, loadPins } = await import('./studio');
@@ -248,7 +250,7 @@ describe.each(STORES)('the shared counter, on %s', (store) => {
       await enter(you, '4826');
       const at = await whoIsIn(key(), now());
       if (!at) throw new Error('expected a counter');
-      const giver = (discount: string, offPaise = 1_200): Promise<string | null> => lastInWhenCut(at, discount, offPaise);
+      const giver = (discount: string, offPaise = 1_200): Promise<string | null> => lastInWhenCut(at, discount, offPaise, now());
       const back = (...keys: readonly string[]) => send({ what: 'back', discounts: keys.map((one) => ({ key: one, offPaise: 1_200 })) });
       pass(3 * 60);
       expect((await back('cut')).status).toBe(200);
@@ -287,6 +289,28 @@ describe.each(STORES)('the shared counter, on %s', (store) => {
       expect(await whoIsIn(token, now())).toBeNull();
       expect((await send({ what: 'enter', userId: you, pin: '4826' })).status).toBe(401);
       expect((await getCounterRepository().book(cafe.id)).counters).toEqual({});
+    });
+
+    it.each(['kiosk', 'tv'] as const)('stays the counter when another restaurant enters the code of a %s that it shows', async (kind) => {
+      const stranger = await openCafe();
+      const screens = getScreensRepository();
+      const collect = async (restaurantId: string): Promise<unknown> => {
+        const { code, deviceSecret } = await screens.startPairing(now());
+        if (kind === 'kiosk') expect(await screens.claimPairingForDevice(code, { restaurantId, kind, name: 'Door', stationIds: null }, now())).toBe('claimed');
+        else expect(await screens.claimPairing(code, restaurantId, (await screens.listScreens(restaurantId))[0].id, now())).toBe('claimed');
+        const cookie = [...jar].map(([name, { value }]) => `${name}=${value}`).join('; ');
+        const request = new Request(`http://localhost:3000/api/pairing/${code}`, { method: 'POST', headers: { ...PAGE, cookie }, body: JSON.stringify({ deviceSecret }) });
+        return ((await (await pair(request, { params: Promise.resolve({ code }) })).json()) as { data: unknown }).data;
+      };
+      await enter(you, '4826');
+      for (const { id } of [stranger, cafe]) await screens.createScreen(id, { name: 'Wall', layout: 'split', theme: 'paper', language: 'en' }, now());
+      const has = async (): Promise<unknown> => [await getOrderingRepository().get(stranger.id), await screens.listScreens(stranger.id)];
+      const before = await has();
+      expect(await collect(stranger.id)).toEqual({ status: 'expired' });
+      expect(await here()).toBe(you);
+      expect(await has()).toEqual(before);
+      // Its own restaurant may make it something else.
+      expect(await collect(cafe.id)).toMatchObject({ status: 'paired' });
     });
 
     it('needs a name for a PIN, and never shows a number in its place', async () => {

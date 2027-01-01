@@ -254,6 +254,65 @@ describe.each(STORES)('shifts, on %s', (store) => {
     expect((await counted()).result).toMatchObject({ takenPaise: 0, latePaise: 0 });
   });
 
+  /** Cash taken without internet at that time, which reaches us now. */
+  const sellCut = async (at: number): Promise<void> => {
+    const secret = generateToken();
+    const line = { itemId: 'dosa', categoryId: 'mains', name: 'Masala dosa', nameHi: '', diet: 'veg', size: '', paise: PRICES.dosa, quantity: 1, note: '' };
+    const common = { at: new Date(at).toISOString(), told: true };
+    const sales = [
+      { ...common, kind: 'order', secret, ref: 'KTP-1', service: 'takeaway', table: null, pickupName: '', lines: [line], totalPaise: PRICES.dosa },
+      { ...common, kind: 'payment', key: randomUUID(), ref: 'KTP-2', orders: [{ secret }], seenTotalPaise: PRICES.dosa, discount: null, payments: [{ method: 'cash', paise: PRICES.dosa }] },
+    ];
+    for (const sale of sales) await recordSale(cafe.restaurant, { sale: offlineSaleSchema.parse(sale), sentAt: now().toISOString() }, true, now());
+  };
+
+  it('list cash from between two shifts under the earlier one', async () => {
+    await start(500);
+    const first = (await open()).shiftId;
+    await worked(count(500));
+    await worked(end(500));
+    pass(30);
+    const between = now().getTime();
+    pass(30);
+    await start(500);
+    const second = (await open()).shiftId;
+    await sellCut(between);
+    // At the very moment the second one started: cash after a start is that shift's.
+    await sellCut(Date.parse((await open()).startedAt));
+    pass(1);
+    await worked(count(500));
+    const late = async (shiftId: string) => (await loadShift(await access(), shiftId))?.result;
+    expect(await late(first)).toMatchObject({ takenPaise: 0, expectedPaise: 50_000, countedPaise: 50_000, latePaise: 2 * PRICES.dosa });
+    expect(await late(second)).toMatchObject({ takenPaise: 0, latePaise: 0 });
+    expect((await everyShift(null)).shifts.map(({ counted: row }) => row?.latePaise)).toEqual([0, 2 * PRICES.dosa]);
+  });
+
+  it('have no cash from before a restaurant’s first shift, whenever it reaches us', async () => {
+    const before = now().getTime();
+    pass(30);
+    await start(500);
+    await sellCut(before);
+    pass(1);
+    await worked(count(500));
+    expect((await counted()).result).toMatchObject({ takenPaise: 0, expectedPaise: 50_000, latePaise: 0 });
+  });
+
+  it('take a sale dated in the future as sold now, and say at the next start that there was one after the last count', async () => {
+    await start(0);
+    await sellCut(now().getTime() + 90 * MINUTE);
+    pass(1);
+    await worked(count(120));
+    expect((await counted()).result).toMatchObject({ takenPaise: PRICES.dosa, latePaise: 0 });
+    pass(1);
+    await sellCut(now().getTime() + 90 * MINUTE);
+    // Nobody started the next one yet, so it is nobody's so far.
+    expect(await counted()).toMatchObject({ cashSince: true, result: { latePaise: 0 } });
+    await worked(end(120));
+    pass(1);
+    await start(240);
+    expect((await everyShift(null)).shifts[1].counted).toMatchObject({ latePaise: PRICES.dosa });
+  });
+
   it('are counted with a sale that needs a look, which is told beside the result and changes nothing', async () => {
     await start(500);
     const { shiftId } = await open();
