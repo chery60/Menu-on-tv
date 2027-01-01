@@ -95,6 +95,7 @@ The owner app with a rep's hat on, for a busy shop, one hand, and an owner who g
 - **Inside a demo** the tabs are Menu, Promos and TVs, as the owner will have them. A band on top (`features/demos/components/demo-band.tsx`) is the only thing that isn't the owner's: whose demo it is, how the demo TV is doing, "Hand over" and "All demos". The name is in Geist, not mono: Devanagari falls apart in mono.
 - **"Hand over" sits at the top, away from the thumb,** because nobody can take it back. Its sheet shows the number large and in two halves, to read out to the owner, before the button.
 - **The rep's own TV and the shop's are never mixed up in words:** "My demo TV" and "the shop's own TV", also on the page a TV's QR code opens.
+- **A rep has to find the TV they connected by mistake,** so the handover sheet gives each one its own name ("TV 2"; no two TVs of a shop share one), whether it plays now, and the time it was connected.
 - **Reps** (`/tracker/reps`) has the tracker's look, like the Funnel.
 
 ## What TVs played (MT-31)

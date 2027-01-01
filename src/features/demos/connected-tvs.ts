@@ -4,14 +4,15 @@ import { getScreensRepository } from '@/features/screens/repository';
 export interface ConnectedTv {
   readonly screenId: string;
   readonly linkId: string;
-  /** The screen's name, and the TV's on it. */
+  /** What it shows, and its own name. */
   readonly screen: string;
   readonly tv: string;
+  readonly connectedAt: string;
   /** For `tvStatus`. Null: connected, and not heard from yet. */
   readonly lastSeenAt: string | null;
 }
 
 export async function connectedTvs(draftId: string): Promise<readonly ConnectedTv[]> {
   const screens = await getScreensRepository().listScreens(draftId);
-  return screens.flatMap(({ id, name, links }) => links.map((link) => ({ screenId: id, linkId: link.id, screen: name, tv: link.label, lastSeenAt: link.lastSeenAt })));
+  return screens.flatMap(({ id, name, links }) => links.map((link) => ({ screenId: id, linkId: link.id, screen: name, tv: link.label, connectedAt: link.createdAt, lastSeenAt: link.lastSeenAt })));
 }

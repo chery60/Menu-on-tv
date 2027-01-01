@@ -231,6 +231,18 @@ describe('owners', () => {
     expect((await getScreensRepository().listScreens(restaurant.id))[0]).toMatchObject({ name: 'Counter TV', links: [] });
   });
 
+  it('name a new screen like no other they have, also after one was removed', async () => {
+    const { owner, restaurant } = await ownerWithStaff();
+    signInAs(owner.token);
+    const screens = getScreensRepository();
+    const connectNew = async () => connectTvAction(IDLE, form({ code: (await screens.startPairing(new Date())).code, screenId: 'new' }));
+    await connectNew();
+    await connectNew();
+    await screens.removeScreen(restaurant.id, (await screens.listScreens(restaurant.id))[0].id);
+    await connectNew();
+    expect((await screens.listScreens(restaurant.id)).map(({ name }) => name)).toEqual(['Screen 2', 'Screen 3']);
+  });
+
   it('never remove the last owner', async () => {
     const { owner, staff } = await ownerWithStaff();
     signInAs(owner.token);

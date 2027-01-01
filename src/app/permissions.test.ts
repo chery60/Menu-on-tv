@@ -106,7 +106,7 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'offline.sort-out': ['route DELETE /api/studio/offline'],
   'tvs.see': ['page /studio/tvs'],
   'tvs.link': ['action createScreenAction', 'action rotateLinkAction'],
-  'tvs.change': ['updateScreen', 'connectTv', 'disconnectTv', 'removeScreen', 'keepLook', 'setReadyNumbers'].map((name) => `action ${name}Action`),
+  'tvs.change': ['updateScreen', 'connectTv', 'disconnectTv', 'lookAgain', 'removeScreen', 'keepLook', 'setReadyNumbers'].map((name) => `action ${name}Action`),
   'tvs.plays': ['page /studio/tvs/plays', 'route GET /studio/tvs/plays/file'],
   'restaurant.see': ['page /studio/restaurant'],
   'counter.own-pin': ['action pickMyPinAction'],

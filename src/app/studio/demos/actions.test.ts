@@ -202,7 +202,7 @@ describe('a rep’s demos', () => {
       if (collected.status === 'paired') tvs.push(collected.token);
     }
     const [stick, shop] = await connectedTvs(id);
-    expect([stick, shop]).toMatchObject([{ screen: 'Counter TV', tv: 'TV 1', lastSeenAt: null }, { screen: 'Screen 2', tv: 'TV 1', lastSeenAt: null }]);
+    expect([stick, shop]).toMatchObject([{ screen: 'Counter TV', tv: 'TV 1', lastSeenAt: null }, { screen: 'Screen 2', tv: 'TV 2', lastSeenAt: null }]);
     expect(await disconnectTvAction(IDLE, formOf({ screenId: stick.screenId, linkId: stick.linkId }))).toMatchObject({ status: 'ok' });
     expect(await connectedTvs(id)).toEqual([shop]);
     await handOverAction(IDLE, formOf({ draftId: id, identifier: 'owner@cafe.in' }));

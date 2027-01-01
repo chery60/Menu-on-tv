@@ -1,10 +1,9 @@
 'use client';
 
 import { Check, Copy } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useState } from 'react';
 import { IDLE, type IssuedLink } from '@/app/studio/action-state';
-import { connectTvAction, createScreenAction, disconnectTvAction, removeScreenAction, rotateLinkAction, updateScreenAction } from '@/app/studio/actions';
+import { connectTvAction, createScreenAction, disconnectTvAction, lookAgainAction, removeScreenAction, rotateLinkAction, updateScreenAction } from '@/app/studio/actions';
 import { setSoldOutAction } from '@/app/studio/menu/actions';
 import { Busy, Feedback, field, hint, label, primary, quiet, stickyActions } from '@/components/owner/ui';
 import { LookPicker, type PickerMenu } from '@/features/onboarding/components/look-picker';
@@ -162,14 +161,13 @@ const CONNECT_REFRESH_MS = [3000, 7000, 15000, 30000] as const;
 export function ConnectTvForm({ screens, initialCode }: { readonly screens: readonly { id: string; name: string; tvs: number }[]; readonly initialCode: string }) {
   const [state, action, pending] = useActionState(connectTvAction, IDLE);
   const connected = state.status === 'ok';
-  const router = useRouter();
   useEffect(() => {
     if (!connected) return;
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
     // The TV picks up its link a few seconds after the owner connects it; look again until it shows.
-    const timers = CONNECT_REFRESH_MS.map((ms) => window.setTimeout(() => router.refresh(), ms));
+    const timers = CONNECT_REFRESH_MS.map((ms) => window.setTimeout(() => void lookAgainAction().catch(() => undefined), ms));
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [connected, router]);
+  }, [connected]);
   return (
     // A fresh form after each connection: an empty code box and the screens as they are now.
     <form key={connected ? `connected-${screens.length}` : 'connect'} action={action} className={`grid gap-4 sm:items-end ${screens.length === 0 ? 'sm:grid-cols-[1fr_auto]' : 'sm:grid-cols-[1fr_1.4fr_auto]'}`}>

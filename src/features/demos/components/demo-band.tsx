@@ -26,7 +26,7 @@ function tvText(tv: TvStatus | null, isComing: boolean): string {
 export async function DemoBand() {
   const access = await currentAccess();
   if (access?.role !== 'rep' || !access.restaurant) return null;
-  const { id, name, createdAt } = access.restaurant;
+  const { id, name, createdAt, outlets } = access.restaurant;
   const now = new Date();
   const [mine, tvs, menu, origin] = await Promise.all([demoTv(access.user.id, now.getTime()), connectedTvs(id), getMenusRepository().get(id, now), requestOrigin()]);
   const isComing = menu.categories.length > 0 && now.getTime() - Date.parse(createdAt) < JUST_MADE_MS;
@@ -34,7 +34,7 @@ export async function DemoBand() {
     <section aria-label="This demo" className="-mx-4 -mt-6 mb-6 border-b border-hairline bg-page px-4 pt-2 pb-1 sm:-mx-6 sm:-mt-10 sm:mb-8 sm:px-6">
       <div className="flex items-center justify-between gap-3">
         <RenameDemo draftId={id} name={name} />
-        <HandOver draftId={id} name={name} signIn={typedAddress(origin, '/sign-in')} tvs={tvs.map(({ lastSeenAt, ...tv }) => ({ ...tv, status: tvStatus(lastSeenAt, now.getTime()) }))} />
+        <HandOver draftId={id} name={name} signIn={typedAddress(origin, '/sign-in')} now={now.getTime()} timeZone={outlets[0].timeZone} tvs={tvs.map(({ lastSeenAt, ...tv }) => ({ ...tv, status: tvStatus(lastSeenAt, now.getTime()) }))} />
       </div>
       <div className="flex items-center justify-between gap-3 text-sm">
         <p className="flex min-w-0 items-center gap-2 text-night-soft">

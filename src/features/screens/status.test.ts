@@ -16,8 +16,8 @@ describe('tvStatus', () => {
     expect(tvStatus(before(3 * 24 * 60 * 60_000), NOW).text).toBe('Offline, last seen 3 days ago');
   });
 
-  it('knows a TV that never connected', () => {
-    expect(tvStatus(null, NOW)).toEqual({ online: false, text: 'Never connected' });
+  it('knows a TV that has a link and hasn’t been heard from: connected a moment ago, or its link never opened', () => {
+    expect(tvStatus(null, NOW)).toEqual({ online: false, text: 'Not playing yet' });
   });
 });
 
