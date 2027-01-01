@@ -54,7 +54,7 @@ Every promo also has:
 | The moving line | "Today's special: Masala chai (Half), ₹180", as a festival with two dishes already reads | It moves, so there is always room |
 
 - **Languages.** "English and Hindi": both dish names, then the size once. "English, then Hindi": the same size name on both passes. A size typed in Hindi gets the taller line and is never smaller than an English one.
-- **Never twice.** A studio promo leaves the size out when its headline already has that word, whole, outside the dish's own name: "Full masala chai for less" drops "Full"; "Masala chai for less" keeps it. Only the headline counts, not the line, because "Full of flavour" says nothing about the size. In doubt it shows twice: a repeated word costs less than a wrong price.
+- **Always, even when the headline says it** (HQ, 1 January 2027; it was "never twice"): "Full chicken biryani" with "Full ₹250" under it reads well. Words in a headline can't settle it: "Half price masala chai" says nothing about the size, and one wrong guess gives a wrong price.
 - **The kiosk's first slip** says it the same way: the size's name, as typed, small and quiet before the price. There the price is the lowest a guest can pay now, happy hour included ("Half ₹50", ₹70 struck through, "until 6 pm"), because they order on that screen. A TV keeps the first size, the one the owner put first, so no TV changes its price.
 - **No change** for a dish with one price, a combo (its price is for the whole combo), a festival with two dishes, menu pages, or the big dish on Spotlight, which shows every size.
 
@@ -108,5 +108,5 @@ On a 375 px phone as the owner, with a TV on `/s/<token>` beside it (Split, then
 16. A headline typed in Hindi shows correctly on the TV.
 17. Design walks it as an owner on a 375 px phone and fixes what gets in the way.
 18. Give Masala chai Half ₹180 and Full ₹320 and make it today's special. On all six layouts, "Half" stands next to ₹180, on the card or in the moving line. Give it one price again: the card looks exactly as it did before.
-19. A happy hour on its Full at ₹250 shows "Full" with ₹250 and ₹320 struck through. Type "Full masala chai for less" as the headline: "Full" shows once. Type "Masala chai for less", with "Full of ginger" as the line: "Full" still stands next to the price.
+19. A happy hour on its Full at ₹250 shows "Full" with ₹250 and ₹320 struck through. It still does with "Full masala chai for less" or "Half price masala chai" as the headline.
 20. With a 16-letter size name, a five-digit price, two long names, the countdown and the ready strip, in every language setting: no word or price is cut or covered.

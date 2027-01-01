@@ -64,6 +64,8 @@ export interface Promo {
   readonly headlineHi?: string;
   readonly line: string;
   readonly price?: number;
+  /** Which size `price` is for, as the menu names it: only on a dish with sizes. */
+  readonly size?: string;
   /** The real separate-items price, struck through. Only set when it is the true menu total. */
   readonly wasPrice?: number;
   /** Each dish's menu price, on a festival promo with two dishes, in place of `price`: labelled like a dish's sizes. */
