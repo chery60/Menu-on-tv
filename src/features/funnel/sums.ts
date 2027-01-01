@@ -49,6 +49,10 @@ export interface FirstScreenRow {
   readonly ms: number | null;
   /** The furthest counted step reached: where it stopped, if it isn't on air. */
   readonly reached: FunnelStep;
+  /** When it got there, as an ISO time. */
+  readonly reachedAt: string;
+  /** The last India-time day someone used it; null when no use is recorded, as before the funnel shipped. */
+  readonly lastUsed: string | null;
 }
 
 export interface ActiveWeek {
@@ -73,6 +77,8 @@ export interface FunnelReport {
   readonly restaurants: readonly FirstScreenRow[];
   /** The last ACTIVE_WEEKS weeks, oldest first; the last one is this week so far. */
   readonly weeks: readonly ActiveWeek[];
+  /** Every channel a restaurant came from, whatever is shown now. */
+  readonly channels: readonly string[];
   /** Restaurants marked as test, so the page can put them back. */
   readonly tests: readonly { readonly restaurantId: string; readonly name: string }[];
 }
@@ -158,13 +164,18 @@ function firstScreens(cohort: readonly History[]): readonly FirstScreenRow[] {
   const waiting = cohort.filter((history) => history.steps['on-air'] === undefined).sort((a, b) => (a.steps['signed-up'] ?? 0) - (b.steps['signed-up'] ?? 0));
   const onAir = cohort.filter((history) => history.steps['on-air'] !== undefined);
   const timed = (history: History): number => (history.steps['on-air'] ?? 0) - (history.steps['signed-up'] ?? 0);
-  return [...waiting, ...onAir.sort((a, b) => timed(b) - timed(a))].map((history) => ({
-    restaurantId: history.restaurantId,
-    name: history.name,
-    channel: history.channel,
-    ms: history.steps['on-air'] === undefined ? null : timed(history),
-    reached: furthest(history.steps),
-  }));
+  return [...waiting, ...onAir.sort((a, b) => timed(b) - timed(a))].map((history) => {
+    const reached = furthest(history.steps);
+    return {
+      restaurantId: history.restaurantId,
+      name: history.name,
+      channel: history.channel,
+      ms: history.steps['on-air'] === undefined ? null : timed(history),
+      reached,
+      reachedAt: new Date(history.steps[reached] ?? 0).toISOString(),
+      lastUsed: Object.keys(history.active).sort().at(-1) ?? null,
+    };
+  });
 }
 
 function median(values: readonly number[]): number | null {
@@ -209,6 +220,7 @@ export function funnelReport(sources: FunnelSources, { now, days, channel }: Fun
     medianToFirstScreenMs: median(restaurants.flatMap((row) => (row.ms === null ? [] : [row.ms]))),
     restaurants,
     weeks: activeWeeks(counted, now),
+    channels: [...new Set(all.filter((history) => !history.test).map((history) => history.channel))].sort(),
     tests: all.filter((history) => history.test).map(({ restaurantId, name }) => ({ restaurantId, name })),
   };
 }

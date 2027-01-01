@@ -144,3 +144,5 @@ Rules and reasons are in [docs/screen-design.md](docs/screen-design.md). The imp
 ## Tracker
 
 Ported from the Fundraise tracker: Notion-like notebook paper with light and dark modes (`--tk-*` tokens). It uses Mukta for headings instead of the site's display face.
+
+- **The Funnel** (`/tracker/funnel`, MT-36) answers in words first, then lists who to call, then shows its numbers. Bars are `--tk-primary`, one hue, always with the number written beside them; a target is a dashed ink mark.

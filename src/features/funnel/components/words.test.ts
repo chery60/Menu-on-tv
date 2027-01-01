@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import type { FirstScreenRow, FunnelReport } from '../sums';
+import { durationText, stillAtIt, summary, toCall } from './words';
+
+/** Friday 1 January 2027, 10:00 in India. */
+const NOW = new Date('2027-01-01T04:30:00.000Z');
+const row = (name: string, fields: Partial<FirstScreenRow>): FirstScreenRow => ({ restaurantId: name, name, channel: 'own', ms: null, reached: 'menu', reachedAt: '2026-12-20T04:30:00.000Z', lastUsed: null, ...fields });
+const report = (restaurants: readonly FirstScreenRow[], counts: Partial<Record<string, number>> = {}): FunnelReport => ({
+  steps: (['signed-up', 'set-up', 'menu', 'look', 'tv', 'on-air'] as const).map((step) => ({ step, count: counts[step] ?? 0, share: null })),
+  biggestDrop: 'tv',
+  medianToFirstScreenMs: null,
+  restaurants,
+  weeks: [],
+  channels: ['own'],
+  tests: [],
+});
+
+describe('who to call today', () => {
+  it('lists the latest to stop first, with what they got to', () => {
+    const calls = toCall(report([row('Old', {}), row('New', { reached: 'set-up', reachedAt: '2026-12-30T04:00:00.000Z' })]), NOW);
+    expect(calls.map(({ row: { name }, why }) => [name, why])).toEqual([
+      ['New', 'Set up, no menu yet. Stopped 2 days ago'],
+      ['Old', 'Has a menu, no look or TV yet. Stopped 12 days ago'],
+    ]);
+  });
+
+  it('leaves someone who started less than a day ago to it, across midnight too', () => {
+    const late = report([row('Last night', { reachedAt: '2026-12-31T17:00:00.000Z' })]);
+    expect(toCall(late, NOW)).toEqual([]);
+    expect(stillAtIt(late, NOW).map(({ name }) => name)).toEqual(['Last night']);
+  });
+
+  it('calls a restaurant on air that nobody has used for a week, and never one with no days recorded', () => {
+    const onAir = { ms: 60_000, reached: 'on-air' } as const;
+    const calls = toCall(report([row('Six days', { ...onAir, lastUsed: '2026-12-26' }), row('A week', { ...onAir, lastUsed: '2026-12-25' }), row('From before', onAir)]), NOW);
+    expect(calls.map(({ row: { name }, why }) => [name, why])).toEqual([['A week', 'On air, last used 7 days ago']]);
+  });
+});
+
+describe('the page’s first words', () => {
+  it('says how many are on air, where most stop, and who has no name to show', () => {
+    expect(summary(report([], { 'signed-up': 9, 'set-up': 7, menu: 7, look: 6, tv: 3, 'on-air': 3 }), 30)).toEqual([
+      '9 signed up in the last 30 days, and 3 have a screen on air.',
+      '3 of 6 stop before connecting a TV, the most at any step.',
+      '2 have no restaurant yet, so there’s no name to show below.',
+    ]);
+  });
+
+  it('says so when nobody came', () => {
+    expect(summary(report([]), 7)).toEqual(['No restaurants yet in this period.']);
+  });
+});
+
+it('writes times so they read at a glance', () => {
+  expect([20_000, 18 * 60_000, 125 * 60_000, 120 * 60_000, 26 * 3_600_000, 80 * 3_600_000].map(durationText)).toEqual(['1 min', '18 min', '2 h 5 min', '2 h', '1 day', '3 days']);
+});
