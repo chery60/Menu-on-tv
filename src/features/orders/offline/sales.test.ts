@@ -10,7 +10,7 @@ beforeEach(() => {
   fakeLocks();
   keepSnapshot();
   // The server says whoever is signed in may sort a sale out.
-  vi.stubGlobal('fetch', async () => new Response());
+  vi.stubGlobal('fetch', async () => Response.json({ success: true, data: null }));
 });
 afterEach(() => {
   vi.restoreAllMocks();

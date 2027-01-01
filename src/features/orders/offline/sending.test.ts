@@ -230,12 +230,12 @@ describe('sending', () => {
     await keep(order('a'));
     reply = () => refused(422, 'No.');
     await tab.catchUp();
-    for (const answer of [notAllowed, refused(401, 'Sign in.'), { status: 500 }, { status: 304 }, 'lost'] as const) {
+    for (const answer of [notAllowed, refused(401, 'Sign in.'), { status: 500 }, { status: 304 }, { status: 200 }, { status: 200, body: '<html>Sign in to the Wi-Fi</html>' }, { status: 200, body: { success: false } }, 'lost'] as const) {
       maySortOut = answer;
       expect(await tab.sortOutSale(secret('a'))).toBe(false);
       expect(tab.readSales().needsLook).toHaveLength(1);
     }
-    maySortOut = { status: 200 };
+    maySortOut = { status: 200, body: { success: true, data: null } };
     expect(await tab.sortOutSale(secret('a'))).toBe(true);
     expect(tab.readSales().all).toEqual([]);
   });

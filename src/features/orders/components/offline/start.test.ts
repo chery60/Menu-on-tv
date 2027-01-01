@@ -33,7 +33,7 @@ const full = () => {
 /** Only that question gets an answer, so the page doesn't take the internet to be back. */
 const mayBeSortedOut = () =>
   vi.stubGlobal('fetch', async (_url: string, { method }: RequestInit = {}) => {
-    if (method === 'DELETE') return new Response();
+    if (method === 'DELETE') return Response.json({ success: true, data: null });
     throw new TypeError('No internet');
   });
 const open = (hash = '') => {

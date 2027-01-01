@@ -37,10 +37,11 @@ export function canSortOut(): boolean {
   return snapshot?.canSortOut ?? snapshot?.isOwner ?? false;
 }
 
-/** The same by the server, which knows who is signed in now. False too when it can't be reached. */
+/** The same by the server, which knows who is signed in now. False too when it can't be reached, or the answer isn't ours: a café's Wi-Fi page says 200 as well. */
 export async function maySortOut(): Promise<boolean> {
   try {
-    return (await fetch(SALES_API, { method: 'DELETE', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) })).status === 200;
+    const response = await fetch(SALES_API, { method: 'DELETE', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    return response.ok && ((await response.json()) as { readonly success?: unknown } | null)?.success === true;
   } catch {
     return false;
   }
