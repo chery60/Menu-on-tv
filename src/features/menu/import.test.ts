@@ -358,6 +358,26 @@ describe('numbers and headings the reader must not guess (QA, MT-18)', () => {
     expect(one('Chicken curry 180/320')).toMatchObject({ name: 'Chicken curry', prices: ['Half 180', 'Full 320'], flag: expect.stringMatching(/Half and Full/) });
   });
 
+  it('keeps 65 in the name when it is the only number, and asks for the price', () => {
+    for (const name of ['Chicken 65', 'Gobi 65', 'Chicken 65 (6 pcs)', 'चिकन 65']) expect(one(name), name).toMatchObject({ name, prices: [], flag: 'We read 65 as part of the name. Type the price.' });
+    expect(one('Chicken-65')).toMatchObject({ name: 'Chicken 65', prices: [] });
+    expect(brief(parseMenuText('Chicken 65, Naan 20')).map(({ name, prices }) => [name, prices])).toEqual([['Chicken 65', []], ['Naan', [20]]]);
+    // A ₹, a dash or a cell of its own says it is the price.
+    for (const text of ['Chicken ₹65', 'Chicken 65/-', 'Chicken - 65', 'Chicken: 65', 'Chicken..... 65', 'Chicken,65', 'Chicken\t65']) expect(one(text), text).toMatchObject({ name: 'Chicken', prices: [65], flag: null });
+    expect(one('Masala chai 65')).toMatchObject({ name: 'Masala chai', prices: [65], flag: null });
+  });
+
+  it('reads a pack size after Chicken 65 with the price that follows it', () => {
+    expect(one('Chicken 65 (6 pcs) 240')).toMatchObject({ name: 'Chicken 65 (6 pcs)', prices: [240], flag: null });
+    expect(one('Chicken 65 6 pieces 240')).toMatchObject({ name: 'Chicken 65 6 pieces', prices: [240], flag: null });
+    expect(one('Chicken 65 240 (6 pcs)')).toMatchObject({ name: 'Chicken 65 (6 pcs)', prices: [240], flag: null });
+  });
+
+  it('asks when a number that looks like a price is left inside the name', () => {
+    for (const text of ['Roti 12 butter roti 15', 'Tea 5 coffee 10', 'Momos 8 pcs steamed 80 fried 100', 'Coffee small 40 big 60', 'Biryani half 180 full 320 family 500', 'Veg biryani 120 serves 2']) expect(one(text).flag, text).toBe('This line may hold more than one dish. Check it.');
+    for (const text of ['Biryani half 180 full 320', 'Momos 8 pcs steamed 80', 'Chicken 65 biryani 220', 'Pizza 8 inch cheese 250', 'Combo 1 burger fries 150', 'Family thali 4 roti 2 sabzi 300', 'Idli 10 nos 40', '12 idli sambar 80', 'Maggi 2 minute 30']) expect(one(text).flag, text).toBeNull();
+  });
+
   it('keeps an unpriced last line made only of section words, flagged, instead of dropping it', () => {
     const items = brief(parseMenuText('Thali\nVeg thali 120\nSpecial thali'));
     expect(items).toEqual([
