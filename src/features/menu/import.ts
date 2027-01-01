@@ -64,6 +64,8 @@ const UNIT = new RegExp(`^\\d+(?:\\.\\d+)?\\s?(?:${UNITS})$`, 'i');
 /** Between words, but not inside a pack size like "2 pieces": that is read, and kept, as one word. */
 const WORD_BREAK = new RegExp(`\\s+(?!(?<=(?:^|[\\s(])\\d+(?:\\.\\d+)?\\s+)(?:${UNITS})(?![\\p{L}\\p{M}]))`, 'iu');
 const NONVEG = /\b(?:chicken|chikan|murgh?|mutton|lamb|goat|gosht|keema|kheema|fish|machli|machhi|prawns?|shrimps?|crabs?|lobster|eggs?|anda|omelett?e|beef|pork|bacon|ham|salami|pepperoni|sausages?|tuna|salmon|sea\s?food|meat|non[\s-]?veg)\b/i;
+/** The same in Hindi, as whole words, so "एगलेस" (eggless) stays veg. */
+const NONVEG_HINDI = /(?<![\p{L}\p{M}])(?:चिकन|मुर्ग[ाी]?|मटन|गोश्त|कीमा|मछली|फिश|झींग[ाे]|प्रॉन|अंड[ाे]|अण्ड[ाे]|एग|[आऑ]मलेट|नॉन[\s-]?वेज)(?![\p{L}\p{M}])/u;
 const DEVANAGARI = /[ऀ-ॿ]/;
 /** Where "Samosa(समोसा)" or "Samosa/समोसा" goes from one script to the other with no space. */
 const SCRIPT_CHANGE = /(?<=[^\s\d([ऀ-ॿ])(?=[([]?[ऀ-ॿ])|(?<=[ऀ-ॿ][)\]]?)(?=[a-z])/gi;
@@ -151,7 +153,7 @@ function dietCell(text: string): Diet | null {
   return /veg|^v$/i.test(text.trim()) ? 'veg' : null;
 }
 
-const guessDiet = (name: string): Diet => (NONVEG.test(name) ? 'nonveg' : 'veg');
+const guessDiet = (name: string): Diet => (NONVEG.test(name) || NONVEG_HINDI.test(name) ? 'nonveg' : 'veg');
 
 /** Puts every way of writing rupees ("Rs. 80", "80/-", "₹ 1,200") as "₹80" and drops the decoration around a line. */
 function normalize(text: string): string {
@@ -267,13 +269,13 @@ function readLines(rows: readonly Cells[]): ImportedItem[] {
     }
     const looksLikeHeading = startsBlock || HEADING_MARK.test(raw) || isShouting(withoutNote(raw));
     if (!first.priced && !first.numbers && first.name.length <= MENU_LIMITS.categoryName && (looksLikeHeading || isSectionName(withoutNote(first.name)))) {
-      unsure = looksLikeHeading ? null : { line: index + 1, category, name: first.name, nameHi: first.nameHi, prices: [], diet: dietMark(raw) ?? guessDiet(first.name), flag: null };
+      unsure = looksLikeHeading ? null : { line: index + 1, category, name: first.name, nameHi: first.nameHi, prices: [], diet: dietMark(raw) ?? guessDiet(`${first.name} ${first.nameHi}`), flag: null };
       category = first.name;
       return;
     }
     unsure = null;
     const diet = dietMark(raw);
-    items.push(...reads.map((read) => ({ line: index + 1, category, name: read.name, nameHi: read.nameHi, prices: read.prices, diet: diet ?? guessDiet(read.name), flag: read.flag })));
+    items.push(...reads.map((read) => ({ line: index + 1, category, name: read.name, nameHi: read.nameHi, prices: read.prices, diet: diet ?? guessDiet(`${read.name} ${read.nameHi}`), flag: read.flag })));
   });
   // Nothing came under it, so it was an unpriced dish: keep it, flagged for a price, rather than drop it unseen.
   return unsure ? [...items, unsure] : items;
@@ -329,7 +331,7 @@ function readTable(rows: readonly Cells[], { at, columns }: { readonly at: numbe
         const paise = parseRupees(price.text);
         return paise === null ? [] : [{ label: price.label, paise }];
       }),
-      diet: dietCell(cell(columns.diet)) ?? guessDiet(name),
+      diet: dietCell(cell(columns.diet)) ?? guessDiet(`${name} ${named.nameHi}`),
       flag: unreadable ? `Check the price “${unreadable.text}”.` : null,
     });
   });

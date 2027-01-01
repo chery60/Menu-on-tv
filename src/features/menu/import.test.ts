@@ -179,6 +179,14 @@ describe('pasted text', () => {
     expect(one('CHICKEN TIKKA MASALA 280').name).toBe('Chicken tikka masala');
   });
 
+  it.each(['चिकन 65 ₹180', 'मटन करी 260', 'अंडा भुर्जी 60', 'अण्डा करी 90', 'मछली फ्राई 240', 'मुर्ग मुसल्लम 420', 'कीमा पाव 120', 'झींगा करी 340', 'Special thali चिकन 250'])('marks a dish with meat, fish or egg in its Hindi name as non-veg: %s', (text) => {
+    expect(one(text).diet).toBe('nonveg');
+  });
+
+  it('leaves other Hindi dishes veg', () => {
+    for (const text of ['पनीर टिक्का 220', 'आलू पराठा 60', 'एगलेस केक 90']) expect(one(text).diet, text).toBe('veg');
+  });
+
   it('flags prices it can’t read, a name it can’t find, long names and prices that look too high', () => {
     expect(one('Thali ₹1,50,000').flag).toMatch(/Check the price/);
     expect(one('Thali 180320').flag).toBe('Check the price “180320”.');
