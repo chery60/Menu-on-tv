@@ -520,6 +520,46 @@ describe('a discount', () => {
     expect(posts.map(({ allowedById }) => allowedById)).toEqual([undefined, undefined]);
   });
 
+  /** Refused once, so it needs a look. */
+  const refusedOnce = async (): Promise<void> => {
+    keepSnapshot({ isOwner: false, canSortOut: false, personId: 'asha' });
+    await keep(discounted);
+    reply = () => refused(409, 'No.', { kind: 'discount' });
+    await tab.catchUp();
+    posts = [];
+  };
+  const yes = (): unknown => posts.map(({ allowedById, discountByStaff }) => [allowedById, discountByStaff]);
+
+  it('can’t bring its own yes: one written into storage is none', async () => {
+    await refusedOnce();
+    const key = 'menuontv.sale.k';
+    const planted = { ...(JSON.parse(localStorage.getItem(key) ?? '') as object), state: { kind: 'waiting' }, isAllowed: true, allowedById: 'ravi' };
+    localStorage.setItem(key, JSON.stringify(planted));
+    keepSnapshot({ isOwner: false, canSortOut: true, personId: 'ravi' });
+    await tab.catchUp();
+    expect(yes()).toEqual([[undefined, true]]);
+    expect(tab.readSales().needsLook).toHaveLength(1);
+  });
+
+  it('keeps a yes on this page only, so a reload asks again', async () => {
+    await refusedOnce();
+    keepSnapshot({ isOwner: false, canSortOut: true, personId: 'ravi' });
+    await tab.trySaleAgain('k');
+    expect(localStorage.getItem('menuontv.sale.k')).not.toMatch(/ravi|llowed/);
+    await (await newTab()).catchUp();
+    expect(yes()).toEqual([[undefined, true]]);
+  });
+
+  it('ends a yes when whoever gave it goes out, also when they come back', async () => {
+    await refusedOnce();
+    keepSnapshot({ isOwner: false, canSortOut: true, personId: 'ravi' });
+    await tab.trySaleAgain('k');
+    tab.forgetPerson();
+    keepSnapshot({ isOwner: false, canSortOut: true, personId: 'ravi' });
+    await tab.catchUp();
+    expect(yes()).toEqual([[undefined, true]]);
+  });
+
   it('an owner allowed, but that wasn’t taken then, has to be allowed again', async () => {
     keepSnapshot({ isOwner: false });
     await keep(discounted);

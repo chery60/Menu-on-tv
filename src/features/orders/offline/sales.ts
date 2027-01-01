@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { slipRefSchema } from '../bill';
 import { offlinePaymentSchema, offlineSaleSchema, offlineSendSchema, saleRefusalSchema, type OfflineOrder, type OfflinePayment, type OfflineSale } from '../offline-contract';
-import { canSortOut, counterNow, maySortOut, readSnapshot, soldBy } from './snapshot';
+import { canSortOut, counterNow, maySortOut, readSnapshot, soldBy, visitHere } from './snapshot';
 import { alone, announce, keysFrom, parsed, read, remembering, remove, StorageError, write } from './storage';
 
 /** The sales this device made without internet, each under its own key until it is sent or an owner sorts it out (MT-115). */
@@ -50,9 +50,6 @@ const keptSchema = z.object({
   pickedAfter: beside.pickedAfter,
   isCancelPicked: beside.isCancelPicked,
   counterId: beside.counterId,
-  /** Someone who may allow it tapped "Try again" on a discount that was refused, or on a sale from a counter that was stopped, and who that was (MT-118). */
-  isAllowed: z.boolean().optional(),
-  allowedById: z.string().optional().catch(undefined),
   /** Our id for the order or the bill, once we have it. */
   serverId: z.string().optional(),
   /** For an order: its secret's hash, which the snapshot's unpaid orders carry too. That is how one we have already is told from a new one. */
@@ -201,8 +198,8 @@ export function saleFromNote(id: string): KeptSale | null {
   return { id, ...noted, tried: true, sale: { ...noted.sale, ref: looseRef() }, state: { kind: 'waiting' } };
 }
 
-const put = (id: string, { restaurantId, sale, tried, takenBy, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, isAllowed, allowedById, serverId, secretHash, state }: Omit<KeptSale, 'id'>): KeptSale => {
-  const kept = { restaurantId, sale, tried, takenBy, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, isAllowed, allowedById, serverId, secretHash, state };
+const put = (id: string, { restaurantId, sale, tried, takenBy, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, serverId, secretHash, state }: Omit<KeptSale, 'id'>): KeptSale => {
+  const kept = { restaurantId, sale, tried, takenBy, madeById, cancelledById, pickedAfter, isCancelPicked, counterId, serverId, secretHash, state };
   write(keyOf(id), JSON.stringify(kept));
   return { id, ...kept };
 };
@@ -308,12 +305,27 @@ export async function cancelSale(id: string): Promise<boolean> {
   return changed !== null;
 }
 
+/**
+ * Who allowed a sale with "Try again", and the visit they did it in (MT-118). Only in this page's memory: whoever is at the
+ * device could have written what is kept there. Gone after a reload or once they go out, and another tab doesn't know it:
+ * the sale is refused again then, and asks again.
+ */
+const allowed = new Map<string, { readonly visit: string; readonly personId: string | undefined }>();
+
+/** Null when nobody who is here now allowed it. */
+export function allowedHere(id: string): { readonly personId: string | undefined } | null {
+  const yes = allowed.get(id);
+  return yes?.visit === visitHere() ? yes : null;
+}
+
 /** Sends one that needs a look again. When it was for a discount, or came from a counter that was stopped, someone who may allow it does so with this, for this once. */
 export async function trySaleAgain(id: string): Promise<void> {
   const again = (kept: KeptSale): KeptSale | null => {
     if (kept.state.kind !== 'look') return null;
     const isAllowed = (kept.state.refusal?.kind === 'discount' || kept.state.isStopped === true) && canSortOut();
-    return { ...kept, isAllowed, allowedById: isAllowed ? readSnapshot()?.personId : undefined, state: { kind: 'waiting' } };
+    if (isAllowed) allowed.set(id, { visit: visitHere(), personId: readSnapshot()?.personId });
+    else allowed.delete(id);
+    return { ...kept, state: { kind: 'waiting' } };
   };
   const noted = fromNote(id);
   const next = noted ? again(noted) : await changeSale(id, again);
