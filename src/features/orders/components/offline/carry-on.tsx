@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { hasOfflinePage, OFFLINE_PAGE, useInternet, useSnapshot } from '../../offline';
+import { useCutWords } from './cut-words';
 import { hashOf, type Place } from './place';
 
 /**
@@ -31,9 +32,10 @@ export const goTo = (place: Place | null): void => window.location.assign(`${OFF
 
 /** The way on when the internet is gone. A plain link, so the worker opens it from this device. */
 export function CarryOn({ place, className }: { readonly place: Place | null; readonly className: string }) {
+  const { carryOn } = useCutWords();
   return (
     <a href={`${OFFLINE_PAGE}${place ? hashOf(place) : ''}`} className={className}>
-      Carry on without internet
+      {carryOn}
     </a>
   );
 }

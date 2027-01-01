@@ -12,6 +12,7 @@ import { billRows } from '../../print/slip';
 import type { OrderRow } from '../../setup-contract';
 import { rupees } from '../guest/cart';
 import { CarryOn, goTo, useCut } from '../offline/carry-on';
+import { useCutWords } from '../offline/cut-words';
 import { paidHereText } from '../offline/words';
 import { orderName } from '../order-name';
 import { tabIdOf } from '../studio/order-groups';
@@ -121,6 +122,7 @@ function goneText(order: OrderRow, now: OrderRow | undefined): string {
 export function TakePayment({ title, orders, slips, find, canDiscount, payTo, take, loadSlip, onClose, onLeave }: TakePaymentProps) {
   const router = useRouter();
   const { isCut, canCarryOn } = useCut();
+  const words = useCutWords();
   const changes = useChanges();
   const owing = orders.filter(({ orderId }) => !slips.has(orderId));
   const [seen, setSeen] = useState(orders);
@@ -163,7 +165,7 @@ export function TakePayment({ title, orders, slips, find, canDiscount, payTo, ta
             </p>
           ) : isCut ? (
             <>
-              <strong className="font-semibold">No internet.</strong>
+              <strong className="font-semibold">{words.what}.</strong>
               {canCarryOn && owing.length > 0 ? <CarryOn place={{ at: 'pay', id: tabIdOf(owing[0]) }} className={`${textLink} inline-flex min-h-11 items-center`} /> : <span>Record it once it’s back.</span>}
             </>
           ) : orderIds ? (

@@ -3,6 +3,7 @@
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { STOP_HERE_PATH, type NameTag, type PinAnswer } from '@/features/counter/contract';
+import { useCutWords } from '@/features/orders/components/offline/cut-words';
 import { JOB_NAMES } from './jobs';
 import { PickPin } from './pick-pin';
 import { PinPad } from './pin-pad';
@@ -38,6 +39,7 @@ function saysOf(answered: Answered, isOpening: boolean): string {
 
 /** Name tags by the till: tap yours, type four digits (MT-118). Night, so a glance across the counter says nobody is in. */
 export function WhoHere({ restaurant, people, orderKept, isOpening = false, onPin, cut = null, onPickOwn }: WhoHereProps) {
+  const words = useCutWords();
   const [userId, setUserId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [answered, setAnswered] = useState<Answered>(null);
@@ -82,7 +84,7 @@ export function WhoHere({ restaurant, people, orderKept, isOpening = false, onPi
         </h1>
         <p id="who-says" role="status" className="mt-2 mb-4 min-h-6 text-page/80">
           {orderKept ? 'An order is half taken. It’s kept. ' : ''}
-          {cut && notNoted ? notNoted : cut ? (cut.only === null ? 'No internet, so no PIN. The record says you were picked.' : 'No internet, and this device can’t sell without it yet. Wait for it to come back.') : isOpening && !person ? 'Opening the page.' : orderKept ? '' : 'Tap your name.'}
+          {cut && notNoted ? notNoted : cut ? `${words.what}, ${cut.only === null ? 'so no PIN. The record says you were picked.' : `and this device can’t sell ${words.alone}. Wait for it to come back.`} ${words.fine ?? ''}` : isOpening && !person ? 'Opening the page.' : orderKept ? '' : 'Tap your name.'}
         </p>
         <ul ref={tags} className="grid grid-cols-2 gap-2 xl:grid-cols-3">
           {people.map(({ userId: id, name, job, hasPin }) => (
@@ -103,7 +105,7 @@ export function WhoHere({ restaurant, people, orderKept, isOpening = false, onPi
         </ul>
         {/* It asks the server and sends a code, so it leads nowhere in a cut. */}
         {cut ? (
-          <p className="mt-5 text-sm text-page/80">To stop using this as the counter, wait for the internet.</p>
+          <p className="mt-5 text-sm text-page/80">To stop using this as the counter, wait until {words.isBack}.</p>
         ) : (
           <a href={`${STOP_HERE_PATH}${NEXT}`} className="mt-3 inline-flex min-h-11 items-center text-sm text-page/80 underline decoration-1 underline-offset-4 hover:text-page">
             Stop using this as the counter

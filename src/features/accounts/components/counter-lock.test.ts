@@ -9,8 +9,8 @@ import { enterCounter, forgetCounter } from './locked';
 
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
-const net = vi.hoisted(() => ({ isOn: true, canSell: true, picked: false, isOut: false, goTo: vi.fn() }));
-vi.mock('@/features/orders/offline', () => ({ readDraft: () => ({ cart: [{}] }), useSnapshot: () => (net.picked ? { pickedAfter: ['a'] } : null), useSending: () => ({ isSignedOut: net.isOut }) }));
+const net = vi.hoisted(() => ({ isOn: true, canSell: true, picked: false, isOut: false, isOurs: false, goTo: vi.fn() }));
+vi.mock('@/features/orders/offline', () => ({ readDraft: () => ({ cart: [{}] }), useSnapshot: () => (net.picked ? { pickedAfter: ['a'] } : null), useSending: () => ({ isSignedOut: net.isOut }), useIsOurFault: () => net.isOurs }));
 vi.mock('@/features/orders/components/offline/carry-on', () => ({ useWork: () => null, useCut: () => ({ isCut: !net.isOn, canCarryOn: net.isOn ? null : net.canSell }), goTo: net.goTo }));
 
 const people: readonly NameTag[] = [
@@ -57,6 +57,7 @@ afterEach(() => {
   net.canSell = true;
   net.picked = false;
   net.isOut = false;
+  net.isOurs = false;
   document.cookie = 'mt_counter_locked=; path=/; max-age=0';
   forgetCounter();
   vi.clearAllMocks();
@@ -149,6 +150,15 @@ describe('the lock on a shared counter', () => {
     rerender(createElement(Page, { sheet: true, held: false }));
     act(() => vi.advanceTimersByTime(20_000));
     expect(locked()).toBe(true);
+  });
+
+  it('doesn’t blame the internet when it’s our server that fails', () => {
+    net.isOn = false;
+    net.isOurs = true;
+    render(createElement(Page));
+    tap(/^Switch person/);
+    expect(screen.getByRole('dialog').textContent).toContain('MenuOnTV is down, so no PIN. The record says you were picked. Your internet is fine.');
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/No internet|the internet/);
   });
 
   it('takes a name without a PIN in a cut, and leaves the first person’s page for anyone else', () => {

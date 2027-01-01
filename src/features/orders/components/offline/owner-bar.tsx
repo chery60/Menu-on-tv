@@ -6,6 +6,7 @@ import { Feedback, quiet, textLink } from '@/components/owner/ui';
 import { OFFLINE_PAGE, seenUntold, useInternet, useSales, useSending, useSnapshot, type Sending } from '../../offline';
 import { useRun } from '../studio/use-run';
 import { CarryOn, useCut, useWork } from './carry-on';
+import { useCutWords } from './cut-words';
 import { onDevice } from './on-device';
 import { focusOn, isLost } from './use-goes-on';
 import { bannerOf, isCounterHere, signInStep, untoldOf, type Banner } from './words';
@@ -80,6 +81,7 @@ export function OwnerBar({ corner, children }: { /** Sign out, or who is in on a
   const sending = useSending();
   const arrivedSeen = useArrivedSeen(sending.arrived);
   const { canCarryOn } = useCut();
+  const words = useCutWords();
   const work = useWork();
   const snapshot = useSnapshot();
   const isCounter = isCounterHere(snapshot);
@@ -100,11 +102,14 @@ export function OwnerBar({ corner, children }: { /** Sign out, or who is in on a
         <div role="status" className={isCut ? 'min-w-0 flex-1' : undefined}>
           {isCut ? (
             <div className="flex h-14 items-center justify-between gap-2 px-4 sm:h-16 sm:px-6">
-              <strong className="flex items-center gap-2 text-[0.95rem] font-bold whitespace-nowrap sm:text-base">
+              <p className="flex items-center gap-2 text-[0.95rem] leading-tight sm:text-base">
                 <Mark tone="chilli" />
-                No internet.
-              </strong>
-              {canCarryOn ? <CarryOn place={work?.place ?? null} className={`${quiet} px-3! text-center leading-tight sm:px-4!`} /> : canCarryOn === false ? <span className="text-right text-sm leading-tight text-night-soft">This device can’t sell without it yet. Keep this page open.</span> : null}
+                <span>
+                  <strong className="font-bold whitespace-nowrap">{words.what}.</strong>
+                  {words.fine ? <span className="block text-[0.8rem] sm:text-sm">{words.fine}</span> : null}
+                </span>
+              </p>
+              {canCarryOn ? <CarryOn place={work?.place ?? null} className={`${quiet} px-3! text-center leading-tight sm:px-4!`} /> : canCarryOn === false ? <span className="text-right text-sm leading-tight text-night-soft">This device can’t sell {words.alone}. Keep this page open.</span> : null}
             </div>
           ) : null}
         </div>

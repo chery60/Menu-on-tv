@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { BrandLogo } from '@/components/brand/brand-mark';
 import { WhoSells } from '@/features/accounts/components/who-sells';
 import { CounterKeeper, useCounterMenu, useInternet } from '../../offline';
+import { useCutWords } from './cut-words';
 import { OrderHere } from './order-here';
 import { Mark } from './owner-bar';
 import { Start, Title } from './start';
@@ -12,10 +13,11 @@ import { usePlace } from './use-place';
 
 function Internet() {
   const online = useInternet();
+  const { what } = useCutWords();
   return (
     <p role="status" className="ml-auto flex items-center gap-2 text-sm leading-tight font-bold sm:text-[0.95rem]">
       <Mark tone={online === null ? 'night' : online ? 'chutney' : 'chilli'} />
-      {online === null ? 'Checking the internet' : online ? 'Internet is on' : 'No internet'}
+      {online === null ? 'Checking the internet' : online ? 'Internet is on' : what}
     </p>
   );
 }
