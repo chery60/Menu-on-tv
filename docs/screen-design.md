@@ -40,7 +40,7 @@ These are not suggestions. Layouts compute sizes from the screen's height, so an
 | Ready numbers | At least 9% of the screen's short side, in one strip 12% tall along the bottom. The strip counts as 2.9 rows (1.6 where it stands in for the ticker) when the menu is split into pages, whether or not a number is up | Someone waiting 4 metres away finds their number in a second. The menu never moves when one comes or goes, and no dish or price gets smaller |
 | Contrast | Text at least 7:1 against its background | Mid-contrast collapses under shop lights and glare |
 | Prices | Tabular figures, right-aligned, no "Rs." clutter: a single ₹ in the heading | Easy to compare down a column |
-| Safe area | 5% inset on every edge. On Portrait, whose 5% is a tall blank band, the promo card starts at 3.5% and the ready numbers' strip ends at 4.2%: a TV that crops takes a border, and the words on both stay about 5% in | Many TVs crop the edges (overscan) |
+| Safe area | 5% inset at the top and bottom, and 4.5% at the sides. One exception, for borders and backgrounds only: on Portrait the promo card starts at 3.5% and the ready numbers' strip ends at 4.2%. Every word, price, veg mark and ready number on them still keeps 5% from the top and bottom (`src/verify/check-menu-rows.mjs` measures it). With that room, 28 dishes in two languages, with calories and ready numbers on, take 6 pages and 78 seconds, not 8 and 102. Nobody has seen it on a real TV yet. Our own "Powered by" line stands in the margin on every layout | Many TVs crop the edges (overscan) |
 
 ## Layouts
 
