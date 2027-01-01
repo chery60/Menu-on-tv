@@ -334,6 +334,13 @@ describe('moving to another table', () => {
     fireEvent.click(button('Move to another table'));
   };
 
+  it('offers no way to the page for new orders while ordering is off: it would come straight back', () => {
+    render(createElement(LiveOrders, { ...view(today([row(1)])).props, isOff: true }));
+    fireEvent.click(button('Change order 1'));
+    expect(screen.getByText('To add or take off dishes, turn on ordering first.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Add or take off dishes' })).toBeNull();
+  });
+
   it('moves everything unpaid at the table, says when it joins a bill, and says where they are', async () => {
     render(view(today([round(14), round(15), round(20, { table: 'Table 5', tableId: 't5', totalPaise: 30_000 })])));
     openPicker(14);

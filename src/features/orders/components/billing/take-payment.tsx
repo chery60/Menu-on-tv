@@ -21,7 +21,7 @@ import { reachable } from '../studio/use-fresh';
 import { PaidHeading, PaymentSheet, type PayTo } from './payment-sheet';
 import { useSlip } from './print';
 
-function Paid({ bill, changePaise, loadSlip, onLeave }: { readonly bill: NonNullable<PaymentState['bill']>; readonly changePaise: number; readonly loadSlip: BillingActions['billSlipAction']; readonly onLeave: () => void }) {
+function Paid({ bill, changePaise, loadSlip, onLeave, isOff }: { readonly bill: NonNullable<PaymentState['bill']>; readonly changePaise: number; readonly loadSlip: BillingActions['billSlipAction']; readonly onLeave: () => void; readonly isOff: boolean }) {
   const printer = usePrinter();
   const { pending, state, print } = useSlip();
   const load = async () => {
@@ -45,9 +45,11 @@ function Paid({ bill, changePaise, loadSlip, onLeave }: { readonly bill: NonNull
             <Link href={`/studio/bills/${bill.billId}`} onClick={onLeave} className={`${quiet} h-12`}>
               {printer ? 'Open the bill' : 'Open or print the bill'}
             </Link>
-            <Link href="/studio/orders/new" onClick={onLeave} className={`${quiet} h-12`}>
-              New order
-            </Link>
+            {isOff ? null : (
+              <Link href="/studio/orders/new" onClick={onLeave} className={`${quiet} h-12`}>
+                New order
+              </Link>
+            )}
           </>
         )}
       </PaidHeading>
@@ -105,6 +107,8 @@ interface TakePaymentProps {
   readonly onClose: () => void;
   /** Paid, and going to another page: this one stays behind it, so it lets go of the payment. */
   readonly onLeave: () => void;
+  /** Ordering is off, so there is no new order to go to. */
+  readonly isOff?: boolean;
 }
 
 /** Why an order that was here isn't any more. */
@@ -118,7 +122,7 @@ function goneText(order: OrderRow, now: OrderRow | undefined): string {
 }
 
 /** Takes a payment on the live pages and makes the bill (MT-103, MT-113). One that gets no answer in a cut is kept on this device (MT-115). */
-export function TakePayment({ title, orders, slips, find, canDiscount, payTo, take, loadSlip, onClose, onLeave }: TakePaymentProps) {
+export function TakePayment({ title, orders, slips, find, canDiscount, payTo, take, loadSlip, onClose, onLeave, isOff = false }: TakePaymentProps) {
   const router = useRouter();
   const { isCut, canCarryOn } = useCut();
   const changes = useChanges();
@@ -153,7 +157,7 @@ export function TakePayment({ title, orders, slips, find, canDiscount, payTo, ta
         else changes.refused();
         return done.result;
       }}
-      paid={({ bill, slip }, changePaise) => (bill ? <Paid bill={bill} changePaise={changePaise} loadSlip={loadSlip} onLeave={onLeave} /> : slip ? <SavedHere slip={slip} changePaise={changePaise} /> : <p role="status">Saved on this device. Don’t take it again.</p>)}
+      paid={({ bill, slip }, changePaise) => (bill ? <Paid bill={bill} changePaise={changePaise} loadSlip={loadSlip} onLeave={onLeave} isOff={isOff} /> : slip ? <SavedHere slip={slip} changePaise={changePaise} /> : <p role="status">Saved on this device. Don’t take it again.</p>)}
       // Always as high, so nothing moves under someone typing when the internet goes.
       foot={(orderIds, isTaking) => (
         <div className="flex min-h-11 flex-wrap items-center gap-x-4">

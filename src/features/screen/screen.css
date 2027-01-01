@@ -537,7 +537,7 @@
 }
 
 .scr-promo-hero.is-longest:has(.scr-countdown) {
-  --pair: 3.2cqmin;
+  --pair: 3.4cqmin;
 }
 
 .scr-promo.scr-promo-side.is-longest:not(.has-hi) .scr-promo-headline.is-long,
@@ -1010,6 +1010,7 @@
 
 .scr-promo-side .scr-plate-lg::before,
 .scr-promo-side .scr-plate-lg::after {
+  --scr-hair: 0.02em;
   top: -0.12em;
   width: 0.22em;
   height: 0.22em;

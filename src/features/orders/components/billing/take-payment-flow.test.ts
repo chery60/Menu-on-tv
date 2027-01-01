@@ -207,6 +207,14 @@ it('can’t be closed while the payment is on its way, then moves on to Done', a
   expect(screen.getByText('Bill 7')).toBeTruthy();
 });
 
+it.each([false, true])('offers a new order after a payment only while ordering is on (off: %s)', async (isOff) => {
+  render(createElement(TakePayment, { title: 'Payment', orders: [row(1)], slips: new Map(), canDiscount: true, take: vi.fn().mockResolvedValue({ status: 'ok', bill }), loadSlip: vi.fn(), onClose: vi.fn(), onLeave: vi.fn(), isOff }));
+  tap('Cash');
+  tap('Record ₹100');
+  await screen.findByText('Bill 7');
+  expect(screen.queryByRole('link', { name: 'New order', hidden: true }) === null).toBe(isOff);
+});
+
 it('offers no way off the page while the payment is on its way, and asks before the page is closed', async () => {
   const leaves = (): boolean => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
   let answer: (state: object) => void = () => undefined;
