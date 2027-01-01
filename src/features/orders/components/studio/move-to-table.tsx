@@ -71,11 +71,11 @@ export function MoveToTable({ order, together, isWholeTable = false, tables, pen
       {together.length > 1 ? (
         <fieldset className="mb-5">
           <legend className="mb-2 font-semibold">What moves?</legend>
-          <div className="grid gap-2">
+          <div className={`grid gap-2 ${isWholeTable ? 'grid-cols-3 sm:grid-cols-5' : ''}`}>
             {[undefined, ...singles].map((one) => (
-              <Cell key={one?.orderId ?? 'all'} name="what" isChosen={only === one} onChoose={() => setOnlyId(one?.orderId ?? null)} className="min-h-14">
-                <span className="flex items-baseline justify-between gap-3 font-semibold">
-                  <span className="min-w-0 break-words">{one ? `Only order ${one.number}` : `All ${together.length} orders at ${order.table}`}</span>{' '}
+              <Cell key={one?.orderId ?? 'all'} name="what" isChosen={only === one} onChoose={() => setOnlyId(one?.orderId ?? null)} className={`min-h-14 min-w-0 ${one ? '' : 'col-span-full'}`}>
+                <span className={`flex font-semibold ${one && isWholeTable ? 'flex-col' : 'items-baseline justify-between gap-3'}`}>
+                  <span className="min-w-0 break-words">{one ? `${isWholeTable ? 'Order' : 'Only order'} ${one.number}` : `All ${together.length} orders at ${order.table}`}</span>{' '}
                   <span className="tabular shrink-0">{rupees(one ? one.totalPaise : total)}</span>
                 </span>
               </Cell>

@@ -394,8 +394,8 @@ describe('moving to another table', () => {
     fireEvent.click(moveLink()!);
     expect(screen.getByRole('dialog', { name: 'Table 4' })).toBeTruthy();
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'All 2 orders at Table 4 ₹90' }).checked).toBe(true);
-    expect(screen.getByRole('radio', { name: 'Only order 15 ₹45' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: 'Only order 14 ₹45' }));
+    expect(screen.getByRole('radio', { name: 'Order 15 ₹45' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Order 14 ₹45' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Table 5' }));
     expect(button('Move order 14 to Table 5')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: 'All 2 orders at Table 4 ₹90' }));

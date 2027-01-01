@@ -31,7 +31,7 @@ Owners and staff, signed in. Not a guest, and not a kitchen display.
 
 Taps from Orders: the order, Move, the table, the button. Four, or five for only one of several.
 
-- **From a served table's row** the same picker opens with the table's name on top, and "What moves?" lists every order, since staff came from the table and not from one of them. Three taps: the link, the table, the button. A table with food still to come has no link on its row: its orders have cards, which move it already, and the row stays one tap to the payment.
+- **From a served table's row** the same picker opens with the table's name on top, and "What moves?" lists every order too, three across, since staff came from the table and not from one of them. Three taps: the link, the table, the button. A table with food still to come has no link on its row: its orders have cards, which move it already, and the row stays one tap to the payment.
 - **After:** the sheet closes, and "3 orders are now at Table 5." sits above the lists, where a saved order says so today. A screen reader hears it, and the keyboard goes there.
 - **Someone was quicker:** the reason stays in the sheet, which shows the order where it is now, and staff pick again. No "Show what changed" button: that is for a total someone is about to take, and nothing is typed here.
 - **A paid order** has no button. A plain line says "Paid, so it stays at Table 4. If they moved, tell the kitchen where to take it." An order waiting to be sent from this device has none either.
