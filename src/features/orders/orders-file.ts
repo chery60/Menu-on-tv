@@ -3,6 +3,7 @@ import { JsonFileStore } from '@/lib/json-file-store';
 import { billPaymentSchema, billSchema, type Bill, type BillPayment } from './bill';
 import type { CheckIns } from './board';
 import { countsOn, type OrderingDay } from './day';
+import { storedBySchema } from './done-by';
 import { DELETE_AFTER_MS, refundPaise, tick } from './lifecycle';
 import { admit, happenedSchema, movedPaymentSchema, soldBillSchema, withSlip, type BillDay, type BillWithPayments, type CashMoved, type Change, type EndedOrder, type MoneyDuring, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SalesRange, type SalesRead, type SettleRequest, type Slips, type SoldBill, type Span } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
@@ -11,14 +12,15 @@ import { isOver, ORDER_RATE_WINDOW_MS, orderSchema, storedOrderSchema, type Orde
 
 /** Every write saves the whole file again, so what a newer version wrote stays in it (see `storedOrderSchema`). What leaves this file is cut to what this version knows. */
 const recordSchema = z.looseObject({ secretHash: z.string(), push: pushTargetSchema.nullable(), order: storedOrderSchema });
+const storedBillSchema = billSchema.loose().extend({ discount: billSchema.shape.discount.unwrap().loose().extend({ by: storedBySchema, allowedBy: storedBySchema }).nullable() });
 const ordersFileSchema = z.looseObject({
   version: z.literal(1),
   orders: z.array(recordSchema),
   /** By restaurant, then device. */
   checkIns: z.record(z.string(), z.record(z.string(), z.string())),
   /** Only ever added to. */
-  bills: z.array(z.looseObject({ key: z.string(), bill: billSchema.loose() })).default([]),
-  payments: z.array(billPaymentSchema.loose()).default([]),
+  bills: z.array(z.looseObject({ key: z.string(), bill: storedBillSchema })).default([]),
+  payments: z.array(billPaymentSchema.loose().extend({ by: storedBySchema })).default([]),
 });
 interface OrderRecord {
   readonly secretHash: string;

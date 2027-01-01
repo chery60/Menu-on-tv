@@ -1,10 +1,11 @@
+import { readFile, writeFile } from 'node:fs/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { takePayment } from './billing';
+import { loadBill, takePayment } from './billing';
 import { placeCounterOrder } from './counter';
 import { getOrdersRepository } from './orders-store';
 import { loadOrdersToday } from './studio';
 import { boardOf, cart, dishes, linesOf, openCafe, pass, placed, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
-import { closeStorage, openStorage, rewriteOrders, startPostgres, stopPostgres, storedOrders, STORES } from './verify-storage';
+import { closeStorage, openStorage, rewriteOrders, startPostgres, stopPostgres, storedBills, storedOrders, STORES } from './verify-storage';
 
 /** A newer version may keep more about an order than this one knows. Every move saves the whole order, and must give that back as it was (ADR-017). */
 
@@ -79,5 +80,24 @@ describe.each(STORES)('what this version doesn’t know about an order, on %s', 
     expect(given[5]).toHaveLength(1);
     expect(JSON.stringify(given)).not.toContain('x-');
     expect(await stored()).toMatchObject([{ ...KEPT, reason: 'Seen' }]);
+  });
+
+  // In Postgres a bill is written once. The file is written whole each time.
+  it.runIf(store === 'the JSON file')('is still on a bill and its money when something else is saved, and never leaves storage', async () => {
+    const order = await placeCounterOrder(cafe.restaurant, cart(dishes('dosa'), { service: 'takeaway' }), now());
+    const discount = { kind: 'percent', value: 10, reason: 'Friend' } as const;
+    const bill = await takePayment(cafe.restaurant, { key: 'k', orderIds: [order.id], leftOutIds: [], seenTotalPaise: 12_000, discount, payments: [{ method: 'cash', paise: 10_800 }] }, true, now());
+    const path = process.env.ORDERS_DATA_FILE ?? '';
+    const money = async () => (({ bills, payments }) => ({ bills, payments }))(JSON.parse(await readFile(path, 'utf8')) as { bills: { bill: object }[]; payments: object[] });
+    const { bills, payments } = await money();
+    const later = {
+      bills: bills.map((entry) => ({ ...entry, bill: { ...entry.bill, extra: 'x-bill', discount: { ...(entry.bill as typeof bill).discount, by: ROBOT, allowedBy: ROBOT, extra: 'x-discount' } } })),
+      payments: payments.map((payment) => ({ ...payment, by: ROBOT, extra: 'x-money' })),
+    };
+    await writeFile(path, JSON.stringify({ ...(JSON.parse(await readFile(path, 'utf8')) as object), ...later }));
+    await placeCounterOrder(cafe.restaurant, cart(dishes('chai'), { service: 'takeaway' }), now());
+    expect(await money()).toEqual(later);
+    expect(await storedBills(cafe.id)).toHaveLength(1);
+    expect(JSON.stringify([await loadBill(cafe.restaurant, bill.id, true), await getOrdersRepository().bill(cafe.id, bill.id)])).not.toContain('x-');
   });
 });
