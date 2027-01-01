@@ -4,6 +4,8 @@ import { AccountsLimitError } from '@/features/accounts/repository';
 import { may, refusalOf, type Permission } from '@/features/accounts/permissions';
 import { currentAccess, hasRestaurant, isSharedCounter, type RestaurantAccess } from '@/features/accounts/session';
 import { tapped } from '@/features/counter/who-is-in';
+import { recordActivity } from '@/features/funnel/record';
+import type { Activity } from '@/features/funnel/schema';
 import { MenuEditError } from '@/features/menu/edit';
 import { PhotoRejectedError } from '@/features/menu/photos';
 import { OrderingError } from '@/features/orders/lifecycle';
@@ -47,13 +49,27 @@ export function userMessage(error: unknown): string | null {
   return known ? error.message : null;
 }
 
-/** Runs a form action for a signed-in member who may do it, and refreshes the page when it worked, unless the page is about to be left. */
-export async function guarded<T extends ActionState>(permission: Permission, event: string, run: (access: RestaurantAccess) => Promise<T | ActionState>, leaving = false): Promise<T | ActionState> {
+/** What an action that worked says about the day, in the team's funnel (MT-36). One with no line here, like running orders or printing a slip, says nothing. */
+const ACTIVITY: Readonly<Partial<Record<Permission, Activity>>> = { 'menu.sold-out': 'quick', 'menu.edit': 'change', 'promos.change': 'change', 'tvs.change': 'change', 'restaurant.change': 'change', 'orders.set-up': 'change' };
+
+interface GuardedOptions {
+  /** The page is about to be left, so it isn't refreshed. */
+  readonly leaving?: boolean;
+  /** It changes nothing of the restaurant's, whatever its permission is for. */
+  readonly changesNothing?: boolean;
+}
+
+/** Runs a form action for a signed-in member who may do it, and refreshes the page when it worked. */
+export async function guarded<T extends ActionState>(permission: Permission, event: string, run: (access: RestaurantAccess) => Promise<T | ActionState>, { leaving = false, changesNothing = false }: GuardedOptions = {}): Promise<T | ActionState> {
   const checked = await actionGate(permission);
   if (!checked.ok) return failed(checked.message);
   try {
     const result = await run(checked.access);
-    if (result.status === 'ok' && !leaving) refresh();
+    if (result.status === 'ok') {
+      const activity = changesNothing ? undefined : ACTIVITY[permission];
+      if (activity) recordActivity(checked.access.restaurant.id, activity);
+      if (!leaving) refresh();
+    }
     return result;
   } catch (error) {
     const message = userMessage(error);

@@ -4,6 +4,8 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import { newScreenLook } from '@/features/accounts/schema';
+import type { RestaurantAccess } from '@/features/accounts/session';
+import { recordStep } from '@/features/funnel/record';
 import { getScreensRepository, type ClaimResult } from '@/features/screens/repository';
 import { screenInputSchema } from '@/features/screens/schema';
 import { isPairingCode } from '@/features/screens/tokens';
@@ -61,6 +63,12 @@ const CLAIM_MESSAGES: Readonly<Record<ClaimResult, ActionState>> = {
   'too-many-links': failed('This screen already has the most TVs it can show on. Disconnect one first.'),
 };
 
+/** The claim's message. A TV that connected is a step in the team's funnel (MT-36). */
+function claimMessage(restaurantId: string, claimed: ClaimResult, now: Date): ActionState {
+  if (claimed === 'claimed') recordStep(restaurantId, 'tv', now);
+  return CLAIM_MESSAGES[claimed];
+}
+
 /** Value of the "show this screen" choice that makes a new screen for the TV. */
 const NEW_SCREEN = 'new';
 
@@ -72,14 +80,14 @@ export async function connectTvAction(_previous: ActionState, form: FormData): P
     if (!screenId.success) return CLAIM_MESSAGES['no-screen'];
     const screens = getScreensRepository();
     const now = new Date();
-    if (screenId.data !== NEW_SCREEN) return CLAIM_MESSAGES[await screens.claimPairing(code, restaurant.id, screenId.data, now)];
+    if (screenId.data !== NEW_SCREEN) return claimMessage(restaurant.id, await screens.claimPairing(code, restaurant.id, screenId.data, now), now);
 
     const count = (await screens.listScreens(restaurant.id)).length;
     const { layout, theme } = newScreenLook(restaurant.look, count);
     const screen = await screens.addScreen(restaurant.id, { name: count === 0 ? 'Counter TV' : `Screen ${count + 1}`, layout, theme, language: 'en' }, now);
     const claimed = await screens.claimPairing(code, restaurant.id, screen.id, now);
     if (claimed !== 'claimed') await screens.removeScreen(restaurant.id, screen.id);
-    return CLAIM_MESSAGES[claimed];
+    return claimMessage(restaurant.id, claimed, now);
   });
 }
 
@@ -119,15 +127,15 @@ export async function keepLookAction(_previous: ActionState, form: FormData): Pr
   return guarded('tvs.change', 'studio.look_failed', async ({ restaurant }) => {
     const parsed = lookInputSchema.safeParse({ layout: form.get('layout'), theme: form.get('theme') });
     if (!parsed.success) return failed(parsed.error.issues[0]?.message ?? 'Choose a layout and its colours.');
-    if (!(await getAccountsRepository().setLook(restaurant.id, parsed.data, new Date()))) return failed(TRY_AGAIN);
+    const now = new Date();
+    if (!(await getAccountsRepository().setLook(restaurant.id, parsed.data, now))) return failed(TRY_AGAIN);
+    recordStep(restaurant.id, 'look', now);
     return { status: 'ok', message: 'Look saved. The first TV you connect plays it.' };
   });
 }
 
 /** Answers "Add today's special?" (MT-34), from "Not now" or after picking a special, so it never shows again. */
 export async function answerSpecialNudgeAction(): Promise<ActionState> {
-  return guarded('menu.edit', 'studio.nudge_failed', async ({ restaurant }) => {
-    if (!(await getAccountsRepository().answerSpecialNudge(restaurant.id, new Date()))) return failed(TRY_AGAIN);
-    return { status: 'ok' };
-  });
+  const run = async ({ restaurant }: RestaurantAccess): Promise<ActionState> => ((await getAccountsRepository().answerSpecialNudge(restaurant.id, new Date())) ? { status: 'ok' } : failed(TRY_AGAIN));
+  return guarded('menu.edit', 'studio.nudge_failed', run, { changesNothing: true });
 }

@@ -67,6 +67,8 @@ next-env.d.ts
 /data/counter.json
 # what each TV played
 /data/plays.json
+# the team's owner funnel
+/data/funnel.json
 
 # the standalone TV player, built by scripts/build-player.mjs (npm run player)
 /public/player/

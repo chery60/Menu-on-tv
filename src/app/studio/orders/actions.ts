@@ -164,7 +164,7 @@ export async function useThisDeviceAction(device: { kind: DeviceKind; name: stri
     return { status: 'ok', url: `${await requestOrigin()}${DEVICE_PATHS[input.kind]}${token}` };
   };
   // The page opens the device's own next. Refreshing it first would send a signed-out owner to sign-in instead.
-  return guarded('orders.set-up', 'orders.use_device_failed', run, true);
+  return guarded('orders.set-up', 'orders.use_device_failed', run, { leaving: true });
 }
 
 const CLAIM_MESSAGES: Readonly<Record<ClaimResult, ActionState>> = {
@@ -200,10 +200,11 @@ export async function removeDeviceAction(deviceId: string): Promise<ActionState>
 }
 
 export async function sendTestOrderAction(): Promise<ActionState> {
-  return guarded('orders.set-up', 'orders.test_order_failed', async ({ restaurant }) => {
+  const run = async ({ restaurant }: RestaurantAccess): Promise<ActionState> => {
     await sendTestOrder(restaurant, new Date());
     return done('Test order sent. Look at your kitchen display, then tap Start and Done.');
-  });
+  };
+  return guarded('orders.set-up', 'orders.test_order_failed', run, { changesNothing: true });
 }
 
 export async function moveOrderAction(move: KitchenMove): Promise<ActionState> {
