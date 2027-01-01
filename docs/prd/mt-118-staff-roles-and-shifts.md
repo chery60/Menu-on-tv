@@ -66,7 +66,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 
 ## The shared counter
 - **An owner sets it up once,** in Orders setup: "Use this device as the counter". It signs the owner out of that browser, so nobody works under the owner's sign-in.
-- **An owner can stop it from anywhere.** Orders setup lists each shared counter with when it was set up, when it was last used, and "Stop this counter". From then on nobody can get in there, so a lost tablet is shut out. Before it stops, we say that sales the tablet hasn't sent yet can't be sent until it's set up again.
+- **An owner can stop it from anywhere.** Orders setup lists each shared counter with when it was set up, when it was last used, and "Stop this counter". Once it's online, nobody can get in there, so a lost tablet is shut out. Before it stops, we say: "Sales it hasn't sent yet stay on it. To record them, an owner or a manager signs in on that tablet and checks each one. If it has no internet now, it can still take orders and payments until it's back online. Those wait for the same check." The bill keeps who said yes.
 - **"Who's here?"** shows the names. Tap yours, type four digits, and the page you were on is there, with a half-taken order kept. "Switch" is always on the page, and it locks by itself after 15 minutes without a tap.
 - **An owner's PIN gives a manager's rights there.** People, TVs, the UPI ID and setup need a real sign-in on their own phone.
 - **PINs:** an owner gets a first one to pass on, shown once. The person picks their own at first use. "1234" and four of the same are refused.
