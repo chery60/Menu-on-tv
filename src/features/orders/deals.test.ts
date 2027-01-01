@@ -36,9 +36,21 @@ describe('applyDeals', () => {
     expect(total(applyDeals([line('dosa', 12_000), line('dosa', 12_000), line('chai', 4_000), line('chai', 4_000)], [combo]))).toBe(26_000);
   });
 
-  it('gives the biggest saving first and never covers one dish twice', () => {
+  it('counts happy hours first, then the combo that saves the most on those prices, and never covers one dish twice', () => {
     const parts = applyDeals([line('dosa', 12_000), line('chai', 4_000, 2)], [happy, combo]);
-    expect(brief(parts)).toEqual([[[1, 9_800, 'combo']], [[1, 3_200, 'combo'], [1, 2_000, 'happy']]]);
+    expect(brief(parts)).toEqual([[[1, 11_200, 'combo']], [[1, 1_800, 'combo'], [1, 2_000, 'happy']]]);
+    const better: Deal = { ...combo, id: 'better', dishes: [{ itemId: 'dosa', size: '' }, { itemId: 'idli', size: '' }], dealPaise: 16_000 };
+    // On the menu `combo` saves ₹30 and `better` ₹20. In the happy hour it's ₹10 and ₹20.
+    expect(brief(applyDeals([line('dosa', 12_000), line('chai', 4_000), line('idli', 6_000)], [happy, combo, better])).map((entry) => entry[0]?.[2])).toEqual(['better', 'happy', 'better']);
+  });
+
+  it('leaves out a combo that costs more than its dishes in a happy hour', () => {
+    const lassi: Deal = { id: 'lassi', name: 'Lassi hour', dishes: [{ itemId: 'lassi', size: '' }], dealPaise: 6_000 };
+    const pair: Deal = { ...combo, dishes: [{ itemId: 'lassi', size: '' }, { itemId: 'chai', size: '' }], dealPaise: 8_500 };
+    const lines = [line('lassi', 7_000), line('chai', 3_000)];
+    expect(brief(applyDeals(lines, [pair, lassi, happy]))).toEqual([[[1, 6_000, 'lassi']], [[1, 2_000, 'happy']]]);
+    expect(total(applyDeals(lines, [pair]))).toBe(8_500);
+    expect(total(applyDeals(lines, [{ ...pair, dealPaise: 7_900 }, lassi, happy]))).toBe(7_900);
   });
 
   it('leaves menu prices when a dish is missing, in another size, or the deal isn’t lower', () => {

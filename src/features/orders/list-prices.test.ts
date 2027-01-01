@@ -46,6 +46,11 @@ describe('a dish on the list', () => {
     const both = serving(happy, combo);
     expect(basket(both, 'chai', 'samosa')).toBe(5_000);
     expect(combosWith(chai, both)).toEqual([]);
+    // Each happy hour saves less than the combo, but together they're cheaper than it.
+    const samosas: Deal = { id: 'samosas', name: 'Samosa hour', dishes: [one('samosa')], dealPaise: 2_500, until: '6 pm' };
+    const three = serving({ ...happy, dealPaise: 2_500 }, samosas, combo);
+    expect(basket(three, 'chai', 'samosa')).toBe(5_000);
+    expect(combosWith(chai, three)).toEqual([]);
   });
 
   it('says the old price and the end in words too, on the phone and at the counter', () => {
@@ -58,6 +63,42 @@ describe('a dish on the list', () => {
     expect(counter).not.toContain('from ₹60');
     const fuller = { ...halves, dishes: halves.dishes.map((entry) => ({ ...entry, size: 'Full' })), dealPaise: 12_000 };
     expect(text(createElement(DishPicker, { menu: serving(fuller), cart: [], onAdd: () => undefined }))).toMatch(/from ₹80Full ₹120 instead of/);
+  });
+});
+
+describe('any menu and any basket', () => {
+  // A fixed seed, so a failure comes back the same.
+  const random = (seed: number): (() => number) => () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+  const made = (next: () => number) => {
+    const between = (from: number, to: number): number => from + Math.floor(next() * (to - from + 1));
+    const price = (most: number): number => between(1, most) * (next() < 0.8 ? 100 : 1);
+    const dishes = ['a', 'b', 'c', 'd'].map((id) => dish({ id, name: id, prices: id === 'd' ? [{ size: 'Half', paise: price(60) }, { size: 'Full', paise: price(120) }] : [{ size: '', paise: price(100) }] }));
+    const any = dishes.flatMap(({ id, prices }) => prices.map(({ size, paise }) => ({ itemId: id, size, paise })));
+    const deals = Array.from({ length: between(1, 6) }, (_, index): Deal => {
+      const from = between(0, any.length - 1);
+      const picked = Array.from({ length: next() < 0.5 ? 1 : between(2, 4) }, (_unused, step) => any[(from + step) % any.length]).filter((entry, at, all) => all.findIndex(({ itemId }) => itemId === entry.itemId) === at);
+      const whole = picked.reduce((sum, { paise }) => sum + paise, 0);
+      return { id: `deal-${index}`, name: `Deal ${index}`, dishes: picked.map(({ itemId, size }) => one(itemId, size)), dealPaise: Math.max(1, Math.round((whole * between(50, 105)) / 100)) };
+    });
+    const cart = any.filter(() => next() < 0.7).map(({ itemId, size }) => ({ itemId, name: itemId, size, quantity: between(1, 4), note: '' }));
+    return { list: menu(dishes, { deals }), dishes, cart };
+  };
+
+  it('never costs more than the prices on the list, and a combo on the list is what its dishes cost', () => {
+    const next = random(20_270_101);
+    for (let round = 0; round < 3_000; round += 1) {
+      const { list, dishes, cart } = made(next);
+      const at = (itemId: string, size: string): number => listPrice(dishes.find(({ id }) => id === itemId) ?? dishes[0], size, list).paise;
+      const { totalPaise, lines } = priceCart(cart, list);
+      const context = JSON.stringify({ deals: list.deals, dishes, cart });
+      expect(totalPaise, context).toBeLessThanOrEqual(cart.reduce((sum, { itemId, size, quantity }) => sum + at(itemId, size) * quantity, 0));
+      for (const priced of lines) expect(priced.totalPaise, context).toBeLessThanOrEqual(at(priced.itemId, priced.size) * priced.quantity);
+      for (const combo of dishes.flatMap((entry) => combosWith(entry, list))) {
+        const together = list.deals.find(({ id }) => id === combo.id)?.dishes.map(({ itemId, size }) => ({ itemId, name: '', size, quantity: 1, note: '' })) ?? [];
+        expect(priceCart(together, list).totalPaise, context).toBe(combo.paise);
+        expect(combo.paise, context).toBeLessThan(together.reduce((sum, { itemId, size }) => sum + at(itemId, size), 0));
+      }
+    }
   });
 });
 
