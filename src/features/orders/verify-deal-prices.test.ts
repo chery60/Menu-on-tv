@@ -7,9 +7,9 @@ import { loadAmount, loadBill, takePayment } from './billing';
 import { DishPicker } from './components/counter/dish-picker';
 import { Combos, Prices } from './components/guest/parts';
 import type { GuestMenu } from './contract';
-import { loadCounter, placeCounterOrder } from './counter';
+import { changeCounterOrder, loadCounter, placeCounterOrder } from './counter';
 import { getOrdersRepository } from './orders-store';
-import { boardOf, cart, dishes, editMenu, kioskMenu, kioskOrder, menuAt, openCafe, orderAt, sellOut, setClock, setPrice, START, type Cafe } from './verify-harness';
+import { boardOf, cart, dishes, editMenu, kioskMenu, kioskOrder, menuAt, openCafe, orderAt, sellOut, setClock, setPrice, START, tap, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, STORES } from './verify-storage';
 
 /**
@@ -271,6 +271,88 @@ describe.each(STORES)('deal prices, on %s', (store) => {
     await happy(50, ['lassi'], 60);
     await reads('chai', '₹20 instead of ₹30 until 4:30 pm');
     await reads('lassi', '₹50 instead of ₹70 until 1 am');
+  });
+
+  describe('when staff take a dish off a combo', () => {
+    const place = async (rupees: number, ...wanted: readonly string[]) => {
+      await boardOf(cafe.kitchen);
+      return placeCounterOrder(cafe.restaurant, cart(dishes(...wanted), { service: 'takeaway', seenTotalPaise: rupees * 100 }), new Date());
+    };
+    type Placed = Awaited<ReturnType<typeof place>>;
+    /** Takes one of this dish off: anything but this total is refused. What is left adds up, and is what gets paid. */
+    const without = async (order: Placed, itemId: string, rupees: number): Promise<Placed> => {
+      const line = order.lines.find((each) => each.itemId === itemId);
+      if (!line) throw new Error(`no ${itemId} in the order`);
+      const change = (paise: number) => changeCounterOrder(cafe.restaurant, { orderId: order.id, key: `off-${line.id}-${paise}`, add: [], remove: [line.id], seenTotalPaise: paise }, new Date());
+      await expect(change(rupees * 100 + 100), 'a rupee more').rejects.toThrow();
+      const after = await change(rupees * 100);
+      expect(after.totalPaise).toBe(rupees * 100);
+      expect((await loadAmount(cafe.restaurant, [order.id], new Date()))?.totalPaise).toBe(rupees * 100);
+      return after;
+    };
+    const pays = async (order: Placed, rupees: number) => {
+      const bill = await takePayment(cafe.restaurant, { key: `pay-${order.id}`.padEnd(32, 'x'), orderIds: [order.id], leftOutIds: [], seenTotalPaise: rupees * 100, discount: null, payments: [{ method: 'cash', paise: rupees * 100 }] }, true, new Date());
+      expect(bill.totalPaise).toBe(rupees * 100);
+    };
+
+    it('the other costs its happy-hour price, whichever is taken off', async () => {
+      await happy(20, ['chai']);
+      await happy(110, ['dosa']);
+      await combo(100, ['dosa'], ['chai']);
+      await pays(await without(await place(100, 'dosa', 'chai'), 'dosa', 20), 20);
+      await pays(await without(await place(100, 'dosa', 'chai'), 'chai', 110), 110);
+    });
+
+    it('the other costs the menu price when no happy hour was on for it', async () => {
+      await happy(110, ['dosa']);
+      await combo(100, ['dosa'], ['chai']);
+      await without(await place(100, 'dosa', 'chai'), 'dosa', 30);
+    });
+
+    it('the prices are those of when it was ordered: a happy hour that ended counts, one that started later doesn’t, nor does a new menu price', async () => {
+      await happy(20, ['chai'], 14 * 60);
+      await combo(100, ['dosa'], ['chai']);
+      await combo(200, ['biryani'], ['lassi']);
+      const [early, other] = [await place(100, 'dosa', 'chai'), await place(200, 'biryani', 'lassi')];
+      setClock('2026-12-29T14:05:00+05:30');
+      await happy(50, ['lassi']);
+      await setPrice(cafe, 'chai', 4_500);
+      await setPrice(cafe, 'lassi', 9_500);
+      await without(early, 'dosa', 20);
+      await without(other, 'biryani', 70);
+    });
+
+    it('only the combo it breaks ends, and a second one with it ends too when its dish goes', async () => {
+      await happy(20, ['chai']);
+      await combo(100, ['dosa'], ['chai']);
+      // Two pairs at 100 each. One dosa less leaves a pair and a chai.
+      const two = await place(200, 'dosa', 'dosa', 'chai', 'chai');
+      expect(two.lines.filter((line) => line.itemId === 'dosa').map(({ quantity }) => quantity)).toEqual([1, 1]);
+      await without(two, 'dosa', 120);
+      // Another combo in the same order isn't touched.
+      await combo(200, ['biryani'], ['lassi']);
+      const both = await place(300, 'dosa', 'chai', 'biryani', 'lassi');
+      await without(await without(both, 'dosa', 220), 'biryani', 90);
+    });
+
+    it('with sizes, the other costs what its own size did', async () => {
+      await happy(60, ['thali', 'Half']);
+      await combo(75, ['thali', 'Half'], ['chai']);
+      await combo(165, ['thali', 'Full'], ['chai']);
+      await without(await place(75, 'thali Half', 'chai'), 'chai', 60);
+      await without(await place(165, 'thali Full', 'chai'), 'chai', 150);
+    });
+
+    it('a dish that runs out is another matter: the other keeps its part of the combo', async () => {
+      await happy(20, ['chai']);
+      await combo(100, ['dosa'], ['chai']);
+      const order = await place(100, 'dosa', 'chai');
+      const [dosa, chai] = ['dosa', 'chai'].map((id) => order.lines.find((line) => line.itemId === id));
+      await tap(cafe.kitchen, { type: 'unavailable', lineId: dosa?.id ?? '' });
+      const due = (await loadAmount(cafe.restaurant, [order.id], new Date()))?.totalPaise;
+      expect(due).toBe(chai?.paise);
+      expect(due).toBeLessThanOrEqual(2_000);
+    });
   });
 
   it('ask first when the happy hour ended between the basket and the order, and name the new total', async () => {
