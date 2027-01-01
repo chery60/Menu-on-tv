@@ -5,6 +5,7 @@ import { allergenKey, ALLERGEN_MARKS, caloriesText, factsLines, REFERENCE_LINE }
 import { formatRupees, menuRowSpacing, planColumns, type MenuFrame } from '../loop';
 import { BADGE_LABEL, fitNames, isHindi } from '../name-fit';
 import { PromoCountdown } from './promo-countdown';
+import { PromoLine } from './promo-line';
 
 /** Building blocks of every layout. Sizes live in globals.css (.scr-*), in container units. */
 
@@ -157,8 +158,10 @@ export function MenuColumns({
     <div className="scr-columns" style={{ columnCount: frame.columns, '--air': menuRowSpacing(categories, frame, rowWeight) } as CSSProperties}>
       {categories.map((category, index) => (
         <section key={category.id} className={['scr-category', isRunning ? 'is-running' : starts.includes(index) ? 'starts-column' : ''].filter(Boolean).join(' ')}>
-          <h3 className="scr-cat-title">
-            <span className="scr-cat-name">{category.name}</span>
+          <h3 className={`scr-cat-title${frame.columns > 1 ? ' is-stacked' : ''}`}>
+            <span className="scr-cat-name" lang={DEVANAGARI.test(category.name) ? 'hi' : undefined}>
+              {category.name}
+            </span>
             {bilingual && category.nameHi ? (
               <span className="scr-hi" lang="hi">
                 {category.nameHi}
@@ -232,7 +235,7 @@ export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readon
             {hindi}
           </p>
         ) : null}
-        {promo.line ? <p className="scr-promo-line">{promo.line}</p> : null}
+        <PromoLine text={promo.line} />
         {promo.price ? (
           <SizedPrice size={promo.size} className="scr-promo-sized">
             <Price amount={promo.price} was={promo.wasPrice} className={`scr-promo-price${(promo.wasPrice ?? 0) >= OLD_PRICE_ABOVE_FROM[variant] ? ' has-was-above' : ''}`} />
@@ -263,7 +266,7 @@ export function AdCard({ ad, variant }: { readonly ad: LocalAd; readonly variant
       <div className="scr-promo-copy">
         <span className="scr-ad-label">Ad by {ad.advertiser}</span>
         <h2 className="scr-promo-headline">{ad.headline}</h2>
-        <p className="scr-promo-line">{ad.line}</p>
+        <PromoLine text={ad.line} />
       </div>
     </article>
   );

@@ -28,6 +28,9 @@ export const itemInHindi = (item: MenuItem): MenuItem => (item.nameHi ? { ...ite
 
 const categoryInHindi = (category: MenuCategory): MenuCategory => ({ ...category, ...(category.nameHi ? { name: category.nameHi } : {}), items: category.items.map(itemInHindi) });
 
+/** The pages made from the English menu, as the Hindi pass shows them: the same dishes in the same places. */
+export const pagesInHindi = (pages: readonly (readonly MenuCategory[])[]): readonly (readonly MenuCategory[])[] => pages.map((page) => page.map(categoryInHindi));
+
 /** A promo on the Hindi pass: a dish's Hindi name in place of its headline; a typed headline shows as typed. */
 export const promoInHindi = (promo: Promo): Promo => (promo.headlineHi ? { ...promo, headline: promo.headlineHi } : promo);
 
