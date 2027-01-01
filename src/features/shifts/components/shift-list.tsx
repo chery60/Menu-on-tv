@@ -19,7 +19,6 @@ export function ShiftList({ shifts, timeZone }: { readonly shifts: readonly Shif
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">{dayText(startedAt, timeZone)}</span>
               <span className="block text-sm break-words text-night-soft">{rowText(shift, timeZone)}</span>
-              {passedOver ? <span className="mt-1 block break-words">{passedOverText(passedOver)}</span> : null}
             </span>
             <span className="tabular shrink-0 text-right font-semibold">{counted ? differenceText(counted, rupees).replace(/\.$/, '') : passedOver ? <span className="bg-night px-2 py-1 text-mist">Not counted</span> : 'Open'}</span>
           </>
@@ -27,9 +26,10 @@ export function ShiftList({ shifts, timeZone }: { readonly shifts: readonly Shif
         return (
           <li key={shiftId}>
             {counted || passedOver ? (
-              <Link href={`/studio/bills/shifts/${shiftId}`} className={`${row} hover:bg-mist`}>
+              <Link href={`/studio/bills/shifts/${shiftId}`} className={`${row} flex-wrap hover:bg-mist`}>
                 {cells}
                 <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                {passedOver ? <span className="-mt-2.5 w-full">{passedOverText(passedOver)}</span> : null}
               </Link>
             ) : (
               <div className={`${row} pr-8`}>{cells}</div>
