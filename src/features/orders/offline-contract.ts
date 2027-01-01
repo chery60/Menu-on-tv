@@ -15,6 +15,7 @@ import { ORDERING_LIMITS } from './setup-contract';
  *   GET  /api/studio/offline   OfflineSnapshot, with an ETag: send it back in If-None-Match and an unchanged one is a 304.
  *                              Both carry SERVER_TIME_HEADER. 401 signed out, or with NOBODY_IN a shared counter nobody is in at.
  *                              403 signed in, but not allowed to sell (NOT_ALLOWED): the device keeps everything it has.
+ *   HEAD /api/studio/offline   Does our server work? 200 yes, 401 and 403 as for GET, 5xx no. It reads little: a page asks before each refresh.
  *   POST /api/studio/offline   one OfflineSend → SentSale. Orders go before the payments that name them.
  *   DELETE /api/studio/offline May whoever is signed in put a sale under "Needs a look" away? 200 yes, 401 signed out, 403 no.
  *                              The sale itself is only on the device, which asks this first.

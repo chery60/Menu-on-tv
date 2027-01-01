@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import { loadBill, loadBills, loadAmount, takePayment } from '@/features/orders/billing';
@@ -14,6 +15,7 @@ import { closeStorage, openStorage, startPostgres, stopPostgres, storedOrders, s
 import { getPromosRepository } from '@/features/promos/repository';
 import { promoInputSchema } from '@/features/promos/schema';
 import { generateToken, hashSecret } from '@/features/screens/tokens';
+import { databasePool } from '@/lib/document-store';
 import { BusyError } from '@/lib/lanes';
 import { RateLimiter } from '@/lib/rate-limit';
 
@@ -27,7 +29,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (name: string) => (session.token && name === 'mt_session' ? { name, value: session.token } : undefined) }),
 }));
 
-const { GET, POST } = await import('./route');
+const { GET, HEAD, POST } = await import('./route');
 
 const HOUR = 60;
 const DAY = 24 * HOUR;
@@ -823,6 +825,33 @@ describe.each(STORES)('selling without internet, on %s', (store) => {
       expect((await post('nonsense')).status).toBe(422);
       expect(await send(sale('dosa', { totalPaise: 1 }))).toMatchObject({ status: 422 });
       expect(await send(sale('dosa'), { version: 2 })).toMatchObject({ status: 422 });
+    });
+  });
+
+  describe('whether our server works, which a page asks before each refresh', () => {
+    it('says yes to whoever may sell and nothing else, and tells apart who is signed out', async () => {
+      const response = await HEAD();
+      expect([response.status, (await response.json()).data]).toEqual([200, null]);
+      session.token = null;
+      expect((await HEAD()).status).toBe(401);
+    });
+
+    it('fails when orders can’t be read', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const pool = databasePool();
+      const real = pool?.query.bind(pool);
+      if (pool && real) vi.spyOn(pool, 'query').mockImplementation((text, values) => (/FROM orders/.test(text) ? Promise.reject(new Error('connection refused')) : real(text, values)));
+      // A folder can't be read as a file.
+      else process.env.ORDERS_DATA_FILE = tmpdir();
+      expect((await HEAD()).status).toBe(500);
+    });
+
+    it.runIf(store === 'Postgres')('reads who is asking and no order, and never the menu', async () => {
+      const pool = databasePool() as NonNullable<ReturnType<typeof databasePool>>;
+      const read = vi.spyOn(pool, 'query');
+      await HEAD();
+      expect(read.mock.calls.map(([, values]) => values)).toEqual([['accounts'], [cafe.id, []]]);
+      expect((await read.mock.results[1].value).rows).toEqual([]);
     });
   });
 

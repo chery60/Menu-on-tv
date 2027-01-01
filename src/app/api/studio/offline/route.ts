@@ -5,6 +5,7 @@ import { NOBODY_IN, NOT_ALLOWED, offlineSendSchema, SERVER_TIME_HEADER } from '@
 import { wasCounter } from '@/features/counter/counter-cookie';
 import { offlineSnapshotFor, recordSale } from '@/features/orders/offline-sales';
 import { failure, versioned } from '@/features/orders/order-api';
+import { getOrdersRepository } from '@/features/orders/orders-store';
 import { rateLimited } from '@/features/screens/live';
 import { describeIssues, fail, ok, readJson, type ApiResponse } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
@@ -35,6 +36,22 @@ export async function GET(request: Request): Promise<Response> {
     return versioned(request, snapshot.version, snapshot, { [SERVER_TIME_HEADER]: now.toISOString() });
   } catch (error) {
     return failure('orders.offline_snapshot_failed', error);
+  }
+}
+
+/**
+ * Whether our server works, for a page that asks before each refresh (`internet.ts`): so it reads little, and answers
+ * nothing but yes. It comes by itself, so it is no tap, and it puts nobody out at a shared counter.
+ */
+export async function HEAD(): Promise<Response> {
+  const checked = await gate('offline.sell');
+  if (!checked.ok) return turnedAway(checked);
+  try {
+    // For no order at all: it only shows whether orders can be read.
+    await getOrdersRepository().byIds(checked.access.restaurant.id, [], new Date());
+    return ok(null);
+  } catch (error) {
+    return failure('orders.offline_check_failed', error);
   }
 }
 
