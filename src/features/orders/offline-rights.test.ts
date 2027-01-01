@@ -187,6 +187,10 @@ describe.each(STORES)('what a device may send and ask, on %s', (store) => {
     const { status, data } = await send(payment, { madeById: people.cashier.id });
     expect(status).toBe(200);
     expect((await loadBill(cafe.restaurant, data.billId, true))?.who).toMatchObject({ discount: { name: 'The cashier' } });
+    // Someone without the right of their own allowed nothing, whatever the device says: the owner's switch did.
+    const other = await send(await tenthOff(), { allowedById: people.cashier.id });
+    expect(other.status).toBe(200);
+    expect((await loadBill(cafe.restaurant, other.data.billId, true))?.who).not.toHaveProperty('discountAllowed');
   });
 
   it('knows nobody of another restaurant', async () => {

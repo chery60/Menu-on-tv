@@ -45,10 +45,11 @@ export async function POST(request: Request): Promise<Response> {
   if (parsed.data.restaurantId !== restaurant.id) return fail('This was sold at another restaurant. Sign in there to send it.', 403);
   const needs = SALE_NEEDS[parsed.data.sale.kind];
   if (!may(role, needs)) return turnedAway({ message: refusalOf(needs), status: 403 });
-  // Only whoever is signed in can allow a discount: a device may name anyone.
-  const allowedById = parsed.data.allowedById === user.id ? user.id : undefined;
+  const mayDiscount = may(role, 'bills.discount');
+  // Only whoever is signed in can allow a discount, and only with the right to: a device may name anyone.
+  const allowedById = mayDiscount && parsed.data.allowedById === user.id ? user.id : undefined;
   try {
-    const response = ok(await recordSale(restaurant, { ...parsed.data, allowedById }, may(role, 'bills.discount'), new Date()));
+    const response = ok(await recordSale(restaurant, { ...parsed.data, allowedById }, mayDiscount, new Date()));
     response.headers.set(SERVER_TIME_HEADER, new Date().toISOString());
     return response;
   } catch (error) {
