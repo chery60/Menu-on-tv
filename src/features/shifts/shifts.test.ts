@@ -10,6 +10,8 @@ import { personOf } from '@/features/orders/done-by';
 import { moveOrders } from '@/features/orders/kitchen';
 import { offlineSaleSchema } from '@/features/orders/offline-contract';
 import { recordSale } from '@/features/orders/offline-sales';
+import { getOrdersRepository } from '@/features/orders/orders-store';
+import type { OrdersRepository } from '@/features/orders/orders-repository';
 import type { Order } from '@/features/orders/schema';
 import type { PayRequest } from '@/features/orders/settle';
 import { sendTestOrder } from '@/features/orders/studio';
@@ -30,7 +32,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (name: string) => (session.token && name === 'mt_session' ? { name, value: session.token } : undefined) }),
 }));
 const { startShiftAction, moveCashAction, countShiftAction, endShiftAction } = await import('@/app/studio/bills/shifts/actions');
-const { loadDrawer, loadOpenShift, loadShift, loadShifts } = await import('./studio');
+const { loadDrawer, loadOpenShift, loadPassedOver, loadShift, loadShifts } = await import('./studio');
 
 const NONE_WAITING = { waiting: 0, needsLook: { sales: 0, cashPaise: 0 } };
 const RUPEE = 100;
@@ -379,6 +381,96 @@ describe.each(STORES)('shifts, on %s', (store) => {
     await worked(count(0));
     expect((await counted()).result).toMatchObject({ expectedPaise: 2 * PRICES.kebab });
     expect(await loadOpenShift(cafe.restaurant, now())).toBeNull();
+  });
+
+  it('start a new day over a shift nobody counted, and never over one that is running', async () => {
+    const over = async (shiftId: string) => startShiftAction({ key: randomUUID(), cashPaise: 20_000, over: shiftId });
+    setClock('2026-12-29T18:30:00.000Z'); // Midnight in India: the same ordering day until 4.
+    session.token = ravi;
+    await start(500);
+    const lastNight = await open();
+    expect(lastNight.isFromBefore).toBe(false);
+    setClock('2026-12-29T22:29:00.000Z');
+    expect(await over(lastNight.shiftId)).toMatchObject({ status: 'error', isStale: true });
+    setClock('2026-12-30T01:30:00.000Z');
+    expect(await open()).toMatchObject({ shiftId: lastNight.shiftId, isFromBefore: true, isLong: false });
+    expect(await startShiftAction({ key: randomUUID(), cashPaise: 0 })).toMatchObject({ status: 'error', isStale: true });
+    expect(await over('another')).toMatchObject({ status: 'error', isStale: true });
+    const request = { key: randomUUID(), cashPaise: 20_000, over: lastNight.shiftId };
+    await worked(startShiftAction(request));
+    await worked(startShiftAction(request));
+    expect(await over(lastNight.shiftId)).toMatchObject({ status: 'error', isStale: true });
+    const today = await open();
+    expect(today).toMatchObject({ startPaise: 20_000, isFromBefore: false });
+    // Last night's is over for good: a page left open can't add to it or count it.
+    expect(await count(500, { shiftId: lastNight.shiftId })).toMatchObject({ status: 'error', isStale: true });
+    await sell('kebab');
+    await worked(count(0));
+    expect((await counted()).result).toMatchObject({ expectedPaise: 20_000 + PRICES.kebab });
+    // Once it is counted, the next one starts as always, and a page that still names last night's starts nothing.
+    expect(await over(lastNight.shiftId)).toMatchObject({ status: 'error', isStale: true });
+    await start(0);
+    session.token = cafe.token;
+    expect((await everyShift(null)).shifts.map(({ shiftId, counted: sum, isOver }) => [shiftId === lastNight.shiftId, sum !== null, isOver])).toEqual([
+      [false, false, false],
+      [false, true, true],
+      [true, false, true],
+    ]);
+    expect(await loadShift(await access(), lastNight.shiftId)).toBeNull();
+  });
+
+  it('keep what a drawer nobody counted should have held, only for who sees every shift', async () => {
+    session.token = ravi;
+    await start(500);
+    await sell('kebab');
+    await moveCash('out', 100, 'Paid for milk');
+    const lastNight = await open();
+    setClock('2026-12-30T01:30:00.000Z');
+    const answer = await startShiftAction({ key: randomUUID(), cashPaise: 10_000, over: lastNight.shiftId });
+    pass(1);
+    expect(answer).toEqual({ status: 'ok' });
+    const should = 50_000 + PRICES.kebab - 10_000;
+    // No hint of it for them: not in the answer, not on the page, and a late count only hears who started.
+    expect(await loadShifts(await access(), null)).toBeNull();
+    expect(await loadPassedOver(await access(), lastNight.shiftId)).toBeNull();
+    const late = await count(500, { shiftId: lastNight.shiftId });
+    expect(late).toEqual({ status: 'error', isStale: true, message: 'Ravi started the next shift at 7:00 am, before this one was counted. This page shows it now.' });
+    expect(await moveCashAction({ key: randomUUID(), shiftId: lastNight.shiftId, kind: 'in', paise: 100, reason: 'Change' })).toMatchObject({ isStale: true, message: late.message });
+    expect(JSON.stringify([answer, late, await loadDrawer(await access(), now())])).not.toContain(String(should));
+    // Sold last night on another device, and it reaches us now.
+    const sale = offlineSaleSchema.parse({ kind: 'order', secret: generateToken(), ref: 'KTP-1', at: '2026-12-29T15:00:00.000Z', service: 'takeaway', table: null, pickupName: '', told: true, totalPaise: PRICES.naan, lines: [{ itemId: 'naan', categoryId: 'breads', name: 'Naan', nameHi: '', diet: 'veg', size: '', quantity: 1, note: '', paise: PRICES.naan }] });
+    const payment = offlineSaleSchema.parse({ kind: 'payment', key: 'late', ref: 'KTP-1', at: '2026-12-29T15:00:00.000Z', orders: [{ secret: sale.kind === 'order' ? sale.secret : '' }], seenTotalPaise: PRICES.naan, discount: null, payments: [{ method: 'cash', paise: PRICES.naan }], told: true });
+    for (const one of [sale, payment]) await recordSale(cafe.restaurant, { sale: one, sentAt: now().toISOString() }, true, now());
+    await as(cafe.token, async () => {
+      const [today, passed] = (await everyShift(null)).shifts;
+      expect(today).toMatchObject({ counted: null, isOver: false, passedOver: null });
+      expect(passed).toMatchObject({ counted: null, isOver: true, passedOver: { at: today.startedAt, by: { name: 'Ravi' }, expectedPaise: should, nextStartPaise: 10_000, latePaise: PRICES.naan } });
+      // Its page says how that is made up, without the cash that came later.
+      expect(await loadPassedOver(await access(), lastNight.shiftId)).toMatchObject({
+        startPaise: 50_000,
+        putIn: [],
+        takenOut: [{ paise: 10_000, reason: 'Paid for milk', by: { name: 'Ravi' } }],
+        passedOver: passed.passedOver,
+        record: { takenPaise: PRICES.kebab, givenBackPaise: 0, startedBy: { name: 'Ravi' }, cashBy: [{ by: { name: 'Ravi' }, takenPaise: PRICES.kebab, givenBackPaise: 0 }] },
+      });
+      expect(await loadPassedOver(await access(), today.shiftId)).toBeNull();
+    });
+    // A counted one has its result instead, and what a passed-over one should have held never changes again.
+    await worked(count(0));
+    await start(0);
+    await as(cafe.token, async () => expect((await everyShift(null)).shifts.map(({ passedOver, counted: sum }) => [passedOver?.expectedPaise, sum !== null])).toEqual([[undefined, false], [undefined, true], [should, false]]));
+  });
+
+  it('start the new day also when what the last one should have held can’t be worked out', async () => {
+    await start(500);
+    const { shiftId } = await open();
+    setClock('2026-12-30T01:30:00.000Z');
+    const during = vi.spyOn(Object.getPrototypeOf(getOrdersRepository()) as OrdersRepository, 'during').mockRejectedValue(new Error('No answer.'));
+    await worked(startShiftAction({ key: randomUUID(), cashPaise: 0, over: shiftId }));
+    during.mockRestore();
+    expect((await open()).shiftId).not.toBe(shiftId);
+    expect((await everyShift(null)).shifts[1]).toMatchObject({ shiftId, counted: null, passedOver: { expectedPaise: null, latePaise: 0 } });
+    expect(await loadPassedOver(await access(), shiftId)).toMatchObject({ startPaise: 50_000, passedOver: { expectedPaise: null }, record: null });
   });
 
   it('list every shift, newest first, a page at a time', async () => {

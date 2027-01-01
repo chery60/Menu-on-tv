@@ -10,12 +10,12 @@ import { ShiftError } from '@/features/shifts/shift';
 import { guarded } from '../../guard';
 
 /** `guarded`, for one save by whoever is signed in, and refusals that ask the page to be read again. */
-function shiftAction<S extends z.ZodType>(event: string, schema: S, input: unknown, save: (restaurantId: Restaurant['id'], input: z.output<S>, by: DoneBy) => Promise<void>): Promise<ShiftActionState> {
+function shiftAction<S extends z.ZodType>(event: string, schema: S, input: unknown, save: (restaurant: Restaurant, input: z.output<S>, by: DoneBy) => Promise<void>): Promise<ShiftActionState> {
   return guarded<ShiftActionState>('shifts.run', event, async (access) => {
     const parsed = schema.safeParse(input);
     if (!parsed.success) return { status: 'error', message: parsed.error.issues[0]?.message };
     try {
-      await save(access.restaurant.id, parsed.data, personOf(access));
+      await save(access.restaurant, parsed.data, personOf(access));
       return { status: 'ok' };
     } catch (error) {
       if (error instanceof ShiftError) return { status: 'error', message: error.message, ...error.details };

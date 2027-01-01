@@ -58,6 +58,8 @@ export interface OpenShift {
   readonly moves: readonly CashMove[];
   /** Open for longer than `LONG_SHIFT_MS`. */
   readonly isLong: boolean;
+  /** It began on an earlier ordering day, which turns over at 4 am: a new one can start over it (`StartShift.over`). */
+  readonly isFromBefore: boolean;
   /** Only for someone who sees every shift. */
   readonly startedBy?: Who;
 }
@@ -158,8 +160,36 @@ export interface ShiftRow {
   readonly shiftId: string;
   readonly startedAt: string;
   readonly startedBy: Who;
-  /** Null while it is open: there is nothing to say about its cash until it is counted. */
+  /** A later shift has started, so nothing more is added to this one. With `counted` null, nobody ever counted it. */
+  readonly isOver: boolean;
+  /** Set when nobody counted it and a later one started over it. */
+  readonly passedOver: PassedOver | null;
+  /** Null until it is counted: there is nothing to say about its cash before that. */
   readonly counted: { readonly endedAt: string; readonly by: Who; readonly expectedPaise: number; readonly countedPaise: number; readonly latePaise: number } | null;
+}
+
+/** A fact, never a result: nobody counted, so nothing here is short or extra. */
+export interface PassedOver {
+  /** When the next shift started, by whom, and with how much in the drawer. */
+  readonly at: string;
+  readonly by: Who;
+  readonly nextStartPaise: number;
+  /** What this drawer should have held at that moment, frozen then. Null when it couldn't be worked out. */
+  readonly expectedPaise: number | null;
+  /** As in `ShiftResult`: cash from this shift that reached us later. It isn't in `expectedPaise`. */
+  readonly latePaise: number;
+}
+
+/** `loadPassedOver`: how that figure is made up. Only for someone who sees every shift. */
+export interface PassedOverPage {
+  readonly timeZone: string;
+  readonly startedAt: string;
+  readonly startPaise: number;
+  readonly putIn: readonly CashMove[];
+  readonly takenOut: readonly CashMove[];
+  readonly passedOver: PassedOver;
+  /** Frozen with it, and null when `expectedPaise` is. */
+  readonly record: (Pick<ShiftResult, 'takenPaise' | 'givenBackPaise'> & Omit<ShiftRecord, 'counts' | 'endedBy'>) | null;
 }
 
 /* ---- Actions ---- */
@@ -171,6 +201,8 @@ interface Keyed {
 
 export interface StartShift extends Keyed {
   readonly cashPaise: number;
+  /** The open shift this one starts over, because nobody counted it. Only one that `isFromBefore`, and still the latest. */
+  readonly over?: string;
 }
 
 export interface MoveCash extends Keyed {

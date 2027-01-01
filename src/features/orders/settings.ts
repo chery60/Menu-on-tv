@@ -71,6 +71,7 @@ export const storedOrderingSchema = orderingSchema
     stations: z.array(stationSchema.loose()).min(1).max(ORDERING_LIMITS.stations),
     devices: z.array(deviceSchema.loose()).max(ORDERING_LIMITS.devices),
     bill: billDetailsSchema.loose().default(NO_DETAILS),
+    upi: upiSchema.loose().nullable().default(null),
   })
   .loose();
 
