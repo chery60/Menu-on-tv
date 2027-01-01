@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import type { Badge, Diet, LocalAd, MenuCategory, MenuItem, Promo } from '../types';
 import { formatRupees, menuRowSpacing, type MenuFrame } from '../loop';
 import { PromoCountdown } from './promo-countdown';
+import { PromoLine } from './promo-line';
 
 /** Building blocks of every layout. Sizes live in globals.css (.scr-*), in container units. */
 
@@ -151,7 +152,7 @@ export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readon
             {hindi}
           </p>
         ) : null}
-        {promo.line ? <p className="scr-promo-line">{promo.line}</p> : null}
+        <PromoLine text={promo.line} />
         {promo.price ? <Price amount={promo.price} was={promo.wasPrice} className="scr-promo-price" /> : null}
         {promo.countdown && promo.endsAt !== undefined ? <PromoCountdown endsAt={promo.endsAt} /> : null}
       </div>
@@ -168,7 +169,7 @@ export function AdCard({ ad, variant }: { readonly ad: LocalAd; readonly variant
       <div className="scr-promo-copy">
         <span className="scr-ad-label">Ad by {ad.advertiser}</span>
         <h2 className="scr-promo-headline">{ad.headline}</h2>
-        <p className="scr-promo-line">{ad.line}</p>
+        <PromoLine text={ad.line} />
       </div>
     </article>
   );
