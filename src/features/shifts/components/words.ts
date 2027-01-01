@@ -2,7 +2,7 @@ import { METHOD_NAMES } from '@/features/orders/bill';
 import { byText } from '@/features/orders/components/billing/who-words';
 import { rupees } from '@/features/orders/components/guest/cart';
 import { businessDay, daysOn } from '@/features/orders/day';
-import type { Drawer, ShiftPage, ShiftRecord, ShiftResult, ShiftRow, Who } from '../contract';
+import type { Drawer, PassedOver, PassedOverPage, ShiftPage, ShiftRecord, ShiftResult, ShiftRow, Who } from '../contract';
 
 /** Everything the shift pages say with a time or a name in it. Made on the server, so a phone set to another time zone says the same. */
 
@@ -69,6 +69,9 @@ export function rowText({ startedAt, startedBy, counted }: ShiftRow, timeZone: s
   return `${[spanText({ startedAt, endedAt: counted.endedAt }, timeZone), nameOf(counted.by)].filter(Boolean).join(', counted by ')}${late}`;
 }
 
+/** What we know of a shift nobody counted, as facts side by side: with no count there is nothing short or extra. */
+export const passedOverText = ({ expectedPaise, nextStartPaise }: PassedOver): string => `${expectedPaise === null ? '' : `There should have been ${rupees(expectedPaise)}. `}The next shift started with ${rupees(nextStartPaise)}.`;
+
 /** What reached us after the count, from a sale made without internet or saved at that very moment. */
 export const lateText = (paise: number): string => (paise > 0 ? `${rupees(paise)} cash reached us later` : `${rupees(-paise)} given back reached us later`);
 
@@ -85,12 +88,17 @@ export interface MoneyWords {
   readonly billId: string | null;
 }
 
+export interface RecordWords extends Pick<ShiftRecord, 'upiPaise' | 'cardPaise'> {
+  readonly cashBy: readonly { readonly name: string; readonly paise: number; readonly says: string | null }[];
+  readonly events: readonly MoneyWords[];
+}
+
 export interface ShiftWords {
   readonly title: string;
   readonly says: string;
   readonly counts: readonly CountWords[];
   /** Null for whoever ran it: they see what it came to, and no more. */
-  readonly record: (Pick<ShiftRecord, 'upiPaise' | 'cardPaise'> & { readonly cashBy: readonly { readonly name: string; readonly paise: number; readonly says: string | null }[]; readonly events: readonly MoneyWords[] }) | null;
+  readonly record: RecordWords | null;
 }
 
 export function shiftWords({ timeZone, result, record }: ShiftPage): ShiftWords {
@@ -106,18 +114,35 @@ export function shiftWords({ timeZone, result, record }: ShiftPage): ShiftWords 
           return { says: name ? `${name} counted ${rupees(count.countedPaise)} at ${when}.` : `${rupees(count.countedPaise)} was counted at ${when}.`, why: count.why };
         })
       : [{ says: `${rupees(result.countedPaise)} was counted at ${momentText(result.endedAt, start, timeZone)}.`, why: null }],
-    record: record
-      ? {
-          upiPaise: record.upiPaise,
-          cardPaise: record.cardPaise,
-          cashBy: record.cashBy.map(({ by, takenPaise, givenBackPaise }) => ({ name: byText(by), paise: takenPaise - givenBackPaise, says: givenBackPaise > 0 ? `${rupees(takenPaise)} taken, ${rupees(givenBackPaise)} given back` : null })),
-          events: eventWords(record, start, timeZone),
-        }
-      : null,
+    record: record ? recordWords(record, start, timeZone) : null,
   };
 }
 
-function eventWords({ discounts, refunds, cancellations }: ShiftRecord, start: Date, timeZone: string): readonly MoneyWords[] {
+export interface PassedOverWords extends Pick<ShiftWords, 'title' | 'says' | 'record'> {
+  /** "Meena started it at 7:02 am on Fri 1 Jan." */
+  readonly next: string;
+}
+
+export function passedOverWords({ timeZone, startedAt, passedOver, record }: PassedOverPage): PassedOverWords {
+  const start = at(startedAt);
+  return {
+    title: `${dayText(startedAt, timeZone)}.`,
+    says: `${nameOf(record?.startedBy) ?? 'Someone'} started it at ${timeText(startedAt, timeZone)}.`,
+    next: `${nameOf(passedOver.by) ?? 'Someone'} started the next one at ${momentText(passedOver.at, start, timeZone)}.`,
+    record: record ? recordWords(record, start, timeZone) : null,
+  };
+}
+
+type MoneyRecord = Omit<ShiftRecord, 'counts' | 'startedBy' | 'endedBy'>;
+
+const recordWords = (record: MoneyRecord, start: Date, timeZone: string): RecordWords => ({
+  upiPaise: record.upiPaise,
+  cardPaise: record.cardPaise,
+  cashBy: record.cashBy.map(({ by, takenPaise, givenBackPaise }) => ({ name: byText(by), paise: takenPaise - givenBackPaise, says: givenBackPaise > 0 ? `${rupees(takenPaise)} taken, ${rupees(givenBackPaise)} given back` : null })),
+  events: eventWords(record, start, timeZone),
+});
+
+function eventWords({ discounts, refunds, cancellations }: MoneyRecord, start: Date, timeZone: string): readonly MoneyWords[] {
   const method = (name: string): string => (name === 'UPI' ? name : name.toLowerCase());
   return [
     ...discounts.map((event) => ({ event, billId: event.billId, what: `${rupees(event.paise)} off bill ${event.billNumber}${event.reason ? `, ${event.reason}` : ''}` })),

@@ -41,7 +41,7 @@ export function ShiftResultView({ result, startPaise, countedPaise, says, onCoun
           <>
             <p className="mt-3 text-lg">{isRight ? `${rupees(countedPaise)}, as it should be.` : `There should be ${rupees(result.expectedPaise)}. ${rupees(countedPaise)} was counted.`}</p>
             {isSmall(result) ? <p className="mt-1 text-night-soft">Small differences happen on a busy day.</p> : null}
-            <SumList result={result} />
+            <SumList sum={result} needsLook={result.needsLook} />
           </>
         ) : (
           <p className="mt-3">Someone else ran this shift. Say what stays in the drawer, and it’s done.</p>

@@ -5,8 +5,11 @@ export interface SumRow {
   readonly paise: number;
 }
 
+/** What the expected cash is made of. */
+export type Sum = Pick<ShiftResult, 'startPaise' | 'takenPaise' | 'putIn' | 'givenBackPaise' | 'takenOut' | 'expectedPaise'>;
+
 /** How the expected cash is made up, so whoever counted can check it. A line that is nothing is left out. */
-export function sumRows({ startPaise, takenPaise, putIn, givenBackPaise, takenOut }: ShiftResult): readonly SumRow[] {
+export function sumRows({ startPaise, takenPaise, putIn, givenBackPaise, takenOut }: Sum): readonly SumRow[] {
   return [
     { name: 'At the start', paise: startPaise },
     { name: 'Cash taken', paise: takenPaise },
