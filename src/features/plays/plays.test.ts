@@ -18,7 +18,7 @@ import { getPlaysRepository } from './plays-store';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ refresh: vi.fn() }));
-vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), connection: async () => undefined }));
+vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), connection: async () => undefined, after: () => undefined }));
 vi.mock('@/lib/document-store', async (original) => (await import('@/features/orders/verify-storage')).switchable(await original<typeof import('@/lib/document-store')>()));
 const session = vi.hoisted(() => ({ token: null as string | null }));
 vi.mock('next/headers', () => ({

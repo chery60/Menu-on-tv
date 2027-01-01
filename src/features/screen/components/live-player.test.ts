@@ -3,6 +3,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScreenBundle } from '@/features/screens/bundle';
+import { TV_ANSWER } from '@/features/screens/tv-answer';
 import type { HourCount } from '../play-count';
 import { LivePlayer } from './live-player';
 import type { ScreenStageProps } from './screen-stage';
@@ -97,12 +98,12 @@ describe('a TV sends what it played with its heartbeat', () => {
     expect(beats).toHaveLength(2);
   });
 
-  it('forgets its counts when the link no longer works', async () => {
+  it('forgets its counts when its screen was removed', async () => {
     await open();
     await playPromo();
     act(() => void window.dispatchEvent(new Event('pagehide')));
     expect(localStorage).toHaveLength(1);
-    answer = async () => new Response(null, { status: 404 });
+    answer = async () => new Response(null, { status: 404, headers: { [TV_ANSWER]: 'removed' } });
     await nextBeat();
     expect(localStorage).toHaveLength(0);
     expect(document.body.textContent).toContain('This screen link no longer works.');
