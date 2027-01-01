@@ -238,6 +238,23 @@ describe('owners', () => {
     expect(await removePersonAction(IDLE, form({ userId: staff.userId }))).toMatchObject({ status: 'ok' });
   });
 
+  it('change what someone is, which counts at their next tap, and keep one owner (MT-118)', async () => {
+    const { owner, staff } = await ownerWithStaff();
+    const change = (id: string, fields: Record<string, string>) => changePersonAction(IDLE, form({ id, ...fields }));
+    signInAs(owner.token);
+    expect(await change(staff.userId, { role: 'kitchen' })).toMatchObject({ status: 'ok' });
+    signInAs(staff.token);
+    expect(await editMenuAction({ type: 'add-category', name: 'Snacks', nameHi: '' })).toMatchObject({ ok: false, message: 'You can’t do that with your job. Ask an owner or a manager.' });
+    expect(await change(staff.userId, { role: 'owner' })).toMatchObject({ status: 'error', message: expect.stringMatching(/Only an owner/) });
+    signInAs(owner.token);
+    for (const role of ['staff', 'waiter', '', 'Owner']) expect(await change(staff.userId, { role })).toMatchObject({ status: 'error', message: 'Choose what they can do.' });
+    expect(await change(owner.userId, { role: 'manager', name: 'Ravi' })).toMatchObject({ status: 'error', message: expect.stringMatching(/at least one owner/) });
+    expect(await change(staff.userId, { role: 'owner' })).toMatchObject({ status: 'ok' });
+    expect(await change(owner.userId, { role: 'manager' })).toMatchObject({ status: 'ok' });
+    // They aren't an owner any more, from now on.
+    expect(await change(staff.userId, { role: 'kitchen' })).toMatchObject({ status: 'error', message: expect.stringMatching(/Only an owner/) });
+  });
+
   it('get a name up to 30 letters from an owner, never from another restaurant', async () => {
     const { owner, staff, restaurant } = await ownerWithStaff();
     const nameOf = async () => (await getAccountsRepository().team(restaurant.id)).members.find(({ userId }) => userId === staff.userId)?.name;
