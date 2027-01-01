@@ -127,7 +127,8 @@ export function passedOverWords({ timeZone, startedAt, passedOver, record }: Pas
   const start = at(startedAt);
   return {
     title: `${dayText(startedAt, timeZone)}.`,
-    says: `${nameOf(record?.startedBy) ?? 'Someone'} started it at ${timeText(startedAt, timeZone)}.`,
+    // Without its record we don't have who it was: the list may still say, so never "Someone".
+    says: record ? `${nameOf(record.startedBy) ?? 'Someone'} started it at ${timeText(startedAt, timeZone)}.` : `It started at ${timeText(startedAt, timeZone)}.`,
     next: `${nameOf(passedOver.by) ?? 'Someone'} started the next one at ${momentText(passedOver.at, start, timeZone)}.`,
     record: record ? recordWords(record, start, timeZone) : null,
   };

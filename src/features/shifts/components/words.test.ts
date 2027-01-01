@@ -44,7 +44,7 @@ describe('a shift nobody counted', () => {
 
   it('says who started the next one, also when the sum couldn’t be worked out', () => {
     const { next, says: started, record } = passedOverWords({ timeZone: ZONE, startedAt: open.startedAt, startPaise: 0, putIn: [], takenOut: [], passedOver, record: null });
-    expect([plain(started), plain(next), record]).toEqual(['Someone started it at 5:10 pm.', 'Meena started the next one at 7:02 am on Fri 1 Jan.', null]);
+    expect([plain(started), plain(next), record]).toEqual(['It started at 5:10 pm.', 'Meena started the next one at 7:02 am on Fri 1 Jan.', null]);
   });
 });
 
