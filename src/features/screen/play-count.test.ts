@@ -81,6 +81,16 @@ describe('counting what a TV plays', () => {
     expect(totals(plays.unsent())[0].slides).toEqual({ 'promo:special-lassi': [1, 14] });
   });
 
+  it('counts a new special once, and not the slide it came up over (MT-25)', () => {
+    const set = tv();
+    const plays = set.open();
+    set.beat(plays);
+    plays.shown([{ slide: promo('one'), endsAt: set.state.time + 7_000 }]);
+    set.state.time += 2_000;
+    set.play(plays, promo('special', 11_000), promo('two'));
+    expect(totals(plays.unsent())[0].slides).toEqual({ 'promo:special': [1, 11], 'promo:two': [1, 7] });
+  });
+
   it('does not count a slide joined or left half-way, as when the TV reloads', () => {
     const set = tv();
     const plays = set.open();
