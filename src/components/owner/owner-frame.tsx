@@ -1,11 +1,13 @@
 import { BookOpenText, LogOut, Megaphone, ReceiptText, Store, Sun, Tv, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { BrandLogo } from '@/components/brand/brand-mark';
 import { siteConfig } from '@/config/site';
+import { currentAccess } from '@/features/accounts/session';
 import { OwnerBar } from '@/features/orders/components/offline/owner-bar';
 import { SignOut } from '@/features/orders/components/offline/sign-out';
 import { CounterKeeper } from '@/features/orders/offline';
+import { DemoHere } from './demo-here';
 
 export type OwnerSection = 'today' | 'orders' | 'menu' | 'promos' | 'tvs' | 'restaurant';
 
@@ -35,6 +37,12 @@ const Logo = ({ href, label }: { readonly href: string; readonly label: string }
   </Link>
 );
 
+/** For a rep in a demo, and nobody else (MT-35). */
+async function RepsDemo() {
+  const access = await currentAccess();
+  return access?.role === 'rep' && access.restaurant ? <DemoHere demoId={access.restaurant.id} /> : null;
+}
+
 /**
  * The owner app's frame, in the site's brand. On a computer the sections sit in the top bar as framed
  * cells, the way the site's bar does; on a phone they move to a tab bar under the thumb. Sign-in and
@@ -61,6 +69,9 @@ export function OwnerFrame({ current, children }: { readonly current?: OwnerSect
             </SignOut>
             {/* Keeps this device ready to sell without internet, and sends what it sold (MT-115). */}
             <CounterKeeper />
+            <Suspense fallback={null}>
+              <RepsDemo />
+            </Suspense>
           </OwnerBar>
         ) : (
           <div className="mx-auto flex h-14 max-w-[1100px] items-stretch border-x border-hairline sm:h-16">

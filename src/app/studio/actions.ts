@@ -35,7 +35,7 @@ function readScreenInput(form: FormData) {
 }
 
 export async function createScreenAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded('tvs.change', 'studio.create_failed', async ({ restaurant }) => {
+  return guarded('tvs.link', 'studio.create_failed', async ({ restaurant }) => {
     const parsed = readScreenInput(form);
     if (!parsed.success) return failed(parsed.error.issues[0]?.message ?? 'Check the form and try again.');
     const { token } = await getScreensRepository().createScreen(restaurant.id, parsed.data, new Date());
@@ -76,7 +76,7 @@ export async function connectTvAction(_previous: ActionState, form: FormData): P
 }
 
 export async function rotateLinkAction(_previous: ActionState, form: FormData): Promise<ActionState> {
-  return guarded('tvs.change', 'studio.rotate_failed', async ({ restaurant }) => {
+  return guarded('tvs.link', 'studio.rotate_failed', async ({ restaurant }) => {
     const screenId = id.safeParse(form.get('screenId'));
     const linkId = id.safeParse(form.get('linkId'));
     if (!screenId.success || !linkId.success) return failed('Choose a TV.');

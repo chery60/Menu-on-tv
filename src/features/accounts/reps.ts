@@ -112,8 +112,8 @@ export class FileRepsRepository {
 
   /**
    * Goes into one of their drafts. False when it isn't theirs, or is handed over.
-   * shortcut: a rep is in one draft at a time on all their devices, so an old tab works on the draft opened last; put the
-   * draft in the address when reps work on two at once.
+   * shortcut: a rep is in one draft at a time on all their devices, and `guard.ts` turns an older tab away; let it act on
+   * the draft in its address when reps work on two at once.
    */
   async open(repId: string, draftId: string): Promise<boolean> {
     let isTheirs = false;

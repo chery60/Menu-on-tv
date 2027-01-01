@@ -1,5 +1,7 @@
 import 'server-only';
 import { refresh } from 'next/cache';
+import { headers } from 'next/headers';
+import { DEMO_PARAM } from '@/features/accounts/demo-param';
 import { AccountsLimitError } from '@/features/accounts/repository';
 import { may, refusalOf, type Permission } from '@/features/accounts/permissions';
 import { currentAccess, hasRestaurant, isSharedCounter, type RestaurantAccess } from '@/features/accounts/session';
@@ -24,6 +26,8 @@ export const SIGN_IN_AGAIN = 'You’ve been signed out. Sign in again, then try 
 export const NOBODY_IN = 'Nobody is in here. Tap your name first, then try again.';
 /** A rep between two demos, or whose demo was handed over (MT-35). */
 export const NO_DEMO_OPEN = 'That demo isn’t open any more. Open it again from Demos.';
+/** A rep's old tab, from before they opened the demo they are in now (MT-35). */
+export const ANOTHER_DEMO_OPEN = 'You’ve opened another demo since. Open this one again from Demos.';
 export const TRY_AGAIN = 'Something went wrong. Try again.';
 
 export const failed = (message: string): ActionState => ({ status: 'error', message });
@@ -38,9 +42,16 @@ export async function gate(permission: Permission): Promise<Gate> {
   return { ok: true, access };
 }
 
+/** Whether the page this was done on was opened for that demo. `DemoHere` puts it in the page's address. */
+async function isPageOf(demoId: string): Promise<boolean> {
+  const page = URL.parse((await headers()).get('referer') ?? '');
+  return page?.searchParams.get(DEMO_PARAM) === demoId;
+}
+
 /** `gate` for an action. Someone tapped, so whoever is in at a shared counter stays in. A page or a route can run by itself, and doesn't count. */
 export async function actionGate(permission: Permission): Promise<Gate> {
   const checked = await gate(permission);
+  if (checked.ok && checked.access.role === 'rep' && !(await isPageOf(checked.access.restaurant.id))) return { ok: false, message: ANOTHER_DEMO_OPEN, status: 403 };
   if (checked.ok && checked.access.counterId) await tapped({ restaurantId: checked.access.restaurant.id, counterId: checked.access.counterId }, new Date());
   return checked;
 }

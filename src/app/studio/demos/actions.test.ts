@@ -2,12 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addRepAction, removeRepAction } from '@/app/tracker/reps/actions';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import { getRepsRepository } from '@/features/accounts/reps';
+import { connectedTvs } from '@/features/demos/connected-tvs';
 import { getMenusRepository } from '@/features/menu/repository';
 import { closeStorage, openStorage } from '@/features/orders/verify-storage';
 import { keepCounts } from '@/features/plays/keep-counts';
 import { getPlaysRepository } from '@/features/plays/plays-store';
 import { loadLiveScreen } from '@/features/screens/live';
 import { getScreensRepository } from '@/features/screens/repository';
+import { connectTvAction, disconnectTvAction } from '../actions';
+import { editMenuAction } from '../menu/actions';
 import { setReadyNumbersAction } from '../pickup/actions';
 import { deleteDemoAction, handOverAction, openDemoAction, pairDemoTvAction, renameDemoAction, startDemoAction } from './actions';
 
@@ -21,9 +24,9 @@ vi.mock('next/navigation', () => ({
     throw new Error(`Sent to ${to}`);
   },
 }));
-const browser = vi.hoisted(() => ({ token: undefined as string | undefined, authorization: undefined as string | undefined }));
+const browser = vi.hoisted(() => ({ token: undefined as string | undefined, authorization: undefined as string | undefined, page: '' }));
 vi.mock('next/headers', () => ({
-  headers: async () => new Headers(browser.authorization ? { authorization: browser.authorization } : {}),
+  headers: async () => new Headers({ referer: browser.page, ...(browser.authorization ? { authorization: browser.authorization } : {}) }),
   cookies: async () => ({ get: (name: string) => (name === 'mt_session' && browser.token ? { name, value: browser.token } : undefined), set: () => undefined, delete: () => undefined }),
 }));
 
@@ -33,6 +36,7 @@ const formOf = (fields: Readonly<Record<string, string>>): FormData => {
   Object.entries(fields).forEach(([name, value]) => form.set(name, value));
   return form;
 };
+const pageOf = (demoId: string): string => `http://localhost:3000/studio/tvs?demo=${demoId}`;
 const dish = { name: 'Jalebi', nameHi: '', description: '', prices: [{ label: '', paise: 6000 }], diet: 'veg', badges: [], kcal: null, serving: '', allergens: [] };
 const PASTE = [{ category: 'Sweets', items: [dish, { ...dish, name: 'Rabri' }] }];
 
@@ -56,6 +60,7 @@ beforeEach(async () => {
 afterEach(async () => {
   browser.token = undefined;
   browser.authorization = undefined;
+  browser.page = '';
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   await closeStorage();
@@ -113,16 +118,54 @@ describe('a rep’s demos', () => {
     const rep = await beRep('ravi@team.in');
     const { id } = await getRepsRepository().start(rep, 'Sharma Sweets', new Date());
     const { screen } = await getScreensRepository().createScreen(id, { name: 'Counter TV', layout: 'split', theme: 'paper', language: 'en' }, new Date());
+    browser.page = pageOf(id);
     const areOn = async () => (await getScreensRepository().listScreens(id))[0].readyNumbers === true;
     expect(await setReadyNumbersAction(screen.id, true)).toMatchObject({ status: 'ok' });
     expect(await areOn()).toBe(true);
 
     await handOverAction(IDLE, formOf({ draftId: id, identifier: 'owner@cafe.in' }));
     for (const [demo, message] of [['none', 'That demo isn’t open any more. Open it again from Demos.'], ['another', 'This screen was removed.']]) {
-      if (demo === 'another') await getRepsRepository().start(rep, 'Anna Tiffin', new Date());
+      if (demo === 'another') browser.page = pageOf((await getRepsRepository().start(rep, 'Anna Tiffin', new Date())).id);
       expect(await setReadyNumbersAction(screen.id, false)).toEqual({ status: 'error', message });
     }
     expect(await areOn()).toBe(true);
+  });
+
+  it('change nothing in a demo from a tab opened for another one', async () => {
+    const rep = await beRep('ravi@team.in');
+    browser.page = pageOf((await getRepsRepository().start(rep, 'Sharma Sweets', new Date())).id);
+    const other = await getRepsRepository().start(rep, 'Anna Tiffin', new Date());
+    const screens = getScreensRepository();
+    const { code, deviceSecret } = await screens.startPairing(new Date());
+    const late = { message: 'You’ve opened another demo since. Open this one again from Demos.' };
+    expect(await connectTvAction(IDLE, formOf({ code, screenId: 'new' }))).toMatchObject(late);
+    expect(await editMenuAction({ type: 'add-category', name: 'Sweets' })).toMatchObject({ ok: false, ...late });
+    expect(await screens.collectPairing(code, deviceSecret, new Date())).toEqual({ status: 'waiting' });
+    expect(await screens.listScreens(other.id)).toEqual([]);
+
+    browser.page = pageOf(other.id);
+    expect(await connectTvAction(IDLE, formOf({ code, screenId: 'new' }))).toMatchObject({ status: 'ok' });
+  });
+
+  it('keep the TVs that weren’t disconnected before the handover', async () => {
+    const rep = await beRep('ravi@team.in');
+    const { id } = await getRepsRepository().start(rep, 'Sharma Sweets', new Date());
+    browser.page = pageOf(id);
+    const screens = getScreensRepository();
+    const tvs: string[] = [];
+    for (let count = 0; count < 2; count += 1) {
+      const { code, deviceSecret } = await screens.startPairing(new Date());
+      await connectTvAction(IDLE, formOf({ code, screenId: 'new' }));
+      const collected = await screens.collectPairing(code, deviceSecret, new Date());
+      if (collected.status === 'paired') tvs.push(collected.token);
+    }
+    const [stick, shop] = await connectedTvs(id);
+    expect([stick, shop]).toMatchObject([{ screen: 'Counter TV', tv: 'TV 1', lastSeenAt: null }, { screen: 'Screen 2', tv: 'TV 1', lastSeenAt: null }]);
+    expect(await disconnectTvAction(IDLE, formOf({ screenId: stick.screenId, linkId: stick.linkId }))).toMatchObject({ status: 'ok' });
+    expect(await connectedTvs(id)).toEqual([shop]);
+    await handOverAction(IDLE, formOf({ draftId: id, identifier: 'owner@cafe.in' }));
+    expect(await loadLiveScreen(tvs[0], new Date())).toBeNull();
+    expect((await loadLiveScreen(tvs[1], new Date()))?.bundle.restaurant.name).toBe('Sharma Sweets');
   });
 
   it('are deleted with their menu', async () => {

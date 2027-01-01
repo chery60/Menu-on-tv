@@ -31,6 +31,7 @@ export const PRD_TABLE: Readonly<Record<Permission, string>> = {
   'offline.sort-out': 'O M',
   'tvs.see': 'O M S',
   'tvs.change': 'O',
+  'tvs.link': 'O',
   'tvs.plays': 'O',
   'restaurant.see': 'O M C K S',
   'counter.own-pin': 'O M C K S',
