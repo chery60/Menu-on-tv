@@ -1,8 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { getAccountsRepository } from '@/features/accounts/repository';
-import { may, type Permission } from '@/features/accounts/permissions';
-import type { Role } from '@/features/accounts/roles';
+import { may, type Permission, type Who } from '@/features/accounts/permissions';
 import type { Restaurant } from '@/features/accounts/schema';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { loadWithPin } from '@/features/counter/studio';
@@ -44,7 +43,7 @@ const STOPPED = 'This was made at a counter that has been stopped. An owner or a
 export const offlineSnapshotFor = ({ restaurant, role, user, counterId }: RestaurantAccess, now: Date): Promise<OfflineSnapshot> =>
   loadOfflineSnapshot(restaurant, role === 'owner', now, user.id, rightsOf(role), counterId);
 
-const rightsOf = (role: Role): { readonly canDiscount: boolean; readonly canSortOut: boolean } => ({ canDiscount: may(role, 'bills.discount'), canSortOut: may(role, 'offline.sort-out') });
+const rightsOf = (role: Who): { readonly canDiscount: boolean; readonly canSortOut: boolean } => ({ canDiscount: may(role, 'bills.discount'), canSortOut: may(role, 'offline.sort-out') });
 
 export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boolean, now: Date, personId?: string, { canDiscount, canSortOut } = { canDiscount: isOwner, canSortOut: isOwner }, counterId?: string): Promise<OfflineSnapshot> {
   const [people, ordering, menu, promos, unpaid] = await Promise.all([counterId ? loadWithPin(restaurant.id) : [], getOrderingRepository().get(restaurant.id), getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id), unpaidOrders(restaurant, now)]);
@@ -150,7 +149,7 @@ interface SoldBy {
 
 interface Behind {
   readonly by: DoneBy;
-  readonly role: Role;
+  readonly role: Who;
 }
 
 /** Only the restaurant's own people, by the name and the job we have for them: a device can say anything. */

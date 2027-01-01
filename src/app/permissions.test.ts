@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { refusalOf, type Permission } from '@/features/accounts/permissions';
 import { byPrd, EVERY_ROLE } from '@/features/accounts/prd-table';
 import { FileAccountsRepository, getAccountsRepository } from '@/features/accounts/repository';
+import { getRepsRepository } from '@/features/accounts/reps';
 import type { Role } from '@/features/accounts/roles';
 import { currentAccess, hasRestaurant } from '@/features/accounts/session';
 import { enter, goOut, setOwnPin } from '@/features/counter/run';
@@ -114,6 +115,8 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
 const NOT_BY_ROLE: Readonly<Record<string, readonly string[]>> = {
   'signing in and out, before anyone has a role': ['action startSignInAction', 'action verifySignInAction', 'action signOutAction', 'page /sign-in'],
   'making a restaurant, for someone signed in who has none': ['action createRestaurantAction', 'page /studio/setup'],
+  'our own field team, by the mark on them, and only in their own demos (MT-35)': ['startDemo', 'openDemo', 'renameDemo'].map((name) => `action ${name}Action`),
+  'the team, by the team’s password, which each asks for itself': ['addRep', 'removeRep'].map((name) => `action ${name}Action`),
   'no session and no data: it shows what the device kept': ['page /studio/offline'],
   'the shared counter, by its own key, before anyone is in': ['route POST /api/studio/counter/visit'],
   'guests, by the link on the card or their own order’s secret': [
@@ -270,7 +273,7 @@ const SENT: Readonly<Record<string, readonly unknown[]>> = {
 };
 const argsFor = ({ name, part }: Found): readonly unknown[] => (part ? [{ type: part, ...(name === 'editMenuAction' ? EDITS : MOVES)[part] }] : (SENT[name] ?? [IDLE, new FormData()]));
 
-const REFUSALS = [refusalOf('restaurant.change'), refusalOf('menu.edit')];
+const REFUSALS = [refusalOf('restaurant.change'), refusalOf('menu.edit'), refusalOf('menu.edit', 'rep')];
 
 /** Runs one and says whether it turned them away: an action or a route in its words, a page by sending them elsewhere or saying so. */
 async function isTurnedAway(entry: Found, args = argsFor(entry)): Promise<boolean> {
@@ -423,6 +426,34 @@ describe('the permission table and the app', () => {
       table.asked = [];
     }
     expect(isOpen).toEqual(asking.map(([entry, permission]) => [entry, byPrd(role, permission as Permission)]));
+  });
+
+  /** What a rep may do in a draft (MT-35), from its PRD: the menu, promos and TVs. */
+  const IN_A_DRAFT = ['menu.sold-out', 'menu.edit', 'promos.see', 'promos.change', 'tvs.see', 'tvs.change'];
+
+  it('let a rep in a draft only at its menu, promos and TVs, and nowhere once they are out of it', async () => {
+    table.allows = null;
+    const accounts = getAccountsRepository();
+    const phone = { channel: 'phone', value: '+919811111110' } as const;
+    await getRepsRepository().add(phone, 'Ravi', new Date());
+    const started = await accounts.startSignIn(phone, new Date());
+    const verified = started.status === 'sent' && (await accounts.verifySignIn(started.challengeId, started.code, new Date()));
+    if (!verified || verified.status !== 'signed-in') throw new Error('expected to sign in');
+    session.token = verified.token;
+    await getRepsRepository().start(verified.userId, 'Sharma Sweets', new Date());
+    const isOpen = [];
+    for (const [entry] of asking) isOpen.push([entry, !(await isTurnedAway(entryOf(entry)))]);
+    expect(isOpen).toEqual(asking.map(([entry, permission]) => [entry, IN_A_DRAFT.includes(permission)]));
+
+    await getRepsRepository().remove(verified.userId);
+    await getRepsRepository().add(phone, 'Ravi', new Date());
+    const before = await saved();
+    for (const [wanted] of asking) {
+      const entry = entryOf(wanted);
+      if (wanted.startsWith('page')) expect([wanted, (await openPage(entry)).sent]).toEqual([wanted, expect.not.stringContaining('Sharma')]);
+      else if (wanted.startsWith('action')) expect([wanted, await ((await load(entry.file))[entry.name] as (...args: readonly unknown[]) => Promise<unknown>)(...argsFor(entry))]).toMatchObject([wanted, { message: 'That demo isn’t open any more. Open it again from Demos.' }]);
+    }
+    expect(await saved()).toBe(before);
   });
 
   describe('at the shared counter, where the owner is signed in too', () => {

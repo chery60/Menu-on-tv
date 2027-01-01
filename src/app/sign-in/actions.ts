@@ -7,7 +7,7 @@ import { formatIdentifier, parseIdentifier } from '@/features/accounts/identifie
 import { safeNextPath } from '@/features/accounts/next-path';
 import { AccountsLimitError, getAccountsRepository } from '@/features/accounts/repository';
 import { canSend, DeliveryError, sendSignInCode } from '@/features/accounts/send-code';
-import { endSession, signInHere } from '@/features/accounts/session';
+import { DEMOS, endSession, signInHere } from '@/features/accounts/session';
 import { logger } from '@/lib/logger';
 import { clientKey, RateLimiter } from '@/lib/rate-limit';
 import type { StartState, VerifyState } from './sign-in-state';
@@ -81,7 +81,8 @@ export async function verifySignInAction(_previous: VerifyState, form: FormData)
     if (result.status === 'expired') return { status: 'error', message: 'That code has expired. Ask for a new one.', needsNewCode: true };
     const access = await accounts.access(result.token, new Date());
     if (!(await signInHere(access, result.token, result.expiresAt))) return { status: 'error', message: NOT_AN_OWNER_HERE, needsNewCode: true };
-    destination = access?.restaurant ? safeNextPath(form.get('next')) : '/studio/setup';
+    if (access?.user.rep) destination = DEMOS;
+    else destination = access?.restaurant ? safeNextPath(form.get('next')) : '/studio/setup';
   } catch (error) {
     logger.error('auth.verify_failed', error);
     return { status: 'error', message: TRY_AGAIN, needsNewCode: false };

@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addRepAction, removeRepAction } from '@/app/tracker/reps/actions';
+import { getAccountsRepository } from '@/features/accounts/repository';
+import { getRepsRepository } from '@/features/accounts/reps';
+import { getMenusRepository } from '@/features/menu/repository';
+import { closeStorage, openStorage } from '@/features/orders/verify-storage';
+import { openDemoAction, renameDemoAction, startDemoAction } from './actions';
+
+/** A rep's demos and the team's list of reps (MT-35), as a browser would call them. */
+
+vi.mock('server-only', () => ({}));
+vi.mock('next/cache', () => ({ refresh: vi.fn() }));
+vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), connection: async () => undefined }));
+vi.mock('next/navigation', () => ({
+  redirect: (to: string) => {
+    throw new Error(`Sent to ${to}`);
+  },
+}));
+const browser = vi.hoisted(() => ({ token: undefined as string | undefined, authorization: undefined as string | undefined }));
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(browser.authorization ? { authorization: browser.authorization } : {}),
+  cookies: async () => ({ get: (name: string) => (name === 'mt_session' && browser.token ? { name, value: browser.token } : undefined), set: () => undefined, delete: () => undefined }),
+}));
+
+const IDLE = { status: 'idle' } as const;
+const formOf = (fields: Readonly<Record<string, string>>): FormData => {
+  const form = new FormData();
+  Object.entries(fields).forEach(([name, value]) => form.set(name, value));
+  return form;
+};
+const dish = { name: 'Jalebi', nameHi: '', description: '', prices: [{ label: '', paise: 6000 }], diet: 'veg', badges: [], kcal: null, serving: '', allergens: [] };
+const PASTE = [{ category: 'Sweets', items: [dish, { ...dish, name: 'Rabri' }] }];
+
+async function signIn(value: string): Promise<string> {
+  const accounts = getAccountsRepository();
+  const started = await accounts.startSignIn({ channel: 'email', value }, new Date());
+  const verified = started.status === 'sent' && (await accounts.verifySignIn(started.challengeId, started.code, new Date()));
+  if (!verified || verified.status !== 'signed-in') throw new Error('expected to sign in');
+  browser.token = verified.token;
+  return verified.userId;
+}
+async function beRep(email: string): Promise<string> {
+  await getRepsRepository().add({ channel: 'email', value: email }, 'Ravi', new Date());
+  return signIn(email);
+}
+
+beforeEach(async () => {
+  await openStorage('the JSON file');
+  for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => undefined);
+});
+afterEach(async () => {
+  browser.token = undefined;
+  browser.authorization = undefined;
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeStorage();
+});
+
+describe('a rep’s demos', () => {
+  it('start with the sample café, a paste or no menu, and open on it', async () => {
+    const rep = await beRep('ravi@team.in');
+    await expect(startDemoAction({ name: ' Sharma Sweets ', menu: 'sample' })).rejects.toThrow('Sent to /studio/menu');
+    await expect(startDemoAction({ name: 'Anna Tiffin', menu: PASTE })).rejects.toThrow('Sent to /studio/menu');
+    await expect(startDemoAction({ name: 'Photo Shop', menu: null })).rejects.toThrow('Sent to /studio/menu');
+    const drafts = await getRepsRepository().drafts(rep);
+    const dishesOf = async (name: string) => (await getMenusRepository().get(drafts.find((draft) => draft.name === name)?.id ?? '', new Date())).categories.flatMap(({ items }) => items.map((item) => item.name));
+    expect((await dishesOf('Sharma Sweets')).length).toBeGreaterThan(5);
+    expect(await dishesOf('Anna Tiffin')).toEqual(['Jalebi', 'Rabri']);
+    expect(await dishesOf('Photo Shop')).toEqual([]);
+  });
+
+  it('leave nothing behind when the name or the dishes can’t be saved', async () => {
+    const rep = await beRep('ravi@team.in');
+    for (const input of [null, { name: '', menu: 'sample' }, { name: 'x'.repeat(61), menu: null }, { name: 'Sharma', menu: 'other' }, { name: 'Sharma', menu: [{ category: '', items: [] }] }]) {
+      expect(await startDemoAction(input)).toMatchObject({ status: 'error', message: expect.any(String) });
+    }
+    expect(await getRepsRepository().drafts(rep)).toEqual([]);
+  });
+
+  it('are refused to someone signed out, an owner, and another rep', async () => {
+    const ravi = await beRep('ravi@team.in');
+    const { id: draftId } = await getRepsRepository().start(ravi, 'Sharma Sweets', new Date());
+    const all = async () => [await startDemoAction({ name: 'X', menu: null }), await openDemoAction(IDLE, formOf({ draftId })), await renameDemoAction(IDLE, formOf({ draftId, name: 'Taken' }))].map(({ message }) => message);
+
+    browser.token = undefined;
+    expect(new Set(await all())).toEqual(new Set(['You’ve been signed out. Sign in again, then try again.']));
+    await getAccountsRepository().createRestaurant(await signIn('owner@cafe.in'), { name: 'Chai Point', city: 'x', tagline: '' }, new Date());
+    expect(new Set(await all())).toEqual(new Set(['Only MenuOnTV’s own team can do that.']));
+    await beRep('tara@team.in');
+    for (const action of [openDemoAction, renameDemoAction]) expect(await action(IDLE, formOf({ draftId, name: 'Taken' }))).toMatchObject({ message: 'That demo isn’t yours to open any more.' });
+    expect(await getAccountsRepository().restaurant(draftId)).toMatchObject({ name: 'Sharma Sweets' });
+  });
+
+  it('open, and take a new name', async () => {
+    const rep = await beRep('ravi@team.in');
+    const { id: draftId } = await getRepsRepository().start(rep, 'Sharma', new Date());
+    await getRepsRepository().start(rep, 'Later', new Date());
+    await expect(openDemoAction(IDLE, formOf({ draftId }))).rejects.toThrow('Sent to /studio/menu');
+    expect((await getAccountsRepository().access(browser.token ?? '', new Date()))?.restaurant?.id).toBe(draftId);
+    expect(await renameDemoAction(IDLE, formOf({ draftId, name: 'Sharma Sweets' }))).toMatchObject({ status: 'ok' });
+    expect(await getAccountsRepository().restaurant(draftId)).toMatchObject({ name: 'Sharma Sweets' });
+  });
+});
+
+describe('the team’s list of reps', () => {
+  const ravi = formOf({ name: 'Ravi', identifier: '98765 00007' });
+  const withPassword = (password: string): void => void (browser.authorization = `Basic ${btoa(`team:${password}`)}`);
+
+  it('changes only with the team’s password, whichever page the action is called from', async () => {
+    vi.stubEnv('TRACKER_PASSWORD', 'open-sesame');
+    for (const password of [null, 'wrong']) {
+      if (password) withPassword(password);
+      expect(await addRepAction(IDLE, ravi)).toEqual({ status: 'error', message: 'Sign in with the team password first.' });
+    }
+    expect(await getRepsRepository().list()).toEqual([]);
+    withPassword('open-sesame');
+    expect(await addRepAction(IDLE, ravi)).toMatchObject({ status: 'ok' });
+    const [{ userId }] = await getRepsRepository().list();
+    browser.authorization = undefined;
+    expect((await removeRepAction(IDLE, formOf({ userId }))).status).toBe('error');
+    withPassword('open-sesame');
+    expect((await removeRepAction(IDLE, formOf({ userId }))).status).toBe('ok');
+    expect(await getRepsRepository().list()).toEqual([]);
+  });
+
+  it('is shut in production while no password is set', async () => {
+    vi.stubEnv('TRACKER_PASSWORD', '');
+    vi.stubEnv('NODE_ENV', 'production');
+    withPassword('');
+    expect((await addRepAction(IDLE, ravi)).status).toBe('error');
+    expect(await getRepsRepository().list()).toEqual([]);
+  });
+
+  it('says what is wrong with a name or a number', async () => {
+    expect(await addRepAction(IDLE, formOf({ name: '', identifier: '9876500007' }))).toMatchObject({ message: 'Type their name.' });
+    expect(await addRepAction(IDLE, formOf({ name: 'Ravi', identifier: '12' }))).toMatchObject({ status: 'error' });
+  });
+});

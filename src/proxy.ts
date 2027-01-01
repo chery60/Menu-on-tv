@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { markdownPathFor } from '@/config/site';
 import { SESSION_COOKIE } from '@/features/accounts/cookie';
 import { COUNTER_COOKIE } from '@/features/counter/cookie';
-import { checkBasicAuth } from '@/lib/basic-auth';
+import { teamAccess } from '@/lib/team-access';
 
 const TRACKER_REALM = 'MenuOnTV team';
 
@@ -22,19 +22,10 @@ function prefersMarkdown(request: NextRequest): boolean {
 }
 
 function guardTracker(request: NextRequest): NextResponse {
-  const password = process.env.TRACKER_PASSWORD;
+  const access = teamAccess(request.headers.get('authorization'));
+  if (access === 'locked') return new NextResponse('This page is locked. Set TRACKER_PASSWORD to open it.', { status: 503 });
 
-  if (!password) {
-    // Secure by default: an unprotected tracker never ships to production.
-    if (process.env.NODE_ENV === 'production') {
-      return new NextResponse('This page is locked. Set TRACKER_PASSWORD to open it.', { status: 503 });
-    }
-    const response = NextResponse.next();
-    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
-    return response;
-  }
-
-  if (!checkBasicAuth(request.headers.get('authorization'), password)) {
+  if (access === 'refused') {
     return new NextResponse('Sign in with the team password to open this page.', {
       status: 401,
       headers: { 'WWW-Authenticate': `Basic realm="${TRACKER_REALM}", charset="UTF-8"` },

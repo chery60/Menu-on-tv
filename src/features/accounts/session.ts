@@ -9,8 +9,7 @@ import { lockedHere, whoIsIn, type AtCounter } from '@/features/counter/who-is-i
 import { hashSecret } from '@/features/screens/tokens';
 import { SESSION_COOKIE } from './cookie';
 import { getAccountsRepository, type Access } from './repository';
-import { may, type Permission } from './permissions';
-import type { Role } from './roles';
+import { may, type Permission, type Who } from './permissions';
 import type { Restaurant } from './schema';
 
 /** The owner app's session: a random token in an HttpOnly cookie, stored on our side only as a hash. */
@@ -19,7 +18,7 @@ const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 
 export interface RestaurantAccess extends Access {
   readonly restaurant: Restaurant;
-  readonly role: Role;
+  readonly role: Who;
 }
 
 /** The shared counter this browser is, and who is in there (MT-118). Null for any other browser. */
@@ -64,18 +63,21 @@ export function hasRestaurant(access: Access | null): access is RestaurantAccess
 /** Where someone nobody knows yet says who they are: their name and PIN at a shared counter, and elsewhere a sign-in. */
 export const entrance = async (nextPath: string): Promise<string> => `${(await isSharedCounter()) ? '/studio/counter' : '/sign-in'}?next=${encodeURIComponent(nextPath)}`;
 
+/** Where a rep starts, and goes back to from anything a draft doesn't have (MT-35). */
+export const DEMOS = '/studio/demos';
+
 /** For owner app pages: someone with a restaurant, or a redirect to come in or to set one up. */
 export async function requireRestaurant(nextPath: string): Promise<RestaurantAccess> {
   const access = await currentAccess();
   if (!access) redirect(await entrance(nextPath));
-  if (!hasRestaurant(access)) redirect('/studio/setup');
+  if (!hasRestaurant(access)) redirect(access.user.rep ? DEMOS : '/studio/setup');
   return access;
 }
 
 /** The same for a page not everyone may open: someone who may not goes to `elsewhere`. */
 export async function requirePermission(nextPath: string, permission: Permission, elsewhere = '/studio/orders'): Promise<RestaurantAccess> {
   const access = await requireRestaurant(nextPath);
-  if (!may(access.role, permission)) redirect(elsewhere);
+  if (!may(access.role, permission)) redirect(access.role === 'rep' ? DEMOS : elsewhere);
   return access;
 }
 

@@ -12,10 +12,14 @@ const channel = z.enum(['phone', 'email']);
 export const PERSON_NAME_LETTERS = 30;
 export const DEFAULT_TIME_ZONE = 'Asia/Kolkata';
 
+/** One of our own field team (MT-35). They have no restaurant: they work in one of their drafts at a time, `draftId`. */
+export const repSchema = z.object({ name: z.string(), addedAt: z.string(), draftId: id.optional() });
+
 export const userSchema = z.object({
   id,
   phone: z.string().nullable(),
   email: z.string().nullable(),
+  rep: repSchema.optional(),
   createdAt: z.string(),
 });
 
@@ -53,6 +57,9 @@ export type Look = z.infer<typeof lookSchema>;
 /** What the look picker starts on, and what a TV plays when no look was picked: Split on Paper. */
 export const DEFAULT_LOOK: Look = { layout: 'split', theme: 'paper' };
 
+/** Who in the field team made a restaurant (MT-35). Until it is handed over it is a draft, which only its rep can open. */
+export const fieldSchema = z.object({ repId: id, handedOverAt: z.string().nullable() });
+
 /** How a new screen starts: the first plays the look kept while getting started (MT-34), later ones Split on Paper. */
 export const newScreenLook = (kept: Look | null, screens: number): Look => (screens === 0 && kept) || DEFAULT_LOOK;
 
@@ -68,6 +75,8 @@ export const restaurantSchema = z.object({
   look: lookSchema.nullable().default(null),
   /** Whether the owner answered "Add today's special?" (MT-34), so it shows once. */
   specialNudgeAnswered: z.boolean().default(false),
+  /** Not there for a restaurant its owner made. */
+  field: fieldSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -100,11 +109,11 @@ export const inviteSchema = z.object({
  */
 export const accountsFileSchema = z.looseObject({
   version: z.literal(1),
-  users: z.array(userSchema.loose()),
+  users: z.array(userSchema.extend({ rep: repSchema.loose().optional() }).loose()),
   sessions: z.array(sessionSchema.loose()),
   codes: z.array(codeSchema.loose()),
   sends: z.array(sendSchema.loose()),
-  restaurants: z.array(restaurantSchema.extend({ outlets: z.array(outletSchema.loose()).min(1), look: lookSchema.loose().nullable().default(null) }).loose()),
+  restaurants: z.array(restaurantSchema.extend({ outlets: z.array(outletSchema.loose()).min(1), look: lookSchema.loose().nullable().default(null), field: fieldSchema.loose().optional() }).loose()),
   members: z.array(memberSchema.loose()),
   invites: z.array(inviteSchema.loose()),
 });
