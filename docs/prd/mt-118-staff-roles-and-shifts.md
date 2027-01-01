@@ -56,16 +56,17 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 - **Someone refused is not someone signed out.** The offline route tells a device which of the two it is, so a person without the right never costs it a kept order or a sale.
 - **The server enforces "Sort out a sale" itself.** Hiding the button isn't enough.
 - **"If allowed"** is today's switch, now "Cashiers and staff can give discounts". Off to start.
-- **A page someone can't open** says so in one sentence, with a link to Orders. Tabs they can't use aren't shown.
+- **A page someone can't open** says so in one sentence, with a link to Orders. Tabs they can't use aren't shown. Cashier and kitchen get a Stock tab in Menu's place, since they may record stock and can't open Menu.
 - **Not by role:** signing in and out, creating a restaurant, guests' pages, kiosks, TVs, dish photos, pairing, our public pages and our own tracker. **A kitchen display** has a link and no person. It keeps what it does today: it can cancel and take a payment, never give money back.
 
 ## People, with names
 - Each person has a name, up to 30 letters, and a role. An owner can change both. Someone without a name yet shows as they do now, and People asks for it.
-- **"Only at the counter":** a name, a role and a PIN, with no mobile number. For a cashier who shares the counter's tablet. They can't sign in anywhere else, and can't be an owner.
+- **"Only at the counter":** a name, a role and a PIN, with no mobile number. For a cashier who shares the counter's tablet. They can't sign in anywhere else, and can't be an owner. Anyone who uses a PIN needs a name, because the lock shows names and never a number or an email. People asks for the name first.
 - The last owner can't be removed or given a smaller role. A changed role or a removed person counts from their next tap.
 
 ## The shared counter
 - **An owner sets it up once,** in Orders setup: "Use this device as the counter". It signs the owner out of that browser, so nobody works under the owner's sign-in.
+- **An owner can stop it from anywhere.** Orders setup lists each shared counter with when it was set up, when it was last used, and "Stop this counter". From then on nobody can get in there, so a lost tablet is shut out. Before it stops, we say that sales the tablet hasn't sent yet can't be sent until it's set up again.
 - **"Who's here?"** shows the names. Tap yours, type four digits, and the page you were on is there, with a half-taken order kept. "Switch" is always on the page, and it locks by itself after 15 minutes without a tap.
 - **An owner's PIN gives a manager's rights there.** People, TVs, the UPI ID and setup need a real sign-in on their own phone.
 - **PINs:** an owner gets a first one to pass on, shown once. The person picks their own at first use. "1234" and four of the same are refused.
@@ -82,7 +83,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 One drawer for the restaurant. Every cash payment and refund recorded on any device counts towards it.
 - **Start:** type the cash in the drawer. If cash came in since the last shift, it says so.
 - **During it:** "Put cash in" and "Take cash out", each with an amount and a reason ("Paid for milk").
-- **End:** type what you counted. Only then: "Expected ₹4,320. Counted ₹4,270. ₹50 short." "Count again" once if you mistyped; both counts are kept. Then say how much stays in the drawer.
+- **End:** type what you counted. Only then: "Expected ₹4,320. Counted ₹4,270. ₹50 short." "Count again" once if you mistyped; both counts are kept. When it doesn't match, "Do you know why?" takes an optional note of up to 120 letters, kept beside the count for owners and managers. Then say how much stays in the drawer.
 - **Expected** is the start, plus cash taken and put in, less cash given back and taken out.
 - **Owners and managers see every shift,** from Bills: the difference, cash by person, UPI and card totals, and each discount, refund and cancellation with its amount and name.
 - **Selling never waits for a shift.** A shift can run past 4 am. After 16 hours, Today says it is still open.
@@ -90,7 +91,7 @@ One drawer for the restaurant. Every cash payment and refund recorded on any dev
 ## Without internet
 - The device keeps names and roles, never PINs or anything made from one: four digits can be guessed in moments.
 - Whoever was in when it dropped carries on, and it doesn't lock. To switch, pick a name; the record says "picked without a PIN". You then have only what both of you may do. If nobody was in, you have a cashier's rights with no discounts.
-- Each sale keeps who made it. It's sent with that name and that person's rights, never the rights of whoever is in later. One it doesn't allow goes to "Needs a look". Sales already waiting from before this have no name and are still sent.
+- Each sale keeps who made it. It's sent with that name and that person's rights, never the rights of whoever is in later. One it doesn't allow goes to "Needs a look". Sales already waiting from before this have no name and are still sent. So is a sale from someone removed before it arrived: it reads "Not recorded", since the server can't check who they were. A discount an owner or manager allows keeps both names, who gave it and who allowed it.
 - **A shift can end only with internet and nothing waiting on this device.** A cash sale that arrives later from another device is added under the shift, "₹120 cash reached us later"; the count and the difference stay as they were.
 
 ## Data it touches
@@ -129,7 +130,7 @@ Each is safe alone. Platform's come first; Design never edits a file Platform ow
 14. In a cut, a cashier picks the manager's name: they still can't give a discount. Nothing stored on the device holds a PIN or its hash.
 15. A discount given by a cashier in a cut, without permission, goes to "Needs a look" even when an owner is in when it's sent. A manager can sort it out.
 16. A sale kept by the version before this is sent, and says "Not recorded".
-17. Ending a shift with a sale waiting on the device is refused with the reason. A cash sale from another device that arrives after the count is listed under the shift and changes nothing else.
+17. Ending a shift with a sale waiting on the device is refused with the reason. One that "Needs a look" doesn't stop it, since a cashier can't sort it out: the result says "1 sale needed a look when this was counted: ₹280 in cash. It isn't in this count." and stays the same. A payment held up behind such an order counts with it, as one sale. One made before this shift started isn't mentioned. A cash sale from another device that arrives after the count is listed under the shift and changes nothing else. Last night's shift, if nobody counted it, never stops a new day's start: it stays in the list as "Never counted", with what should have been in the drawer and what the next shift started with, for owners and managers only. One from the same day can't be passed over, but anyone who runs shifts can count it.
 18. Two people end the same shift at once: one count is kept, and the other is told.
 19. After people have new jobs, the version before this still reads the accounts file and signs everyone in. It then saves something, and every job and name is still there when this version returns.
 20. A person of another restaurant can't be picked, named or sent as who did it.
