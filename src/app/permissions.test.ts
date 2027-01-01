@@ -115,7 +115,7 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
 const NOT_BY_ROLE: Readonly<Record<string, readonly string[]>> = {
   'signing in and out, before anyone has a role': ['action startSignInAction', 'action verifySignInAction', 'action signOutAction', 'page /sign-in'],
   'making a restaurant, for someone signed in who has none': ['action createRestaurantAction', 'page /studio/setup'],
-  'our own field team, by the mark on them, and only in their own demos (MT-35)': ['startDemo', 'openDemo', 'renameDemo'].map((name) => `action ${name}Action`),
+  'our own field team, by the mark on them, and only in their own demos (MT-35)': ['startDemo', 'openDemo', 'renameDemo', 'handOver', 'deleteDemo'].map((name) => `action ${name}Action`),
   'the team, by the team’s password, which each asks for itself': ['addRep', 'removeRep'].map((name) => `action ${name}Action`),
   'no session and no data: it shows what the device kept': ['page /studio/offline'],
   'the shared counter, by its own key, before anyone is in': ['route POST /api/studio/counter/visit'],
@@ -174,7 +174,7 @@ const NOT_BY_ROLE: Readonly<Record<string, readonly string[]>> = {
   ],
   'the title of our own tracker’s pages, behind the same password': ['metadata /tracker/docs/[slug]'],
   'sends someone without a cookie to sign in: the page and the action still ask': ['file proxy'],
-  'the clock, which nobody can call from outside': ['sweep-called-numbers', 'sweep-orders', 'sweep-plays'].map((name) => `function ${name}`),
+  'the clock, which nobody can call from outside': ['sweep-called-numbers', 'sweep-drafts', 'sweep-orders', 'sweep-plays'].map((name) => `function ${name}`),
 };
 
 const APP = import.meta.dirname;

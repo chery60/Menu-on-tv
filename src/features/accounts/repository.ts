@@ -113,8 +113,10 @@ function firstMembership(file: AccountsFile, userId: string): Member | null {
   return file.members.filter((member) => member.userId === userId).sort((a, b) => a.addedAt.localeCompare(b.addedAt))[0] ?? null;
 }
 
+const isOpenDraft = ({ field }: Pick<Restaurant, 'field'>): boolean => field?.handedOverAt === null && !field.isGoing;
+
 /** A rep's own draft that isn't handed over yet (MT-35). */
-export const isDraftOf = (repId: string, { field }: Restaurant): boolean => field?.repId === repId && field.handedOverAt === null;
+export const isDraftOf = (repId: string, { field }: Restaurant): boolean => field?.repId === repId && isOpenDraft({ field });
 
 /** What a rep is in: the draft they opened last, while it is still theirs. Everything a rep may do hangs on this one check. */
 function repAccess(file: AccountsFile, user: User): Access {

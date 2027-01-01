@@ -57,8 +57,8 @@ export type Look = z.infer<typeof lookSchema>;
 /** What the look picker starts on, and what a TV plays when no look was picked: Split on Paper. */
 export const DEFAULT_LOOK: Look = { layout: 'split', theme: 'paper' };
 
-/** Who in the field team made a restaurant (MT-35). Until it is handed over it is a draft, which only its rep can open. */
-export const fieldSchema = z.object({ repId: id, handedOverAt: z.string().nullable() });
+/** Who in the field team made a restaurant (MT-35). Until it is handed over it is a draft, which only its rep can open. `isGoing`: it is being deleted, and is closed to everyone. */
+export const fieldSchema = z.object({ repId: id, handedOverAt: z.string().nullable(), isGoing: z.literal(true).optional() });
 
 /** How a new screen starts: the first plays the look kept while getting started (MT-34), later ones Split on Paper. */
 export const newScreenLook = (kept: Look | null, screens: number): Look => (screens === 0 && kept) || DEFAULT_LOOK;

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { closeStorage, openStorage, startPostgres, stopPostgres, STORES } from '@/features/orders/verify-storage';
 import type { Identifier } from './identifier';
 import { getAccountsRepository } from './repository';
-import { getRepsRepository, MAX_DRAFTS } from './reps';
+import { DRAFT_TTL_MS, getRepsRepository, MAX_DRAFTS } from './reps';
 
 /** The field team and their drafts (MT-35): who can be a rep, and what a rep is in. */
 
@@ -101,6 +101,60 @@ describe.each(STORES)('reps, on %s', (store) => {
     const both = await Promise.allSettled([reps().start(userId, 'A', NOW), reps().start(userId, 'B', NOW)]);
     expect(both.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(await reps().drafts(userId)).toHaveLength(MAX_DRAFTS);
+  });
+
+  it.each(['before', 'after'])('makes the owner the only one at a draft handed over %s their first sign-in, and closes it to the rep', async (when) => {
+    const { token, userId } = await newRep(RAVI);
+    const before = when === 'after' ? await signIn(OWNER) : null;
+    const draft = await reps().start(userId, 'Sharma Sweets', NOW);
+    expect(await reps().handOver(userId, draft.id, OWNER, NOW)).toBe('handed-over');
+    expect(await accounts().access(token, NOW)).toMatchObject({ restaurant: null, role: null });
+    expect(await reps().drafts(userId)).toEqual([]);
+    for (const again of [await reps().open(userId, draft.id), await reps().rename(userId, draft.id, 'Mine', NOW), await reps().close(userId, draft.id)]) expect(again).toBe(false);
+    expect(await reps().handOver(userId, draft.id, TARA, NOW)).toBe('not-yours');
+
+    const owner = before ?? (await signIn(OWNER));
+    expect(await accounts().access(owner.token, NOW)).toMatchObject({ role: 'owner', restaurant: { id: draft.id, name: 'Sharma Sweets' } });
+    expect(await accounts().team(draft.id)).toMatchObject({ members: [{ userId: owner.userId, role: 'owner' }], invites: [] });
+    expect(await reps().list()).toMatchObject([{ openDrafts: 0, handedOver: 1 }]);
+    expect((await accounts().restaurant(draft.id))?.field).toEqual({ repId: userId, handedOverAt: NOW.toISOString() });
+  });
+
+  it('hands nothing to someone who owns, works at or is invited to a restaurant, or to a rep, and only the rep’s own draft', async () => {
+    const [ravi, tara] = [await newRep(RAVI), await newRep(TARA)];
+    const { id } = await cafe();
+    const [cook, waiter]: readonly Identifier[] = [{ channel: 'email', value: 'cook@cafe.in' }, { channel: 'email', value: 'waiter@cafe.in' }];
+    for (const person of [cook, waiter]) await accounts().addPerson(id, person, 'kitchen', NOW);
+    await signIn(cook);
+    const draft = await reps().start(ravi.userId, 'Sharma Sweets', NOW);
+    for (const taken of [OWNER, cook, waiter, TARA, RAVI]) expect(await reps().handOver(ravi.userId, draft.id, taken, NOW)).toBe('has-restaurant');
+    expect(await reps().handOver(tara.userId, draft.id, { channel: 'email', value: 'new@cafe.in' }, NOW)).toBe('not-yours');
+    expect(await reps().handOver(ravi.userId, id, { channel: 'email', value: 'new@cafe.in' }, NOW)).toBe('not-yours');
+    expect(await reps().drafts(ravi.userId)).toHaveLength(1);
+  });
+
+  it('hands a draft over or deletes it, never both, when the two come at once', async () => {
+    const { userId } = await newRep(RAVI);
+    const draft = await reps().start(userId, 'Sharma Sweets', NOW);
+    const [given, closed] = await Promise.all([reps().handOver(userId, draft.id, OWNER, NOW), reps().close(userId, draft.id)]);
+    expect([given === 'handed-over', closed].filter(Boolean)).toHaveLength(1);
+  });
+
+  it('closes drafts after 7 days, and never one that was handed over or that an owner made', async () => {
+    const { userId } = await newRep(RAVI);
+    await cafe();
+    const old = await reps().start(userId, 'Old', NOW);
+    const given = await reps().start(userId, 'Given', NOW);
+    await reps().handOver(userId, given.id, TARA, NOW);
+    await reps().start(userId, 'New', new Date(NOW.getTime() + 60_000));
+    expect(await reps().closeOld(new Date(NOW.getTime() + DRAFT_TTL_MS - 1))).toEqual([]);
+    const then = new Date(NOW.getTime() + DRAFT_TTL_MS);
+    expect(await reps().closeOld(then)).toEqual([old.id]);
+    // Again, until it is really gone.
+    expect(await reps().closeOld(then)).toEqual([old.id]);
+    await reps().forget(given.id);
+    await reps().forget(old.id);
+    expect((await accounts().read()).restaurants.map(({ name }) => name)).toEqual(['Chai Point', 'Given', 'New']);
   });
 
   it('shows the team each rep with what they made, and never a whole number or address', async () => {

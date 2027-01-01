@@ -4,7 +4,7 @@ import { getAccountsRepository } from '@/features/accounts/repository';
 import { getRepsRepository } from '@/features/accounts/reps';
 import { getMenusRepository } from '@/features/menu/repository';
 import { closeStorage, openStorage } from '@/features/orders/verify-storage';
-import { openDemoAction, renameDemoAction, startDemoAction } from './actions';
+import { deleteDemoAction, handOverAction, openDemoAction, renameDemoAction, startDemoAction } from './actions';
 
 /** A rep's demos and the team's list of reps (MT-35), as a browser would call them. */
 
@@ -80,15 +80,37 @@ describe('a rep’s demos', () => {
   it('are refused to someone signed out, an owner, and another rep', async () => {
     const ravi = await beRep('ravi@team.in');
     const { id: draftId } = await getRepsRepository().start(ravi, 'Sharma Sweets', new Date());
-    const all = async () => [await startDemoAction({ name: 'X', menu: null }), await openDemoAction(IDLE, formOf({ draftId })), await renameDemoAction(IDLE, formOf({ draftId, name: 'Taken' }))].map(({ message }) => message);
+    const all = async () => [await startDemoAction({ name: 'X', menu: null }), await openDemoAction(IDLE, formOf({ draftId })), await renameDemoAction(IDLE, formOf({ draftId, name: 'Taken' })), await handOverAction(IDLE, formOf({ draftId, identifier: 'new@cafe.in' })), await deleteDemoAction(IDLE, formOf({ draftId }))].map(({ message }) => message);
 
     browser.token = undefined;
     expect(new Set(await all())).toEqual(new Set(['You’ve been signed out. Sign in again, then try again.']));
     await getAccountsRepository().createRestaurant(await signIn('owner@cafe.in'), { name: 'Chai Point', city: 'x', tagline: '' }, new Date());
     expect(new Set(await all())).toEqual(new Set(['Only MenuOnTV’s own team can do that.']));
     await beRep('tara@team.in');
-    for (const action of [openDemoAction, renameDemoAction]) expect(await action(IDLE, formOf({ draftId, name: 'Taken' }))).toMatchObject({ message: 'That demo isn’t yours to open any more.' });
+    for (const action of [openDemoAction, renameDemoAction, handOverAction, deleteDemoAction]) expect(await action(IDLE, formOf({ draftId, name: 'Taken', identifier: 'new@cafe.in' }))).toMatchObject({ message: 'That demo isn’t yours to open any more.' });
     expect(await getAccountsRepository().restaurant(draftId)).toMatchObject({ name: 'Sharma Sweets' });
+  });
+
+  it('are handed over once, to a number nobody uses yet', async () => {
+    const rep = await beRep('ravi@team.in');
+    const repToken = browser.token;
+    await getAccountsRepository().createRestaurant(await signIn('owner@cafe.in'), { name: 'Chai Point', city: 'x', tagline: '' }, new Date());
+    browser.token = repToken;
+    const started = await getRepsRepository().start(rep, 'Sharma Sweets', new Date());
+    const give = (identifier: string) => handOverAction(IDLE, formOf({ draftId: started.id, identifier }));
+    expect(await give('12')).toMatchObject({ status: 'error', message: 'Enter their 10-digit mobile number or email address.' });
+    expect(await give('owner@cafe.in')).toMatchObject({ status: 'error', message: expect.stringContaining('already used') });
+    expect(await give('98765 43210')).toEqual({ status: 'ok', message: 'Handed over. Ask them to sign in with that number.' });
+    expect(await give('98765 43211')).toMatchObject({ message: 'That demo isn’t yours to open any more.' });
+  });
+
+  it('are deleted with their menu', async () => {
+    const rep = await beRep('ravi@team.in');
+    await expect(startDemoAction({ name: 'Sharma Sweets', menu: 'sample' })).rejects.toThrow('Sent to');
+    const [{ id }] = await getRepsRepository().drafts(rep);
+    expect((await deleteDemoAction(IDLE, formOf({ draftId: id }))).status).toBe('ok');
+    expect(await getRepsRepository().drafts(rep)).toEqual([]);
+    expect((await getMenusRepository().get(id, new Date())).categories).toEqual([]);
   });
 
   it('open, and take a new name', async () => {

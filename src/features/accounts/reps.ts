@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DocumentStore } from '@/lib/document-store';
 import type { Identifier } from './identifier';
 import { accountsFile, AccountsLimitError, isDraftOf, knownRestaurant, matchesUser, newRestaurant, openAccounts, renamed } from './repository';
-import type { AccountsFile, Restaurant, User } from './schema';
+import type { AccountsFile, Invite, Restaurant, User } from './schema';
 
 /**
  * Storage boundary for the field team and their drafts (MT-35), in the accounts file. A draft is a restaurant nobody works
@@ -11,6 +11,8 @@ import type { AccountsFile, Restaurant, User } from './schema';
 
 /** Open drafts a rep can have. */
 export const MAX_DRAFTS = 20;
+/** A draft not handed over by then is deleted. */
+export const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** A rep as the team area shows them: never the whole number or address. */
 export interface RepRow {
@@ -22,6 +24,10 @@ export interface RepRow {
 }
 
 export type AddRepResult = 'added' | 'already' | 'has-restaurant';
+export type HandOverResult = 'handed-over' | 'has-restaurant' | 'not-yours';
+
+/** Whether this number or address owns, works at or is invited to a restaurant, or is a rep's: it can't be given one. */
+const isTaken = (file: AccountsFile, user: User | undefined, { value }: Identifier): boolean => file.members.some((member) => member.userId === user?.id) || file.invites.some((invite) => invite.destination === value);
 
 /** A number's last four digits, or an email's first letter. */
 const maskedContact = ({ phone, email }: User): string => (phone ? `•••• ${phone.slice(-4)}` : `${email?.slice(0, 1) ?? ''}•••`);
@@ -52,7 +58,7 @@ export class FileRepsRepository {
         result = 'already';
         return file;
       }
-      if (file.members.some((member) => member.userId === known?.id) || file.invites.some((invite) => invite.destination === identifier.value)) {
+      if (isTaken(file, known, identifier)) {
         result = 'has-restaurant';
         return file;
       }
@@ -117,6 +123,52 @@ export class FileRepsRepository {
       return isTheirs ? { ...file, restaurants: file.restaurants.map((restaurant) => (restaurant.id === draftId ? renamed(restaurant, { name }, now) : restaurant)) } : file;
     });
     return isTheirs;
+  }
+
+  /**
+   * Gives a draft to its owner, in one write: from then on it is theirs alone, and never a draft again. Someone who has
+   * signed in before owns it now; anyone else when they first sign in, as with any invite.
+   */
+  async handOver(repId: string, draftId: string, identifier: Identifier, now: Date): Promise<HandOverResult> {
+    let result: HandOverResult = 'not-yours';
+    await this.store.update((file) => {
+      result = 'not-yours';
+      if (!file.restaurants.some((restaurant) => restaurant.id === draftId && isDraftOf(repId, restaurant))) return file;
+      const owner = file.users.find((user) => matchesUser(user, identifier));
+      result = 'has-restaurant';
+      if (owner?.rep || isTaken(file, owner, identifier)) return file;
+      result = 'handed-over';
+      const at = now.toISOString();
+      const restaurants = file.restaurants.map((restaurant) => (restaurant.id === draftId ? { ...restaurant, field: { repId, ...restaurant.field, handedOverAt: at }, updatedAt: at } : restaurant));
+      if (owner) return { ...file, restaurants, members: [...file.members, { restaurantId: draftId, userId: owner.id, role: 'owner', addedAt: at }] };
+      const invite: Invite = { id: randomUUID(), restaurantId: draftId, channel: identifier.channel, destination: identifier.value, role: 'owner', createdAt: at };
+      return { ...file, restaurants, invites: [...file.invites, invite] };
+    });
+    return result;
+  }
+
+  /** Closes a draft to everyone, so its data can go. False when it isn't this rep's, or is handed over. */
+  async close(repId: string, draftId: string): Promise<boolean> {
+    return (await this.closeWhere((restaurant) => restaurant.id === draftId && isDraftOf(repId, restaurant))).includes(draftId);
+  }
+
+  /** Closes every draft that is too old. Gives back these and any whose deleting didn't finish. */
+  async closeOld(now: Date): Promise<readonly string[]> {
+    return this.closeWhere(({ field, createdAt }) => field?.handedOverAt === null && Date.parse(createdAt) + DRAFT_TTL_MS <= now.getTime());
+  }
+
+  private async closeWhere(goes: (restaurant: Restaurant) => boolean): Promise<readonly string[]> {
+    const file = await this.store.update((current) =>
+      current.restaurants.some((restaurant) => goes(restaurant) && !restaurant.field?.isGoing)
+        ? { ...current, restaurants: current.restaurants.map((restaurant) => (restaurant.field && goes(restaurant) ? { ...restaurant, field: { ...restaurant.field, isGoing: true as const } } : restaurant)) }
+        : current,
+    );
+    return file.restaurants.filter(({ field }) => field?.isGoing).map(({ id }) => id);
+  }
+
+  /** The last step of deleting a closed draft. */
+  async forget(draftId: string): Promise<void> {
+    await this.store.update((file) => ({ ...file, restaurants: file.restaurants.filter((restaurant) => restaurant.id !== draftId || !restaurant.field?.isGoing) }));
   }
 }
 
