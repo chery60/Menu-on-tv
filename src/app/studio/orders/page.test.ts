@@ -69,3 +69,8 @@ it('keeps Call a number on the page when its last TV is turned off, so a sheet o
   state.readyNumbers = true;
   expect((await page('on')).call.hasTv).toBe(true);
 });
+
+it('tells Call a number who can turn ready numbers on again', async () => {
+  expect((await page('on')).call.canTurnOn).toBe(true);
+  expect((await page('on', 'staff')).call.canTurnOn).toBe(false);
+});

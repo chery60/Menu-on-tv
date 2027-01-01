@@ -31,7 +31,7 @@ describe('a dish that sells out', () => {
     const facts: readonly Partial<MenuItem>[] = [{}, { kcal: 1240, serving: '1 plate, 2 rotis', allergens: ['gluten', 'milk', 'egg', 'fish', 'soy'] }];
     const rows = (items: readonly MenuItem[], room: number, bilingual: boolean) =>
       renderToStaticMarkup(createElement(MenuColumns, { categories: [{ id: 'c', name: 'Snacks', items }], frame: { columns: 1, rows: room }, bilingual, rowWeight: bilingual ? 1.9 : 1 })).split('<li ').slice(1);
-    const held = (row: string) => [/scr-row-name[^"]*/.exec(row)?.[0], /has-facts-\d/.exec(row)?.[0], row.match(/class="scr-size"/g)?.length];
+    const held = (row: string) => [row.match(/has-(?:facts-\d|two-lines|badge-line|hindi|two-hindi)/g), row.match(/class="scr-size"/g)?.length];
     for (const [name, nameHi] of names) {
       const items = badges.flatMap((badge) => prices.flatMap((price) => facts.map((fact) => dish(name, { nameHi: nameHi || undefined, ...price, ...fact, ...(badge ? { badges: [badge] } : {}) }))));
       for (const bilingual of [false, true]) {

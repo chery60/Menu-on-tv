@@ -31,12 +31,12 @@ const LINE_FITS = 44;
 const LETTER = 1.27;
 const MARK = 3.8;
 
-/** Lines the calories and marks take under a dish: 0 with nothing to say, 2 when a long serving and many allergens don't fit on one. */
-export function factsLines(item: Pick<MenuItem, 'kcal' | 'serving' | 'allergens'>): 0 | 1 | 2 {
+/** Lines the calories and marks take under a dish: 0 with nothing to say, 2 when a long serving and many allergens don't fit on one. A wide column fits the longest serving with all nine marks. */
+export function factsLines(item: Pick<MenuItem, 'kcal' | 'serving' | 'allergens' | 'wide'>): 0 | 1 | 2 {
   const marks = item.allergens?.length ?? 0;
   const letters = caloriesText(item).length;
   if (marks === 0 && letters === 0) return 0;
-  return marks > 0 && letters > 0 && letters * LETTER + marks * MARK > LINE_FITS ? 2 : 1;
+  return !item.wide && marks > 0 && letters > 0 && letters * LETTER + marks * MARK > LINE_FITS ? 2 : 1;
 }
 
 /** The marks to explain on one slide: each allergen its dishes contain, once, in FSSAI's order. */

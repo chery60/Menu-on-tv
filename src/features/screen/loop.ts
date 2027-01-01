@@ -1,5 +1,6 @@
 import { factsLines } from './fssai';
 import { fitHeadings } from './heading-fit';
+import { fitWideRows } from './name-fit';
 import type { LayoutId, LocalAd, MenuCategory, MenuItem, Promo, Restaurant } from './types';
 
 /**
@@ -59,7 +60,7 @@ export const FSSAI_LINE_ROWS = 0.5;
 /** The FSSAI footer band, with its gap under the time bar: the allergen key over the reference line, which takes two lines on Portrait. */
 export const FSSAI_FOOTER_ROWS = { landscape: 1.5, portrait: 2 } as const;
 /** What the ready numbers' strip takes from the menu zone (MT-40), as measured on the TV: 12cqmin and its gap, less the ticker it stands in for. */
-export const READY_STRIP_ROWS: Readonly<Record<LayoutId, number>> = { board: 2.9, split: 2.9, spotlight: 2.9, lbar: 1.6, ticker: 1.6, portrait: 2.9 };
+export const READY_STRIP_ROWS: Readonly<Record<LayoutId, number>> = { board: 2.9, split: 2.9, spotlight: 2.9, lbar: 1.6, ticker: 1.6, portrait: 2.6 };
 /** A category heading is taller than an item row: the title plus its gap. One that takes more lines counts them (heading-fit.ts). */
 export const HEADING_ROWS = 1.7;
 /** The most a row may grow when a page has room to spare. */
@@ -85,18 +86,19 @@ export const MENU_FRAMES: Readonly<Record<LayoutId, MenuFrame>> = {
   spotlight: { columns: 1, rows: 14 },
   lbar: { columns: 2, rows: 12 },
   ticker: { columns: 3, rows: 12 },
-  portrait: { columns: 1, rows: 13.5, width: 91 },
+  portrait: { columns: 1, rows: 14.7, width: 91 },
 };
 
 /** Each extra size (half and full) adds most of a row, as measured on the TV: sizes stack in the price slot so the name keeps its width. */
 export const SIZE_ROW_WEIGHT = 0.88;
 
-/** Standard rows one item takes: a two-line bilingual name, or stacked sizes, whichever is taller. */
+/** Standard rows one item takes: a two-line bilingual name, or stacked sizes, whichever is taller. A wide column sets either side by side where they fit. */
 export function itemRows(item: MenuItem, rowWeight = 1): number {
-  const sizes = item.sizes?.length ?? 1;
+  const sizes = item.wide?.sizesBeside ? 1 : (item.sizes?.length ?? 1);
+  const name = item.wide && item.wide.hindi !== 'below' ? 1 : rowWeight;
   // The calorie and allergen line runs under the name and the prices, so it adds to whichever is taller.
   const label = FSSAI_LINE_ROWS * factsLines(item);
-  return Math.max(rowWeight + (item.fit?.rows ?? 0), 1 + SIZE_ROW_WEIGHT * (sizes - 1)) + label;
+  return Math.max(name + (item.fit?.rows ?? 0), 1 + SIZE_ROW_WEIGHT * (sizes - 1)) + label;
 }
 
 /**
@@ -248,7 +250,7 @@ const LIMIT_STEP = 0.5;
  * than the frame allows; a category longer than a page runs over several. Uses as few pages as possible, then evens them out so no page is nearly empty.
  */
 export function paginateMenu(menu: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): readonly (readonly MenuCategory[])[] {
-  const categories = fitHeadings(menu, frame, rowWeight > 1).flatMap((category) => splitCategory(category, frame, rowWeight));
+  const categories = fitHeadings(fitWideRows(menu, frame, rowWeight > 1), frame, rowWeight > 1).flatMap((category) => splitCategory(category, frame, rowWeight));
   let best = fillPages(categories, frame, rowWeight, frame.rows);
   if (best.length <= 1) return best.length > 0 ? best : [[]];
   for (let limit = frame.rows - LIMIT_STEP; limit >= LIMIT_STEP; limit -= LIMIT_STEP) {
