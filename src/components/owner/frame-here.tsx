@@ -39,10 +39,17 @@ export function CornerHere({ counter }: { readonly counter?: CounterPage | null 
   // It stays in a cut too. Signing out doesn't work then, and the bar needs the room.
   if (now) return <CounterLock {...now} actions={COUNTER_ACTIONS} />;
   if (online === false) return null;
-  return (
-    <SignOut formClass="flex" className={`${cell} text-night-soft`}>
+  const label = (
+    <>
       <LogOut className="size-4" aria-hidden="true" />
       <span className="sr-only sm:not-sr-only">Sign out</span>
+    </>
+  );
+  // It may be a shared counter: there anyone could tap it, without a PIN, and the tablet couldn't sell in a cut. Only its place is kept.
+  if (now === undefined) return <span className={`${cell} invisible`}>{label}</span>;
+  return (
+    <SignOut formClass="flex" className={`${cell} text-night-soft`}>
+      {label}
     </SignOut>
   );
 }

@@ -72,4 +72,15 @@ describe('the owner app’s tabs', () => {
     draw(createElement(CornerHere, { counter: null }));
     expect(document.querySelector('button')?.textContent).toBe('Sign out');
   });
+
+  it('offers no Sign out until it is known that this isn’t a shared counter, and keeps its place (MT-118)', () => {
+    draw(createElement(CornerHere));
+    expect(document.querySelector('button, form, a')).toBeNull();
+    const kept = document.body.firstElementChild;
+    expect(kept?.textContent).toBe('Sign out');
+    expect(kept?.classList.contains('invisible')).toBe(true);
+    // The whole bar, as it is in the page before the server says who is here.
+    frame('orders');
+    expect(document.querySelector('header form, header button')).toBeNull();
+  });
 });
