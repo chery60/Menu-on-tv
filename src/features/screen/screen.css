@@ -470,15 +470,15 @@
   white-space: nowrap;
 }
 
-/* Devanagari marks sit well above and below the letters; without this the box that trims a long name shaves them off. */
+/* Devanagari marks sit well above and below the letters; without this the box that trims a long name shaves them off. Not for a dish with no Hindi name: its English one (only those go narrow) keeps English lines, which are what its row has room for. */
 .scr-row .scr-hi,
-.scr[lang='hi'] .scr-row-label {
+.scr[lang='hi'] .scr-row-label:not(.is-long) {
   margin-block: -0.2em;
   padding-block: 0.2em;
 }
 
 .scr-row .scr-hi.is-wrap,
-.scr[lang='hi'] .scr-row-label.is-wrap {
+.scr[lang='hi'] .scr-row-label.is-wrap:not(.is-long) {
   /* Lines open enough for the deepest marks (ड़ु) while the tops of a third line that is cut stay hidden. The margins give the extra back, so two lines still take 2.6em. */
   line-height: 1.4;
   margin-block: -0.3em -0.15em;
