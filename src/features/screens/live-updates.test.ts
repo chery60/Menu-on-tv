@@ -12,6 +12,7 @@ import { getAccountsRepository } from '@/features/accounts/repository';
 import { applyEdit } from '@/features/menu/edit';
 import { getMenusRepository } from '@/features/menu/repository';
 import { sampleMenu } from '@/features/menu/sample';
+import { SPECIAL_LEAD_MS } from '@/features/screen/loop';
 import { localDate } from '@/lib/local-date';
 import { getScreensRepository } from './repository';
 
@@ -119,5 +120,19 @@ describe('MT-23: changes reach every TV within 10 seconds', () => {
     await vi.waitFor(() => expect(second.versions()).toHaveLength(1));
     expect(second.versions()[0]).not.toBe(first.versions()[0]);
     await second.close();
+  });
+
+  // The side zone counts from SPECIAL_LEAD_MS after a special is set (MT-25). A TV that has the menu later than that
+  // misses the special's first slide and waits a whole pass: 40.7 s, measured on a TV whose stream had just ended.
+  it('a TV hears of a new special with a second to spare before its slide, on an open stream and between two streams', async () => {
+    const { restaurantId, token, itemId } = await restaurantWithScreen();
+    const stream = openStream(token, '203.0.113.74');
+    await vi.waitFor(() => expect(stream.versions()).toHaveLength(1));
+    expect(stream.retryMs()).toBeLessThanOrEqual(SPECIAL_LEAD_MS - 1_000);
+
+    await markSoldOut(restaurantId, itemId);
+    await vi.advanceTimersByTimeAsync(SPECIAL_LEAD_MS - 1_000);
+    await vi.waitFor(() => expect(stream.versions()).toHaveLength(2));
+    await stream.close();
   });
 });

@@ -17,14 +17,19 @@ export interface OrdersRepository {
   bySecret(secretHash: string, now: Date): Promise<Order | null>;
   /** The hash of each of these orders' secrets, by order id. Ids from another restaurant are left out. */
   secretHashes(restaurantId: string, orderIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /** Ids from another restaurant are left out. */
+  byIds(restaurantId: string, orderIds: readonly string[], now: Date): Promise<readonly Order[]>;
   /** Everything not finished, oldest first, whatever day it is from. */
   open(restaurantId: string, now: Date): Promise<readonly Order[]>;
   /** Orders that finished in one of these states since a moment, newest first; a null limit gives all of them. */
   finished(restaurantId: string, since: Date, states: readonly OrderState[], limit: number | null, now: Date): Promise<readonly Order[]>;
   /** Finished orders from any day that still owe a guest money. */
   owed(restaurantId: string, now: Date): Promise<readonly Order[]>;
-  /** Changes these orders together, or none if the change throws. Ids from another restaurant are skipped. */
-  change(restaurantId: string, orderIds: readonly string[], change: (order: Order) => Order, now: Date): Promise<readonly Change[]>;
+  /**
+   * Changes these orders together, or none if the change throws. Ids from another restaurant are skipped.
+   * `no-payments`: no payment is taken meanwhile, for a change that puts an order on another table's bill.
+   */
+  change(restaurantId: string, orderIds: readonly string[], change: (order: Order) => Order, now: Date, during?: 'no-payments'): Promise<readonly Change[]>;
   /** Makes one bill, its payments and its paid orders together, or none of it. The same key again gives back the first bill. */
   settle(request: SettleRequest, now: Date): Promise<Bill>;
   /** Records a refund with its order, or neither. The same key again changes nothing. False when there is no such order. */

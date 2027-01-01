@@ -20,7 +20,8 @@ function LowRow({ low, actions }: { readonly low: LowIngredient; readonly action
       {marked.length > 0 ? (
         <p role="status" className="mt-2 flex min-h-11 flex-wrap items-center gap-x-4">
           {marked.length === 1 ? '1 dish is' : `${dishesText(marked.length)} are`} sold out until tomorrow.
-          <button type="button" className={`${textLink} min-h-11`} disabled={pending} onClick={() => run(() => actions.undoSellOutAction(marked), () => setMarked([]))}>
+          {/* Never held back while the page catches up: a quick Undo is the one that matters. */}
+          <button type="button" className={`${textLink} min-h-11`} onClick={() => run(() => actions.undoSellOutAction(marked), () => setMarked([]))}>
             Undo
           </button>
         </p>

@@ -11,6 +11,7 @@ import { cancelOrder } from './order-api';
 import { orderWords, payLine, ranOutLine } from './order-copy';
 import { Panel } from './panel';
 import { Hindi } from './parts';
+import { PAY_BY_UPI, PayByUpi } from './pay-by-upi';
 import { findOrder, forgetOrder } from './phone-storage';
 import { ReadyAlerts, stopNotify } from './ready-alerts';
 import { LoadingMenu, Message } from './states';
@@ -56,7 +57,8 @@ export function StatusPage({ secret }: { readonly secret: string }) {
   if (gone) return <Message title="This order link no longer works." line="Ask the staff if you need help." />;
   if (!order || !words) return reconnecting ? <Message title="Your order didn’t load." line="Check your connection. We’ll keep trying." /> : <LoadingMenu />;
 
-  const menuLink = findOrder(secret)?.link;
+  // The card they scanned still orders for the table they left.
+  const menuLink = order.moved ? undefined : findOrder(secret)?.link;
   const ranOut = ranOutLine(order);
   return (
     <main className="od-status" data-tone={words.tone}>
@@ -85,12 +87,20 @@ export function StatusPage({ secret }: { readonly secret: string }) {
             {ranOut}
           </p>
         ) : null}
+        <div role="status">{order.moved && order.table ? <p className="od-moved">You’re at {order.table} now. To order more, scan the code on that table.</p> : null}</div>
         {order.refundDue ? (
           <p className="od-callout" role="status">
             You’re due some money back. Show this page at the counter.
           </p>
         ) : null}
-        {words.tone === 'waiting' || words.tone === 'cooking' || words.tone === 'pay' ? <ReadyAlerts secret={secret} pushKey={order.pushKey} soundOn={soundOn} onSound={setSoundOn} /> : null}
+        {order.awaitingPayment && order.upi ? <PayByUpi upi={order.upi} totalPaise={order.totalPaise} /> : null}
+        {/* The slip is under the fold on most phones. */}
+        {!order.awaitingPayment && order.upi ? (
+          <a href={`#${PAY_BY_UPI}`} className="od-text-button od-upi-way">
+            See how to pay {rupees(order.totalPaise)}
+          </a>
+        ) : null}
+        {words.tone === 'waiting' || words.tone === 'cooking' || words.tone === 'pay' ? <ReadyAlerts secret={secret} pushKey={order.pushKey} soundOn={soundOn} isQuiet={order.upi !== undefined} onSound={setSoundOn} /> : null}
       </div>
       <OrderSlip order={order} />
       <footer className="od-status-foot">
@@ -139,6 +149,7 @@ export function OrderSlip({ order }: { readonly order: GuestOrder }) {
       </p>
       {pay ? <p className="od-slip-pay">{pay}</p> : null}
       <p className="od-place-tax">Prices include tax.</p>
+      {order.upi && !order.awaitingPayment ? <PayByUpi upi={order.upi} totalPaise={order.totalPaise} /> : null}
     </section>
   );
 }

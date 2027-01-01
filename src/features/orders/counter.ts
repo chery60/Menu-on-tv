@@ -4,6 +4,7 @@ import type { Restaurant } from '@/features/accounts/schema';
 import { getMenusRepository } from '@/features/menu/repository';
 import { getPromosRepository } from '@/features/promos/repository';
 import { hashSecret } from '@/features/screens/tokens';
+import { stockFollows } from '@/features/stock/after-order';
 import { localClock } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
 import { amendOrder } from './amend';
@@ -100,6 +101,7 @@ export async function changeCounterOrder(restaurant: Restaurant, { orderId, key,
     now,
   );
   if (changes.length === 0) throw new OrderingError(ORDER_GONE);
+  stockFollows(restaurant, [orderId]);
   await announceReady(restaurant, changes);
   logger.info('orders.counter_changed', { added: add.length, removed: remove.length });
   return changes[0].after;

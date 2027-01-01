@@ -281,6 +281,15 @@ describe.each(STORES)('Sales, on %s', (store) => {
       expect((await sales('day', '2026-12-22', '2026-12-29 15:00')).comparison).toMatchObject({ kind, byPaise, percent: null });
     });
 
+    it('there is a comparison when the first bill ever is on the first day of the week before, and none when it is a day later', async () => {
+      // HQ's answer to a gap in the PRD: the week from 21 December counts as whole when billing began that day.
+      await books.sell({ when: '2026-12-22 12:00', sold: [chai], paid: { cash: 30 } });
+      await books.sell({ when: '2026-12-29 12:00', sold: [chai], paid: { cash: 30 } });
+      expect((await sales('week', null, '2026-12-30 15:00')).comparison).toEqual({ kind: 'none' });
+      await books.sell({ when: '2026-12-21 12:00', sold: [chai], paid: { cash: 30 } });
+      expect((await sales('week', null, '2026-12-30 15:00')).comparison).toMatchObject({ kind: 'less', from: '2026-12-21' });
+    });
+
     it('a restaurant’s first week has no comparison and no percentage', async () => {
       await plain('2026-12-22 12:00', 100);
       await plain('2026-12-28 12:00', 200);

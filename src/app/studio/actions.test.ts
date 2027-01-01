@@ -276,7 +276,7 @@ describe('sign-in', () => {
     expect(await redirectOf(() => verifySignInAction({ status: 'idle' }, form({ challengeId: started.challengeId, code: started.devCode ?? '', next: 'https://evil.example' })))).toBe('/studio/setup');
     expect(jar.get('mt_session')).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
-    expect(await redirectOf(() => createRestaurantAction(IDLE, form({ name: 'Chai Point', city: 'Indiranagar', tagline: '', start: 'sample' })))).toBe('/studio/menu');
+    expect(await redirectOf(() => createRestaurantAction(IDLE, form({ name: 'Chai Point', city: 'Indiranagar', tagline: '', start: 'sample' })))).toBe('/studio');
     expect(await redirectOf(() => signOutAction())).toBe('/sign-in');
     expect(jar.has('mt_session')).toBe(false);
   });

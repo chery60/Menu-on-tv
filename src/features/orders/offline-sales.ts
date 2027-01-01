@@ -6,6 +6,7 @@ import { getPromosRepository } from '@/features/promos/repository';
 import { scheduleState } from '@/features/promos/schedule';
 import type { Promo } from '@/features/promos/schema';
 import { hashSecret } from '@/features/screens/tokens';
+import { stockFollows } from '@/features/stock/after-order';
 import { localClock } from '@/lib/local-date';
 import { logger } from '@/lib/logger';
 import type { Bill } from './bill';
@@ -57,6 +58,7 @@ export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boole
         lines: [...(isAwaitingPayment(order) ? ticketLines(order) : billLines(order.lines))],
       })),
     bill: ordering.bill,
+    ...(ordering.upi ? { upi: ordering.upi } : {}),
     canDiscount: isOwner || ordering.staffDiscounts,
     isOwner,
   };
@@ -92,6 +94,7 @@ async function recordOrder(restaurant: Restaurant, sale: OfflineOrder, soldAt: D
   if (!sale.cancelled) sameOrder(order, sale.secret, sale.lines);
   const already = (current: Order): Order => asSentAgain(restaurant, current, sale, soldAt, now);
   const kept = already(order) === order ? order : (await orders.change(restaurant.id, [order.id], already, now))[0].after;
+  stockFollows(restaurant, [kept.id]);
   return { orderId: kept.id, number: kept.number, servedUntold: kept.servedUntold === true };
 }
 

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { dataFilePath } from '@/lib/data-path';
 import { openDocumentStore, type DocumentStore } from '@/lib/document-store';
-import { screensFileSchema, type PairedDevice, type Pairing, type Screen, type ScreenInput, type ScreenLink, type ScreensFile } from './schema';
+import { READY_SHOWS_MS } from '@/features/pickup/message';
+import { screensFileSchema, type CalledNumber, type PairedDevice, type Pairing, type Screen, type ScreenInput, type ScreenLink, type ScreensFile } from './schema';
 import { generatePairingCode, generateToken, hashSecret, secretMatches } from './tokens';
 
 /** Storage boundary for screens, their TV links and pairing requests. Every owner call is scoped to one restaurant. */
@@ -12,6 +13,8 @@ export const MAX_SCREENS = 20;
 export const MAX_LINKS_PER_SCREEN = 10;
 /** Cap on unclaimed pairing requests, so the public start endpoint can't grow the file without bound. */
 export const MAX_PENDING_PAIRINGS = 200;
+/** Numbers a restaurant's staff can have up at once. */
+export const MAX_CALLED = 50;
 
 export interface IssuedToken {
   readonly screen: Screen;
@@ -23,7 +26,11 @@ export interface IssuedToken {
 export interface ResolvedScreen {
   readonly screen: Screen;
   readonly link: ScreenLink;
+  /** The numbers this restaurant's staff called, old ones perhaps included. */
+  readonly called: readonly CalledNumber[];
 }
+
+export type CallResult = 'called' | 'full' | 'no-tv';
 
 export type ClaimResult = 'claimed' | 'unknown' | 'expired' | 'already-claimed' | 'no-screen' | 'too-many-links';
 export type CollectResult =
@@ -63,6 +70,14 @@ function withScreen(file: ScreensFile, restaurantId: string, screenId: string, c
 }
 
 const owns = (screen: Screen, restaurantId: string, screenId: string): boolean => screen.id === screenId && screen.restaurantId === restaurantId;
+
+const calledBy = (file: ScreensFile, restaurantId: string): readonly CalledNumber[] => (file.called ?? []).filter((call) => call.restaurantId === restaurantId);
+
+/** Without the numbers no TV shows any more, whichever restaurant's. The same file when there are none. */
+function withoutOldCalls(file: ScreensFile, now: Date): ScreensFile {
+  const called = file.called?.filter(({ at }) => now.getTime() - Date.parse(at) < READY_SHOWS_MS);
+  return called?.length === file.called?.length ? file : { ...file, called };
+}
 
 export class FileScreensRepository {
   private readonly store: DocumentStore<ScreensFile>;
@@ -148,7 +163,7 @@ export class FileScreensRepository {
     const file = await this.store.read();
     for (const screen of file.screens) {
       const link = screen.links.find((entry) => secretMatches(token, entry.tokenHash));
-      if (link) return { screen, link };
+      if (link) return { screen, link, called: calledBy(file, screen.restaurantId) };
     }
     return null;
   }
@@ -159,19 +174,54 @@ export class FileScreensRepository {
     if (!resolved) return null;
     let result: ResolvedScreen | null = null;
     await this.store.update((file) =>
-      withScreen(file, resolved.screen.restaurantId, resolved.screen.id, (screen) => {
+      withScreen(withoutOldCalls(file, now), resolved.screen.restaurantId, resolved.screen.id, (screen) => {
         const links = screen.links.map((link) =>
           link.id === resolved.link.id ? { ...link, lastSeenAt: now.toISOString(), lastVersion: beat.version, lastSlide: beat.slide } : link,
         );
         const next = { ...screen, links };
         const link = links.find((entry) => entry.id === resolved.link.id);
-        if (link) result = { screen: next, link };
+        if (link) result = { ...resolved, screen: next, link };
         return next;
       }),
     );
     return result;
   }
 
+  async setReadyNumbers(restaurantId: string, screenId: string, on: boolean, now: Date): Promise<boolean> {
+    let found = false;
+    await this.store.update((file) =>
+      withScreen(file, restaurantId, screenId, (screen) => {
+        found = true;
+        return { ...screen, readyNumbers: on, updatedAt: now.toISOString() };
+      }),
+    );
+    return found;
+  }
+
+  async calledNumbers(restaurantId: string): Promise<readonly CalledNumber[]> {
+    return calledBy(await this.store.read(), restaurantId);
+  }
+
+  /** Puts a number up from now, also one that is up already. */
+  async callNumber(restaurantId: string, number: number, now: Date): Promise<CallResult> {
+    let result: CallResult = 'called';
+    await this.store.update((current) => {
+      const file = withoutOldCalls(current, now);
+      const others = (file.called ?? []).filter((call) => call.restaurantId !== restaurantId || call.number !== number);
+      if (!file.screens.some((screen) => screen.restaurantId === restaurantId && screen.readyNumbers)) result = 'no-tv';
+      else if (others.filter((call) => call.restaurantId === restaurantId).length >= MAX_CALLED) result = 'full';
+      return result === 'called' ? { ...file, called: [...others, { restaurantId, number, at: now.toISOString() }] } : current;
+    });
+    return result;
+  }
+
+  async collectNumber(restaurantId: string, number: number): Promise<void> {
+    await this.store.update((file) => ({ ...file, called: file.called?.filter((call) => call.restaurantId !== restaurantId || call.number !== number) }));
+  }
+
+  async sweepCalled(now: Date): Promise<void> {
+    await this.store.update((file) => withoutOldCalls(file, now));
+  }
 
   /** A TV asks to be paired. It keeps the secret; we keep its hash and show the code. */
   async startPairing(now: Date): Promise<{ readonly code: string; readonly deviceSecret: string; readonly expiresAt: string }> {

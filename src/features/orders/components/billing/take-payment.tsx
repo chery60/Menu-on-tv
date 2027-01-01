@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { Busy, Feedback, primary, quiet, textLink } from '@/components/owner/ui';
 import { closeSheet } from '@/features/menu/components/sheet';
 import type { BillingActions, PaymentState } from '../../billing-contract';
@@ -12,10 +13,12 @@ import type { OrderRow } from '../../setup-contract';
 import { rupees } from '../guest/cart';
 import { CarryOn, goTo, useCut } from '../offline/carry-on';
 import { paidHereText } from '../offline/words';
+import { orderName } from '../order-name';
 import { tabIdOf } from '../studio/order-groups';
 import { useChanges } from '../studio/show-changes';
+import { movedText } from './still-owed';
 import { reachable } from '../studio/use-fresh';
-import { PaidHeading, PaymentSheet } from './payment-sheet';
+import { PaidHeading, PaymentSheet, type PayTo } from './payment-sheet';
 import { useSlip } from './print';
 
 function Paid({ bill, changePaise, loadSlip, onLeave }: { readonly bill: NonNullable<PaymentState['bill']>; readonly changePaise: number; readonly loadSlip: BillingActions['billSlipAction']; readonly onLeave: () => void }) {
@@ -93,7 +96,10 @@ interface TakePaymentProps {
   readonly orders: readonly OrderRow[];
   /** Those paid on this device and not recorded yet, with their slip. They aren't taken twice. */
   readonly slips: ReadonlyMap<string, string>;
+  /** An order as the page has it now, paid or not. */
+  readonly find?: (orderId: string) => OrderRow | undefined;
   readonly canDiscount: boolean;
+  readonly payTo?: PayTo | null;
   readonly take: BillingActions['takePaymentAction'];
   readonly loadSlip: BillingActions['billSlipAction'];
   readonly onClose: () => void;
@@ -101,12 +107,26 @@ interface TakePaymentProps {
   readonly onLeave: () => void;
 }
 
+/** Why an order that was here isn't any more. */
+function goneText(order: OrderRow, now: OrderRow | undefined): string {
+  const name = orderName({ number: order.number, ref: order.offline?.ref });
+  if (!now) return `${name} isn’t to pay any more.`;
+  if (now.paid) return `${name} was paid.`;
+  if (now.state === 'cancelled') return `${name} was cancelled.`;
+  if (now.state === 'closed') return `${name} was closed.`;
+  return movedText({ number: order.number, ref: order.offline?.ref }, now.table);
+}
+
 /** Takes a payment on the live pages and makes the bill (MT-103, MT-113). One that gets no answer in a cut is kept on this device (MT-115). */
-export function TakePayment({ title, orders, slips, canDiscount, take, loadSlip, onClose, onLeave }: TakePaymentProps) {
+export function TakePayment({ title, orders, slips, find, canDiscount, payTo, take, loadSlip, onClose, onLeave }: TakePaymentProps) {
   const router = useRouter();
   const { isCut, canCarryOn } = useCut();
   const changes = useChanges();
   const owing = orders.filter(({ orderId }) => !slips.has(orderId));
+  const [seen, setSeen] = useState(orders);
+  const unseen = orders.filter(({ orderId }) => !seen.some((order) => order.orderId === orderId));
+  if (unseen.length > 0) setSeen([...seen, ...unseen]);
+  const gone = seen.filter(({ orderId }) => !orders.some((order) => order.orderId === orderId));
   const paidIds = orders.filter(({ orderId }) => slips.has(orderId)).map(({ orderId }) => orderId);
   return (
     <PaymentSheet
@@ -114,7 +134,10 @@ export function TakePayment({ title, orders, slips, canDiscount, take, loadSlip,
       orders={owing.map((order) => ({ ...order, ref: order.offline?.ref }))}
       note={paidHereText(orders, slips)}
       canDiscount={canDiscount}
+      payTo={payTo}
       changes={changes}
+      tab={{ knownIds: orders.map(({ orderId }) => orderId), tableId: orders[0]?.tableId ?? null }}
+      gone={gone.map((order) => goneText(order, find?.(order.orderId))).join(' ')}
       take={async (asked, changePaise): Promise<PaymentState & { readonly slip?: string }> => {
         changes.clear();
         // Left out on purpose, so we don't take them for a round staff haven't seen.

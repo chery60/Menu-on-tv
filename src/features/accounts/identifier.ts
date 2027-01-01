@@ -40,3 +40,8 @@ export function formatIdentifier({ channel, value }: Identifier): string {
   if (channel === 'phone' && /^\+91\d{10}$/.test(value)) return `+91 ${value.slice(3, 8)} ${value.slice(8)}`;
   return value;
 }
+
+/** How an owner sees one of their people. */
+export function formatPerson({ phone, email }: { readonly phone: string | null; readonly email: string | null }): string {
+  return phone ? formatIdentifier({ channel: 'phone', value: phone }) : (email ?? 'Someone');
+}

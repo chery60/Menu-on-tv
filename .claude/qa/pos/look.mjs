@@ -18,6 +18,21 @@ export const done = async (browser) => {
 };
 export const launch = () => puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', args: ['--hide-scrollbars'] });
 
+/** What a page must come to say, within ten seconds: a busy computer answers later, never differently. Gives back what it said last. */
+export async function reads(read, name, wanted) {
+  const until = Date.now() + 10_000;
+  for (;;) {
+    // Nothing while the page goes from one address to the next.
+    const text = await read().catch(() => '');
+    const missing = wanted.filter((one) => (one instanceof RegExp ? !one.test(text) : !text.includes(one))).map(String);
+    if (missing.length === 0 || Date.now() > until) {
+      check(name, missing.length === 0, `missing ${JSON.stringify(missing)} in: ${text.slice(0, 700)}`);
+      return text;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
 /** `who`: the letter of a sign-in the seed made: o owner, s staff, b another restaurant's owner; null for nobody. */
 export async function person(browser, who, width = 375, height = 812) {
   const context = await browser.createBrowserContext();
@@ -35,7 +50,8 @@ export async function person(browser, who, width = 375, height = 812) {
     async open(path) {
       const response = await page.goto(BASE + path, { waitUntil: 'load' });
       await settle();
-      return response.status();
+      // Null when a page takes itself somewhere else meanwhile.
+      return response?.status() ?? 0;
     },
     text: async () => plain(await page.evaluate(() => (document.querySelector('main') ?? document.body).innerText)),
     shot: (name) => page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }),
@@ -43,13 +59,15 @@ export async function person(browser, who, width = 375, height = 812) {
     async tap(words) {
       const handle = await page.evaluateHandle((wanted) => {
         const plain = (text) => (text ?? '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
-        const all = [...document.querySelectorAll('a, button, label, summary')].filter((e) => e.getClientRects().length > 0 && !e.disabled);
+        // What is behind an open sheet can't be tapped.
+        const all = [...([...document.querySelectorAll('dialog[open]')].at(-1) ?? document).querySelectorAll('a, button, label, summary')].filter((e) => e.getClientRects().length > 0 && !e.disabled);
         const names = (e) => [plain(e.getAttribute('aria-label')), plain(e.innerText)];
         return all.find((e) => names(e).includes(wanted)) ?? all.find((e) => names(e).some((name) => name.startsWith(wanted))) ?? all.find((e) => names(e).some((name) => name.includes(wanted))) ?? null;
       }, words);
       const element = handle.asElement();
       if (!element) throw new Error(`Nothing to tap says “${words}”. On the page: ${(await this.text()).slice(0, 400)}`);
-      await element.scrollIntoView();
+      // To the middle of the screen, clear of the bars at the top and bottom, as a person would.
+      await element.evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await element.click();
       await new Promise((resolve) => setTimeout(resolve, 500));
       await settle();

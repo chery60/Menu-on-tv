@@ -1,4 +1,5 @@
 import { billRows, type BillSlip, type SlipRow } from '../../print/slip';
+import { QrCode } from './qr-code';
 import './bill.css';
 
 function Row({ row }: { readonly row: Exclude<SlipRow, { readonly kind: 'rule' }> }) {
@@ -15,6 +16,14 @@ function Row({ row }: { readonly row: Exclude<SlipRow, { readonly kind: 'rule' }
     );
   }
   const className = [row.kind === 'pair' ? 'bill-row' : 'bill-text', row.size === 'small' ? 'bill-small' : '', row.size === 'large' ? 'bill-total' : '', row.size === 'huge' ? 'bill-huge' : '', row.bold ? 'font-bold' : ''].filter(Boolean).join(' ');
+  if (row.kind === 'text' && row.qr) {
+    return (
+      <div className="bill-scan">
+        <p className={className}>{row.text}</p>
+        <QrCode text={row.qr} label={`QR code. ${row.text}`} />
+      </div>
+    );
+  }
   if (row.kind === 'text') return <p className={className}>{row.text}</p>;
   return (
     <p className={className}>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RecipeUse, StockDish } from '../contract';
 import { draftText, toDraft } from './amount-box';
 import { saysIngredient } from './common';
-import { amountOf, changesIn, draftFrom, partsOf, setOwn, tick } from './recipe-draft';
+import { amountOf, changesIn, draftFrom, partsOf, setOwn, smallerGuess, tick } from './recipe-draft';
 
 const uses = (amount: number | null): readonly RecipeUse[] => [{ ingredientId: 'bread', amount: 1 }, ...(amount === null ? [] : [{ ingredientId: 'paneer', amount }])];
 const dish = (itemId: string, sizes: Readonly<Record<string, number | null>>): StockDish => ({
@@ -68,4 +68,21 @@ it('finds dishes that say the ingredient, in English, Hindi and the ways a menu 
   const says = (name: string, ingredient: string, nameHi = ''): boolean => saysIngredient({ name, nameHi }, ingredient);
   expect([says('Paneer roll', 'Paneer'), says('Aloo tikki', 'Potato'), says('Egg puff', 'Eggs'), says('Roll', 'Paneer', 'पनीर रोल'), says('Butter naan', 'Amul butter')]).toEqual([true, true, true, true, false]);
   expect(says('Masala chai', 'Milk')).toBe(false);
+});
+
+describe('an amount too big for one dish', () => {
+  const on = (typed: string, small = false) => ({ typed, small });
+
+  it('is probably the same number on the small unit', () => {
+    expect(smallerGuess(on('120'), 'litre', [])).toEqual(on('120', true));
+    expect(smallerGuess(on('100'), 'kg', [])).toEqual(on('100', true));
+  });
+
+  it('is left alone when it is ordinary, was said to be right, or has no small unit', () => {
+    expect(smallerGuess(on('5'), 'kg', [])).toBeNull();
+    expect(smallerGuess(on('120', true), 'litre', [])).toBeNull();
+    expect(smallerGuess(on('8'), 'kg', ['8 kg'])).toBeNull();
+    expect(smallerGuess(on('7.5'), 'kg', [])).toBeNull();
+    expect(smallerGuess(on('6000'), 'piece', [])).toBeNull();
+  });
 });

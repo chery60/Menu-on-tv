@@ -160,9 +160,9 @@ describe('MT-26 slice 4: the countdown reaches zero as the promo leaves the TV',
     expect(countdown(container)).toBeNull();
   });
 
-  // The loop drops a promo by the TV's clock corrected from the heartbeat (clockOffsetMs); the countdown reads the
-  // TV's own clock. A TV running 10 minutes fast keeps the promo up 15 more minutes but says "Ends in 5 min".
-  it.fails('counts down to the moment the loop drops the promo on a TV whose clock is off', async () => {
+  // The loop drops a promo by the TV's clock corrected from the heartbeat (clockOffsetMs), and the countdown reads the
+  // same one: a TV running 10 minutes fast keeps the promo up 15 more minutes and says so.
+  it('counts down to the moment the loop drops the promo on a TV whose clock is off', async () => {
     const container = await showStage('2026-11-15T16:35', -10 * MINUTE);
     expect(container.querySelector('.scr-zone-side')?.textContent).toContain('Chai and samosa');
     expect(countdown(container)).toBe('Ends in 15 min');

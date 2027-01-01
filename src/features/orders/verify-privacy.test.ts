@@ -99,7 +99,7 @@ describe.each(STORES)('privacy, on %s', (store) => {
   it('a guest’s order has exactly the fields a guest may see', async () => {
     const { secret } = await placed(table, cart(dishes('dosa')));
     const { data } = await statusOf(secret);
-    expect(Object.keys(data).sort()).toEqual(['ahead', 'awaitingPayment', 'canCancel', 'lines', 'number', 'paid', 'pickupName', 'placedAt', 'pushKey', 'readyAt', 'reason', 'refundDue', 'restaurant', 'service', 'state', 'table', 'totalPaise', 'version']);
+    expect(Object.keys(data).sort()).toEqual(['ahead', 'awaitingPayment', 'canCancel', 'lines', 'number', 'paid', 'pickupName', 'placedAt', 'pushKey', 'readyAround', 'readyAt', 'reason', 'refundDue', 'restaurant', 'service', 'state', 'table', 'totalPaise', 'version']);
     expect(Object.keys(data.lines[0]).sort()).toEqual(['name', 'nameHi', 'note', 'paise', 'quantity', 'size', 'state']);
     expect(Object.keys((await orderAt(table, cart(dishes('chai')))).data)).toEqual(['number']);
   });

@@ -19,15 +19,20 @@ import {
   menuRowSpacing,
   type MenuFrame,
   paginateMenu,
+  planColumns,
   PROMO_SLIDE_MS,
   sideLoop,
+  sideLoopStart,
+  specialShowing,
   sideSlides,
   slideAt,
   slideLabel,
+  SPECIAL_LEAD_MS,
   spotlightSlides,
+  TIMING_CHOICES,
   type Slide,
 } from './loop';
-import { LAYOUT_IDS, type MenuCategory } from './types';
+import { LAYOUT_IDS, type MenuCategory, type Restaurant } from './types';
 
 const category = (id: string, count: number): MenuCategory => ({
   id,
@@ -88,8 +93,29 @@ describe('paginateMenu', () => {
     expect(paginateMenu([], frame(2, 12))).toEqual([[]]);
   });
 
-  it('lets a single oversized category have a page of its own', () => {
-    expect(paginateMenu([category('big', 30)], frame(1, 10))).toHaveLength(1);
+  it('runs a category longer than a page over several, even, under the same heading', () => {
+    const pages = paginateMenu([category('big', 30)], frame(1, 10));
+    expect(pages.map((page) => page.map(({ name, items }) => [name, items.length]))).toEqual([8, 7, 8, 7].map((count) => [[category('big', 1).name, count]]));
+    // One that fits by running on into the next column stays on one page.
+    expect(paginateMenu([category('wide', 15)], frame(2, 10))).toHaveLength(1);
+  });
+});
+
+describe('planColumns', () => {
+  it('starts a column at a category, as evenly as whole categories allow', () => {
+    expect(planColumns([category('a', 3), category('b', 4), category('c', 3)], frame(3, 12))).toMatchObject({ isRunning: false, starts: [1, 2] });
+    expect(planColumns([category('a', 3), category('b', 3), category('c', 3)], frame(2, 12)).starts).toHaveLength(1);
+    expect(planColumns([category('a', 3)], frame(3, 12)).starts).toEqual([]);
+  });
+
+  it('starts a column at a dish when one category is taller than a column, in no more columns than there are', () => {
+    for (let count = 11; count <= 22; count += 1) {
+      const plan = planColumns([category('a', count)], frame(2, 12));
+      expect(plan.isRunning, String(count)).toBe(true);
+      expect(plan.starts, String(count)).toHaveLength(1);
+      expect(plan.rows).toBeLessThanOrEqual(12);
+      expect(Math.abs(count - 2 * plan.starts[0])).toBeLessThanOrEqual(3);
+    }
   });
 });
 
@@ -245,9 +271,116 @@ describe('slideAt', () => {
     expect(() => slideAt([], 0)).toThrow(/at least one slide/);
   });
 
+  it('counts a loop from its start, and still gives when a slide ends by the wall clock', () => {
+    expect(slideAt(slides, 1000, 1000)).toMatchObject({ index: 0, elapsedMs: 0, endsAt: 2000 });
+    expect(slideAt(slides, 2200, 1000)).toMatchObject({ index: 1, elapsedMs: 200, endsAt: 2500 });
+    expect(slideAt(slides, 900, 1000)).toMatchObject({ index: 1, elapsedMs: 400, endsAt: 1000 });
+  });
+
   it('adds up the loop length', () => {
     expect(loopLength(slides)).toBe(1500);
     expect(loopLength(sideSlides(DEMO_RESTAURANT.promos, DEMO_RESTAURANT.ads))).toBe(8 * PROMO_SLIDE_MS);
+  });
+});
+
+describe('the side zone’s clock with today’s special (MT-25)', () => {
+  /** A moment in the evening, 2026-11-15, as the server's clock gives it. */
+  const SET_AT = 1_763_215_000_000;
+  const special = { ...DEMO_RESTAURANT.promos[0], id: 'special-adrak-chai', label: 'Today’s special' };
+  const withSpecial = (setAt: number, base: Restaurant = DEMO_RESTAURANT): Restaurant => ({ ...base, promos: [special, ...base.promos], specialId: 'adrak-chai', specialSetAt: setAt });
+  const side = (restaurant: Restaurant, nowMs: number, timing = DEFAULT_TIMING) => slideAt(sideLoop(restaurant, timing), nowMs, sideLoopStart(restaurant, timing));
+  const shows = (restaurant: Restaurant, nowMs: number, timing = DEFAULT_TIMING) => slideLabel(side(restaurant, nowMs, timing).slide);
+  /** Moments across one whole slide, a quarter second apart. */
+  const across = (beat: number) => Array.from({ length: beat / 250 }, (_, index) => index * 250);
+
+  it('counts from the clock’s zero with no special set, as before', () => {
+    expect(sideLoopStart(DEMO_RESTAURANT)).toBe(0);
+    expect(sideLoopStart({ ...DEMO_RESTAURANT, specialId: 'adrak-chai' })).toBe(0);
+  });
+
+  it('brings the special up from the start of a side slide, after the lead and within one more slide, for every slide length', () => {
+    for (const promoSeconds of TIMING_CHOICES.promoSeconds) {
+      const timing = { ...DEFAULT_TIMING, promoSeconds };
+      const beat = promoSeconds * 1000;
+      for (const offset of across(beat)) {
+        const restaurant = withSpecial(SET_AT + offset);
+        const start = sideLoopStart(restaurant, timing);
+        expect(start - (SET_AT + offset)).toBeGreaterThanOrEqual(SPECIAL_LEAD_MS);
+        expect(start - (SET_AT + offset)).toBeLessThan(SPECIAL_LEAD_MS + beat);
+        expect(side(restaurant, start, timing)).toMatchObject({ index: 0, elapsedMs: 0, endsAt: start + beat });
+        expect(shows(restaurant, start, timing)).toBe('promo:special-adrak-chai');
+      }
+    }
+  });
+
+  it('plays the special within 10 seconds of being set with the usual 7-second slides (QA measured 26.7 s on the clock’s zero)', () => {
+    for (const offset of across(PROMO_SLIDE_MS)) {
+      const restaurant = withSpecial(SET_AT + offset);
+      expect(sideLoopStart(restaurant) - (SET_AT + offset)).toBeLessThan(10_000);
+    }
+  });
+
+  it('plays the special first again after each full pass of the side zone', () => {
+    const restaurant = withSpecial(SET_AT);
+    const start = sideLoopStart(restaurant);
+    expect(shows(restaurant, start + loopLength(sideLoop(restaurant)))).toBe('promo:special-adrak-chai');
+    expect(shows(restaurant, start + PROMO_SLIDE_MS)).toBe(slideLabel(sideLoop(DEMO_RESTAURANT)[0]));
+  });
+
+  it('keeps the side zone on the same beat, so setting a special never cuts a slide short', () => {
+    for (const offset of across(PROMO_SLIDE_MS)) {
+      for (const now of [SET_AT, SET_AT + 4_321, SET_AT + 61_000]) {
+        expect(side(withSpecial(SET_AT + offset), now).endsAt % PROMO_SLIDE_MS).toBe(0);
+        expect(side(DEMO_RESTAURANT, now).endsAt % PROMO_SLIDE_MS).toBe(0);
+      }
+    }
+  });
+
+  it('gives every TV on the link the same side slide at the same moment', () => {
+    const restaurant = withSpecial(SET_AT + 1_234);
+    expect(side(restaurant, SET_AT + 9_876)).toEqual(side(structuredClone(restaurant), SET_AT + 9_876));
+  });
+
+  it('stays put when anything but the special changes', () => {
+    const restaurant = withSpecial(SET_AT);
+    const repriced = { ...restaurant, promos: restaurant.promos.map((promo) => ({ ...promo, price: 99 })), categories: restaurant.categories.slice(1) };
+    expect(sideLoopStart(repriced)).toBe(sideLoopStart(restaurant));
+  });
+
+  describe('the first showing on a TV that has just heard of it', () => {
+    const cases = TIMING_CHOICES.promoSeconds.flatMap((promoSeconds) => across(promoSeconds * 1000).map((offset) => ({ timing: { ...DEFAULT_TIMING, promoSeconds }, beat: promoSeconds * 1000, restaurant: withSpecial(SET_AT + offset), setAt: SET_AT + offset })));
+
+    it('starts at once, lasts a promo’s length at least, and ends as a slide of the loop that isn’t the special starts', () => {
+      for (const { timing, beat, restaurant, setAt } of cases) {
+        for (const heardMs of [0, 400, 2_100, 5_000, 10_000, 39_600, 62_000]) {
+          const { from, until } = specialShowing(restaurant, setAt + heardMs, timing);
+          expect(from).toBe(setAt + heardMs);
+          expect(until - from).toBeGreaterThanOrEqual(beat);
+          expect(until - from).toBeLessThan(3 * beat);
+          expect(side(restaurant, until, timing).elapsedMs).toBe(0);
+          expect(shows(restaurant, until, timing)).not.toBe('promo:special-adrak-chai');
+        }
+      }
+    });
+
+    it('ends at the same moment on every TV that hears within the lead', () => {
+      for (const { timing, restaurant, setAt } of cases) {
+        const ends = [0, 400, 1_300, 2_100, SPECIAL_LEAD_MS].map((heardMs) => specialShowing(restaurant, setAt + heardMs, timing).until);
+        expect(new Set(ends).size).toBe(1);
+      }
+    });
+
+    it('ends when the loop has nothing but the special', () => {
+      const alone = withSpecial(SET_AT, { ...DEMO_RESTAURANT, promos: [], ads: [] });
+      const { from, until } = specialShowing(alone, SET_AT);
+      expect(until - from).toBeLessThan(3 * PROMO_SLIDE_MS);
+    });
+  });
+
+  it('leaves Full board, Ticker and Spotlight on the clock’s zero', () => {
+    for (const layout of ['board', 'ticker', 'spotlight'] as const) {
+      expect(mainSlides(layout, withSpecial(SET_AT))).toEqual(mainSlides(layout, { ...withSpecial(SET_AT), specialSetAt: undefined }));
+    }
   });
 });
 
@@ -298,11 +431,11 @@ describe('items with sizes', () => {
     const plain = { id: 'a', name: 'Chai', price: 20, diet: 'veg' as const, emoji: '☕' };
     const sized = { ...plain, id: 'b', sizes: [{ label: 'Half', price: 70 }, { label: 'Full', price: 120 }] };
     expect(itemRows(plain)).toBe(1);
-    expect(itemRows(sized)).toBeCloseTo(1.8);
+    expect(itemRows(sized)).toBeCloseTo(1.88);
     expect(itemRows(sized, BILINGUAL_ROW_WEIGHT)).toBeCloseTo(BILINGUAL_ROW_WEIGHT);
     expect(itemRows(plain, BILINGUAL_ROW_WEIGHT)).toBe(BILINGUAL_ROW_WEIGHT);
     const page = [{ id: 'c', name: 'Rolls', items: [sized, sized] }];
-    expect(busiestColumn(page, 1)).toBeCloseTo(2 * 1.8 + HEADING_ROWS);
+    expect(busiestColumn(page, 1)).toBeCloseTo(2 * 1.88 + HEADING_ROWS);
   });
 });
 
@@ -316,9 +449,9 @@ describe('calories and allergens on the TV (MT-29)', () => {
     expect(itemRows(plain)).toBe(1);
   });
 
-  it('let stacked sizes stand beside the calorie line rather than add to it', () => {
+  it('go under stacked sizes too, so a long name keeps its second line beside the prices', () => {
     const sized = { ...plain, kcal: 300, sizes: [{ label: 'Half', price: 70 }, { label: 'Full', price: 120 }, { label: 'Family', price: 200 }] };
-    expect(itemRows(sized)).toBeCloseTo(Math.max(1 + FSSAI_LINE_ROWS, 1 + 2 * (itemRows({ ...plain, sizes: sized.sizes }) - 1) / 2));
+    expect(itemRows(sized)).toBeCloseTo(itemRows({ ...plain, sizes: sized.sizes }) + FSSAI_LINE_ROWS);
   });
 
   it('take the footer band out of the menu zone, more on Portrait where the reference line wraps', () => {

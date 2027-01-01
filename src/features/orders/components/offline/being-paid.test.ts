@@ -24,7 +24,7 @@ const row = (number: number, more: Partial<OrderRow> = {}): OrderRow =>
 const atTable = { service: 'dine-in', table: 'Table 1', tableId: 't1', source: 'table' } as const;
 const today = (open: readonly OrderRow[], done: readonly OrderRow[] = []): OrdersToday => ({ open, done, completedCount: done.length, completedPaise: 0, waiting: open.length });
 const take = vi.fn();
-const live = (orders: OrdersToday, readAt = READ_AT, payFor: string | null = null) => createElement(LiveOrders, { orders, now: Date.parse(readAt), timeZone: 'Asia/Kolkata', move: vi.fn(), take, loadSlip: vi.fn(), canDiscount: true, payFor });
+const live = (orders: OrdersToday, readAt = READ_AT, payFor: string | null = null) => createElement(LiveOrders, { orders, now: Date.parse(readAt), timeZone: 'Asia/Kolkata', move: vi.fn(), moveToTable: vi.fn(), places: [], take, loadSlip: vi.fn(), canDiscount: true, payFor });
 const listed = (number: number, table: { id: string; name: string } | null = null) => ({ orderId: `o${number}`, secretHash: hashSecret(`o${number}`), number, service: table ? ('dine-in' as const) : ('takeaway' as const), table, placedAt: READ_AT, totalPaise: 12_000, awaitingPayment: false, lines: [] });
 
 /** Another tab of this browser records a payment. `answer` ends it; until then nobody answers. */

@@ -1,8 +1,11 @@
+import { factsLines } from './fssai';
 import type { LayoutId, LocalAd, MenuCategory, MenuItem, Promo, Restaurant } from './types';
 
 /**
  * The screen loop. Pure functions only: the player passes in the wall-clock time, so every TV
- * in a shop shows the same slide at the same moment without talking to each other.
+ * in a shop shows the same slide at the same moment without talking to each other. The side zone
+ * counts from today's special when one is set (sideLoopStart); everything else counts from the clock's zero.
+ * One slide doesn't wait for the clock: a special just picked (specialShowing).
  * Timings follow docs/screen-design.md.
  */
 
@@ -52,8 +55,8 @@ export interface SlideAt {
 export const BILINGUAL_ROW_WEIGHT = 1.9;
 /** The calorie and allergen line under a dish (MT-29): 2.1cqmin type on a 5.2cqmin row, about half a row. */
 export const FSSAI_LINE_ROWS = 0.5;
-/** The FSSAI footer band: one line of 1.9cqmin mono, two on Portrait, where the reference line wraps. */
-export const FSSAI_FOOTER_ROWS = { landscape: 1, portrait: 1.5 } as const;
+/** The FSSAI footer band, with its gap under the time bar: the allergen key over the reference line, which takes two lines on Portrait. */
+export const FSSAI_FOOTER_ROWS = { landscape: 1.5, portrait: 2 } as const;
 /** A category heading is taller than an item row: the title plus its gap. */
 export const HEADING_ROWS = 1.7;
 /** The most a row may grow when a page has room to spare. */
@@ -66,6 +69,8 @@ export const MAX_ROW_SPACING = 1.6;
 export interface MenuFrame {
   readonly columns: number;
   readonly rows: number;
+  /** How wide a column is, in cqmin, where it's wider than Split's (name-fit.ts). */
+  readonly width?: number;
 }
 
 export const MENU_FRAMES: Readonly<Record<LayoutId, MenuFrame>> = {
@@ -74,18 +79,18 @@ export const MENU_FRAMES: Readonly<Record<LayoutId, MenuFrame>> = {
   spotlight: { columns: 1, rows: 14 },
   lbar: { columns: 2, rows: 12 },
   ticker: { columns: 3, rows: 12 },
-  portrait: { columns: 1, rows: 13.5 },
+  portrait: { columns: 1, rows: 13.5, width: 91 },
 };
 
-/** Each extra size (half and full) adds most of a row: sizes stack in the price slot so the name keeps its width. */
-export const SIZE_ROW_WEIGHT = 0.8;
+/** Each extra size (half and full) adds most of a row, as measured on the TV: sizes stack in the price slot so the name keeps its width. */
+export const SIZE_ROW_WEIGHT = 0.88;
 
 /** Standard rows one item takes: a two-line bilingual name, or stacked sizes, whichever is taller. */
 export function itemRows(item: MenuItem, rowWeight = 1): number {
   const sizes = item.sizes?.length ?? 1;
-  // The calorie and allergen line sits under the name, so it adds to the name's side, not to stacked prices.
-  const label = item.kcal !== undefined || (item.allergens?.length ?? 0) > 0 ? FSSAI_LINE_ROWS : 0;
-  return Math.max(rowWeight + label, 1 + SIZE_ROW_WEIGHT * (sizes - 1));
+  // The calorie and allergen line runs under the name and the prices, so it adds to whichever is taller.
+  const label = FSSAI_LINE_ROWS * factsLines(item);
+  return Math.max(rowWeight + (item.fit?.rows ?? 0), 1 + SIZE_ROW_WEIGHT * (sizes - 1)) + label;
 }
 
 /**
@@ -105,7 +110,7 @@ function columnsNeeded(sizes: readonly number[], limit: number): number {
   let columns = 1;
   let used = 0;
   for (const size of sizes) {
-    if (used > 0 && used + size > limit) {
+    if (used > 0 && used + size > limit + 0.01) {
       columns += 1;
       used = 0;
     }
@@ -116,10 +121,14 @@ function columnsNeeded(sizes: readonly number[], limit: number): number {
 
 /**
  * Rows in the busiest column when whole categories flow, in order, into `columns` columns as evenly
- * as possible. This is the split CSS column balancing finds.
+ * as possible.
  */
 export function busiestColumn(page: readonly MenuCategory[], columns: number, rowWeight = 1): number {
-  const sizes = page.map((category) => categorySize(category, rowWeight));
+  return evenLimit(page.map((category) => categorySize(category, rowWeight)), columns);
+}
+
+/** The lowest column that holds these sizes, in order, in this many columns; everything in one when nothing lower does. */
+function evenLimit(sizes: readonly number[], columns: number): number {
   if (sizes.length === 0) return 0;
   const candidates = new Set<number>();
   for (let from = 0; from < sizes.length; from += 1) {
@@ -131,6 +140,37 @@ export function busiestColumn(page: readonly MenuCategory[], columns: number, ro
   }
   const sorted = [...candidates].sort((a, b) => a - b);
   return sorted.find((limit) => limit >= Math.max(...sizes) && columnsNeeded(sizes, limit) <= Math.max(1, columns)) ?? sorted[sorted.length - 1];
+}
+
+export interface MenuColumnsPlan {
+  /** Rows in the fullest column. */
+  readonly rows: number;
+  /** A lone category taller than a column, which runs from one into the next. */
+  readonly isRunning: boolean;
+  /** Where the second column and any after it start: at a category, or at a dish when one category runs over them. */
+  readonly starts: readonly number[];
+}
+
+/**
+ * Where a page's columns break. The TV is told, rather than left to even the columns out itself: a browser's own guess
+ * can come out too short for dishes that mustn't be split, and put the last one in a column off the page.
+ */
+export function planColumns(page: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): MenuColumnsPlan {
+  const isRunning = page.length === 1 && busiestColumn(page, 1, rowWeight) > frame.rows;
+  const sizes = isRunning
+    ? page[0].items.map((item, index) => itemRows(item, rowWeight) + (index === 0 ? HEADING_ROWS : 0))
+    : page.map((category) => categorySize(category, rowWeight));
+  const rows = evenLimit(sizes, frame.columns);
+  const starts: number[] = [];
+  let used = 0;
+  sizes.forEach((size, index) => {
+    if (used > 0 && used + size > rows + 0.01) {
+      starts.push(index);
+      used = 0;
+    }
+    used += size;
+  });
+  return { rows, isRunning, starts };
 }
 
 function fillPages(categories: readonly MenuCategory[], frame: MenuFrame, rowWeight: number, rowLimit: number): MenuCategory[][] {
@@ -149,13 +189,45 @@ function fillPages(categories: readonly MenuCategory[], frame: MenuFrame, rowWei
   return pages;
 }
 
+/** Whether dishes under one heading fit a page, running from one column into the next as the TV lays them out. */
+function fitsPage(items: readonly MenuItem[], frame: MenuFrame, rowWeight: number): boolean {
+  let columns = 1;
+  let used = HEADING_ROWS;
+  for (const item of items) {
+    const rows = itemRows(item, rowWeight);
+    if (used + rows > frame.rows) {
+      columns += 1;
+      used = 0;
+    }
+    used += rows;
+  }
+  return columns <= frame.columns;
+}
+
+/** A category too long for a page of its own, in as few even parts as fit, each under the same heading. Any other stays whole. */
+function splitCategory(category: MenuCategory, frame: MenuFrame, rowWeight: number): readonly MenuCategory[] {
+  const { items } = category;
+  for (let parts = 1; ; parts += 1) {
+    const from = (part: number): number => Math.ceil((part * items.length) / parts);
+    const split = Array.from({ length: parts }, (_, part) => items.slice(from(part), from(part + 1)));
+    if (parts < items.length && !split.every((part) => fitsPage(part, frame, rowWeight))) continue;
+    return split.map((part, index) => ({ ...category, id: index === 0 ? category.id : `${category.id}-${index + 1}`, items: part }));
+  }
+}
+
+/** Whether a page's dishes all stay on it: whole categories in each column, or one long category running over them. */
+export function fitsColumns(page: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): boolean {
+  return busiestColumn(page, frame.columns, rowWeight) <= frame.rows || (page.length === 1 && fitsPage(page[0].items, frame, rowWeight));
+}
+
 const LIMIT_STEP = 0.5;
 
 /**
  * Splits categories into pages of whole categories so that no column on any page holds more rows
- * than the frame allows. Uses as few pages as possible, then evens them out so no page is nearly empty.
+ * than the frame allows; a category longer than a page runs over several. Uses as few pages as possible, then evens them out so no page is nearly empty.
  */
-export function paginateMenu(categories: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): readonly (readonly MenuCategory[])[] {
+export function paginateMenu(menu: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): readonly (readonly MenuCategory[])[] {
+  const categories = menu.flatMap((category) => splitCategory(category, frame, rowWeight));
   let best = fillPages(categories, frame, rowWeight, frame.rows);
   if (best.length <= 1) return best.length > 0 ? best : [[]];
   for (let limit = frame.rows - LIMIT_STEP; limit >= LIMIT_STEP; limit -= LIMIT_STEP) {
@@ -171,7 +243,7 @@ export function paginateMenu(categories: readonly MenuCategory[], frame: MenuFra
  * (columns run out of width before height); rows spread out to fill the busiest column instead.
  */
 export function menuRowSpacing(page: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): number {
-  const busiest = busiestColumn(page, frame.columns, rowWeight);
+  const busiest = planColumns(page, frame, rowWeight).rows;
   if (busiest <= 0) return 1;
   return Math.round(Math.min(MAX_ROW_SPACING, Math.max(1, frame.rows / busiest)) * 100) / 100;
 }
@@ -240,6 +312,9 @@ export function mainSlides(layout: LayoutId, restaurant: Restaurant, rowWeight =
   return menu;
 }
 
+/** The layouts that draw the side zone. Its loop runs on every layout, seen or not. */
+export const SIDE_ZONE_LAYOUTS: readonly LayoutId[] = ['split', 'lbar', 'portrait'];
+
 /**
  * The side zone's slides (Split, L-bar, Portrait). A restaurant with no promos and no featured dishes
  * still gets a welcome card with its name, so the zone is never empty.
@@ -251,6 +326,40 @@ export function sideLoop(restaurant: Restaurant, timing: LoopTiming = DEFAULT_TI
   // When every slide can end, the welcome card waits behind them for a TV that loses its network before the next bundle.
   const canAllEnd = slides.every((slide) => slide.kind === 'promo' && slide.promo.endsAt !== undefined);
   return canAllEnd ? [...slides, { ...welcome, fallback: true }] : slides;
+}
+
+/** Time for a changed bundle to reach most TVs: the live stream checks for a new version every 2 s, then the TV fetches it. */
+export const SPECIAL_LEAD_MS = 3_000;
+
+/**
+ * When the side zone's loop starts, in wall-clock milliseconds. Every side slide lasts one promo beat, so the side zone
+ * changes on the same beat on every TV whatever plays. With today's special set, the loop counts from the first beat at
+ * least SPECIAL_LEAD_MS after it was set, so its own turn for the special joins on to the showing each TV started when
+ * it heard (specialShowing), and the TVs that heard by then are back in step when it ends (MT-25).
+ */
+export function sideLoopStart(restaurant: Restaurant, timing: LoopTiming = DEFAULT_TIMING): number {
+  if (restaurant.specialSetAt === undefined) return 0;
+  const beat = durations(timing).promo;
+  return Math.ceil((restaurant.specialSetAt + SPECIAL_LEAD_MS) / beat) * beat;
+}
+
+/** A new special's first showing in the side zone, by the loop's clock. `setAt` says which pick it is for. */
+export interface SpecialShowing {
+  readonly setAt?: number;
+  readonly from: number;
+  readonly until: number;
+}
+
+/**
+ * A special just picked goes up the moment a TV hears of it, `nowMs`, and stays until the first beat that gives it a
+ * promo's length; then the loop goes on by the clock. When the loop would show the special again right then, it stays up
+ * for that turn too, as one showing, so it never comes in twice.
+ */
+export function specialShowing(restaurant: Restaurant, nowMs: number, timing: LoopTiming = DEFAULT_TIMING): SpecialShowing {
+  const beat = durations(timing).promo;
+  const until = Math.ceil((nowMs + beat) / beat) * beat;
+  const isItsTurn = slideAt(sideLoop(restaurant, timing), until, sideLoopStart(restaurant, timing)).index === 0;
+  return { setAt: restaurant.specialSetAt, from: nowMs, until: isItsTurn ? until + beat : until };
 }
 
 export function loopLength(slides: readonly Slide[]): number {
@@ -271,12 +380,12 @@ export function liveSlides(slides: readonly Slide[], nowMs: number): readonly Sl
   return fallback.length > 0 ? fallback : slides;
 }
 
-/** Which slide is on screen at wall-clock time `nowMs`. Deterministic, so screens stay in sync. */
-export function slideAt(slides: readonly Slide[], nowMs: number): SlideAt {
+/** Which slide is on screen at wall-clock time `nowMs` in a loop counted from `startMs`. Deterministic, so screens stay in sync. */
+export function slideAt(slides: readonly Slide[], nowMs: number, startMs = 0): SlideAt {
   if (slides.length === 0) throw new Error('A screen loop needs at least one slide.');
   const playing = liveSlides(slides, Math.floor(nowMs));
   const total = loopLength(playing);
-  const position = ((Math.floor(nowMs) % total) + total) % total;
+  const position = (((Math.floor(nowMs) - startMs) % total) + total) % total;
   let start = 0;
   for (let index = 0; index < playing.length; index += 1) {
     const slide = playing[index];

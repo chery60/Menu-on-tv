@@ -13,7 +13,7 @@ import type { Bill, BillPayment } from './bill';
 export const STORES = ['the JSON file', 'Postgres'] as const;
 export type StoreName = (typeof STORES)[number];
 
-const FILES = ['ACCOUNTS', 'MENUS', 'PROMOS', 'SCREENS', 'ORDERING', 'ORDERS'];
+const FILES = ['ACCOUNTS', 'MENUS', 'PROMOS', 'SCREENS', 'ORDERING', 'ORDERS', 'STOCK', 'STOCK_LEVELS'];
 
 type Pool = DocumentPool & { end(): Promise<void> };
 let database: NetlifyDB | null = null;
@@ -128,4 +128,59 @@ export function breakStorage(): void {
   };
   if (current) current = { query: down, connect: down, end: async () => undefined };
   else for (const file of FILES) process.env[`${file}_DATA_FILE`] = directory;
+}
+
+/** What is written of stock, past the app: the movements in the order they were written, and the level of each ingredient. */
+export async function storedStock(restaurantId: string): Promise<{ readonly movements: readonly StoredMovement[]; readonly levels: ReadonlyMap<string, number | null> }> {
+  if (current) {
+    const moved = await current.query('SELECT * FROM stock_movements WHERE restaurant_id = $1 ORDER BY id', [restaurantId]);
+    const levels = await current.query('SELECT ingredient_id, level FROM stock_levels WHERE restaurant_id = $1', [restaurantId]);
+    return {
+      movements: moved.rows.map((row) => ({ kind: String(row.kind), ingredientId: String(row.ingredient_id), amount: Number(row.amount), settled: Boolean(row.settled), orderId: row.order_id as string | null, lineId: row.line_id as string | null, portions: Number(row.portions) })),
+      levels: new Map(levels.rows.map((row) => [String(row.ingredient_id), row.level === null ? null : Number(row.level)])),
+    };
+  }
+  const file = JSON.parse(await readFile(join(directory, 'stock_levels.json'), 'utf8').catch(() => '{"restaurants":{}}')) as { restaurants: Record<string, { movements: StoredMovement[]; levels: Record<string, { level: number | null }> }> };
+  const kept = file.restaurants[restaurantId] ?? { movements: [], levels: {} };
+  return { movements: kept.movements, levels: new Map(Object.entries(kept.levels).map(([id, { level }]) => [id, level])) };
+}
+export interface StoredMovement {
+  readonly kind: string;
+  readonly ingredientId: string;
+  readonly amount: number;
+  readonly settled?: boolean;
+  readonly orderId?: string | null;
+  readonly lineId?: string | null;
+  readonly portions?: number;
+}
+
+/** Makes only stock's storage fail: its ingredients and recipes, what happened to them, or both. Gives back what mends it, and how often something ran into it. */
+export function breakStock(part: 'recipes' | 'movements' | 'all'): { mend(): void; hits(): number } {
+  const names = part === 'all' ? ['STOCK', 'STOCK_LEVELS'] : [part === 'recipes' ? 'STOCK' : 'STOCK_LEVELS'];
+  let hits = 0;
+  if (!current) {
+    const before = names.map((name) => process.env[`${name}_DATA_FILE`]);
+    // A folder can't be read or written as a file.
+    for (const name of names) process.env[`${name}_DATA_FILE`] = directory;
+    return { mend: () => names.forEach((name, index) => void (process.env[`${name}_DATA_FILE`] = before[index])), hits: () => Infinity };
+  }
+  const whole = current;
+  const isStock = (statement: string, values: unknown): boolean => (part !== 'movements' && JSON.stringify(values ?? []).includes('"stock"')) || (part !== 'recipes' && /stock_(movements|levels)/.test(statement));
+  const guarded = <C extends { query: DocumentPool['query'] }>(target: C): C['query'] =>
+    (async (statement: string, values?: unknown[]) => {
+      if (isStock(statement, values)) {
+        hits += 1;
+        throw new Error('stock is down');
+      }
+      return target.query(statement, values);
+    }) as C['query'];
+  current = {
+    query: guarded(whole),
+    connect: async () => {
+      const client = await whole.connect();
+      return { query: guarded(client), release: () => client.release() };
+    },
+    end: async () => undefined,
+  };
+  return { mend: () => void (current = whole), hits: () => hits };
 }

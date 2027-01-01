@@ -22,9 +22,14 @@ These are not suggestions. Layouts compute sizes from the screen's height, so an
 | Category headings | About 1.6x item size, in the display face | Guests scan by category first |
 | Promo price | 12 to 18% of screen height | The single biggest thing on a promo slide |
 | Items per menu column | 10 at most; overflow becomes a second menu slide | Long lists turn into wallpaper |
+| A long category | Runs over as many pages as it needs, in even parts, with its heading on each | A dish the owner typed is never missing from the TV |
 | Spare room | Rows spread apart (up to 1.6x their height); text size never changes | Menu columns run out of width before height, so bigger text would collide with prices |
-| Long names | Over 24 characters, a name is set in Archivo's narrow width. A dish with half and full prices may use two lines for its name, since its stacked prices already do (not when a badge or a Hindi line takes the second). A badge that doesn't fit drops under the name. Only then does a name trim, with an ellipsis; prices never shrink or overlap. The tax note in the header breaks onto two lines rather than running under a side panel | The price is the one thing a guest must read, and the name is how they choose |
+| Long names | A name too wide for its row, beside its price, badge or "Sold out", is set in Archivo's narrow width. If it still doesn't fit it takes a second line where the page has room, and only then is it cut, with an ellipsis; prices never shrink or overlap. The same goes for a Hindi name, which has no narrow width. A badge that doesn't fit goes under the name where the page has room, and is left off a full page. Extra lines never move a dish to another page (`name-fit.ts`). Counting them when pages are made would halve the dishes on a page in both languages, and in English only matters when nearly every name is long. The tax note in the header breaks onto two lines rather than running under a side panel | The price is the one thing a guest must read, and the name is how they choose |
+| Long categories | A category taller than a column runs into the next one, in even columns that `planColumns` sets (left to itself, a browser can put the last dish in a column off the screen); one taller than a page runs over several, under the same heading. A dish is never split between columns | Half a dish at the foot of a column reads as a mistake |
+| Long names on Spotlight | Over 24 characters, the name is set narrow at 8.8% (Hindi at 6.6%), so it takes two lines. If the slide is still full, "Goes well with" shows fewer dishes | The dish and its price are the slide; the pairs are extra |
+| A special with two long names | Past 30 characters in either language, both names step down together (7.2% to 5% on Portrait); past 45, to 4.2% on every layout with a promo card | The price is the biggest thing on the card and must never be pushed off it |
 | Two languages | A bilingual item counts as 1.9 rows when the menu is split into pages | Two-line rows must never push a category off the screen |
+| Calories and allergens | One line under a dish at 2.1% of screen height, the reference line at 1.9%. The line counts as half a row and the footer as a row and a half (two on Portrait) when the menu is split into pages | It is for the guest at the counter, not the queue; it may add a page but never shrinks a name or price or pushes a dish off |
 | Contrast | Text at least 7:1 against its background | Mid-contrast collapses under shop lights and glare |
 | Prices | Tabular figures, right-aligned, no "Rs." clutter: a single ₹ in the heading | Easy to compare down a column |
 | Safe area | 5% inset on every edge | Many TVs crop the edges (overscan) |
@@ -66,7 +71,7 @@ Timing comes from the wall clock, not from when the TV was switched on. Two TVs 
 - **Price anchoring, honestly.** A combo shows what the items would cost separately, struck through, only when that's the real menu price.
 - **Real scarcity only.** "Only 6 left today" appears only when the owner sets a count. No fake timers.
 - **Hand-picked moments.** Happy-hour countdown, "today's special", festival themes (Diwali, Eid, Christmas, IPL nights), and "order 42 is ready" over the menu when the POS supports it.
-- **A QR on promo slides**, sized at least 12% of screen height, for "scan to order" or "scan for the full menu".
+- **A QR on promo slides**, sized at least 12% of screen height with four modules of white on every side (phones miss a code without it), for "scan to order" or "scan for the full menu".
 
 ## Themes
 

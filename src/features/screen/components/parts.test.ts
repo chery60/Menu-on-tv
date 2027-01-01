@@ -14,19 +14,19 @@ function labelOf(item: MenuItem, bilingual = false): string {
 }
 
 describe('dish names on the TV', () => {
-  it('sets names over 24 characters in the narrow face, as DESIGN.md says', () => {
+  it('sets a name too wide for its row in the narrow face, as DESIGN.md says', () => {
     expect(labelOf(dish('Cold coffee with vanilla ice cream'))).toContain('is-long');
     expect(labelOf(dish('Masala chai'))).not.toContain('is-long');
   });
 
   it('lets a dish with half and full prices use two lines, since its stacked prices already take two', () => {
-    expect(labelOf(dish('Paneer tikka sandwich', halfFull))).toContain('is-wrap');
-    expect(labelOf(dish('Paneer tikka sandwich'))).not.toContain('is-wrap');
+    expect(labelOf(dish('Chicken dum biryani with raita', halfFull))).toContain('is-wrap');
+    expect(labelOf(dish('Tandoori chicken', halfFull))).not.toContain('is-wrap');
   });
 
-  it('keeps the name to one line when a badge or a Hindi line already uses the second', () => {
-    expect(labelOf(dish('Paneer tikka sandwich', { ...halfFull, badges: ['bestseller'] }))).not.toContain('is-wrap');
-    expect(labelOf(dish('Paneer tikka sandwich', { ...halfFull, nameHi: 'पनीर टिक्का सैंडविच' }), true)).not.toContain('is-wrap');
+  it('gives a long name its second line with a badge or a Hindi line too, where the page has room', () => {
+    expect(labelOf(dish('Paneer tikka sandwich with chutney', { ...halfFull, badges: ['bestseller'] }))).toContain('is-wrap');
+    expect(labelOf(dish('Paneer tikka sandwich with chutney', { nameHi: 'पनीर टिक्का सैंडविच' }), true)).toContain('is-wrap');
   });
 });
 
@@ -76,5 +76,13 @@ describe('promo slides on the TV (MT-26)', () => {
     const repeated = renderToStaticMarkup(createElement(PromoCard, { promo: promo({ kind: 'special', label: 'Snacks', line: 'Snacks', headlineHi: 'समोसा' }), variant: 'hero', bilingual: true }));
     expect(repeated).toContain('scr-promo-hi');
     expect(repeated).not.toContain('scr-promo-label');
+  });
+
+  it('steps a long pair of names down together, so the price stays on the card', () => {
+    const card = (headline: string, headlineHi: string, bilingual = true): string => renderToStaticMarkup(createElement(PromoCard, { promo: promo({ kind: 'special', headline, headlineHi }), variant: 'hero', bilingual }));
+    expect(card('Masala chai', 'मसाला चाय')).not.toContain('is-long-pair');
+    expect(card('Masala dosa with sambar and chutney', 'मसाला डोसा')).toContain('is-long-pair-1"');
+    expect(card('Biryani', 'दो लोगों के लिए रायते के साथ हैदराबादी सब्जी दम बिरयानी')).toContain('is-long-pair-2"');
+    expect(card('Masala dosa with sambar and chutney', 'मसाला डोसा', false)).not.toContain('is-long-pair');
   });
 });
