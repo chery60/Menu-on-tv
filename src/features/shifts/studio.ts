@@ -89,11 +89,12 @@ export async function loadPassedOver({ restaurant, role }: RestaurantAccess, shi
   return {
     timeZone: zoneOf(restaurant),
     startedAt: shift.startedAt,
+    startedBy: show(shift.by),
     startPaise: shift.startPaise,
     putIn: moves.filter(({ kind }) => kind === 'in'),
     takenOut: moves.filter(({ kind }) => kind === 'out'),
     passedOver: toPassedOver(shift, next, cash, show),
-    record: record && { takenPaise: record.takenPaise, givenBackPaise: record.givenBackPaise, startedBy: show(shift.by), ...toMoney(record, show) },
+    record: record && { takenPaise: record.takenPaise, givenBackPaise: record.givenBackPaise, ...toMoney(record, show) },
   };
 }
 

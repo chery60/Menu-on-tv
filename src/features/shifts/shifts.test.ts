@@ -447,11 +447,12 @@ describe.each(STORES)('shifts, on %s', (store) => {
       expect(passed).toMatchObject({ counted: null, isOver: true, passedOver: { at: today.startedAt, by: { name: 'Ravi' }, expectedPaise: should, nextStartPaise: 10_000, latePaise: PRICES.naan } });
       // Its page says how that is made up, without the cash that came later.
       expect(await loadPassedOver(await access(), lastNight.shiftId)).toMatchObject({
+        startedBy: { name: 'Ravi' },
         startPaise: 50_000,
         putIn: [],
         takenOut: [{ paise: 10_000, reason: 'Paid for milk', by: { name: 'Ravi' } }],
         passedOver: passed.passedOver,
-        record: { takenPaise: PRICES.kebab, givenBackPaise: 0, startedBy: { name: 'Ravi' }, cashBy: [{ by: { name: 'Ravi' }, takenPaise: PRICES.kebab, givenBackPaise: 0 }] },
+        record: { takenPaise: PRICES.kebab, givenBackPaise: 0, cashBy: [{ by: { name: 'Ravi' }, takenPaise: PRICES.kebab, givenBackPaise: 0 }] },
       });
       expect(await loadPassedOver(await access(), today.shiftId)).toBeNull();
     });

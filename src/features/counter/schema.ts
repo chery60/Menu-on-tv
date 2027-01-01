@@ -32,7 +32,8 @@ const counterSchema = z.looseObject({
   tappedAt: z.string().nullable(),
   /** Every try of the last hour that wasn't right. */
   tries: z.array(z.looseObject({ id: z.string(), at: z.string() })),
-  lock: lockSchema.nullable(),
+  /** Oldest first, for a week, so an owner can see them. */
+  locks: z.array(lockSchema),
   /** Discounts from a cut, each with who was in by our own record when we first heard of it: null for nobody. Kept for as long as a sale may be late. */
   cut: z.array(z.looseObject({ key: z.string(), offPaise: z.number().int(), userId: z.string().nullable(), at: z.string() })).default([]),
 });

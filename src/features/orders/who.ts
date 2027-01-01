@@ -29,9 +29,10 @@ function dishesOff({ lines, takenOff = [] }: Order, show: ShowWho): OrderWho['di
 }
 
 export function whoOf(order: Order, show: ShowWho): OrderWho {
-  const { source, placedBy, paidAt, payment, refundedAt, refundedBy, state, cancelledBy } = order;
+  const { source, placedBy, paidAt, payment, refundedAt, refundedBy, state, cancelledBy, allowedBy } = order;
   return {
     ...(source === 'counter' ? { placedBy: show(placedBy) } : {}),
+    ...(allowedBy ? { allowed: show(allowedBy) } : {}),
     ...(paidAt ? { paidBy: show(payment?.by) } : {}),
     ...(refundedAt ? { refundedBy: show(refundedBy) } : {}),
     ...(state === 'cancelled' ? { cancelledBy: show(cancelledBy) } : {}),

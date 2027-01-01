@@ -5,7 +5,7 @@ import { may } from '@/features/accounts/permissions';
 import { getAccountsRepository, type TeamMember } from '@/features/accounts/repository';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
-import { pinOf, troubleOf } from './book';
+import { DEVICE_TRIES, PERSON_TRIES, pinOf, troubleOf } from './book';
 import type { CounterPage, CounterRow, NameTag, PinsPage } from './contract';
 import { COUNTER_COOKIE } from './cookie';
 import { getCounterRepository } from './repository';
@@ -53,14 +53,18 @@ export async function loadPins({ restaurant, role }: RestaurantAccess, now: Date
     members.flatMap(({ userId, addedAt }) => {
       const pin = pinOf(book, userId, addedAt);
       const trouble = pin && troubleOf(pin, now);
-      return pin ? [[userId, { pin: pin.isFirst ? 'first' : 'own', ...(trouble ? { trouble: troubleText(trouble, restaurant, now) } : {}) }] as const] : [];
+      return pin ? [[userId, { pin: pin.isFirst ? 'first' : 'own', ...(trouble ? { trouble: troubleText(PERSON_TRIES, trouble, restaurant, now) } : {}) }] as const] : [];
     }),
   );
 }
 
 /** For Orders setup. Null for someone who doesn't set up. */
-export async function loadCounters({ restaurant, role }: RestaurantAccess): Promise<readonly CounterRow[] | null> {
+export async function loadCounters({ restaurant, role }: RestaurantAccess, now: Date): Promise<readonly CounterRow[] | null> {
   if (!may(role, 'orders.set-up')) return null;
   const [{ counters }, book] = await Promise.all([getOrderingRepository().get(restaurant.id), getCounterRepository().book(restaurant.id)]);
-  return counters.map(({ id, createdAt }) => ({ counterId: id, createdAt, usedAt: book.counters[id]?.tappedAt ?? null }));
+  return counters.map(({ id, createdAt }) => {
+    const here = book.counters[id];
+    const trouble = here && troubleOf(here, now);
+    return { counterId: id, createdAt, usedAt: here?.tappedAt ?? null, ...(trouble ? { trouble: troubleText(DEVICE_TRIES, trouble, restaurant, now) } : {}) };
+  });
 }

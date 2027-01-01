@@ -61,11 +61,11 @@ describe('wrong PINs', () => {
   it('are forgotten with a right one, which isn’t held against anyone', () => {
     const { book } = right(wrong(both, 'ravi', 4, 0).after, 'ravi', 1);
     expect(book.pins.ravi).toMatchObject({ wrong: 0, locks: [] });
-    expect(book.counters.till).toMatchObject({ lock: null });
+    expect(book.counters.till).toMatchObject({ locks: [] });
     expect(wrong(book, 'ravi', 4, 2).heard).toEqual({ kind: 'wrong', oneLeft: true });
     let busy = both;
     for (let index = 0; index < 60; index += 1) busy = right(busy, index % 2 ? 'ravi' : 'asha', index / 2).book;
-    expect(busy.counters.till).toMatchObject({ tries: [], lock: null });
+    expect(busy.counters.till).toMatchObject({ tries: [], locks: [] });
   });
 
   it('lock the counter at the twentieth in an hour, whoever they were for', () => {
@@ -81,7 +81,12 @@ describe('wrong PINs', () => {
     // Spread over more than an hour they don't.
     let slow = both;
     for (let index = 0; index < 60; index += 1) slow = guess(slow, 'nobody', index * 4).after;
-    expect(slow.counters.till.lock).toBeNull();
+    expect(slow.counters.till.locks).toEqual([]);
+    // An owner can see it for a week, also once the counter is used again.
+    const later = right(last.after, 'asha', 35).book;
+    expect(troubleOf(last.after.counters.till, at(21))).toEqual({ at: at(20).toISOString(), lockedUntil: at(35).toISOString() });
+    expect(troubleOf(later.counters.till, at(36))).toEqual({ at: at(20).toISOString(), lockedUntil: null });
+    expect(troubleOf(later.counters.till, at(20 + 7 * 24 * 60))).toBeNull();
   });
 
   it('for someone who isn’t there leave nothing about them, and sound the same', () => {

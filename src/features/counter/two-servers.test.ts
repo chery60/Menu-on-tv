@@ -98,7 +98,7 @@ describe.skipIf(!REAL_POSTGRES)('two servers at one counter', { timeout: 120_000
   it('never lock a counter where everyone types the right one', async () => {
     const { at, ids } = await open(5);
     for (let index = 0; index < 25; index += 1) expect(await (index % 2 ? a : b).enter(at, ids[index % 5], '9072', new Date())).toEqual({ status: 'in' });
-    expect((await a.books.book(at.restaurantId)).counters[at.counterId]).toMatchObject({ tries: [], lock: null });
+    expect((await a.books.book(at.restaurantId)).counters[at.counterId]).toMatchObject({ tries: [], locks: [] });
   });
 
   it('let nobody in with a PIN an owner replaced meanwhile', async () => {

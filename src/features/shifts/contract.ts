@@ -184,12 +184,13 @@ export interface PassedOver {
 export interface PassedOverPage {
   readonly timeZone: string;
   readonly startedAt: string;
+  readonly startedBy: Who;
   readonly startPaise: number;
   readonly putIn: readonly CashMove[];
   readonly takenOut: readonly CashMove[];
   readonly passedOver: PassedOver;
   /** Frozen with it, and null when `expectedPaise` is. */
-  readonly record: (Pick<ShiftResult, 'takenPaise' | 'givenBackPaise'> & Omit<ShiftRecord, 'counts' | 'endedBy'>) | null;
+  readonly record: (Pick<ShiftResult, 'takenPaise' | 'givenBackPaise'> & Omit<ShiftRecord, 'counts' | 'startedBy' | 'endedBy'>) | null;
 }
 
 /* ---- Actions ---- */

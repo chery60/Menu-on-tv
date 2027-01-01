@@ -38,7 +38,7 @@ describe.each(STORES)('Orders setup from a newer version, saved with this one’
     await changeOrdering(cafe, { upi: { id: 'chaipoint@okaxis', name: 'Chai Point' } });
     await file().update((all) => {
       const mine = all.restaurants[cafe.id];
-      return { ...all, restaurants: { ...all.restaurants, [cafe.id]: { ...mine, counters: [{ key: 'zz1' }], bill: { ...mine.bill, gstin: 'zz2' }, upi: { ...mine.upi, checked: 'zz3' } } } };
+      return { ...all, restaurants: { ...all.restaurants, [cafe.id]: { ...mine, counters: [{ id: 'c1', tokenHash: 'a'.repeat(64), createdAt: '2027-01-01T00:00:00.000Z', key: 'zz1' }], bill: { ...mine.bill, gstin: 'zz2' }, upi: { ...mine.upi, checked: 'zz3' } } } };
     });
   });
   afterEach(async () => {
