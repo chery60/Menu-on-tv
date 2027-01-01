@@ -6,7 +6,7 @@ import { FUNNEL_STEPS, FUNNEL_TIME_ZONE, OWN_CHANNEL, type Activity, type DayMar
 /**
  * The team's funnel page, worked out from the funnel store, accounts and screens (MT-36). Pure: the page reads the
  * three documents and passes them in. Restaurants set up before the funnel shipped get the steps their data
- * already shows (signed up, set up, TV connected), and the earliest time wins. Test restaurants and restaurants
+ * already shows (signed up, set up, TV connected, screen on air), and the earliest time wins. Test restaurants and restaurants
  * no longer in accounts leave every count.
  */
 
@@ -45,7 +45,7 @@ export interface FirstScreenRow {
   readonly restaurantId: string;
   readonly name: string;
   readonly channel: string;
-  /** From sign-up to the first screen on air; null while not there yet. */
+  /** From sign-up to the first heartbeat we recorded; null while not on air, or when it was on before the funnel shipped and nobody measured it. */
   readonly ms: number | null;
   /** The furthest counted step reached: where it stopped, if it isn't on air. */
   readonly reached: FunnelStep;
@@ -73,7 +73,7 @@ export interface FunnelReport {
   /** The counted step that loses the most restaurants from the one before it; null when none is lost. */
   readonly biggestDrop: FunnelStep | null;
   readonly medianToFirstScreenMs: number | null;
-  /** The period's restaurants, slowest first: those not on air yet (longest waiting first), then the slowest times. */
+  /** The period's restaurants: those not on air yet (longest waiting first), those on air nobody measured, then the slowest times. */
   readonly restaurants: readonly FirstScreenRow[];
   /** Every restaurant on air, whenever it signed up: one that goes quiet after months still needs a call. */
   readonly onAir: readonly FirstScreenRow[];
@@ -92,6 +92,8 @@ interface History {
   readonly test: boolean;
   /** Epoch milliseconds. Every restaurant has signed-up and set-up. */
   readonly steps: Partial<Record<FunnelStep, number>>;
+  /** From sign-up to the first recorded heartbeat. */
+  readonly toFirstScreenMs: number | null;
   readonly active: Readonly<Record<string, DayMarks>>;
 }
 
@@ -106,12 +108,14 @@ function furthest(steps: History['steps']): FunnelStep {
   return [...COUNTED_STEPS].reverse().find((step) => steps[step] !== undefined) ?? 'signed-up';
 }
 
-/** What the data already shows: sign-up is the first member's account, TV connected the first TV link. */
+/** What the data already shows: sign-up is the first member's account, TV connected the first TV link, and on air the first link a TV was ever seen on. */
 function derivedSteps(sources: FunnelSources, restaurant: FunnelSources['accounts']['restaurants'][number]): Partial<Record<FunnelStep, number>> {
   const founder = sources.accounts.members.filter((member) => member.restaurantId === restaurant.id).sort((a, b) => a.addedAt.localeCompare(b.addedAt))[0];
   const signedUp = sources.accounts.users.find((user) => user.id === founder?.userId)?.createdAt ?? restaurant.createdAt;
-  const links = sources.screens.filter((screen) => screen.restaurantId === restaurant.id).flatMap((screen) => screen.links.map((link) => Date.parse(link.createdAt)));
-  return { 'signed-up': Date.parse(signedUp), 'set-up': Date.parse(restaurant.createdAt), ...(links.length > 0 ? { tv: Math.min(...links) } : {}) };
+  const links = sources.screens.filter((screen) => screen.restaurantId === restaurant.id).flatMap((screen) => screen.links);
+  const madeAt = (made: typeof links): number => Math.min(...made.map((link) => Date.parse(link.createdAt)));
+  const seen = links.filter((link) => link.lastSeenAt !== null);
+  return { 'signed-up': Date.parse(signedUp), 'set-up': Date.parse(restaurant.createdAt), ...(links.length > 0 ? { tv: madeAt(links) } : {}), ...(seen.length > 0 ? { 'on-air': madeAt(seen) } : {}) };
 }
 
 function histories(sources: FunnelSources): readonly History[] {
@@ -121,11 +125,14 @@ function histories(sources: FunnelSources): readonly History[] {
     const steps = Object.fromEntries(
       FUNNEL_STEPS.flatMap((step) => {
         const at = recorded?.steps[step];
-        const first = earliest(derived[step], at === undefined ? undefined : Date.parse(at));
+        const recordedAt = at === undefined ? undefined : Date.parse(at);
+        // A link is older than the first time a TV opened it.
+        const first = step === 'on-air' ? (recordedAt ?? derived[step]) : earliest(derived[step], recordedAt);
         return first === undefined ? [] : [[step, first]];
       }),
-    );
-    return { restaurantId: restaurant.id, name: restaurant.name, channel: recorded?.channel ?? OWN_CHANNEL, test: recorded?.test ?? false, steps, active: recorded?.active ?? {} };
+    ) as History['steps'];
+    const onAirAt = recorded?.steps['on-air'];
+    return { restaurantId: restaurant.id, name: restaurant.name, channel: recorded?.channel ?? OWN_CHANNEL, test: recorded?.test ?? false, steps, toFirstScreenMs: onAirAt === undefined ? null : Date.parse(onAirAt) - (steps['signed-up'] ?? 0), active: recorded?.active ?? {} };
   });
 }
 
@@ -165,14 +172,13 @@ function biggestDrop(steps: readonly StepCount[]): FunnelStep | null {
 function firstScreens(cohort: readonly History[]): readonly FirstScreenRow[] {
   const waiting = cohort.filter((history) => history.steps['on-air'] === undefined).sort((a, b) => (a.steps['signed-up'] ?? 0) - (b.steps['signed-up'] ?? 0));
   const onAir = cohort.filter((history) => history.steps['on-air'] !== undefined);
-  const timed = (history: History): number => (history.steps['on-air'] ?? 0) - (history.steps['signed-up'] ?? 0);
-  return [...waiting, ...onAir.sort((a, b) => timed(b) - timed(a))].map((history) => {
+  return [...waiting, ...onAir.sort((a, b) => (b.toFirstScreenMs ?? Infinity) - (a.toFirstScreenMs ?? Infinity) || 0)].map((history) => {
     const reached = furthest(history.steps);
     return {
       restaurantId: history.restaurantId,
       name: history.name,
       channel: history.channel,
-      ms: history.steps['on-air'] === undefined ? null : timed(history),
+      ms: history.toFirstScreenMs,
       reached,
       reachedAt: new Date(history.steps[reached] ?? 0).toISOString(),
       lastUsed: Object.keys(history.active).sort().at(-1) ?? null,
@@ -221,7 +227,7 @@ export function funnelReport(sources: FunnelSources, { now, days, channel }: Fun
     biggestDrop: biggestDrop(steps),
     medianToFirstScreenMs: median(restaurants.flatMap((row) => (row.ms === null ? [] : [row.ms]))),
     restaurants,
-    onAir: firstScreens(counted).filter(({ ms }) => ms !== null),
+    onAir: firstScreens(counted).filter(({ reached }) => reached === 'on-air'),
     weeks: activeWeeks(counted, now),
     channels: [...new Set(all.filter((history) => !history.test).map((history) => history.channel))].sort(),
     tests: all.filter((history) => history.test).map(({ restaurantId, name }) => ({ restaurantId, name })),

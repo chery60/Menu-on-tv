@@ -809,6 +809,12 @@
   line-height: 1.2;
 }
 
+/* Words stay whole: a long one goes narrow, then smaller (word-fit.ts), and breaks only when nothing else helps. */
+.scr-promo-copy {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
 .scr-promo-label {
   background: var(--scr-accent);
   color: var(--scr-on-accent);
@@ -859,6 +865,15 @@
   letter-spacing: -0.015em;
 }
 
+.scr-promo-headline.is-narrow,
+.scr-promo-dishes.is-narrow {
+  font-stretch: var(--scr-narrow);
+}
+
+.scr-promo-headline.is-narrow:not([lang='hi']) {
+  letter-spacing: -0.015em;
+}
+
 .scr-promo-line {
   color: var(--scr-dim);
   text-wrap: balance;
@@ -880,6 +895,7 @@
 /* A festival with two dishes: each with its menu price, right-aligned to compare, under a hairline. */
 .scr-promo-dishes {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin-top: 1.6cqmin;
   text-align: left;
 }
@@ -892,6 +908,14 @@
   padding: 1.2cqmin 0;
   border-top: var(--scr-hair) solid var(--scr-line);
   font-weight: 600;
+}
+
+.scr-promo-dishes.is-narrow {
+  font-family: var(--font-archivo), var(--font-geist), ui-sans-serif, sans-serif;
+}
+
+.scr-promo-dishes li > :first-child {
+  min-width: 0;
 }
 
 /* A full card with no description left: its words take half the edge and its dishes go narrow, then its picture goes (promo-line.tsx). */
@@ -983,7 +1007,7 @@
 }
 
 .scr-promo-takeover {
-  grid-template-columns: 1fr 1.15fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   gap: 5cqmin;
 }
 
@@ -1028,6 +1052,7 @@
 
 /* Side and hero promos are framed cells with the accent along the top, the one action on the screen. */
 .scr-promo-side {
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto;
   align-content: center;
   justify-items: center;

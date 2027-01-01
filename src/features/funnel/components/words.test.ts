@@ -10,7 +10,7 @@ const report = (restaurants: readonly FirstScreenRow[], counts: Partial<Record<s
   biggestDrop: 'tv',
   medianToFirstScreenMs: null,
   restaurants,
-  onAir: restaurants.filter(({ ms }) => ms !== null),
+  onAir: restaurants.filter(({ reached }) => reached === 'on-air'),
   weeks: [],
   channels: ['own'],
   tests: [],
@@ -45,6 +45,12 @@ describe('who to call today', () => {
     const calls = toCall(report([row('Six days', { ...onAir, lastUsed: '2026-12-26' }), row('A week', { ...onAir, lastUsed: '2026-12-25' }), row('From before', onAir)]), NOW);
     expect(calls.map(({ row: { name }, why }) => [name, why])).toEqual([['A week', 'On air, last used 7 days ago']]);
   });
+});
+
+it('leaves one that was on air before we kept times alone, and calls it once it goes quiet', () => {
+  const before = report([row('Long on', { reached: 'on-air' }), row('Just on', { reached: 'on-air', reachedAt: '2027-01-01T04:00:00.000Z' })]);
+  expect([toCall(before, NOW), stillAtIt(before, NOW)]).toEqual([[], []]);
+  expect(toCall(report([row('Long on', { reached: 'on-air', lastUsed: '2026-12-20' })]), NOW).map(({ why }) => why)).toEqual(['On air, last used 12 days ago']);
 });
 
 describe('the page’s first words', () => {

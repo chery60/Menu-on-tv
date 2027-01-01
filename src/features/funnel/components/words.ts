@@ -82,7 +82,7 @@ const latestFirst = (rows: readonly (ToCall & { readonly day: string })[]): read
 export function toCall({ restaurants, onAir }: FunnelReport, now: Date): readonly ToCall[] {
   const quiet = onAir.flatMap((row) => (row.lastUsed !== null && daysSince(row.lastUsed, now) >= QUIET_DAYS ? [{ row, why: `On air, last used ${agoText(row.lastUsed, now)}`, day: row.lastUsed }] : []));
   const stopped = restaurants.flatMap((row) => {
-    if (row.ms !== null || now.getTime() - Date.parse(row.reachedAt) < STOPPED_AFTER_MS) return [];
+    if (row.reached === 'on-air' || now.getTime() - Date.parse(row.reachedAt) < STOPPED_AFTER_MS) return [];
     const day = localDate(new Date(row.reachedAt), FUNNEL_TIME_ZONE);
     return [{ row, why: `${STOPPED[row.reached]}. Stopped ${agoText(day, now)}`, day }];
   });
@@ -90,7 +90,7 @@ export function toCall({ restaurants, onAir }: FunnelReport, now: Date): readonl
 }
 
 /** Not on air and not worth a call yet: they started less than a day ago. */
-export const stillAtIt = ({ restaurants }: FunnelReport, now: Date): readonly FirstScreenRow[] => restaurants.filter((row) => row.ms === null && now.getTime() - Date.parse(row.reachedAt) < STOPPED_AFTER_MS);
+export const stillAtIt = ({ restaurants }: FunnelReport, now: Date): readonly FirstScreenRow[] => restaurants.filter((row) => row.reached !== 'on-air' && now.getTime() - Date.parse(row.reachedAt) < STOPPED_AFTER_MS);
 
 const countOf = ({ steps }: FunnelReport, step: FunnelStep): number => steps.find((entry) => entry.step === step)?.count ?? 0;
 
