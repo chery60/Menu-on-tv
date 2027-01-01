@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { inHindi, itemInHindi, languageAt, promoInHindi, rowWeightFor } from '../language';
 import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt, type SpecialShowing } from '../loop';
 import { themeStyle } from '../themes';
@@ -31,6 +31,8 @@ export interface ScreenStageProps {
   readonly clockOffsetMs?: number;
   /** A special just picked, which has the side zone until its first showing ends (MT-25). */
   readonly showing?: SpecialShowing;
+  /** When this content came up, by the corrected clock, if it did so in the middle of a slide. */
+  readonly contentSince?: number;
   /** Called each time a slide changes, with what the main zone now shows: the safe moment to swap content. */
   readonly onBoundary?: (slide: string) => void;
 }
@@ -43,8 +45,9 @@ function at(loop: readonly Slide[], position: SlideAt | null | undefined): Slide
   return position ?? { index: 0, slide: loop[0], elapsedMs: 0, endsAt: loop[0].durationMs };
 }
 
+/** Set once for each slide: a new delay on a bar that is running makes it jump. */
 function Progress({ position }: { readonly position: SlideAt }) {
-  const style = { animationDuration: `${position.slide.durationMs}ms`, animationDelay: `-${position.elapsedMs}ms` } as CSSProperties;
+  const [style] = useState((): CSSProperties => ({ animationDuration: `${position.slide.durationMs}ms`, animationDelay: `-${position.elapsedMs}ms` }));
   return <span className="scr-progress" style={style} aria-hidden="true" />;
 }
 
@@ -125,6 +128,7 @@ export function ScreenStage({
   label,
   clockOffsetMs = 0,
   showing,
+  contentSince,
   onBoundary,
 }: ScreenStageProps) {
   const bilingual = language === 'en-hi';
@@ -135,7 +139,7 @@ export function ScreenStage({
   const hindiPages = useMemo(() => (language === 'en-then-hi' ? paginateMenu(inHindi(restaurant).categories, frame, rowWeight) : pages), [language, restaurant, frame, rowWeight, pages]);
   const loops = useMemo(() => [mainSlides(layout, restaurant, rowWeight, timing), sideLoop(restaurant, timing)], [layout, restaurant, rowWeight, timing]);
   const starts = useMemo(() => [0, sideLoopStart(restaurant, timing)], [restaurant, timing]);
-  const { positions, syncing } = useLoopPositions(still ? NO_LOOPS : loops, clockOffsetMs, starts);
+  const { positions, syncing } = useLoopPositions(still ? NO_LOOPS : loops, clockOffsetMs, starts, contentSince);
   const [mainPosition, sidePosition] = positions;
   const main = at(loops[0], mainPosition);
   const sideByClock = at(loops[1], sidePosition);
@@ -175,13 +179,13 @@ export function ScreenStage({
     }
   };
 
-  // A new key plays the usual change. By name in the side zone, where a new special can take the place of another first slide.
-  const zone = (position: SlideAt, variant: 'takeover' | 'side' | 'hero', zoneClass: string, key: string | number = position.index): ReactNode => (
+  // A new key plays the usual change: another slide, even one that takes the same place in its loop.
+  const zone = (position: SlideAt, variant: 'takeover' | 'side' | 'hero', zoneClass: string, key = `${position.index}:${slideLabel(position.slide)}`): ReactNode => (
     <div className={`scr-zone ${zoneClass}`}>
       <div key={key} className="scr-slide">
         {renderSlide(position.slide, variant)}
       </div>
-      <Progress key={`bar:${key}`} position={position} />
+      <Progress key={`bar:${key}:${position.endsAt}`} position={position} />
     </div>
   );
 

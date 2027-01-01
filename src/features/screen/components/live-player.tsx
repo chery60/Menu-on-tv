@@ -16,8 +16,8 @@ const BEAT_MS = 60_000;
 const FIRST_BEAT_MS = 2_000;
 /** After a heartbeat that nobody answered. */
 const RETRY_BEAT_MS = 15_000;
-/** If no slide boundary comes within this long, apply a new bundle anyway. */
-const SWAP_DEADLINE_MS = 20_000;
+/** New content that no slide change has brought up by now comes up anyway: a guest shouldn't order from the old menu (MT-23, MT-25). */
+const SWAP_DEADLINE_MS = 4_000;
 /** A special picked longer ago than this is no news. A TV without its live stream hears with its heartbeat, so a beat and the time to fetch. */
 const NEWS_MS = 90_000;
 
@@ -29,9 +29,9 @@ interface LivePlayerProps {
 
 /**
  * A restaurant TV's player. It plays the bundle it has, listens for "version changed" (server-sent
- * events, with the heartbeat as a safety net), and swaps new content in between slides. Only a new special cuts a slide
- * short, in the side zone (MT-25). Nothing stops it but our own server saying that someone removed this TV: whatever else
- * answers, or doesn't, it plays on with what it has and asks again.
+ * events, with the heartbeat as a safety net), and swaps new content in at the next slide change, or a few seconds later
+ * when a slide is long. Only a new special doesn't wait (MT-25). Nothing stops it but our own server saying that someone
+ * removed this TV: whatever else answers, or doesn't, it plays on with what it has and asks again.
  */
 export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const [bundle, setBundle] = useState(initialBundle);
@@ -40,6 +40,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [showing, setShowing] = useState<SpecialShowing>();
   const [pickup, onPickup] = usePickup();
+  const [contentSince, setContentSince] = useState<number>();
   const versionRef = useRef(initialBundle.version);
   const servedAtRef = useRef(initialBundle.servedAt);
   const pendingRef = useRef<ScreenBundle | null>(null);
@@ -53,14 +54,22 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
   const [oneFetch] = useState(oneAtATime);
   const base = `/api/s/${encodeURIComponent(token)}`;
 
-  const apply = useCallback((next: ScreenBundle): void => {
+  const dropPending = useCallback((): void => {
     pendingRef.current = null;
     if (deadlineRef.current) clearTimeout(deadlineRef.current);
     deadlineRef.current = null;
-    versionRef.current = next.version;
-    servedAtRef.current = next.servedAt;
-    setBundle(next);
   }, []);
+
+  const apply = useCallback(
+    (next: ScreenBundle): void => {
+      dropPending();
+      versionRef.current = next.version;
+      servedAtRef.current = next.servedAt;
+      setContentSince(Date.now() + clockOffsetRef.current);
+      setBundle(next);
+    },
+    [dropPending],
+  );
 
   const lostNetwork = useCallback((): void => {
     catchingUpRef.current = true;
@@ -107,13 +116,15 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     return openLiveStream({
       url: `${base}/events`,
       onVersion: (version) => {
-        if (version !== versionRef.current) void fetchBundle();
-        else catchingUpRef.current = false;
+        if (version !== versionRef.current) return void fetchBundle();
+        catchingUpRef.current = false;
+        // Taken back before it came up: what is on screen is the latest again.
+        dropPending();
       },
       onPickup,
       onGone: () => setGone(true),
     });
-  }, [base, fetchBundle, onPickup]);
+  }, [base, dropPending, fetchBundle, onPickup]);
 
   // Heartbeat: the safety net for dropped streams, plus screen health and clock correction.
   useEffect(() => {
@@ -209,6 +220,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
         qrCodes={bundle.qrCodes}
         clockOffsetMs={clockOffsetMs}
         showing={showing}
+        contentSince={contentSince}
         onBoundary={onBoundary}
         label={`${bundle.name}: ${bundle.restaurant.name} menu screen`}
       >
