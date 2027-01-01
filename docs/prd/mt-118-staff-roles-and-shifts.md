@@ -61,11 +61,12 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 
 ## People, with names
 - Each person has a name, up to 30 letters, and a role. An owner can change both. Someone without a name yet shows as they do now, and People asks for it.
-- **"Only at the counter":** a name, a role and a PIN, with no mobile number. For a cashier who shares the counter's tablet. They can't sign in anywhere else, and can't be an owner.
+- **"Only at the counter":** a name, a role and a PIN, with no mobile number. For a cashier who shares the counter's tablet. They can't sign in anywhere else, and can't be an owner. Anyone who uses a PIN needs a name, because the lock shows names and never a number or an email. People asks for the name first.
 - The last owner can't be removed or given a smaller role. A changed role or a removed person counts from their next tap.
 
 ## The shared counter
 - **An owner sets it up once,** in Orders setup: "Use this device as the counter". It signs the owner out of that browser, so nobody works under the owner's sign-in.
+- **An owner can stop it from anywhere.** Orders setup lists each shared counter with its name, when it was last used, and "Stop this counter". From then on nobody can get in there, so a lost tablet is shut out. Before it stops, we say that sales the tablet hasn't sent yet can't be sent until it's set up again.
 - **"Who's here?"** shows the names. Tap yours, type four digits, and the page you were on is there, with a half-taken order kept. "Switch" is always on the page, and it locks by itself after 15 minutes without a tap.
 - **An owner's PIN gives a manager's rights there.** People, TVs, the UPI ID and setup need a real sign-in on their own phone.
 - **PINs:** an owner gets a first one to pass on, shown once. The person picks their own at first use. "1234" and four of the same are refused.
