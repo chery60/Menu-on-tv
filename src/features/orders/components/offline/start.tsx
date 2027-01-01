@@ -17,7 +17,7 @@ import { ToPay, useTabToPay } from './to-pay';
 import { KITCHEN, LOOK, UNTOLD, useGoesOn, type Card } from './use-goes-on';
 import { enter } from './use-place';
 import { WhatWorks } from './what-works';
-import { isOnOther, bannerOf, canCancel, kitchenQueue, savedText, timeOf, unkeptOf, untoldOf, untoldText } from './words';
+import { isOnOther, bannerOf, canCancel, isCounterHere, kitchenQueue, savedText, signInStep, timeOf, unkeptOf, untoldOf, untoldText } from './words';
 
 const SIGN_IN = '/sign-in?next=%2Fstudio%2Forders';
 /** Another tab was first. */
@@ -65,9 +65,10 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
   const paying = useTabToPay(place?.at === 'pay' ? place.id : null, tabs, all);
 
   const isCut = online === false;
+  const isCounter = isCounterHere(snapshot);
   // A manager may too (MT-118).
   const isOwner = snapshot?.canSortOut ?? snapshot?.isOwner ?? false;
-  const banner = bannerOf({ online, sending, sales, hasMenu: snapshot !== null, arrivedSeen });
+  const banner = bannerOf({ online, sending, sales, hasMenu: snapshot !== null, arrivedSeen, isCounter });
   const time = (at: string): string => timeOf(at, snapshot?.timeZone ?? 'Asia/Kolkata', counterNow());
   const since = snapshot ? time(snapshot.savedAt) : '';
   const unpaid = tabs.flatMap(({ orders }) => orders.map(({ orderId, secret }) => secret ?? orderId));
@@ -138,7 +139,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
         <div className="flex flex-wrap gap-2">
           {online ? (
             <a href={mustSignIn ? SIGN_IN : '/studio/orders'} className={`${isKept && snapshot ? `${quiet} h-12!` : primary} ${wide}`}>
-              {mustSignIn ? 'Sign in' : 'Go to Orders'}
+              {mustSignIn ? signInStep(isCounter) : 'Go to Orders'}
             </a>
           ) : null}
           {snapshot && (!isKept || dishes > 0) ? (

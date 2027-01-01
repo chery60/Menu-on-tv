@@ -11,7 +11,7 @@ const box = `${card} border-l-4! border-l-masala! p-4! sm:p-5!`;
 const step = `${quiet} h-12! w-full`;
 
 function SortOut({ id, isOwner, question }: { readonly id: string; readonly isOwner: boolean; readonly question: string }) {
-  if (!isOwner) return <p className="mt-3 text-sm font-semibold">Ask an owner to sort this out.</p>;
+  if (!isOwner) return <p className="mt-3 text-sm font-semibold">Ask an owner or a manager to sort this out.</p>;
   return (
     <div className="mt-2">
       <AskFirst label="It’s sorted out" className={`${quiet} h-12! w-full border-night/30!`} question={question} yes="It’s sorted out" action={() => onDevice(() => sortOutSale(id), 'That didn’t work. Check the internet, reload the page and look again.')} />

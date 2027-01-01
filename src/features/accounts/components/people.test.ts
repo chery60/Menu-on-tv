@@ -2,9 +2,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ActionState } from '@/app/studio/action-state';
 import { People } from './people';
 import type { Person } from './people-list';
+import type { FormAction } from './send';
 
 const meera: Person = { userId: 'm', name: 'Meera', job: 'owner', contact: '+91 98765 43210', isYou: true, pin: 'own' };
 const ravi: Person = { userId: 'r', name: 'Ravi', job: 'staff', contact: null, isYou: false, pin: 'first' };
@@ -12,7 +12,7 @@ const old: Person = { userId: 'o', name: null, job: 'staff', contact: '+91 90000
 const asha: Person = { userId: 'i', name: 'Asha', job: 'cashier', contact: 'asha@cafe.in', isYou: false, pin: 'none', invite: { href: 'mailto:asha@cafe.in', label: 'Email them the link' } };
 
 const sent = (action: { readonly mock: { readonly calls: readonly (readonly unknown[])[] } }): unknown => Object.fromEntries((action.mock.calls.at(-1)?.[1] as FormData).entries());
-const form = () => vi.fn(async (_previous: ActionState, _form: FormData): Promise<ActionState & { readonly pin?: string }> => ({ status: 'ok', message: 'Saved.' }));
+const form = () => vi.fn<FormAction<Awaited<ReturnType<FormAction>> & { readonly pin?: string }>>(async () => ({ status: 'ok', message: 'Saved.' }));
 const actions = { addPersonAction: form(), addAtCounterAction: form(), changePersonAction: form(), removePersonAction: form(), cancelInviteAction: form(), newPinAction: vi.fn(async () => ({ status: 'ok' as const, pin: '4072' })) };
 const show = (...people: readonly Person[]) => render(createElement(People, { people, actions }));
 const tap = async (name: string | RegExp): Promise<void> => {

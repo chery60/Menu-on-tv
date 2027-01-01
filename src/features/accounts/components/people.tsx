@@ -1,15 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { IDLE, type ActionState } from '@/app/studio/action-state';
+import type { ActionState } from '@/app/studio/action-state';
 import { quiet } from '@/components/owner/ui';
 import { Sheet } from '@/features/menu/components/sheet';
 import { useRun } from '@/features/orders/components/studio/use-run';
 import { AddPersonForm, FirstPin, type NewPerson } from './add-person';
 import { PeopleList, ShareLink, type Person } from './people-list';
 import { PersonSheet } from './person-sheet';
+import { send, type FormAction } from './send';
 
-type FormAction<T extends ActionState = ActionState> = (previous: ActionState, form: FormData) => Promise<T>;
 type WithPin = ActionState & { readonly pin?: string };
 
 export interface PeopleActions {
@@ -20,12 +20,6 @@ export interface PeopleActions {
   readonly cancelInviteAction: FormAction;
   readonly newPinAction: (userId: string) => Promise<WithPin>;
 }
-
-const send = <T extends ActionState>(action: FormAction<T>, fields: Readonly<Record<string, string>>): Promise<T> => {
-  const form = new FormData();
-  Object.entries(fields).forEach(([name, value]) => form.set(name, value));
-  return action(IDLE, form);
-};
 
 /** Who works here: everyone in a row, and a sheet for each and for someone new (MT-118). */
 export function People({ people, actions }: { readonly people: readonly Person[]; readonly actions: PeopleActions }) {

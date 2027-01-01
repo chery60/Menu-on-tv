@@ -8,7 +8,7 @@ import { useRun } from '../studio/use-run';
 import { CarryOn, useCut, useWork } from './carry-on';
 import { onDevice } from './on-device';
 import { focusOn, isLost } from './use-goes-on';
-import { bannerOf, untoldOf, type Banner } from './words';
+import { bannerOf, isCounterHere, signInStep, untoldOf, type Banner } from './words';
 
 const SHOWN_MS = 20_000;
 type Arrived = Sending['arrived'];
@@ -40,7 +40,7 @@ export const Mark = ({ tone }: { readonly tone: 'chilli' | 'masala' | 'chutney' 
 const TONES = { 'sign-in': 'chilli', look: 'masala', untold: 'masala', sending: 'night', waiting: 'night', sent: 'chutney', elsewhere: 'night' } as const;
 const action = `${textLink} inline-flex min-h-11 items-center`;
 
-function Row({ banner, untold, onChecked }: { readonly banner: Exclude<Banner, { readonly kind: 'cut' }>; readonly untold: ReturnType<typeof untoldOf>; readonly onChecked: () => void }) {
+function Row({ banner, untold, isCounter, onChecked }: { readonly isCounter: boolean; readonly banner: Exclude<Banner, { readonly kind: 'cut' }>; readonly untold: ReturnType<typeof untoldOf>; readonly onChecked: () => void }) {
   const { pending, state, run } = useRun();
   const { kind, text } = banner;
   return (
@@ -52,7 +52,7 @@ function Row({ banner, untold, onChecked }: { readonly banner: Exclude<Banner, {
         </p>
         {kind === 'sign-in' ? (
           <Link href="/sign-in?next=%2Fstudio%2Forders" className={action}>
-            Sign in
+            {signInStep(isCounter)}
           </Link>
         ) : kind === 'look' || kind === 'waiting' ? (
           <a href={OFFLINE_PAGE} className={action}>
@@ -81,7 +81,9 @@ export function OwnerBar({ corner, children }: { /** Sign out, or who is in on a
   const arrivedSeen = useArrivedSeen(sending.arrived);
   const { canCarryOn } = useCut();
   const work = useWork();
-  const banner = bannerOf({ online, sending, sales, hasMenu: useSnapshot() !== null, arrivedSeen });
+  const snapshot = useSnapshot();
+  const isCounter = isCounterHere(snapshot);
+  const banner = bannerOf({ online, sending, sales, hasMenu: snapshot !== null, arrivedSeen, isCounter });
   const isCut = banner?.kind === 'cut';
   const [isChecked, setIsChecked] = useState(false);
   const checked = (): void => {
@@ -108,7 +110,7 @@ export function OwnerBar({ corner, children }: { /** Sign out, or who is in on a
         </div>
         <div className="flex shrink-0">{corner}</div>
       </div>
-      <div role="status">{banner && banner.kind !== 'cut' && !work ? <Row banner={banner} untold={untoldOf(sales.all)} onChecked={checked} /> : isChecked ? <span className="sr-only">Checked.</span> : null}</div>
+      <div role="status">{banner && banner.kind !== 'cut' && !work ? <Row banner={banner} untold={untoldOf(sales.all)} isCounter={isCounter} onChecked={checked} /> : isChecked ? <span className="sr-only">Checked.</span> : null}</div>
     </>
   );
 }

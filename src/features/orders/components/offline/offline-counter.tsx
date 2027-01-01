@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react';
 import { BrandLogo } from '@/components/brand/brand-mark';
+import { WhoSells } from '@/features/accounts/components/who-sells';
 import { CounterKeeper, useCounterMenu, useInternet } from '../../offline';
 import { OrderHere } from './order-here';
 import { Mark } from './owner-bar';
@@ -41,9 +42,12 @@ export function OfflineCounter() {
     <div className="site min-h-dvh">
       <CounterKeeper />
       <header className="sticky top-0 z-30 border-b border-hairline bg-mist/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[1100px] items-center border-x border-hairline px-4 sm:h-16 sm:px-6">
-          <BrandLogo />
-          <Internet />
+        <div className="mx-auto flex h-14 max-w-[1100px] items-stretch border-x border-hairline sm:h-16">
+          <div className="flex min-w-0 flex-1 items-center gap-3 px-4 sm:px-6">
+            <BrandLogo />
+            <Internet />
+          </div>
+          <WhoSells />
         </div>
       </header>
       <main className="mx-auto max-w-[1100px] px-4 pt-6 pb-16 sm:px-6 sm:pt-10">

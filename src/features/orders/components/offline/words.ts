@@ -18,7 +18,13 @@ export interface BannerFacts {
   readonly hasMenu: boolean;
   /** What arrived was shown for long enough. */
   readonly arrivedSeen: boolean;
+  /** A shared counter, where people tap their name instead of signing in (MT-118). */
+  readonly isCounter?: boolean;
 }
+
+/** One that was stopped has no names any more: someone signs in there. */
+export const isCounterHere = (snapshot: ReturnType<typeof useSnapshot>): boolean => (snapshot?.counter?.people.length ?? 0) > 0;
+export const signInStep = (isCounter: boolean): string => (isCounter ? 'Tap your name' : 'Sign in');
 
 export type Banner =
   | { readonly kind: 'cut' }
@@ -34,16 +40,18 @@ export const untoldText = (numbers: readonly number[]): string => (numbers.lengt
 export const unkeptOf = (paying: Sales['paying'], { unkept }: Sending): Sales['paying'] => paying.filter(({ id }) => unkept.includes(id));
 
 /** The one thing to say about sales on this device, what stops the counter first. Null when there is nothing. */
-export function bannerOf({ online, sending, sales: { all, waiting, needsLook, paying, elsewhere, unreadable }, hasMenu, arrivedSeen }: BannerFacts): Banner | null {
+export function bannerOf({ online, sending, sales: { all, waiting, needsLook, paying, elsewhere, unreadable }, hasMenu, arrivedSeen, isCounter = false }: BannerFacts): Banner | null {
   if (online === false) return { kind: 'cut' };
   const unkept = unkeptOf(paying, sending).length;
-  if (sending.isSignedOut && waiting.length + unkept > 0) return { kind: 'sign-in', text: `Sign in to send ${sales(waiting.length + unkept)}.` };
+  if (sending.isSignedOut && waiting.length + unkept > 0) return { kind: 'sign-in', text: `${signInStep(isCounter)} to send ${sales(waiting.length + unkept)}.` };
   const looks = needsLook.length + unreadable.length + unkept;
   if (looks > 0) return { kind: 'look', text: `${sales(looks)} ${looks === 1 ? 'needs' : 'need'} a look.` };
   const untold = untoldOf(all).flatMap(({ numbers }) => numbers);
   if (untold.length > 0) return { kind: 'untold', text: untoldText(untold) };
   if (sending.isSending && sending.total > 0) return { kind: 'sending', text: `Sending ${sales(sending.total)}.` };
   // Not for the first moments: we don't know yet whether they can go.
+  const held = waiting.filter(({ sale }) => sending.isNotAllowed || sending.notAllowed.includes(sale.kind)).length;
+  if (online && held > 0) return { kind: 'waiting', text: `${sales(held)} ${held === 1 ? 'waits' : 'wait'} until someone who takes orders and payments is here.` };
   if (online && waiting.length > 0) return { kind: 'waiting', text: `${sales(waiting.length)} still to send. We’ll keep trying.` };
   if (sending.arrived.length > 0 && !arrivedSeen) return { kind: 'sent', text: `${sales(sending.arrived.length)} sent.` };
   if (hasMenu && elsewhere > 0) return { kind: 'elsewhere', text: `${sales(elsewhere)} on this device ${elsewhere === 1 ? 'is' : 'are'} another restaurant’s. Sign in to it here to send ${elsewhere === 1 ? 'it' : 'them'}.` };
@@ -125,6 +133,11 @@ export function lookOf({ sale, state, takenBy }: KeptSale, time: string, isOwner
   const took = isPayment ? `This device took ${waysOf(sale)} at ${time}${isLoose(sale.ref) ? '' : `, slip ${sale.ref}`}.` : `Order ${sale.ref}, ${whereOf(sale)}, ${amount}, taken at ${time}.`;
   const sortOut = isPayment ? `This ${amount} won’t be in the takings, and it goes from this device.` : `Order ${sale.ref} won’t be in your orders, and it goes from this device.`;
   const base = { title: state.message, took, sortOut };
+  if (state.isStopped) {
+    const off = isPayment && sale.discount ? ` ${discountText(sale)} came off.` : '';
+    const next = isOwner ? 'Check it with whoever sold it. Allow it and it goes in as it was taken.' : 'An owner or a manager has to be here to check it and allow it.';
+    return { ...base, title: 'It was made on a counter that an owner has stopped.', took: `${took}${off}`, next, step: isOwner ? { label: isPayment ? 'Allow this payment' : 'Allow this order', href: null } : null };
+  }
   switch (state.refusal?.kind) {
     case 'paid':
       return {
@@ -139,12 +152,12 @@ export function lookOf({ sale, state, takenBy }: KeptSale, time: string, isOwner
     case 'discount':
       // An owner's own, refused only because staff were signed in when it was sent.
       if (takenBy === 'owner') {
-        const next = isOwner ? 'It can’t be sent while staff are signed in. You’re an owner, so try again now.' : 'An owner has to sign in here to send it. Then try again.';
+        const next = isOwner ? 'Whoever was here when it was sent can’t give a discount. You can, so try again now.' : 'An owner or a manager has to be here to send it. Then try again.';
         return { ...base, title: `An owner gave ${discountText(sale)} off.`, next, step: TRY_AGAIN };
       }
       // Trying it again is how an owner allows it (`trySaleAgain`), so the button says so.
-      if (isOwner) return { ...base, title: `Staff gave ${discountText(sale)} off.`, next: 'They need an owner’s OK for that. Allow it and the payment goes in as it was taken.', step: { label: 'Allow this discount', href: null } };
-      return { ...base, title: 'You can’t give a discount.', next: 'An owner signs in here, or allows staff discounts in Orders setup. Then try again.', step: TRY_AGAIN };
+      if (isOwner) return { ...base, title: `Staff gave ${discountText(sale)} off.`, next: 'They need an owner’s or a manager’s OK for that. Allow it and the payment goes in as it was taken.', step: { label: 'Allow this discount', href: null } };
+      return { ...base, title: 'You can’t give a discount.', next: 'An owner or a manager has to be here to allow it. Or an owner lets everyone give discounts, in Orders setup, and you try again.', step: TRY_AGAIN };
     case 'other-dishes':
       return {
         ...base,
@@ -186,7 +199,7 @@ export function unkeptText({ sale }: Sales['paying'][number], { unpaid }: Pick<N
   return `We don’t know if this payment reached us: ${waysOf(sale)}${orders.length > 0 ? ` for ${orderNames(orders).replace(/^O/, 'o')}` : ''}.`;
 }
 
-/** Taken on this device and still to be recorded. One that waits for an owner's OK goes in as it was taken; any other refused payment may have to be taken again. */
+/** Taken on this device and still to be recorded. One that waits for someone's OK goes in as it was taken; any other refused payment may have to be taken again. */
 const isTaken = ({ sale, state }: KeptSale): boolean => sale.kind === 'payment' && (state.kind === 'waiting' || (state.kind === 'look' && state.refusal?.kind === 'discount'));
 
 /** In place of a slip, while a page still waits for the answer to a payment. */

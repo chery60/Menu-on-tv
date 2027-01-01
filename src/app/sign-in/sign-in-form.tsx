@@ -2,6 +2,8 @@
 
 import { useActionState, useCallback, useEffect, useRef, useState } from 'react';
 import { Busy, Feedback, field, hint, label, primary, textLink } from '@/components/owner/ui';
+import { useUnsent } from '@/features/orders/components/offline/sign-out';
+import { unsentText } from '@/features/orders/components/offline/words';
 import { startSignInAction, verifySignInAction } from './actions';
 import { START_IDLE, VERIFY_IDLE, type StartState } from './sign-in-state';
 
@@ -36,7 +38,7 @@ function useWebOtp(active: boolean, onCode: (code: string) => void): void {
   }, [active, onCode]);
 }
 
-function CodeStep({ sent, identifier, next, onChangeAddress }: { readonly sent: Extract<StartState, { status: 'code-sent' }>; readonly identifier: string; readonly next: string; readonly onChangeAddress: () => void }) {
+function CodeStep({ sent, identifier, next, stopsCounter, onChangeAddress }: { readonly stopsCounter: boolean; readonly sent: Extract<StartState, { status: 'code-sent' }>; readonly identifier: string; readonly next: string; readonly onChangeAddress: () => void }) {
   const [verified, verify, verifying] = useActionState(verifySignInAction, VERIFY_IDLE);
   const [resent, resend, resending] = useActionState(startSignInAction, START_IDLE);
   const current = resent.status === 'code-sent' ? resent : sent;
@@ -87,7 +89,7 @@ function CodeStep({ sent, identifier, next, onChangeAddress }: { readonly sent: 
           className={`${field} max-w-[14rem] font-mono text-2xl tracking-[0.35em]`}
         />
         <button type="submit" className={`${primary} mt-5 w-full sm:w-auto`} disabled={verifying}>
-          <Busy pending={verifying}>Sign in</Busy>
+          <Busy pending={verifying}>{stopsCounter ? 'Stop the counter and sign in' : 'Sign in'}</Busy>
         </button>
         <Feedback state={verified} />
       </form>
@@ -107,8 +109,24 @@ function CodeStep({ sent, identifier, next, onChangeAddress }: { readonly sent: 
   );
 }
 
-/** One field for a mobile number or an email, then a 6-digit code. Signing in the first time makes the account. */
-export function SignInForm({ next }: { readonly next: string }) {
+/** What an owner should know before this browser stops being the shared counter (MT-118). */
+function StopsCounter() {
+  const unsent = useUnsent();
+  return (
+    <>
+      <h1 className="font-display text-[clamp(1.9rem,6vw,2.6rem)] leading-tight">Stop using this as the counter.</h1>
+      <p className="mt-3 text-night-soft">An owner signs in here with a code. Then this is an ordinary browser again, with them signed in, and nobody can use a PIN on it.</p>
+      {unsent > 0 ? (
+        <p className="mt-3 border-l-4 border-masala bg-masala-soft p-3 font-semibold">
+          {unsentText(unsent)} {unsent === 1 ? 'It stays' : 'They stay'} on it, under “Needs a look”, for an owner or a manager to check.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** One field for a mobile number or an email, then a 6-digit code. Signing in the first time makes the account. `stopsCounter`: this browser is the shared counter, and stops being it. */
+export function SignInForm({ next, stopsCounter = false }: { readonly next: string; readonly stopsCounter?: boolean }) {
   const [started, start, starting] = useActionState(startSignInAction, START_IDLE);
   const [identifier, setIdentifier] = useState('');
   // Owners in India sign in by mobile, so the number pad comes first; email is one tap away.
@@ -117,13 +135,19 @@ export function SignInForm({ next }: { readonly next: string }) {
   const [dismissed, setDismissed] = useState<string | null>(null);
 
   if (started.status === 'code-sent' && started.challengeId !== dismissed) {
-    return <CodeStep key={started.challengeId} sent={started} identifier={identifier} next={next} onChangeAddress={() => setDismissed(started.challengeId)} />;
+    return <CodeStep key={started.challengeId} sent={started} identifier={identifier} next={next} stopsCounter={stopsCounter} onChangeAddress={() => setDismissed(started.challengeId)} />;
   }
 
   return (
     <div>
-      <h1 className="font-display text-[clamp(1.9rem,6vw,2.6rem)] leading-tight">Sign in to MenuOnTV.</h1>
-      <p className="mt-3 text-night-soft">No password. We send you a 6-digit code. New here? This makes your account.</p>
+      {stopsCounter ? (
+        <StopsCounter />
+      ) : (
+        <>
+          <h1 className="font-display text-[clamp(1.9rem,6vw,2.6rem)] leading-tight">Sign in to MenuOnTV.</h1>
+          <p className="mt-3 text-night-soft">No password. We send you a 6-digit code. New here? This makes your account.</p>
+        </>
+      )}
       <form action={start} className="mt-6">
         <label htmlFor="sign-in-identifier" className={label}>
           {byEmail ? 'Email address' : 'Mobile number'}
@@ -163,6 +187,11 @@ export function SignInForm({ next }: { readonly next: string }) {
         </button>
         {started.status === 'error' ? <Feedback state={started} /> : null}
       </form>
+      {stopsCounter ? (
+        <a href={`/studio/counter?next=${encodeURIComponent(next)}`} className={`${textLink} mt-4 inline-flex min-h-11 items-center`}>
+          Keep it as the counter
+        </a>
+      ) : null}
     </div>
   );
 }

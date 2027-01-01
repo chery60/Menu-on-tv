@@ -5,7 +5,9 @@ import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { textLink } from '@/components/owner/ui';
 import { typedAddress } from '@/config/site';
+import { SetUpCounter } from '@/features/accounts/components/set-up-counter';
 import { requirePermission } from '@/features/accounts/session';
+import { loadCounters, loadNameTags } from '@/features/counter/studio';
 import { BillSettings } from '@/features/orders/components/billing/bill-settings';
 import { UpiSettings } from '@/features/orders/components/billing/upi-settings';
 import { Devices } from '@/features/orders/components/studio/devices';
@@ -15,7 +17,9 @@ import { loadOrderingSetup } from '@/features/orders/studio';
 import { PickupSettings } from '@/features/pickup/components/ready-switches';
 import { loadPickupDesk } from '@/features/pickup/desk';
 import { requestOrigin } from '@/lib/origin';
+import { pickMyPinAction, stopCounterAction } from '../../counter/actions';
 import { setReadyNumbersAction } from '../../pickup/actions';
+import { changePersonAction } from '../../restaurant/actions';
 import * as actions from '../actions';
 
 export const metadata: Metadata = {
@@ -27,9 +31,10 @@ async function SetupContent({ searchParams }: PageProps<'/studio/orders/setup'>)
   const query = await searchParams;
   const code = typeof query.code === 'string' ? query.code.replace(/[^A-Za-z0-9]/g, '').slice(0, 8) : '';
   const kind = query.kind === 'kiosk' ? 'kiosk' : 'kitchen';
-  const { restaurant } = await requirePermission(code ? `/studio/orders/setup?kind=${kind}&code=${code}` : '/studio/orders/setup', 'orders.set-up');
+  const access = await requirePermission(code ? `/studio/orders/setup?kind=${kind}&code=${code}` : '/studio/orders/setup', 'orders.set-up');
+  const { restaurant, user } = access;
   const now = new Date();
-  const [setup, origin, desk] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin(), loadPickupDesk(restaurant.id, now)]);
+  const [setup, origin, desk, people, counters] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin(), loadPickupDesk(restaurant.id, now), loadNameTags(access), loadCounters(access)]);
   return (
     <div className="space-y-6 sm:space-y-8">
       <Devices
@@ -49,6 +54,14 @@ async function SetupContent({ searchParams }: PageProps<'/studio/orders/setup'>)
       <PickupSettings screens={desk.screens} tellWait={setup.tellWait} setReadyNumbers={setReadyNumbersAction} updateOrdering={actions.updateOrderingAction} />
       <UpiSettings upi={setup.upi} restaurantName={restaurant.name} canSet={setup.canSetUpi} save={actions.saveUpiAction} />
       <BillSettings details={setup.bill} staffDiscounts={setup.staffDiscounts} actions={{ saveBillDetailsAction: actions.saveBillDetailsAction, setStaffDiscountsAction: actions.setStaffDiscountsAction }} />
+      <SetUpCounter
+        people={people}
+        you={user.id}
+        counters={counters ?? []}
+        timeZone={restaurant.outlets[0].timeZone}
+        now={now.toISOString()}
+        actions={{ changePersonAction, pickMyPinAction, stopCounterAction }}
+      />
       <CookingTimes categories={setup.categories} usual={setup.defaultPrepMinutes} save={actions.setPrepMinutesAction} />
       <Stations stations={setup.stations} categories={setup.categories} actions={{ saveStationAction: actions.saveStationAction, removeStationAction: actions.removeStationAction }} />
     </div>

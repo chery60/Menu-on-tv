@@ -108,7 +108,7 @@ describe('a payment and its order that was refused', () => {
     keep(payment('p1', [{ secret: secret('a') }]), 'KTP-3', orderFirst);
     open();
     expect(await screen.findByText(GONE)).toBeTruthy();
-    expect(screen.getByText('Ask an owner to sort this out.')).toBeTruthy();
+    expect(screen.getByText('Ask an owner or a manager to sort this out.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Try again|sorted out/ })).toBeNull();
   });
 
