@@ -58,7 +58,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 - **The server enforces "Sort out a sale" itself.** Hiding the button isn't enough.
 - **"If allowed"** is today's switch, now "Cashiers and staff can give discounts". Off to start.
 - - **Removing someone** who had a PIN ends with one sentence, "If they may know someone else's PIN, change it, or stop the counter and set it up again.", and a way to each.
-- **A name that needs a doubt** carries it in its own line, in the same quiet type: "Ravi, not confirmed, sent by Asha", or "Ravi, picked without a PIN" when nobody else sent it. No colour and no icon: the money is right, only the name is open.
+- **A name that needs a doubt** carries it in its own line, in the same quiet type: "Ravi, not confirmed", with "sent by Asha" after it or, when our record names her, "We noted Asha." Someone picked in a cut reads "Ravi, picked without a PIN" instead, since that is the reason, with "We noted Asha." the same way. No colour and no icon: the money is right, only the name is open.
 - **Your own PIN** is picked, never made for you: an owner from their own sheet, everyone else from "Your PIN." on the Restaurant page. At the counter it isn't offered.
 
 **An order shows only what this person may do** (`live-orders.tsx`). The kitchen hands over, and has no money to take. A cashier has no "Cancel order" on a paid one. Where money is due back they read who gives it: "The guest is owed ₹45. An owner or a manager gives it back."

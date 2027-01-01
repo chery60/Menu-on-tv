@@ -14,11 +14,18 @@ export interface Done {
   readonly at?: string;
 }
 
-/** Said quietly after the name. A name our record doesn't support matters more than one picked without a PIN. */
-function doubtOf({ sentBy, isPicked }: Extract<DoneBy, { kind: 'person' }>): string {
-  if (sentBy) return `, not confirmed, sent by ${sentBy.name ?? 'someone who has left'}`;
-  return isPicked ? ', picked without a PIN' : '';
+const nameIn = ({ name }: { readonly name: string | null }): string => name ?? 'someone who has left';
+
+/** Said quietly after the name. Someone picked in a cut has a reason to be unconfirmed, so that is said instead. */
+function doubtOf({ id, isPicked, sentBy, noted }: Extract<DoneBy, { kind: 'person' }>): string {
+  if (!isPicked && !sentBy) return '';
+  const why = isPicked ? ', picked without a PIN' : ', not confirmed';
+  if (noted) return `${why}. We noted ${nameIn(noted)}.`;
+  return !isPicked && sentBy && sentBy.id !== id ? `${why}, sent by ${nameIn(sentBy)}` : why;
 }
+
+/** "Ravi, 4:12 pm". After a whole sentence the time stands by itself. */
+export const withTime = (by: string, at: string): string => `${by}${by.endsWith('.') ? '' : ','} ${at}`;
 
 /** Null is from before names were recorded. Someone with no name from that day, and none now, has left. */
 export function byText(by: DoneBy | null): string {

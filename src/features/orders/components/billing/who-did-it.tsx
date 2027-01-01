@@ -1,4 +1,4 @@
-import type { Done } from './who-words';
+import { withTime, type Done } from './who-words';
 
 /**
  * Who did what, for owners and managers (MT-118). On a bill it sits beside the receipt and never in it: a receipt printer
@@ -15,7 +15,7 @@ export function WhoDidIt({ done, says, className = '' }: { readonly done: readon
         {done.map(({ what, by, at }, index) => (
           <li key={index}>
             <span className="block break-words">{what}</span>
-            <span className="block break-words text-night-soft">{at ? `${by}, ${at}` : by}</span>
+            <span className="block break-words text-night-soft">{at ? withTime(by, at) : by}</span>
           </li>
         ))}
       </ul>

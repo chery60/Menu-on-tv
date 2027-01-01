@@ -1,14 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import type { BillPage } from '../../billing-contract';
-import { billDone, byText, orderDone } from './who-words';
+import type { DoneBy } from '../../done-by';
+import { billDone, byText, orderDone, withTime } from './who-words';
 
 const ravi = { kind: 'person', id: 'u1', name: 'Ravi' } as const;
 
 describe('who did it, in words', () => {
   it('names a person, a display, the guest and the clock, and says when nobody was recorded', () => {
     expect([ravi, { ...ravi, name: null }, { kind: 'display', name: 'Main kitchen' } as const, { kind: 'guest' } as const, { kind: 'clock' } as const, null].map(byText)).toEqual(['Ravi', 'Someone who has left', 'Kitchen display, Main kitchen', 'The guest', 'Closed by the clock', 'Not recorded']);
-    const asha = { id: 'u1', name: 'Asha' };
-    expect([{ ...ravi, isPicked: true as const }, { ...ravi, sentBy: asha }, { ...ravi, isPicked: true as const, sentBy: asha }].map(byText)).toEqual(['Ravi, picked without a PIN', 'Ravi, not confirmed, sent by Asha', 'Ravi, not confirmed, sent by Asha']);
+    const asha = { id: 'u2', name: 'Asha' };
+    const self = { id: ravi.id, name: 'Ravi' };
+    const doubts: readonly (readonly [Partial<Extract<DoneBy, { kind: 'person' }>>, string])[] = [
+      [{ sentBy: asha }, 'Ravi, not confirmed, sent by Asha'],
+      [{ sentBy: self }, 'Ravi, not confirmed'],
+      [{ sentBy: self, noted: asha }, 'Ravi, not confirmed. We noted Asha.'],
+      [{ sentBy: asha, noted: { ...asha, name: null } }, 'Ravi, not confirmed. We noted someone who has left.'],
+      [{ isPicked: true }, 'Ravi, picked without a PIN'],
+      [{ isPicked: true, sentBy: asha }, 'Ravi, picked without a PIN'],
+      [{ isPicked: true, sentBy: asha, noted: asha }, 'Ravi, picked without a PIN. We noted Asha.'],
+    ];
+    for (const [doubt, says] of doubts) expect(byText({ ...ravi, ...doubt })).toBe(says);
+    expect([withTime('Ravi', '4:12 pm'), withTime('Ravi, not confirmed. We noted Asha.', '4:12 pm')]).toEqual(['Ravi, 4:12 pm', 'Ravi, not confirmed. We noted Asha. 4:12 pm']);
   });
 
   it('puts each name with its own payment on a bill, and has nothing for someone who may not see names', () => {

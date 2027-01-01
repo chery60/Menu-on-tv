@@ -1,5 +1,5 @@
 import { METHOD_NAMES } from '@/features/orders/bill';
-import { byText } from '@/features/orders/components/billing/who-words';
+import { byText, withTime } from '@/features/orders/components/billing/who-words';
 import { rupees } from '@/features/orders/components/guest/cart';
 import { businessDay, daysOn } from '@/features/orders/day';
 import type { Drawer, PassedOver, PassedOverPage, ShiftPage, ShiftRecord, ShiftResult, ShiftRow, Who } from '../contract';
@@ -150,5 +150,5 @@ function eventWords({ discounts, refunds, cancellations }: MoneyRecord, start: D
     ...cancellations.map((event) => ({ event, billId: null, what: `Order ${event.orderNumber} cancelled, ${rupees(event.paise)}` })),
   ]
     .toSorted((a, b) => a.event.at.localeCompare(b.event.at))
-    .map(({ event, billId, what }) => ({ what, billId, says: `${byText(event.by)}, ${momentText(event.at, start, timeZone)}` }));
+    .map(({ event, billId, what }) => ({ what, billId, says: withTime(byText(event.by), momentText(event.at, start, timeZone)) }));
 }
