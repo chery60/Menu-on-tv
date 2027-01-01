@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 /** A headline's longest word stays on its card (MT-26): "Independence" on a Portrait TV lost its last letters. The widths here stand in for a browser's. */
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
-import type { Promo } from '../types';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Promo, Restaurant } from '../types';
 import { PromoCard } from './parts';
+import { ScreenStage } from './screen-stage';
 
 const SIZE = 90;
 const ROOM = 470;
@@ -14,6 +16,7 @@ const SMALLEST = 38.88;
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -102,4 +105,68 @@ it('sets two dishes narrow when a word pushes a price out', () => {
   layOut(150);
   const { container } = render(createElement(PromoCard, { promo: { ...promo, dishPrices: [{ label: 'Chaat', price: 60 }, { label: 'Buttermilkchocolate', price: 420 }] }, variant: 'hero' }));
   expect(container.querySelector('.scr-promo-dishes')?.classList.contains('is-narrow')).toBe(true);
+});
+
+describe('"English, then Hindi" on Portrait, where the card stays up as the language turns', () => {
+  const css = readFileSync('src/features/screen/screen.css', 'utf8');
+  const inMukta = (element: Element): boolean => css.split('}').some((rule) => {
+    const [selectors, body = ''] = rule.replace(/\/\*[\s\S]*?\*\//g, '').split('{');
+    return /font-family: var\(--font-mukta\)/.test(body) && selectors.trim() !== '' && element.matches(selectors);
+  });
+
+  /** The headline on the English pass, then the same one on the Hindi pass. */
+  async function onBothPasses(over: Partial<Promo>): Promise<readonly { readonly word: number; readonly look: string }[]> {
+    layOut();
+    // Mukta has no narrow width, whatever the words are written in.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      const word = Math.max(...(this.textContent ?? '').split(' ').map((part) => part.length));
+      return Math.ceil(word * 0.6 * size(this) * (this.classList.contains('is-narrow') && !inMukta(this) ? 0.75 : 1));
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.setSystemTime(0);
+    const restaurant: Restaurant = {
+      name: 'Chai Point',
+      tagline: '',
+      categories: [{ id: 'chai', name: 'Chai', items: [{ id: 'ginger', name: 'Ginger chai', price: 35, diet: 'veg', emoji: '☕' }] }],
+      promos: [{ ...promo, ...over }],
+      ads: [],
+      ticker: [],
+    };
+    const { container } = render(createElement(ScreenStage, { restaurant, layout: 'portrait', theme: 'paper', language: 'en-then-hi' }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const headline = container.querySelector<HTMLElement>('.scr-promo-headline')!;
+    const read = () => ({ word: headline.offsetWidth, look: `${headline.style.fontSize} ${headline.className} ${inMukta(headline)}` });
+    const english = read();
+    while (!container.querySelector('.scr[lang="hi"]')) await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(headline.isConnected).toBe(true);
+    return [english, read()];
+  }
+
+  it.each([
+    ['English', 'Happy Independence Day'],
+    ['Hindi', 'स्वतंत्रतादिवस'],
+    ['mixed', 'Independence स्पेशल'],
+  ])('a typed headline in %s keeps its words whole and looks the same on both', async (_, headline) => {
+    const [english, hindi] = await onBothPasses({ headline });
+    expect(english.word).toBeLessThanOrEqual(ROOM);
+    expect(hindi).toEqual(english);
+  });
+
+  it('a dish’s Hindi name fits whole when it takes the English name’s place', async () => {
+    const [english, hindi] = await onBothPasses({ headline: 'Masala chai', headlineHi: 'स्वतंत्रतादिवस' });
+    expect(english.word).toBeLessThanOrEqual(ROOM);
+    expect(hindi.word).toBeLessThanOrEqual(ROOM);
+  });
+});
+
+it('is measured again when a font comes after its words', () => {
+  const fonts = new EventTarget();
+  Object.defineProperty(document, 'fonts', { configurable: true, value: Object.assign(fonts, { ready: Promise.resolve() }) });
+  layOut(1000);
+  const [headline] = names({ headline: 'Independence Day' });
+  expect(headline.style.fontSize).toBe('');
+  layOut();
+  fonts.dispatchEvent(new Event('loadingdone'));
+  Reflect.deleteProperty(document, 'fonts');
+  expect(headline.offsetWidth).toBeLessThanOrEqual(ROOM);
 });
