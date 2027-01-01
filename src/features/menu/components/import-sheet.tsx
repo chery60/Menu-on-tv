@@ -352,7 +352,7 @@ function Preview({ initial, menu, onImport, onBack }: PreviewProps) {
       </p>
       {guesses > 0 ? (
         <p className="mt-2 text-sm">
-          We guessed the mark on {plural(guesses, 'dish', 'dishes')}. Check {guesses === 1 ? 'it' : 'them'} before you save. A mark with a dashed line is a guess: tap it to change it.
+          We guessed veg or non-veg for {plural(guesses, 'dish', 'dishes')}, shown in a dashed box. Check {guesses === 1 ? 'it' : 'each one'}, and tap it if it’s wrong.
         </p>
       ) : null}
       {draft.note ? <p className="mt-2 text-sm font-semibold text-masala">{draft.note}</p> : null}
