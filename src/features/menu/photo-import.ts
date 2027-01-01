@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { joinWords } from '@/lib/words';
+import { headingDiet, readDiet } from './diet';
 import type { ImportedField, ImportedItem, ImportedPrice } from './import';
 import { MAX_PAISE } from './money';
 import { MENU_LIMITS } from './schema';
@@ -57,14 +58,16 @@ function toPrices(read: ReadDish['prices']): { readonly prices: ImportedPrice[];
 export function toImportedItems(reading: MenuReading): ImportedItem[] {
   const read = reading.dishes.map((dish) => ({ dish, name: tidy(dish.name), ...toPrices(dish.prices) })).filter(({ name, prices }) => name !== '' || prices.length > 0);
   return read.map(({ dish, name, prices, doubtful }, index) => {
-    const unsure = FIELDS.filter((field) => dish.unsure.includes(field) || (field === 'price' && doubtful) || (field === 'diet' && dish.diet === 'unknown'));
+    // With nothing printed to check a veg mark against, it is a guess, not a doubt about the reading.
+    const marked = dish.diet === 'unknown' ? null : dish.diet;
+    const unsure = FIELDS.filter((field) => (dish.unsure.includes(field) && (field !== 'diet' || marked !== null)) || (field === 'price' && doubtful));
     return {
       line: index + 1,
       category: tidy(dish.category),
       name,
       nameHi: tidy(dish.nameHi),
       prices,
-      diet: dish.diet === 'nonveg' ? 'nonveg' : 'veg',
+      ...readDiet(marked, `${name} ${dish.nameHi}`, headingDiet(dish.category)),
       flag: photoFlag(unsure, prices.length === 0),
       unsure,
     };
