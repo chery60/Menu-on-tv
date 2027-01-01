@@ -1,4 +1,5 @@
 import { factsLines } from './fssai';
+import { fitHeadings } from './heading-fit';
 import type { LayoutId, LocalAd, MenuCategory, MenuItem, Promo, Restaurant } from './types';
 
 /**
@@ -59,7 +60,7 @@ export const FSSAI_LINE_ROWS = 0.5;
 export const FSSAI_FOOTER_ROWS = { landscape: 1.5, portrait: 2 } as const;
 /** What the ready numbers' strip takes from the menu zone (MT-40), as measured on the TV: 12cqmin and its gap, less the ticker it stands in for. */
 export const READY_STRIP_ROWS: Readonly<Record<LayoutId, number>> = { board: 2.9, split: 2.9, spotlight: 2.9, lbar: 1.6, ticker: 1.6, portrait: 2.9 };
-/** A category heading is taller than an item row: the title plus its gap. */
+/** A category heading is taller than an item row: the title plus its gap. One that takes more lines counts them (heading-fit.ts). */
 export const HEADING_ROWS = 1.7;
 /** The most a row may grow when a page has room to spare. */
 export const MAX_ROW_SPACING = 1.6;
@@ -71,9 +72,12 @@ export const MAX_ROW_SPACING = 1.6;
 export interface MenuFrame {
   readonly columns: number;
   readonly rows: number;
-  /** How wide a column is, in cqmin, where it's wider than Split's (name-fit.ts). */
+  /** How wide a column is, in cqmin, where it's wider than COLUMN_WIDTH. */
   readonly width?: number;
 }
+
+/** The narrowest menu column on a landscape TV, in cqmin: Split's. */
+export const COLUMN_WIDTH = 48.8;
 
 export const MENU_FRAMES: Readonly<Record<LayoutId, MenuFrame>> = {
   board: { columns: 3, rows: 14 },
@@ -106,7 +110,10 @@ export function menuFrame(layout: LayoutId, fssai = false, readyNumbers = false)
   return { ...frame, rows: frame.rows - (layout === 'portrait' ? FSSAI_FOOTER_ROWS.portrait : FSSAI_FOOTER_ROWS.landscape) };
 }
 
-const categorySize = (category: MenuCategory, rowWeight: number): number => category.items.reduce((rows, item) => rows + itemRows(item, rowWeight), 0) + HEADING_ROWS;
+const headingRows = (category: MenuCategory): number => category.headingRows ?? HEADING_ROWS;
+
+/** Standard rows a category takes with its heading. */
+export const categorySize = (category: MenuCategory, rowWeight = 1): number => category.items.reduce((rows, item) => rows + itemRows(item, rowWeight), 0) + headingRows(category);
 
 /** Columns needed if no column may hold more than `limit` rows, keeping categories whole and in order. */
 function columnsNeeded(sizes: readonly number[], limit: number): number {
@@ -131,8 +138,10 @@ export function busiestColumn(page: readonly MenuCategory[], columns: number, ro
 }
 
 /** The lowest column that holds these sizes, in order, in this many columns; everything in one when nothing lower does. */
-function evenLimit(sizes: readonly number[], columns: number): number {
-  if (sizes.length === 0) return 0;
+function evenLimit(heights: readonly number[], columns: number): number {
+  if (heights.length === 0) return 0;
+  // To a hundredth, like the limits: 13.600000000000001 rows must fit a limit of 13.6.
+  const sizes = heights.map((height) => Math.round(height * 100) / 100);
   const candidates = new Set<number>();
   for (let from = 0; from < sizes.length; from += 1) {
     let sum = 0;
@@ -163,9 +172,9 @@ export function planColumns(page: readonly MenuCategory[], frame: MenuFrame, row
   if (!isRunning) return { ...breakColumns(page.map((category) => categorySize(category, rowWeight)), frame.columns), isRunning };
   // Dishes are shared out as if the heading weren't there, so it never stands over fewer than the next column has, unless that is too tall.
   const dishes = page[0].items.map((item) => itemRows(item, rowWeight));
-  const even = breakColumns(dishes, frame.columns, HEADING_ROWS);
+  const even = breakColumns(dishes, frame.columns, headingRows(page[0]));
   if (even.rows <= frame.rows) return { ...even, isRunning };
-  return { ...breakColumns(dishes.map((rows, index) => rows + (index === 0 ? HEADING_ROWS : 0)), frame.columns), isRunning };
+  return { ...breakColumns(dishes.map((rows, index) => rows + (index === 0 ? headingRows(page[0]) : 0)), frame.columns), isRunning };
 }
 
 /** Even columns of these sizes, in order; `heading` stands over the first and isn't shared out. */
@@ -182,7 +191,7 @@ function breakColumns(sizes: readonly number[], columns: number, heading = 0): P
     used += size;
     if (starts.length === 0) first = used;
   });
-  return { rows: Math.max(limit, first + heading), starts };
+  return { rows: Math.max(limit, Math.round((first + heading) * 100) / 100), starts };
 }
 
 function fillPages(categories: readonly MenuCategory[], frame: MenuFrame, rowWeight: number, rowLimit: number): MenuCategory[][] {
@@ -201,11 +210,11 @@ function fillPages(categories: readonly MenuCategory[], frame: MenuFrame, rowWei
   return pages;
 }
 
-/** Whether dishes under one heading fit a page, running from one column into the next as the TV lays them out. */
-function fitsPage(items: readonly MenuItem[], frame: MenuFrame, rowWeight: number): boolean {
+/** Whether one category's dishes fit a page under its heading, running from one column into the next as the TV lays them out. */
+function fitsPage(category: MenuCategory, frame: MenuFrame, rowWeight: number): boolean {
   let columns = 1;
-  let used = HEADING_ROWS;
-  for (const item of items) {
+  let used = headingRows(category);
+  for (const item of category.items) {
     const rows = itemRows(item, rowWeight);
     if (used + rows > frame.rows) {
       columns += 1;
@@ -222,14 +231,14 @@ function splitCategory(category: MenuCategory, frame: MenuFrame, rowWeight: numb
   for (let parts = 1; ; parts += 1) {
     const from = (part: number): number => Math.ceil((part * items.length) / parts);
     const split = Array.from({ length: parts }, (_, part) => items.slice(from(part), from(part + 1)));
-    if (parts < items.length && !split.every((part) => fitsPage(part, frame, rowWeight))) continue;
+    if (parts < items.length && !split.every((part) => fitsPage({ ...category, items: part }, frame, rowWeight))) continue;
     return split.map((part, index) => ({ ...category, id: index === 0 ? category.id : `${category.id}-${index + 1}`, items: part }));
   }
 }
 
 /** Whether a page's dishes all stay on it: whole categories in each column, or one long category running over them. */
 export function fitsColumns(page: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): boolean {
-  return busiestColumn(page, frame.columns, rowWeight) <= frame.rows || (page.length === 1 && fitsPage(page[0].items, frame, rowWeight));
+  return busiestColumn(page, frame.columns, rowWeight) <= frame.rows || (page.length === 1 && fitsPage(page[0], frame, rowWeight));
 }
 
 const LIMIT_STEP = 0.5;
@@ -239,7 +248,7 @@ const LIMIT_STEP = 0.5;
  * than the frame allows; a category longer than a page runs over several. Uses as few pages as possible, then evens them out so no page is nearly empty.
  */
 export function paginateMenu(menu: readonly MenuCategory[], frame: MenuFrame, rowWeight = 1): readonly (readonly MenuCategory[])[] {
-  const categories = menu.flatMap((category) => splitCategory(category, frame, rowWeight));
+  const categories = fitHeadings(menu, frame, rowWeight > 1).flatMap((category) => splitCategory(category, frame, rowWeight));
   let best = fillPages(categories, frame, rowWeight, frame.rows);
   if (best.length <= 1) return best.length > 0 ? best : [[]];
   for (let limit = frame.rows - LIMIT_STEP; limit >= LIMIT_STEP; limit -= LIMIT_STEP) {

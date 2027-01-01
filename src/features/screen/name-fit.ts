@@ -1,4 +1,6 @@
-import { fitsColumns, formatRupees, type MenuFrame } from './loop';
+import { factsLines } from './fssai';
+import { COLUMN_WIDTH, fitsColumns, formatRupees, type MenuFrame } from './loop';
+import { DEVANAGARI, textWidth } from './text-width';
 import type { Badge, MenuCategory, MenuItem, RowFit } from './types';
 
 /**
@@ -16,9 +18,8 @@ export const BADGE_LABEL: Readonly<Record<Badge, string>> = {
   jain: 'Jain option',
 };
 
-/** Row text in cqmin (.scr-row), and the narrowest menu column on a landscape TV: Split's. */
+/** Row text in cqmin (.scr-row). */
 const ROW_TEXT = 3.4;
-const COLUMN_WIDTH = 48.8;
 /** The veg mark, the shortest dotted leader and the gap on each side of the name. */
 const ROW_FURNITURE = 2.3 + 1.4 + 1.4 + 2;
 const GAP = 1.4;
@@ -31,25 +32,12 @@ const EVEN_BREAK = 1.12;
 /** What an extra line adds, in standard rows of 5.2cqmin. Devanagari lines are taller (.scr-hi). */
 const LINE_ROWS = 0.75;
 const HINDI_LINE_ROWS = 0.9;
-/** What a column really has beyond the rows loop.ts counts, measured on the fullest page: Split with nine allergen marks in the key. */
-const SPARE_ROWS = 0.7;
-
-const DEVANAGARI = /\p{Script=Devanagari}/u;
-
-/** Letter widths in ems of the row's text. */
-function letterWidth(letter: string): number {
-  if (letter === '\u094d') return -0.25; // Joins two consonants into one shape.
-  if (/\p{Mn}/u.test(letter)) return 0;
-  if (/\p{Mc}/u.test(letter)) return 0.3;
-  if (DEVANAGARI.test(letter)) return 0.66;
-  if (/[ilIj .,'’:]/.test(letter)) return 0.28;
-  if (/[frt()/1-]/.test(letter)) return 0.42;
-  if (/[mwMW&]/.test(letter)) return 0.88;
-  return /[A-Z]/.test(letter) ? 0.7 : 0.6;
-}
+/** What a column really has beyond the rows loop.ts counts, as measured: on any layout, and on Split with nine allergen marks in the key. */
+const SPARE_ROWS = 1;
+const SPARE_ROWS_WITH_FACTS = 0.7;
 
 /** About how wide a name runs in a menu row, in cqmin. */
-export const nameWidth = (name: string): number => ROW_TEXT * [...name].reduce((width, letter) => width + letterWidth(letter), 0);
+export const nameWidth = (name: string): number => ROW_TEXT * textWidth(name);
 
 const badgeWidth = (badge: Badge): number => ROW_TEXT * (0.65 + 0.312 * BADGE_LABEL[badge].length);
 
@@ -119,7 +107,8 @@ function fitForSale(page: readonly MenuCategory[], frame: MenuFrame, rowWeight: 
   const fitted = (granted: ReadonlySet<string>): readonly MenuCategory[] =>
     page.map((category, c) => ({ ...category, items: category.items.map((item, i) => ({ ...item, fit: rowFit(item, measured[c][i], (line) => granted.has(wishKey({ line, category: c, item: i }))) })) }));
   const wishes = WISH_ORDER.flatMap((line) => measured.flatMap((items, category) => items.flatMap((m, item) => (m.wishes.includes(line) ? [{ line, category, item }] : []))));
-  const roomy = { ...frame, rows: frame.rows + SPARE_ROWS };
+  const hasFacts = page.some((category) => category.items.some((item) => factsLines(item) > 0));
+  const roomy = { ...frame, rows: frame.rows + (hasFacts ? SPARE_ROWS_WITH_FACTS : SPARE_ROWS) };
   return fitted(
     wishes.reduce<ReadonlySet<string>>((granted, wish) => {
       const more = new Set([...granted, wishKey(wish)]);

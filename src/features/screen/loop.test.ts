@@ -52,6 +52,12 @@ describe('busiestColumn', () => {
     expect(busiestColumn([category('a', 3), category('b', 4), category('c', 3)], 3)).toBeCloseTo(5.7);
   });
 
+  it('fits a column its own height exactly, whatever the decimals add up to', () => {
+    // Six dishes in two languages under a two-line heading: 6 × 1.9 + 2.2 is 13.600000000000001.
+    const page = [{ ...category('a', 6), headingRows: 2.2 }, category('b', 3)];
+    expect(busiestColumn(page, 2, 1.9)).toBe(13.6);
+  });
+
   it('is zero for an empty page', () => {
     expect(busiestColumn([], 2)).toBe(0);
   });

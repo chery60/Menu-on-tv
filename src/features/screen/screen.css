@@ -198,8 +198,9 @@
 /* Heading, then a hairline: the same budget as before (HEADING_ROWS in loop.ts), the gap now under the rule. */
 .scr-cat-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 1.6cqmin;
+  gap: 0 1.6cqmin;
   padding-bottom: 0.6cqmin;
   break-after: avoid;
   break-inside: avoid;
@@ -213,24 +214,28 @@
   color: var(--scr-ink);
 }
 
-/* The English heading keeps its one line (it wraps only if it alone is wider than the column); the Hindi
-   beside it gives way and trims, so the heading's height stays in budget. */
+/* Never cut: a heading too wide for its column takes another line, and heading-fit.ts counts it. */
 .scr-cat-name {
-  flex: none;
   max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .scr-cat-title .scr-hi {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  padding-block: 0.15em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-family: var(--font-sans);
-  font-size: 1em;
+  font-size: 0.8em;
   font-weight: 600;
+  line-height: 1.15;
   letter-spacing: normal;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: balance;
+}
+
+/* In a column the Hindi goes under the English, as on the dishes, so the first dishes line up across the columns. */
+.scr-cat-title.is-stacked {
+  flex-direction: column;
+  gap: 0;
 }
 
 .scr-row {
@@ -478,10 +483,11 @@
   letter-spacing: 0;
 }
 
-.scr[lang='hi'] .scr-cat-name {
+.scr-cat-name[lang='hi'] {
   font-family: var(--font-mukta), var(--font-geist), ui-sans-serif, sans-serif;
   font-stretch: normal;
   font-weight: 700;
+  line-height: 1.15;
 }
 
 /* Both names on a promo or Spotlight: the pair drops to 80% of the headline so the price stays the biggest thing. */

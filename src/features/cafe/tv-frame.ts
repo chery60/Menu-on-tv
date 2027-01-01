@@ -1,4 +1,4 @@
-import { HEADING_ROWS, itemRows, mainSlides, MENU_FRAMES, busiestColumn, paginateMenu, sideLoop, sideLoopStart, slideAt, type Slide } from '@/features/screen/loop';
+import { categorySize, mainSlides, MENU_FRAMES, busiestColumn, paginateMenu, sideLoop, sideLoopStart, slideAt, type Slide } from '@/features/screen/loop';
 import type { MenuCategory, Restaurant } from '@/features/screen/types';
 
 /** What the café's TV shows at one moment: the Split layout's menu page in columns, and its side slide. */
@@ -11,15 +11,13 @@ export interface TvFrame {
   readonly pages: number;
 }
 
-const rowsOf = (category: MenuCategory): number => category.items.reduce((rows, item) => rows + itemRows(item), 0) + HEADING_ROWS;
-
 /** Flows whole categories, in order, into columns no taller than the busiest one a real screen balances to. */
 export function flowColumns(page: readonly MenuCategory[], columns: number): readonly (readonly MenuCategory[])[] {
   const limit = busiestColumn(page, columns);
   const out: MenuCategory[][] = [[]];
   let used = 0;
   for (const category of page) {
-    const size = rowsOf(category);
+    const size = categorySize(category);
     if (used > 0 && used + size > limit && out.length < columns) {
       out.push([]);
       used = 0;
