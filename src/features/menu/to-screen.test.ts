@@ -179,7 +179,6 @@ describe('the size next to a price that shows alone (MT-26)', () => {
   const sized = priced([HALF, FULL]);
   const made = (fields: Partial<StudioPromo> = {}): StudioPromo => ({ id: 'p1', template: 'happy-hour', dishes: [{ itemId: masala.id, size: 'Full' }], dealPaise: 25_000, headline: 'Masala chai for less', line: 'Full of ginger', festival: null, link: null, startsAt: null, endsAt: null, daypart: null, countdown: false, paused: false, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), ...fields });
   const play = (promo: StudioPromo | null, menu: Menu = sized) => screenRestaurant(profile, menu, clockOn(TODAY), { promos: promo ? [promo] : [], timeZone: 'Asia/Kolkata' });
-  const sizeFor = (headline: string, menu: Menu = sized, size = 'Full') => play(made({ headline, dishes: [{ itemId: masala.id, size }], dealPaise: 1_000 }), menu).promos[0].size;
 
   it('names the first size on today’s special, on the card and in the moving line', () => {
     const screen = screenRestaurant(profile, edit(sized, { type: 'set-special', itemId: masala.id }), clockOn(TODAY));
@@ -205,7 +204,7 @@ describe('the size next to a price that shows alone (MT-26)', () => {
 
   it('says the size as the menu has it', () => {
     expect(play(made({ dishes: [{ itemId: masala.id, size: 'full' }] })).promos[0].size).toBe('Full');
-    expect(sizeFor('Masala chai for less', priced([HALF, { label: 'फुल', paise: 32_000 }]), 'फुल')).toBe('फुल');
+    expect(play(made({ dishes: [{ itemId: masala.id, size: 'फुल' }] }), priced([HALF, { label: 'फुल', paise: 32_000 }])).promos[0].size).toBe('फुल');
   });
 
   it('says none on a combo, a festival with two dishes, or a dish with one price', () => {
@@ -215,32 +214,10 @@ describe('the size next to a price that shows alone (MT-26)', () => {
     expect(play(made({ dishes: [{ itemId: adrak.id, size: '' }], dealPaise: 2_500 })).promos[0]).not.toHaveProperty('size');
   });
 
-  it.each(['Full masala chai for less', 'masala chai, FULL!', 'Masala chai (full) ₹250'])('leaves it out when the headline already says it: %s', (headline) => {
-    expect(play(made({ headline })).promos[0]).not.toHaveProperty('size');
-    expect(play(made({ headline })).ticker).toEqual([`Happy hour: ${headline}, ₹250`]);
-  });
-
-  it.each(['Fuller masala chai', 'Full-on masala chai', 'Masala chai for less'])('keeps it when the headline only looks like it does: %s', (headline) => {
-    expect(sizeFor(headline)).toBe('Full');
-  });
-
-  it('doesn’t take a word of the dish’s own name, or part of another word, for the size', () => {
-    const named = (name: string, nameHi = ''): Menu => ({ ...sized, categories: sized.categories.map((category) => ({ ...category, items: category.items.map((item) => (item.id === masala.id ? { ...item, name, nameHi } : item)) })) });
-    expect(sizeFor('Full moon chai for less', named('Full Moon Chai'))).toBe('Full');
-    expect(sizeFor('Full full moon chai', named('Full Moon Chai'))).toBeUndefined();
-    const hindi = priced([HALF, { label: 'फुल', paise: 32_000 }], named('Moon chai', 'फुल मून चाय'));
-    expect(sizeFor('फुल मून चाय सस्ती', hindi, 'फुल')).toBe('फुल');
-    expect(sizeFor('फुलका और चाय', hindi, 'फुल')).toBe('फुल');
-    const small = priced([HALF, { label: 'S', paise: 32_000 }]);
-    expect(sizeFor('Today’s masala chai', small, 'S')).toBe('S');
-    expect(sizeFor("Today's masala chai", small, 'S')).toBe('S');
-  });
-
-  it('reads a size of more than one word, or with signs in it', () => {
-    const large = priced([HALF, { label: 'Large (500 ml)', paise: 32_000 }]);
-    expect(sizeFor('Large 500 ml masala chai', large, 'Large (500 ml)')).toBeUndefined();
-    expect(sizeFor('Large masala chai', large, 'Large (500 ml)')).toBe('Large (500 ml)');
-    expect(sizeFor('Masala chai + more', priced([HALF, { label: '+', paise: 32_000 }]), '+')).toBe('+');
+  it.each([['Full masala chai for less', 'Full'], ['Half price masala chai', 'Half']])('says it even when the headline has the word: %s', (headline, size) => {
+    const { promos, ticker } = play(made({ headline, dishes: [{ itemId: masala.id, size }], dealPaise: 9_000 }));
+    expect(promos[0].size).toBe(size);
+    expect(ticker).toEqual([`Happy hour: ${headline} (${size}), ₹90`]);
   });
 });
 

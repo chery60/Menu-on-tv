@@ -1,6 +1,6 @@
 import { playingUntil } from '@/features/promos/schedule';
 import { FESTIVALS, type Promo as StudioPromo, type PromoTemplate } from '@/features/promos/schema';
-import { promoDishes, promoStatus, type PromoDish } from '@/features/promos/status';
+import { promoDishes, promoStatus } from '@/features/promos/status';
 import { formatRupees } from '@/features/screen/loop';
 import type { Badge, MenuCategory, MenuItem, Promo, Restaurant } from '@/features/screen/types';
 import { emojiFor } from '@/features/screen/visitor-menu';
@@ -138,21 +138,6 @@ export interface StudioPromos {
 const TEMPLATE_LABELS: Readonly<Record<PromoTemplate, string>> = { combo: 'Combo', 'happy-hour': 'Happy hour', new: 'New', festival: 'Festival', scan: 'Scan me' };
 const NO_DISH_EMOJI: Readonly<Record<PromoTemplate, string>> = { combo: '🍽️', 'happy-hour': '🍽️', new: '🍽️', festival: '🎉', scan: '📱' };
 
-/** Its words in lower case with a space round each. "Full-on" and "today’s" are one word, so neither says "full" or "s". */
-const spacedWords = (text: string): string => ` ${(text.normalize('NFC').toLowerCase().match(/[\p{L}\p{M}\p{N}'’-]+/gu) ?? []).join(' ')} `;
-
-/** Whether a typed headline says this size in whole words, outside the dish's own name. */
-function saysSize(headline: string, { name, nameHi }: MenuItemData, size: string): boolean {
-  const rest = [name, nameHi].reduce((words, own) => words.replaceAll(spacedWords(own), ' | '), spacedWords(headline));
-  return rest.includes(spacedWords(size));
-}
-
-/** The size to name beside a promo's one price: the owner's pick on a dish with sizes, unless the headline says it. */
-function promoSize({ headline }: StudioPromo, [dish, second]: readonly PromoDish[]): string | undefined {
-  if (!dish?.size || second || dish.item.prices.length < 2 || saysSize(headline, dish.item, dish.size)) return undefined;
-  return dish.size;
-}
-
 /**
  * A studio promo as a slide while it is on air and every dish is on the screen now (in stock, its category's
  * daypart on); null otherwise. Names, prices and photos come from the menu; the deal price is the owner's.
@@ -169,7 +154,8 @@ function studioPromo(promo: StudioPromo, menu: Menu, categories: readonly MenuCa
   const price = deal !== null ? rupees(deal) : found.dishes.length === 1 ? rupees(found.dishes[0].paise) : undefined;
   // A festival with two dishes shows each one's menu price, named with its size so a half isn't read as a full.
   const dishPrices = promo.template === 'festival' && found.dishes.length > 1 ? found.dishes.map((dish) => ({ label: dish.size ? `${dish.item.name} (${dish.size})` : dish.item.name, price: rupees(dish.paise) })) : null;
-  const size = promoSize(promo, found.dishes);
+  // Said even when the headline has the word: "Half price chai" doesn't name the size.
+  const size = found.dishes.length === 1 && found.dishes[0].item.prices.length > 1 ? found.dishes[0].size : undefined;
   const until = playingUntil(promo, clock);
   return {
     id: `promo-${promo.id}`,
