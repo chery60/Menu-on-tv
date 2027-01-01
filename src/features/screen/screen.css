@@ -546,6 +546,15 @@
   --pair: 3.4cqmin;
 }
 
+/* The full-screen card has far more room, so only names past 45 letters step down. */
+.scr-promo-takeover.is-long-pair-2 {
+  --pair: 7.8cqmin;
+}
+
+.scr-promo-takeover.is-longest {
+  --pair: 5.6cqmin;
+}
+
 .scr-promo.scr-promo-side.is-longest:not(.has-hi) .scr-promo-headline.is-long,
 .scr-promo.scr-promo-hero.is-longest:not(.has-hi) .scr-promo-headline.is-long {
   font-size: 4.6cqmin;
@@ -825,6 +834,19 @@
 .scr-promo-line {
   color: var(--scr-dim);
   text-wrap: balance;
+}
+
+/* On a full card the line gives way before the picture, and never the price: fewer rows, then none (promo-line.tsx). */
+.scr-promo-line[hidden] {
+  display: none;
+}
+
+.scr-promo-line.is-cut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--rows);
+  line-clamp: var(--rows);
 }
 
 /* A festival with two dishes: each with its menu price, right-aligned to compare, under a hairline. */
