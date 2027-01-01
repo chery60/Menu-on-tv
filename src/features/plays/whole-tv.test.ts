@@ -102,7 +102,7 @@ describe.each(STORES)('a TV and its counts, in %s', (store) => {
     return Response.json({ ...body, data: { ...body.data, version: bundle.version } });
   };
 
-  const open = (): void => void render(createElement(LivePlayer, { token, initialBundle: bundle, pairUrl: 'menu/pair' }));
+  const open = (initialBundle = bundle): void => void render(createElement(LivePlayer, { token, initialBundle, pairUrl: 'menu/pair' }));
   /** Plays for so many seconds, with `plan` saying what happens at which second, and returns what was seen whole. */
   async function play(seconds: number, plan: Readonly<Record<number, () => void>>): Promise<Tally> {
     const seen: { time: number; label: string }[] = [];
@@ -181,6 +181,34 @@ describe.each(STORES)('a TV and its counts, in %s', (store) => {
       expect(JSON.stringify(body)).not.toContain(token);
     }
     expect(JSON.stringify(bodies)).toContain('promo:promo-combo');
+  }, 60_000);
+
+  // A promo leaves at its end, in the middle of its turn too, so its last play is a short one (MT-26 with MT-31).
+  it.each([0, 1, 2, 3, 4, 5, 6])('count a promo up to its end and each one after it once, when it ends %i s into a turn', async (into) => {
+    const end = (Math.ceil(START / PROMO_MS) + 20) * PROMO_MS + into * 1_000;
+    const [ending, ...others] = bundle.restaurant.promos;
+    open({ ...bundle, restaurant: { ...bundle.restaurant, promos: [{ ...ending, endsAt: end }, ...others] } });
+    const seen: Record<string, [plays: number, seconds: number]> = {};
+    let side: { label: string; since: number } | null = null;
+    let isFirst = true;
+    while (Date.now() < end + 3 * 60_000) {
+      await act(() => vi.advanceTimersByTimeAsync(STEP_MS));
+      if (pending.length > 0) await act(async () => void (await Promise.allSettled(pending.splice(0))));
+      const label = document.querySelector<HTMLElement>('[data-side]')!.dataset.side!;
+      if (label === side?.label) continue;
+      const before = side as { label: string; since: number } | null;
+      side = { label, since: Date.now() };
+      if (!before) continue;
+      // The first slide was up before the page opened, so the TV may leave it out.
+      if (isFirst) isFirst = false;
+      else seen[before.label] = [(seen[before.label]?.[0] ?? 0) + 1, (seen[before.label]?.[1] ?? 0) + (Date.now() - before.since) / 1_000];
+      if (before.label === 'promo:promo-combo') expect(before.since).toBeLessThan(end);
+    }
+    const ended = (await getPlaysRepository().read(cafe.id, new Date(0))).flatMap(({ slides }) => Object.entries(slides)).filter(([label]) => label === 'promo:promo-combo');
+    const [plays, seconds] = ended.reduce(([p, s], [, [morePlays, moreSeconds]]) => [p + morePlays, s + moreSeconds], [0, 0]);
+    expect(seen['promo:promo-combo'][0]).toBeGreaterThan(5);
+    expect(plays).toBe(seen['promo:promo-combo'][0]);
+    expect(Math.abs(seconds - seen['promo:promo-combo'][1])).toBeLessThanOrEqual(2);
   }, 60_000);
 
   it('never move a slide when nothing can be sent or kept', async () => {
