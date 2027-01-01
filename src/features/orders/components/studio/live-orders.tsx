@@ -76,6 +76,8 @@ interface OrderSheetProps {
   /** Ordering is off, and its dishes change on the page for new orders. */
   readonly isOff: boolean;
   readonly startWithCancel: boolean;
+  /** Opened from a table whose orders are all served, to move it. */
+  readonly isWholeTable: boolean;
   /** Everything unpaid at its table, and the tables to move to. Null when it can't be moved. */
   readonly moves: { readonly together: readonly OrderRow[]; readonly tables: readonly TableToPick[] } | null;
   readonly move: Move;
@@ -85,11 +87,11 @@ interface OrderSheetProps {
   readonly onClose: () => void;
 }
 
-function OrderSheet({ order, can, paidSlip, canChange, isOff, startWithCancel, moves, move, moveToTable, onPay, onMoved, onClose }: OrderSheetProps) {
+function OrderSheet({ order, can, paidSlip, canChange, isOff, startWithCancel, isWholeTable, moves, move, moveToTable, onPay, onMoved, onClose }: OrderSheetProps) {
   // With the way it was given, so another way after a lost reply is refused instead of passing for the first.
   const [key] = useState(newOrderSecret);
   const [cancelling, setCancelling] = useState(startWithCancel);
-  const [movingTable, setMovingTable] = useState(false);
+  const [movingTable, setMovingTable] = useState(isWholeTable);
   const router = useRouter();
   const { pending, state, run } = useRun();
   // Refused because the order changed: show what it is now, since nothing refreshes while this is open.
@@ -107,11 +109,11 @@ function OrderSheet({ order, can, paidSlip, canChange, isOff, startWithCancel, m
         onMoved(message ?? '');
       },
     );
-  const title = `${orderName(named(order))}, ${where(order)}`;
+  const title = isWholeTable && movingTable && moves ? where(order) : `${orderName(named(order))}, ${where(order)}`;
   if (movingTable && moves) {
     return (
       <Sheet title={title} held={pending} onClose={onClose}>
-        <MoveToTable order={order} {...moves} pending={pending} state={state} onMove={actTable} onKeep={() => setMovingTable(false)} />
+        <MoveToTable order={order} isWholeTable={isWholeTable} {...moves} pending={pending} state={state} onMove={actTable} onKeep={() => (isWholeTable ? onClose() : setMovingTable(false))} />
       </Sheet>
     );
   }
@@ -283,7 +285,8 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
     setOpen(null);
     setPaying(tabs.find((tab) => tab.id === tabIdOf(order)) ?? null);
   };
-  const [open, setOpen] = useState<{ readonly orderId: string; readonly cancel: boolean } | null>(null);
+  /** An order, or a table whose orders are all served: those have no card. */
+  const [open, setOpen] = useState<{ readonly orderId: string; readonly cancel: boolean; readonly tableId?: string } | null>(null);
   const [last, setLast] = useState<OrderRow | null>(null);
   /** Said once orders are at another table. A new object each time, so the same words are said again. */
   const [moved, setMoved] = useState<{ readonly text: string } | null>(null);
@@ -321,7 +324,9 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
   const groups = groupOrders(orders);
   const owed = orders.done.filter((entry) => isOwed(entry) && !slips.has(entry.orderId)).length;
   const find = (orderId: string | undefined): OrderRow | undefined => [...orders.open, ...orders.done].find((entry) => entry.orderId === orderId);
-  const order = find(open?.orderId);
+  /** One of a table's orders that is still to pay, as the table is now. */
+  const unpaidAt = (tableId: string | undefined): OrderRow | undefined => tabs.find(({ id }) => id === tableId)?.orders.find(({ orderId }) => !slips.has(orderId));
+  const order = unpaidAt(open?.tableId) ?? find(open?.orderId);
   // As it is now: it may have been paid since. A table still pays, from "Tables to pay".
   const lastOwes = last !== null && last.tableId === null && !last.test && !slips.has(last.orderId) && !(find(last.orderId) ?? last).paid;
   const handedOver = (given: OrderRow): void => {
@@ -340,6 +345,10 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
     const isUnpaid = together.some(({ orderId }) => orderId === entry.orderId);
     if (!isUnpaid || !places.some(({ id }) => id !== entry.tableId)) return null;
     return { together, tables: places.map((place) => ({ ...place, owesPaise: tables.find((tab) => tab.id === place.id && !tab.paidSlip)?.totalPaise ?? 0 })) };
+  };
+  const isAllServed = (tableId: string): boolean => {
+    const first = unpaidAt(tableId);
+    return first !== undefined && (movesFor(first)?.together.every(isFinished) ?? false);
   };
   const section = (group: OrderGroup) => (
     <div key={group.id}>
@@ -387,7 +396,14 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
           <h3 className="mb-2 font-semibold">
             Tables to pay {owingTables > 0 ? <span className="tabular text-night-dim">{owingTables}</span> : null}
           </h3>
-          <TabsToPay tabs={tables} onPay={(id) => setPaying(tabs.find((tab) => tab.id === id) ?? null)} />
+          <TabsToPay
+            tabs={tables.map((table) => ({ ...table, isServed: isAllServed(table.id) }))}
+            onPay={(id) => setPaying(tabs.find((tab) => tab.id === id) ?? null)}
+            onMove={(id) => {
+              const first = unpaidAt(id);
+              if (first) setOpen({ orderId: first.orderId, cancel: false, tableId: id });
+            }}
+          />
         </div>
       ) : null}
       {groups.filter((group) => !isUrgent(group)).map(section)}
@@ -441,7 +457,7 @@ export function LiveOrders({ orders, now, timeZone, move, moveToTable, places, t
           </button>
         ) : null}
       </details>
-      {order ? <OrderSheet key={order.orderId} order={order} can={can} paidSlip={slips.get(order.orderId)} canChange={!slips.has(order.orderId) || corrects.has(order.orderId)} isOff={isOff} startWithCancel={open?.cancel ?? false} moves={movesFor(order)} move={move} moveToTable={moveToTable} onPay={() => pay(order)} onMoved={atNewTable} onClose={() => setOpen(null)} /> : null}
+      {order ? <OrderSheet key={open?.tableId ?? order.orderId} isWholeTable={open?.tableId !== undefined} order={order} can={can} paidSlip={slips.get(order.orderId)} canChange={!slips.has(order.orderId) || corrects.has(order.orderId)} isOff={isOff} startWithCancel={open?.cancel ?? false} moves={movesFor(order)} move={move} moveToTable={moveToTable} onPay={() => pay(order)} onMoved={atNewTable} onClose={() => setOpen(null)} /> : null}
       {paying ? (
         <TakePayment
           key={paying.id}
