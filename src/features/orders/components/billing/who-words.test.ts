@@ -7,6 +7,8 @@ const ravi = { kind: 'person', id: 'u1', name: 'Ravi' } as const;
 describe('who did it, in words', () => {
   it('names a person, a display, the guest and the clock, and says when nobody was recorded', () => {
     expect([ravi, { ...ravi, name: null }, { kind: 'display', name: 'Main kitchen' } as const, { kind: 'guest' } as const, { kind: 'clock' } as const, null].map(byText)).toEqual(['Ravi', 'Someone who has left', 'Kitchen display, Main kitchen', 'The guest', 'Closed by the clock', 'Not recorded']);
+    const asha = { id: 'u1', name: 'Asha' };
+    expect([{ ...ravi, isPicked: true as const }, { ...ravi, sentBy: asha }, { ...ravi, isPicked: true as const, sentBy: asha }].map(byText)).toEqual(['Ravi, picked without a PIN', 'Ravi, not confirmed, sent by Asha', 'Ravi, not confirmed, sent by Asha']);
   });
 
   it('puts each name with its own payment on a bill, and has nothing for someone who may not see names', () => {

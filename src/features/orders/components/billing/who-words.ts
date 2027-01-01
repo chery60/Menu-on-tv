@@ -14,12 +14,18 @@ export interface Done {
   readonly at?: string;
 }
 
+/** Said quietly after the name. A name our record doesn't support matters more than one picked without a PIN. */
+function doubtOf({ sentBy, isPicked }: Extract<DoneBy, { kind: 'person' }>): string {
+  if (sentBy) return `, not confirmed, sent by ${sentBy.name ?? 'someone who has left'}`;
+  return isPicked ? ', picked without a PIN' : '';
+}
+
 /** Null is from before names were recorded. Someone with no name from that day, and none now, has left. */
 export function byText(by: DoneBy | null): string {
   if (by === null) return 'Not recorded';
   switch (by.kind) {
     case 'person':
-      return by.name ?? 'Someone who has left';
+      return `${by.name ?? 'Someone who has left'}${doubtOf(by)}`;
     case 'display':
       return `Kitchen display, ${by.name}`;
     case 'guest':
