@@ -1,12 +1,13 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { getAccountsRepository } from '@/features/accounts/repository';
-import { may } from '@/features/accounts/permissions';
+import { may, type Permission } from '@/features/accounts/permissions';
 import type { Role } from '@/features/accounts/roles';
 import type { Restaurant } from '@/features/accounts/schema';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { loadWithPin } from '@/features/counter/studio';
 import type { NameTag } from '@/features/counter/contract';
+import { lastInWhenCut } from '@/features/counter/who-is-in';
 import { getMenusRepository } from '@/features/menu/repository';
 import { getPromosRepository } from '@/features/promos/repository';
 import { scheduleState } from '@/features/promos/schedule';
@@ -22,7 +23,7 @@ import { personOf, type DoneBy } from './done-by';
 import { draftOrder, timeZoneOf } from './guest';
 import { versionOf } from './guest-view';
 import { asServed, canStillCook, FORGET_MS, isAwaitingPayment, OrderingError, refOf, rupeesText } from './lifecycle';
-import type { OfflineOrder, OfflinePayment, OfflineSend, OfflineSnapshot, SentOrder, SentPayment, SentSale, UnpaidOrder } from './offline-contract';
+import { offPaise, type OfflineOrder, type OfflinePayment, type OfflineSend, type OfflineSnapshot, type SentOrder, type SentPayment, type SentSale, type UnpaidOrder } from './offline-contract';
 import { getOrderingRepository } from './ordering-repository';
 import type { PlaceRequest } from './orders-repository';
 import { getOrdersRepository } from './orders-store';
@@ -82,11 +83,8 @@ export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boole
   return { version: versionOf(content), savedAt: now.toISOString(), ...content };
 }
 
-/** At a counter an owner has a manager's rights. That is no difference in these two. */
-const personAtCounter = ({ userId, name, job }: NameTag, staffDiscounts: boolean): NonNullable<OfflineSnapshot['counter']>['people'][number] => {
-  const { canDiscount, canSortOut } = rightsOf(job);
-  return { id: userId, name, job, canDiscount: canDiscount || staffDiscounts, canSortOut };
-};
+/** What a name picked without a PIN gives. A discount only counts for the last one in with a PIN, unless the owner lets everyone give one. */
+const personAtCounter = ({ userId, name, job }: NameTag, staffDiscounts: boolean): NonNullable<OfflineSnapshot['counter']>['people'][number] => ({ id: userId, name, job, canDiscount: staffDiscounts, canSortOut: rightsOf(job).canSortOut });
 
 /** Without it a device could show the order twice, so rather no answer: it keeps the copy it has. */
 function hashOf({ id }: Order, hashes: ReadonlyMap<string, string>): string {
@@ -106,17 +104,34 @@ function saleTime(at: string, sentAt: string, now: Date): Date {
 /**
  * Records a sale once: the same one again gives back what the first one made. An `OrderingError` is for staff to sort out.
  * `mayDiscount`: whoever sends it may give one. `allowedById` is only ever whoever sends it: the caller checks that.
+ * `atCounter`: the shared counter it is sent from.
  */
-export async function recordSale(restaurant: Restaurant, { sale, sentAt, pickedAfter, ...said }: Omit<OfflineSend, 'version' | 'restaurantId'>, mayDiscount: boolean, now: Date): Promise<SentSale> {
+export async function recordSale(restaurant: Restaurant, { sale, sentAt, pickedAfter, ...said }: Omit<OfflineSend, 'version' | 'restaurantId'>, mayDiscount: boolean, now: Date, atCounter?: string): Promise<SentSale> {
   const soldAt = saleTime(sale.at, sentAt, now);
-  const [madeBy, cancelledBy, allowedBy, ...before] = await peopleBehind(restaurant, [said.madeById, said.cancelledById, said.allowedById, ...(pickedAfter ?? [])]);
-  const refusal = (await isFromStopped(restaurant, said.counterId)) && !(allowedBy && may(allowedBy.role, 'offline.sort-out')) ? new OrderingError(STOPPED, { kind: 'stopped-counter' }) : undefined;
+  const [madeBy, cancelledBy, allowedBy] = await peopleBehind(restaurant, [said.madeById, said.cancelledById, said.allowedById]);
+  const isStopped = await isFromStopped(restaurant, said.counterId);
+  const stopped = isStopped && !allows(allowedBy, 'offline.sort-out') ? new OrderingError(STOPPED, { kind: 'stopped-counter' }) : undefined;
   const maker = pickedAfter ? picked(madeBy?.by) : madeBy?.by;
-  if (sale.kind === 'order') return recordOrder(restaurant, sale, { madeBy: maker, cancelledBy: said.isCancelPicked ? picked(cancelledBy?.by) : cancelledBy?.by, refusal }, soldAt, now);
+  if (sale.kind === 'order') return recordOrder(restaurant, sale, { madeBy: maker, cancelledBy: said.isCancelPicked ? picked(cancelledBy?.by) : cancelledBy?.by, refusal: stopped }, soldAt, now);
+
+  const isFromCounter = atCounter !== undefined || said.counterId !== undefined;
   // Judged by our own list, not by what the device calls them. A sale that names nobody is from a device of before that.
-  const mayGive = (person: Behind): boolean => person !== undefined && may(person.role, 'bills.discount');
-  const hasRight = said.madeById === undefined && !pickedAfter ? !said.discountByStaff : [madeBy, ...before].every(mayGive);
-  return recordPayment(restaurant, sale, { refusal, by: maker, mayDiscount: mayDiscount && (hasRight || allowedBy !== undefined), allowedBy: hasRight ? undefined : allowedBy?.by }, soldAt, now);
+  const makerMay = said.madeById === undefined ? !said.discountByStaff : allows(madeBy, 'bills.discount');
+  const isTheirs = async (): Promise<boolean> => (isFromCounter ? !pickedAfter && said.counterId === atCounter && (await wasLastIn(restaurant, atCounter, said.madeById, sale)) : mayDiscount);
+  const hasRight = sale.discount !== null && makerMay && (await isTheirs());
+  const isAllowed = sale.discount !== null && !hasRight && allows(allowedBy, 'bills.discount');
+  // With nobody in at a counter there is no discount, also while the owner lets cashiers and staff give them.
+  const isNobodys = isFromCounter && (said.madeById === undefined || pickedAfter?.includes(null) === true);
+  const noDiscount = sale.discount && isNobodys && !isAllowed ? new OrderingError(NO_DISCOUNT, { kind: 'discount' }) : undefined;
+  return recordPayment(restaurant, sale, { refusal: stopped ?? noDiscount, by: maker, mayDiscount: hasRight || isAllowed, allowedBy: isStopped || isAllowed ? allowedBy?.by : undefined }, soldAt, now);
+}
+
+const allows = (person: Behind | undefined, permission: Permission): boolean => person !== undefined && may(person.role, permission);
+
+/** By our own record of that counter: a name from a tablet isn't enough for a discount, and who is in by now doesn't matter. */
+async function wasLastIn(restaurant: Restaurant, counterId: string | undefined, userId: string | undefined, payment: OfflinePayment): Promise<boolean> {
+  if (counterId === undefined || userId === undefined) return false;
+  return (await lastInWhenCut({ restaurantId: restaurant.id, counterId }, payment.key, offPaise(payment))) === userId;
 }
 
 /** Nobody showed it was them. */
@@ -134,11 +149,14 @@ interface SoldBy {
   readonly refusal: OrderingError | undefined;
 }
 
-type Behind = { readonly by: DoneBy; readonly role: Role } | undefined;
+interface Behind {
+  readonly by: DoneBy;
+  readonly role: Role;
+}
 
 /** Only the restaurant's own people, by the name and the job we have for them: a device can say anything. */
-async function peopleBehind(restaurant: Restaurant, ids: readonly (string | null | undefined)[]): Promise<readonly Behind[]> {
-  if (ids.every((id) => !id)) return ids.map(() => undefined);
+async function peopleBehind(restaurant: Restaurant, ids: readonly (string | undefined)[]): Promise<readonly (Behind | undefined)[]> {
+  if (ids.every((id) => id === undefined)) return [];
   const { members } = await getAccountsRepository().team(restaurant.id);
   return ids.map((id) => {
     const member = members.find(({ userId }) => userId === id);

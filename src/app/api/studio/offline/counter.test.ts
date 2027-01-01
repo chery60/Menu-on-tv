@@ -91,8 +91,8 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     const { counter, personId, isOwner } = offlineSnapshotSchema.parse(data);
     expect([personId, isOwner, counter?.id]).toEqual([people.cashier.id, false, at.counterId]);
     expect(counter?.people).toEqual([
-      { id: people.owner.id, name: 'The owner', job: 'owner', canDiscount: true, canSortOut: true },
-      { id: people.manager.id, name: 'The manager', job: 'manager', canDiscount: true, canSortOut: true },
+      { id: people.owner.id, name: 'The owner', job: 'owner', canDiscount: false, canSortOut: true },
+      { id: people.manager.id, name: 'The manager', job: 'manager', canDiscount: false, canSortOut: true },
       { id: people.cashier.id, name: 'The cashier', job: 'cashier', canDiscount: false, canSortOut: false },
     ]);
     const text = JSON.stringify(data);

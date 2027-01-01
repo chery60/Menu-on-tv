@@ -62,7 +62,7 @@ export const billSchema = z.object({
   orders: z.array(z.object({ number: z.number().int().positive(), source: z.enum(SOURCES), placedAt: z.string(), paidPaise: paise })).optional(),
   lines: z.array(billLineSchema).min(1),
   subtotalPaise: paise,
-  discount: z.object({ paise, percent: z.number().nullable(), reason: z.string(), by: recordedBySchema, allowedBy: recordedBySchema }).nullable(),
+  discount: z.object({ paise, percent: z.number().nullable(), reason: z.string(), by: recordedBySchema }).nullable(),
   totalPaise: paise,
   /** The payment was taken without internet: the reference on the paper the guest got. */
   slip: slipRefSchema.optional(),
@@ -70,6 +70,8 @@ export const billSchema = z.object({
   receivedAt: z.string().optional(),
   /** One of its orders was sold without internet with a name or price that wasn't the menu's when it reached us, or a deal that wasn't on when it was sold. */
   pricesDiffer: z.boolean().optional(),
+  /** Who said it may be recorded: its discount was given in a cut by someone who may not, or it came from a counter that had been stopped (MT-118). */
+  allowedBy: recordedBySchema,
 });
 export type Bill = z.infer<typeof billSchema>;
 

@@ -12,7 +12,7 @@ import { isOver, ORDER_RATE_WINDOW_MS, orderSchema, storedOrderSchema, type Orde
 
 /** Every write saves the whole file again, so what a newer version wrote stays in it (see `storedOrderSchema`). What leaves this file is cut to what this version knows. */
 const recordSchema = z.looseObject({ secretHash: z.string(), push: pushTargetSchema.nullable(), order: storedOrderSchema });
-const storedBillSchema = billSchema.loose().extend({ discount: billSchema.shape.discount.unwrap().loose().extend({ by: storedBySchema, allowedBy: storedBySchema }).nullable() });
+const storedBillSchema = billSchema.loose().extend({ allowedBy: storedBySchema, discount: billSchema.shape.discount.unwrap().loose().extend({ by: storedBySchema }).nullable() });
 const ordersFileSchema = z.looseObject({
   version: z.literal(1),
   orders: z.array(recordSchema),

@@ -91,7 +91,7 @@ describe.each(STORES)('what this version doesn’t know about an order, on %s', 
     const money = async () => (({ bills, payments }) => ({ bills, payments }))(JSON.parse(await readFile(path, 'utf8')) as { bills: { bill: object }[]; payments: object[] });
     const { bills, payments } = await money();
     const later = {
-      bills: bills.map((entry) => ({ ...entry, bill: { ...entry.bill, extra: 'x-bill', discount: { ...(entry.bill as typeof bill).discount, by: ROBOT, allowedBy: ROBOT, extra: 'x-discount' } } })),
+      bills: bills.map((entry) => ({ ...entry, bill: { ...entry.bill, extra: 'x-bill', allowedBy: ROBOT, discount: { ...(entry.bill as typeof bill).discount, by: ROBOT, extra: 'x-discount' } } })),
       payments: payments.map((payment) => ({ ...payment, by: ROBOT, extra: 'x-money' })),
     };
     await writeFile(path, JSON.stringify({ ...(JSON.parse(await readFile(path, 'utf8')) as object), ...later }));

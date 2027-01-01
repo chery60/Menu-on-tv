@@ -20,7 +20,7 @@ import { readWho } from './who';
 
 /** Taking money, giving it back, and reading the bills it made (MT-103, MT-113). We record how a guest paid; nothing here checks that they did. */
 
-const NO_DISCOUNT = 'Only an owner or a manager can give a discount here. An owner can let cashiers and staff do it in the setup.';
+export const NO_DISCOUNT = 'Only an owner or a manager can give a discount here. An owner can let cashiers and staff do it in the setup.';
 
 const zoneOf = (restaurant: Restaurant): string => restaurant.outlets[0].timeZone;
 
@@ -31,7 +31,7 @@ export interface TakenOffline {
   readonly slip: string;
   /** The kitchen was told of the orders that had to be paid first. */
   readonly told: boolean;
-  /** Who allowed its discount, when whoever gave it may not. */
+  /** Who said it may be recorded, when someone had to. */
   readonly allowedBy?: DoneBy;
   /** Why it isn't taken unless it was before. */
   readonly refusal?: OrderingError;
@@ -135,10 +135,10 @@ export async function loadBill(restaurant: Restaurant, billId: string, seesWho =
   const show = seesWho ? await readWho(restaurant.id) : null;
   return {
     // A bill keeps more about each dish than a guest reads (MT-117).
-    bill: { ...bill, lines: [...billLines(bill.lines)], discount: bill.discount && { ...bill.discount, by: undefined, allowedBy: undefined } },
+    bill: { ...bill, lines: [...billLines(bill.lines)], discount: bill.discount && { ...bill.discount, by: undefined }, allowedBy: undefined },
     payments: payments.map(({ kind, method, paise, at }) => ({ kind, method, paise, at })),
     timeZone: zoneOf(restaurant),
-    ...(show ? { who: { payments: payments.map(({ by }) => show(by)), ...(bill.discount ? { discount: show(bill.discount.by) } : {}), ...(bill.discount?.allowedBy ? { discountAllowed: show(bill.discount.allowedBy) } : {}) } } : {}),
+    ...(show ? { who: { payments: payments.map(({ by }) => show(by)), ...(bill.discount ? { discount: show(bill.discount.by) } : {}), ...(bill.allowedBy ? { allowed: show(bill.allowedBy) } : {}) } } : {}),
   };
 }
 
