@@ -12,6 +12,7 @@ import type { CounterActions, CounterMenu, CounterOrder as OpenOrder, CounterSen
 import { catchUp, counterNow, orderSale, orKeep, sendChange, sendDraft, useCounterMenu, useSnapshot } from '../../offline';
 import { lineKey, plural, priceCart, rupees, toOrder } from '../guest/cart';
 import { CarryOn, goTo, useAtWork, useCut } from '../offline/carry-on';
+import { useCutWords } from '../offline/cut-words';
 import type { Place } from '../offline/place';
 import { dishText } from '../order-name';
 import { saySaved } from '../studio/saved-order';
@@ -65,6 +66,7 @@ export function CounterOrder({ menu: served, asOf, order, actions }: CounterOrde
   const panel = useRef<HTMLDivElement>(null);
   const earlier = useTyped();
   const { isCut, canCarryOn } = useCut();
+  const { what } = useCutWords();
   const place: Place | null = order ? null : { at: 'order' };
   useAtWork(place);
 
@@ -244,14 +246,14 @@ export function CounterOrder({ menu: served, asOf, order, actions }: CounterOrde
           </button>
         )}
         {order ? null : isCut && !pending ? (
-          <p className="mt-2 flex min-h-12 items-center text-sm font-semibold">{canCarryOn ? 'No internet. This order comes along.' : 'No internet. Keep this page open, and send it once it’s back.'}</p>
+          <p className="mt-2 flex min-h-12 items-center text-sm font-semibold">{what}. {canCarryOn ? 'This order comes along.' : 'Keep this page open, and send it once it’s back.'}</p>
         ) : (
           <button type="button" className={`${quiet} mt-2 h-12 w-full disabled:cursor-not-allowed`} disabled={pending || missing !== null} onClick={() => send(true)}>
             {maybeSent ? 'Send again and take payment' : 'Send and take payment'}
           </button>
         )}
         {order ? maybeSent && !isCut ? null : (
-          <p className="mt-2 min-h-10 text-sm text-night-soft">{isCut && !pending ? 'No internet. Save this once it’s back. For food now, take a new order for the same table.' : missing}</p>
+          <p className="mt-2 min-h-10 text-sm text-night-soft">{isCut && !pending ? `${what}. Save this once it’s back. For food now, take a new order for the same table.` : missing}</p>
         ) : missing && cart.length > 0 ? (
           <p className="mt-2 text-sm text-night-soft">{missing}</p>
         ) : null}

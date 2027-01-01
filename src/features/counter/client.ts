@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { checkInternet } from '@/features/orders/offline/internet';
 import { sendSoon } from '@/features/orders/offline/sales';
-import { tellCut } from '@/features/orders/offline/sending';
+import { noteCameIn, tellCut } from '@/features/orders/offline/sending';
 import { forgetPerson } from '@/features/orders/offline/snapshot';
 import { pinAnswerSchema, type PinAnswer, type VisitRequest } from './contract';
 
@@ -14,7 +15,15 @@ const TAPS_MS = 60_000;
 const post = (path: string, body?: VisitRequest): Promise<Response> =>
   fetch(path, { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(WAIT_MS), ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
 
-async function visit<T>(asked: VisitRequest, data: z.ZodType<T>): Promise<T> {
+/** Nobody can check a PIN now. If it stays like that it is a cut, and a name is enough: found out at once, or they stand in front of a lock until the next look. */
+function noAnswer(error: unknown): never {
+  void checkInternet();
+  throw error;
+}
+
+const visit = <T>(asked: VisitRequest, data: z.ZodType<T>): Promise<T> => askVisit(asked, data).catch(noAnswer);
+
+async function askVisit<T>(asked: VisitRequest, data: z.ZodType<T>): Promise<T> {
   const response = await post(VISIT, asked);
   // An owner stopped this counter: the page asks again who is there, and goes to sign-in.
   if (response.status === 401) window.location.reload();
@@ -24,18 +33,24 @@ async function visit<T>(asked: VisitRequest, data: z.ZodType<T>): Promise<T> {
 /** What this device keeps for a cut is for them from here on, and what waits can go. */
 function cameIn(): void {
   forgetPerson();
+  noteCameIn();
   sendSoon();
 }
 
+/** Otherwise what was taken before they came in would be put to them. */
+async function toldCut(): Promise<void> {
+  if (!(await tellCut())) noAnswer(new Error('There was no answer.'));
+}
+
 export async function enter(userId: string, pin: string): Promise<PinAnswer> {
-  await tellCut();
+  await toldCut();
   const answer = await visit({ what: 'enter', userId, pin }, pinAnswerSchema);
   if (answer.status === 'in') cameIn();
   return answer;
 }
 /** Null when it was taken and they are in; otherwise why not, in words. */
 export async function pickOwn(userId: string, pin: string): Promise<string | null> {
-  await tellCut();
+  await toldCut();
   const { why } = await visit({ what: 'pick-own', userId, pin }, z.object({ why: z.string().nullable() }));
   if (why === null) cameIn();
   return why;

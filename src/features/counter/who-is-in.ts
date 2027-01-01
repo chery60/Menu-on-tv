@@ -13,16 +13,16 @@ export interface AtCounter {
   readonly person: { readonly userId: string; readonly since: string } | null;
 }
 
-/** Null when this browser isn't a counter, or an owner stopped it. */
-export async function whoIsIn(token: string | undefined, now: Date): Promise<AtCounter | null> {
+/** Null when this browser isn't a counter, or an owner stopped it. Nobody is in while `isLocked`, which the browser says with `LOCKED_COOKIE`: the book may not know of it yet. */
+export async function whoIsIn(token: string | undefined, now: Date, isLocked = false): Promise<AtCounter | null> {
   const found = token ? await getOrderingRepository().findCounter(token) : null;
   if (!found) return null;
   const { restaurantId, counterId } = found;
-  return { counterId, restaurantId, person: whoIsAt(await getCounterRepository().book(restaurantId), counterId, now) };
+  return { counterId, restaurantId, person: isLocked ? null : whoIsAt(await getCounterRepository().book(restaurantId), counterId, now) };
 }
 
 /**
- * Whose a payment from a cut is, and its discount: the user id of the last one in with a PIN when the internet dropped,
+ * Whose a payment from a cut is, and its discount, or a cancelled order: the user id of the last one in with a PIN when the internet dropped,
  * by our own record. Null when nobody was, or when we can't tell. `offPaise`: what came off, or it isn't the same one.
  */
 export const lastInWhenCut = async ({ restaurantId, counterId }: Pick<AtCounter, 'restaurantId' | 'counterId'>, key: string, offPaise: number, now: Date): Promise<string | null> => giverOf(await getCounterRepository().book(restaurantId), counterId, { key, offPaise }, now);

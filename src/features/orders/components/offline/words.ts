@@ -63,7 +63,7 @@ export const unsentCount = ({ waiting, needsLook, paying, elsewhere, unreadable 
 
 export const unsentText = (count: number): string => `${sales(count)} on this device ${count === 1 ? 'isn’t' : 'aren’t'} sent yet.`;
 export const stayText = (count: number): string => `${count === 1 ? 'It stays' : 'They stay'} on this device until someone from the same restaurant signs in here again. Until then ${count === 1 ? 'it isn’t' : 'they aren’t'} in your orders or takings.`;
-export const savedText = (count: number): string => `${sales(count)} saved on this device, waiting for the internet.`;
+export const savedText = (count: number, waitsFor: string): string => `${sales(count)} saved on this device, waiting for ${waitsFor}.`;
 
 /** We have this order with other dishes: what is missing goes on that one, so this one is never cooked or paid for. */
 export const isOnOther = ({ state }: KeptSale): boolean => state.kind === 'look' && state.refusal?.kind === 'other-dishes';

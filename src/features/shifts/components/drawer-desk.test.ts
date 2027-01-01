@@ -11,7 +11,7 @@ const refresh = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 const NO_SALES = { all: [], waiting: [], needsLook: [], elsewhere: [], unreadable: [], paying: [], recorded: [] } as unknown as Sales;
 const device = vi.hoisted(() => ({ isOn: true as boolean | null, sales: null as unknown }));
-vi.mock('@/features/orders/offline', () => ({ useInternet: () => device.isOn, useSales: () => device.sales }));
+vi.mock('@/features/orders/offline', () => ({ useInternet: () => device.isOn, useSales: () => device.sales, useIsOurFault: () => false }));
 
 const answers = (state: ShiftActionState) => vi.fn<(request: { readonly key: string }) => Promise<ShiftActionState>>(async () => state);
 const actions = { startShiftAction: answers({ status: 'ok' }), moveCashAction: answers({ status: 'ok' }), countShiftAction: answers({ status: 'ok' }), endShiftAction: answers({ status: 'ok' }) };

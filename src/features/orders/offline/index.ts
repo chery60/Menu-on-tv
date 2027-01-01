@@ -4,6 +4,7 @@
  *   <CounterKeeper />                        once on every owner page. Draws nothing: keeps the menu and the page for a cut
  *                                            ready, and sends what is waiting. Without it nothing is sent.
  *   const online = useInternet();            false: no internet. null: not known yet, for the first seconds.
+ *   const isOurs = useIsOurFault();          our server fails, so `online` is false as well. The internet is fine.
  *   const snapshot = useSnapshot();          null: this device hasn't got the menu. Else `savedAt`, `tables`, `canDiscount`, `canSortOut`.
  *                                            Once we said nobody is signed in, the menu and tables stay, `unpaid` is empty and
  *                                            `canDiscount`, `canSortOut` and `isOwner` are false, until someone signs in with internet.
@@ -62,7 +63,7 @@
  *
  *   const done = await orKeep(() => sendDraft(draft, () => placeCounterOrderAction(input)), sale);
  *   if (done.kept) { clearDraft(); window.location.assign(OFFLINE_PAGE); return; }   not router.push: that needs the internet
- *   done.result                              what the action answered. It throws as the action does while there is internet.
+ *   done.result                              what the action answered. It throws as the action does while there is internet and our server works.
  *       done.result.notPlaced                we don't have this order, so it can be changed and sent again.
  *       done.result.exists                   `orderId` and `number` of the one we have, sent earlier with other dishes. Never send these
  *                                            dishes with a new secret: the kitchen would make the first ones twice. Show what was typed
@@ -77,7 +78,8 @@
  *                                            in between, or `orKeep` throws without an answer (it does while there is internet), it turns up in
  *                                            `useSales()` within seconds as a waiting payment that was tried, with a slip, and is sent by
  *                                            itself. So after such a throw don't ask for it again: say it is saved here and being sent.
- *                                            `isAnswer(error)`: we did answer, with a fault of ours. Then it isn't kept.
+ *                                            `isAnswer(error)`: we did answer, with one fault of ours, and work again. Then it isn't kept:
+ *                                            they try again. While our server keeps failing, `orKeep` keeps it as in a cut.
  *   await hasOfflinePage()                   false: this device can't open the page for a cut.
  *
  * Printing: `billRows(amountSlip(snapshot, tab.orders, counterNow()))`, `paidSlip(snapshot, all, payment)`, and
@@ -102,7 +104,7 @@
  */
 export { readDraft, saveDraft, sendChange, sendDraft, type DraftHere, type OrderDraft } from './draft';
 export { clearDraft, forgetSnapshot } from './forget';
-export { CounterKeeper, useCounterMenu, useInternet, useSales, useSending, useSnapshot } from './hooks';
+export { CounterKeeper, useCounterMenu, useInternet, useIsOurFault, useSales, useSending, useSnapshot } from './hooks';
 export { isAnswer } from './noted';
 export { orKeep, type OrKept } from './or-keep';
 export { hasOfflinePage, OFFLINE_PAGE } from './page-cache';

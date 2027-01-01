@@ -5,6 +5,7 @@ import { Feedback, primary, quiet, textLink } from '@/components/owner/ui';
 import { paidSlip, useSales, useSending, useSnapshot, type Arrival, type KeptSale } from '../../offline';
 import { billRows } from '../../print/slip';
 import { rupees } from '../guest/cart';
+import { useCutWords } from './cut-words';
 import { Mark } from './owner-bar';
 import { CancelOrder, TellKitchen } from './tell-kitchen';
 import { isLost } from './use-goes-on';
@@ -25,13 +26,13 @@ function titleOf(kept: KeptSale): string {
 /** It left this device a moment ago: the sale itself is gone, and we said what it is now. */
 const arrivedTitle = (reference: string, arrival: Pick<Arrival, 'kind' | 'number'>): string => (arrival.kind === 'payment' ? `Paid. Slip ${reference} is now bill ${arrival.number}.` : `Order ${reference} is now order ${arrival.number}.`);
 
-function detailOf(kept: KeptSale): string {
+function detailOf(kept: KeptSale, isBack: string): string {
   const { sale, state } = kept;
   if (isCancelled(kept)) return sale.told ? 'Tell the kitchen to stop. Nobody has to pay for it.' : 'Nobody has to cook or pay for it.';
   const what = [whereOf(sale), amountOf(sale)].filter(Boolean).join(', ');
   if (state.kind === 'sent') return `${what}. We have it now.`;
   if (state.kind === 'look') return `${what}. See what to do below.`;
-  return `${what}. Saved on this device until the internet is back.`;
+  return `${what}. Saved on this device until ${isBack}.`;
 }
 
 function goneDetail(isSent: boolean, wasCancelled: boolean, isSignedIn: boolean): string {
@@ -57,6 +58,7 @@ interface KeptNoticeProps {
 export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: KeptNoticeProps) {
   const root = useRef<HTMLElement>(null);
   const snapshot = useSnapshot();
+  const { isBack } = useCutWords();
   const { all } = useSales();
   const { arrived } = useSending();
   const { state, pending, paper, print } = usePaper();
@@ -86,7 +88,7 @@ export function KeptNotice({ reference, changePaise, kept, canCancel, payId }: K
       <h1 id="kept-title" className="font-display text-[1.7rem] leading-tight">
         {kept ? titleOf(kept) : wasCancelled ? `Order ${reference} is cancelled.` : arrival ? arrivedTitle(reference, arrival) : `We can’t find ${reference} here now.`}
       </h1>
-      <p className="mt-1">{kept ? detailOf(kept) : goneDetail(arrival !== null, wasCancelled, snapshot !== null)}</p>
+      <p className="mt-1">{kept ? detailOf(kept, isBack) : goneDetail(arrival !== null, wasCancelled, snapshot !== null)}</p>
       {kept?.tried && kept.state.kind === 'waiting' && triedText(kept) ? <p className="mt-3 border-l-4 border-masala bg-masala-soft px-4 py-3 font-semibold">{triedText(kept)}</p> : null}
       {changePaise > 0 ? <p className="mt-3 text-xl font-bold">Give {rupees(changePaise)} change.</p> : null}
       {kept?.sale.kind === 'order' && !isCancelled(kept) && !isAsking && kept.state.kind === 'waiting' ? (

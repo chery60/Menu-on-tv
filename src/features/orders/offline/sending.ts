@@ -1,11 +1,12 @@
 import { z } from 'zod';
-import { MOST_CUT_DISCOUNTS, type VisitRequest } from '@/features/counter/contract';
+import { MOST_CUT_DISCOUNTS, type CutDiscount } from '@/features/counter/contract';
 import { NOT_ALLOWED, offPaise, saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
 import { keepLostPayments, noteRecorded } from './noted';
 import { allowedHere, changeSale, forgetSent, isStuck, markSent, NOTE_PREFIX, readSales, rememberNoted, saleFromNote, type KeptSale, type SaleDraft, type Sales } from './sales';
 import { counterNow, forgetOldNotes, forgetPerson, isPicked, noteSignedOut, readSnapshot, refreshSnapshot, SALES_API } from './snapshot';
 import { StorageError } from './storage';
+import { visitCounter } from './visit-counter';
 
 /** Sends what this device sold without internet, one tab at a time and each sale once (MT-115). What an answer means is in `offline-contract.ts`. */
 
@@ -58,6 +59,9 @@ function report(changes: Partial<Sending>): void {
   sending = { ...sending, ...changes };
   window.dispatchEvent(new Event(CHANGED));
 }
+
+/** Someone came in with a PIN, before we have asked again. */
+export const noteCameIn = (): void => report({ isSignedOut: false });
 
 type Answer =
   /** `at`: when, by the server's clock. */
@@ -193,7 +197,9 @@ const sendNoted = async (id: string): Promise<Outcome> =>
 
 /** Posts one and does what its answer asks for. */
 async function sendAs(kept: KeptSale, { onSent, onLook }: { readonly onSent: (answer: Sent) => void | Promise<void>; readonly onLook: (state: Look) => void | Promise<void> }): Promise<Outcome> {
-  const answer = await post(kept);
+  // It may have been taken since we last told.
+  const isHeard = toTell(kept).every(({ key }) => told.has(key)) || (await tellCut());
+  const answer: Answer = isHeard ? await post(kept) : { kind: 'no-answer' };
   switch (answer.kind) {
     case 'sent':
       await onSent(answer);
@@ -272,47 +278,56 @@ const sendInTurn = async (): Promise<boolean> =>
     return false;
   });
 
-/** False when we weren't reached: a café's Wi-Fi page says 200 as well. A 401 is ours too: an owner stopped this counter. */
-async function visitCounter(asked: VisitRequest): Promise<boolean> {
-  try {
-    const response = await fetch('/api/studio/counter/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked), redirect: 'error', signal: AbortSignal.timeout(POST_MS) });
-    return response.status === 401 || envelopeSchema.safeParse(await response.json()).data?.success === true;
-  } catch {
-    return false;
-  }
-}
-
-/** The payments the server knows of. After a reload it is told again, which changes nothing. */
+/** What the server knows of, by its key. After a reload it is told again, which changes nothing. */
 const told = new Set<string>();
 
 /**
- * At a shared counter, before anyone comes in or goes out and before anything is asked or sent: the payments taken in the
- * cut, and a live one whose answer was lost. The server notes who was in. Only that counts for a discount, and without it
- * the name on a payment isn't confirmed.
+ * At a shared counter, before anyone comes in or goes out and before anything is asked or sent: the payments taken and the
+ * orders cancelled in the cut, and a live payment whose answer was lost. The server notes who was in. Only that counts for
+ * a discount, and without it the name isn't confirmed. False when all of it didn't arrive: ask for nothing and let nobody in
+ * yet, or it would be put to the wrong person or to nobody.
  */
-export async function tellCut(): Promise<void> {
+export async function tellCut(): Promise<boolean> {
   const counterId = readSnapshot()?.counter?.id;
-  if (!counterId) return;
+  if (!counterId) return true;
   const { waiting, needsLook, paying } = readSales();
-  const discounts = [...waiting, ...needsLook, ...paying]
-    .flatMap(({ sale, counterId: madeAt }) => (madeAt === counterId && sale.kind === 'payment' && !told.has(sale.key) ? [{ key: sale.key, offPaise: offPaise(sale) }] : []))
-    .sort((a, b) => b.offPaise - a.offPaise)
-    .slice(0, MOST_CUT_DISCOUNTS);
-  if (discounts.length > 0 && (await visitCounter({ what: 'back', discounts }))) discounts.forEach(({ key }) => told.add(key));
+  const untold = [...waiting, ...needsLook, ...paying]
+    .flatMap((kept) => (kept.counterId === counterId ? toTell(kept) : []))
+    .filter(({ key }) => !told.has(key))
+    .sort((a, b) => b.offPaise - a.offPaise);
+  for (let from = 0; from < untold.length; from += MOST_CUT_DISCOUNTS) {
+    const discounts = untold.slice(from, from + MOST_CUT_DISCOUNTS);
+    const answer = await visitCounter({ what: 'back', discounts }, POST_MS);
+    // What was heard stays noted, and the rest goes with the next try. What we can't read (`refused`) never will, and must not keep everyone out.
+    if (answer === 'no-answer' || answer === 'fault') return false;
+    if (answer === 'done') discounts.forEach(({ key }) => told.add(key));
+  }
+  return true;
+}
+
+/** An order goes by its hash: nobody may learn its secret from what is noted. */
+function toTell({ sale, secretHash }: { readonly sale: SaleDraft; readonly secretHash?: string }): readonly CutDiscount[] {
+  if (sale.kind === 'payment') return [{ key: sale.key, offPaise: offPaise(sale) }];
+  return sale.cancelled && secretHash ? [{ key: secretHash, offPaise: 0 }] : [];
 }
 
 /** Whoever was picked by name in a cut has to come in with their PIN now. Until then nobody is in, also not the one who was before. */
 async function endPick(): Promise<void> {
-  if (isPicked() && (await visitCounter({ what: 'leave' }))) forgetPerson();
+  if (isPicked() && (await visitCounter({ what: 'leave' }, POST_MS)) === 'done') forgetPerson();
 }
 
 /** False when we weren't reached. */
 async function refresh(): Promise<boolean> {
   const slow = setTimeout(checkInternet, SLOW_MS);
   const answer = await tellCut()
-    .then(endPick)
-    .then(refreshSnapshot)
+    .then(async (isHeard) => {
+      if (!isHeard) return 'no-answer';
+      await endPick();
+      return refreshSnapshot();
+    })
     .finally(() => clearTimeout(slow));
+  // If it keeps failing, they go on as in a cut.
+  if (answer === 'fault' && !(await checkInternet())) return false;
   if (answer === 'no-answer') {
     wait(FIRST_WAIT_MS);
     await checkInternet();

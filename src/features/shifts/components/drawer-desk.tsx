@@ -8,6 +8,7 @@ import { IDLE } from '@/app/studio/action-state';
 import { card, label, textLink } from '@/components/owner/ui';
 import { rupees } from '@/features/orders/components/guest/cart';
 import { newOrderSecret } from '@/features/orders/components/guest/order-api';
+import { useCutWords } from '@/features/orders/components/offline/cut-words';
 import { useRun } from '@/features/orders/components/studio/use-run';
 import { useInternet, useSales } from '@/features/orders/offline';
 import type { Drawer, ShiftActions, ShiftActionState, ShiftResult } from '../contract';
@@ -30,8 +31,8 @@ interface Counting {
 
 const countOf = (drawer: Drawer): 0 | 1 | 2 => (drawer.status === 'counted' ? drawer.count : 0);
 
-function waitsText(isCut: boolean, waiting: number): string | null {
-  if (isCut) return 'No internet. You can end the shift once it’s back.';
+function waitsText(cut: string | null, waiting: number): string | null {
+  if (cut) return `${cut}. You can end the shift once it’s back.`;
   if (waiting === 0) return null;
   return waiting === 1 ? '1 sale on this device isn’t sent yet. You can end the shift once it is.' : `${waiting} sales on this device aren’t sent yet. You can end the shift once they are.`;
 }
@@ -70,6 +71,7 @@ export function DrawerDesk({ drawer, words, actions }: { readonly drawer: Drawer
   const place = useRef<HTMLDivElement>(null);
   const sales = useSales();
   const isCut = useInternet() === false;
+  const { what } = useCutWords();
 
   const isCounting = counting !== null && drawer.status !== 'none' && counting.shiftId === drawer.shiftId && counting.after === countOf(drawer);
   const stage = `${drawer.status} ${drawer.status === 'none' ? (drawer.last?.shiftId ?? '') : drawer.shiftId} ${countOf(drawer)} ${isCounting}`;
@@ -191,7 +193,7 @@ export function DrawerDesk({ drawer, words, actions }: { readonly drawer: Drawer
           moves={moves}
           moveWords={words.moves}
           onCash={openCash}
-          waits={waitsText(isCut, onDeviceNow(sales, drawer.startedAt).waiting)}
+          waits={waitsText(isCut ? what : null, onDeviceNow(sales, drawer.startedAt).waiting)}
           isSecond={words.isFromBefore}
           onEnd={() => count({ after: 0, why: '' }, shiftId)}
         />

@@ -9,6 +9,7 @@ import { ClearOrder, OrderDesk } from '../counter/order-desk';
 import { missingFrom, useOrderDraft } from '../counter/use-order-draft';
 import { plural, priceCart } from '../guest/cart';
 import { useRun } from '../studio/use-run';
+import { useCutWords } from './cut-words';
 import { settle } from './use-place';
 import { unsavedText } from './words';
 
@@ -18,6 +19,7 @@ const payPlace = ({ sale }: KeptSale) => ({ at: 'pay', id: sale.kind === 'order'
 /** The counter in a cut (MT-115): the live one's desk, and the order is kept on this device. */
 export function OrderHere({ menu }: { readonly menu: CounterMenu }) {
   const online = useInternet();
+  const words = useCutWords();
   const { typed, change, startAgain } = useOrderDraft(null);
   const { cart, destination, secret, maybeSent } = typed;
   const [clearing, setClearing] = useState<string | null>(null);
@@ -69,7 +71,7 @@ export function OrderHere({ menu }: { readonly menu: CounterMenu }) {
         destination={destination}
         onDestination={(next) => change({ destination: next })}
         totalPaise={maybeSent && priced.blocked ? null : priced.totalPaise}
-        lock={!maybeSent ? null : mustWait ? `This order may already be with the kitchen. ${priced.blocked ? 'A dish in it' : 'Its table'} isn’t on this device’s menu now, so it has to wait for the internet.` : 'This order may already be with the kitchen, so save it as it is. For more dishes, take another order.'}
+        lock={!maybeSent ? null : mustWait ? `This order may already be with the kitchen. ${priced.blocked ? 'A dish in it' : 'Its table'} isn’t on this device’s menu now, so it has to wait for ${words.waitsFor}.` : 'This order may already be with the kitchen, so save it as it is. For more dishes, take another order.'}
         title="New order"
         bar={cart.length > 0 ? `Check the order, ${plural(priced.dishes, 'dish', 'dishes')}` : null}
         barClass="bottom-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))]!"
@@ -96,7 +98,7 @@ export function OrderHere({ menu }: { readonly menu: CounterMenu }) {
               Send it in Orders
             </a>
           ) : (
-            <p className="font-semibold">It stays here. Send it again in Orders once the internet is back.</p>
+            <p className="font-semibold">It stays here. Send it again in Orders once {words.isBack}.</p>
           )
         ) : (
           <>

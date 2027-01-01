@@ -4,6 +4,7 @@ import { card, Feedback, quiet } from '@/components/owner/ui';
 import { sortOutSale, trySaleAgain, useInternet, type KeptSale, type Sales, type useSnapshot } from '../../offline';
 import { AskFirst } from '../studio/controls';
 import { useRun } from '../studio/use-run';
+import { useCutWords } from './cut-words';
 import { onDevice } from './on-device';
 import { isOrderGone, lookOf, paidFor, readableOf, unkeptText, waitsText } from './words';
 
@@ -22,6 +23,7 @@ function SortOut({ id, isOwner, question }: { readonly id: string; readonly isOw
 /** A sale we couldn't record: what happened, what this device took, and the one step that helps (MT-115). */
 export function LookCard({ kept, sales, time, isOwner }: { readonly kept: KeptSale; readonly sales: Sales; readonly time: string; readonly isOwner: boolean }) {
   const online = useInternet();
+  const { isBack } = useCutWords();
   const { pending, state, run } = useRun();
   const look = lookOf(kept, time, isOwner, isOrderGone(kept, sales));
   if (!look) return null;
@@ -44,7 +46,7 @@ export function LookCard({ kept, sales, time, isOwner }: { readonly kept: KeptSa
       <p className="mt-2 text-night-soft">{look.next}</p>
       <div className="mt-4">
         {!next ? null : online === false ? (
-          <p className="text-sm font-semibold">{next.label} once the internet is back.</p>
+          <p className="text-sm font-semibold">{next.label} once {isBack}.</p>
         ) : next.href ? (
           <a href={next.href} className={step}>
             {next.label}
@@ -64,10 +66,11 @@ export function LookCard({ kept, sales, time, isOwner }: { readonly kept: KeptSa
 /** It has no button: we are asked by ourselves, and then it goes or says why not. */
 export function UnkeptCard({ payment, snapshot, all }: { readonly payment: Sales['paying'][number]; readonly snapshot: NonNullable<ReturnType<typeof useSnapshot>>; readonly all: Sales['all'] }) {
   const online = useInternet();
+  const { isBack } = useCutWords();
   return (
     <li className={box}>
       <p className="text-lg leading-snug font-bold">{unkeptText(payment, snapshot, all)}</p>
-      <p className="mt-1">This browser’s storage is full or blocked. Write it on paper now, and don’t ask the guest to pay again. {online ? 'We’ll keep checking by ourselves.' : 'We’ll check by ourselves once the internet is back.'}</p>
+      <p className="mt-1">This browser’s storage is full or blocked. Write it on paper now, and don’t ask the guest to pay again. {online ? 'We’ll keep checking by ourselves.' : `We’ll check by ourselves once ${isBack}.`}</p>
     </li>
   );
 }

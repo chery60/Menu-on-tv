@@ -40,13 +40,13 @@ vi.mock('next/navigation', async (original) => ({
   usePathname: () => '/studio',
   useSearchParams: () => new URLSearchParams(),
 }));
-/** `counter`: this browser is the shared counter, by this key. */
-const session = vi.hoisted(() => ({ token: null as string | null, counter: null as string | null, page: '' }));
+/** `counter`: this browser is the shared counter, by this key. `lock`: and says that its screen is locked. */
+const session = vi.hoisted(() => ({ token: null as string | null, counter: null as string | null, lock: null as string | null, page: '' }));
 vi.mock('next/headers', () => ({
   headers: async () => new Headers({ host: 'localhost:3000', referer: session.page }),
   cookies: async () => ({
     get: (name: string) => {
-      const value = name === 'mt_session' ? session.token : name === 'mt_counter' ? session.counter : null;
+      const value = name === 'mt_session' ? session.token : name === 'mt_counter' ? session.counter : name === 'mt_counter_locked' ? session.lock : null;
       return value ? { name, value } : undefined;
     },
     set: () => undefined,
@@ -386,6 +386,7 @@ beforeEach(async () => {
 afterEach(async () => {
   session.token = null;
   session.counter = null;
+  session.lock = null;
   session.page = '';
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -495,8 +496,11 @@ describe('the permission table and the app', () => {
       expect(isOpen).toEqual(asking.map(([entry, permission]) => [entry, byPrd('manager', permission as Permission)]));
     });
 
-    it('opens nothing while nobody is in, and says so', async () => {
-      await goOut(await at());
+    it.each([
+      ['nobody is in', async () => goOut(await at())],
+      ['its screen is locked, whoever we think is in', () => void (session.lock = '1')],
+    ])('opens nothing while %s, and says so', async (_when, lock) => {
+      await lock();
       const before = await saved();
       for (const [wanted] of asking) {
         const entry = entryOf(wanted);
@@ -507,7 +511,9 @@ describe('the permission table and the app', () => {
           const response = await (run as (request: Request) => Promise<Response>)(new Request('http://localhost:3000/', { method: entry.name, headers: { origin: 'http://localhost:3000' } }));
           expect([wanted, response.status]).toEqual([wanted, 401]);
         } else {
-          expect([wanted, (await openPage(entry)).isRefused]).toEqual([wanted, true]);
+          const { isRefused, sent } = await openPage(entry);
+          // The names to tap are there, and nothing of what anyone may see.
+          expect([wanted, isRefused, /dosa|₹/i.test(sent)]).toEqual([wanted, true, false]);
         }
       }
       expect(table.asked).toEqual([]);

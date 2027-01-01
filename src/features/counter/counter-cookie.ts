@@ -1,6 +1,6 @@
 import 'server-only';
 import { cookies } from 'next/headers';
-import { COUNTER_COOKIE, STOPPED_COOKIE } from './cookie';
+import { COUNTER_COOKIE, LOCKED_COOKIE, STOPPED_COOKIE } from './cookie';
 
 /** As long as a browser keeps any. It is set again each time someone comes in. */
 const KEEP_SECONDS = 400 * 24 * 60 * 60;
@@ -11,6 +11,11 @@ const ours = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sa
 /** Only in a route handler: in a Server Action Next would read the page again for nobody. */
 export async function keepCounter(token: string): Promise<void> {
   (await cookies()).set(COUNTER_COOKIE, token, { ...ours, maxAge: KEEP_SECONDS });
+}
+
+/** Someone typed a right PIN. Only that opens the screen again, so it goes with the answer that lets them in, and never in the browser. */
+export async function openScreen(): Promise<void> {
+  (await cookies()).delete(LOCKED_COOKIE);
 }
 
 /** For someone who signs in on a browser with a counter's key, which opens nothing any more: the key goes, and what it was stays known. */

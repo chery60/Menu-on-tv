@@ -5,6 +5,7 @@ import { card, Feedback, primary, quiet } from '@/components/owner/ui';
 import { beingPaidHere, counterNow, isLoose, readDraft, seenUntold, tabsHere, useInternet, useSales, useSending, useSnapshot } from '../../offline';
 import { plural } from '../guest/cart';
 import { useRun } from '../studio/use-run';
+import { useCutWords } from './cut-words';
 import { KeptNotice } from './kept-notice';
 import { LookCard, UnkeptCard, UnreadableCard } from './needs-look';
 import { onDevice } from './on-device';
@@ -55,6 +56,7 @@ function Untold({ id, numbers }: { readonly id: string; readonly numbers: readon
 /** The page's start: what to sell next, who to tell, what to take money for and what went wrong. */
 export function Start({ place }: { readonly place: Exclude<Place, { readonly at: 'order' }> | null }) {
   const online = useInternet();
+  const words = useCutWords();
   const snapshot = useSnapshot();
   const sales = useSales();
   const sending = useSending();
@@ -106,7 +108,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
     ) : null;
   const kitchenGroup =
     queue.length > 0 ? (
-      <Group key="kitchen" id={KITCHEN} title="Tell the kitchen" count={queue.length} note={online ? 'It rings there once it’s sent.' : 'Its display can’t hear this device without internet.'}>
+      <Group key="kitchen" id={KITCHEN} title="Tell the kitchen" count={queue.length} note={online ? 'It rings there once it’s sent.' : words.kitchen}>
         <ul className="space-y-3">
           {queue.map((entry) => (
             <KitchenCard key={entry.id} kept={entry} canCancel={canCancel(entry, unpaid)} />
@@ -121,8 +123,9 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
       <p ref={status} role="status" className="sr-only" />
       {isKept ? <KeptNotice reference={place.ref} changePaise={place.changePaise} kept={kept} canCancel={kept !== null && canCancel(kept, unpaid)} payId={kept && !isOnOther(kept) ? (keptTab?.id ?? null) : null} /> : null}
       <div>
-        {isKept ? null : <Title>{online ? 'Sales on this device.' : 'Sell without internet.'}</Title>}
-        {!online && waiting.length > 0 ? <p className="mt-2 font-semibold">{savedText(waiting.length)} Don’t clear this browser’s data.</p> : null}
+        {isKept ? null : <Title>{online ? 'Sales on this device.' : words.sell}</Title>}
+        {isCut && words.fine ? <p className="mt-2">{words.fine}</p> : null}
+        {!online && waiting.length > 0 ? <p className="mt-2 font-semibold">{savedText(waiting.length, words.waitsFor)} Don’t clear this browser’s data.</p> : null}
         {online && banner && !['cut', 'look', 'untold'].includes(banner.kind) && 'text' in banner ? <p className="mt-2 font-semibold">{banner.text}</p> : null}
         {online && !banner && snapshot && !isKept && noted.length === 0 ? <p className="mt-2 text-night-soft">Nothing is waiting on this device. If the internet goes, you can keep selling from here.</p> : null}
         {!snapshot ? (
@@ -164,7 +167,7 @@ export function Start({ place }: { readonly place: Exclude<Place, { readonly at:
             </Group>
             <div className="divide-y divide-hairline border-y border-hairline">
               {saved.length > 0 ? <SavedHere sales={saved} time={time} unpaid={unpaid} /> : null}
-              <WhatWorks isOpen={isCut && all.length === 0} canDiscount={snapshot.canDiscount} since={since} />
+              <WhatWorks words={words} isOpen={isCut && all.length === 0} canDiscount={snapshot.canDiscount} since={since} />
             </div>
           </div>
         </div>
