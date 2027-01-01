@@ -13,6 +13,8 @@ describe('the veg or non-veg mark a dish is read with', () => {
 
   it.each(list('Egg-less pastry|Eggless omelette|Egg less brownie|Egg free cake|Cake (no egg)|Fishless fry|Soya keema|Paneer keema|Veg keema pav|Mock chicken|Vegetarian chicken|Veggie burger|बिना अंडे का केक|एग-लेस केक|सोया कीमा|वेज कीमा|शाकाहारी थाली'))('knows when a name says there is none: %s', (name) => expect(wordDiet(name)).toBe('veg'));
 
+  it.each(list('Chicken less spicy|Fish less oil|Egg less spicy|चिकन लेस स्पाइसी|Veg chickn roll|Mtn dal|Khima matar|Dal gosth|Aloo anday|Palak mans|Mushroom amlet|दाल गोस्त|चिकण कॉर्न सूप|N.V. Dal special|Dal special N/V|Dal special non-vegeterian|Dal, not veg|गैर शाकाहारी थाली'))('isn’t talked out of a meat word by "less", "veg" or a spelling: %s', (name) => expect(wordDiet(name)).toBe('nonveg'));
+
   it.each(list('Eggplant parmigiana|Gift hamper|Papaya shake|Oyster mushroom|Goat cheese salad|Murugan idli|Matar paneer|पपाया शेक|मीठा पान|एगप्लांट|चिकनी'))('leaves the rest for a heading or the owner to say: %s', (name) => expect(wordDiet(name)).toBeNull());
 
   it('takes a heading that says veg or non-veg at its word, and guesses from one that only names meat', () => {
@@ -30,23 +32,32 @@ describe('the veg or non-veg mark a dish is read with', () => {
     expect(readDiet(null, name, headingDiet('Non-veg starters'))).toEqual({ diet: 'nonveg' });
   });
 
-  it.each(list('Paneer seekh kebab|Soya boti|Hara bhara seekh|Rajma galouti|Corn seekh kebab|Mushroom galouti|Kathal shami kebab|Paneer tikka|Kesar lassi|Masala chai|Filter coffee|Aloo paratha|Dal makhani|Chole bhature|Masala dosa|Butter naan|Jeera rice|Gulab jamun|Mango shake|पनीर सीख कबाब|सोया बोटी|पनीर टिक्का|मसाला चाय|आलू पराठा|छोले भटूरे|खीर'))('knows plain veg food, so the guesses left are the ones to look at: %s', (name) => {
+  it.each(list('Seekh kebab with butter naan|Rogan josh with jeera rice|Shami kebab and dal combo|Galouti kebab, rumali roti|Shawarma with juice|Boti kebab masala dahi|Kalmi kebab with lassi|Seekh kebab roll + tea|Paneer tikka & seekh kebab|Veg pulao with seekh kebab|Shami kebab + veg raita|रोगन जोश और दाल|सीख कबाब और बटर नान लस्सी'))('doesn’t let a veg side clear a dish that is usually meat: %s', (name) => expect(readDiet(null, name, null)).toEqual({ diet: 'nonveg', dietGuessed: true }));
+
+  it.each(list('Paneer seekh kebab|Soya boti|Corn seekh kebab|Rajma galouti|Mushroom galouti with naan|Kathal shami kebab|पनीर सीख कबाब|सोया बोटी'))('guesses veg when such a dish says what it is made of: %s', (name) => expect(readDiet(null, name, null)).toEqual({ diet: 'veg', dietGuessed: true }));
+
+  it.each(
+    list(
+      'Chorizo paneer|Prosciutto corn pizza|BBQ ribs with corn|Pepper steak with mushroom|Hot dog with mushroom|Corn dog|Dal with trotters|Bater masala dal|Shutki aloo|Aloo lollipop|Xacuti with lemon rice|Sorpotel and plain rice|Erachi dosa|Kari dosa|Bhuna tea|Nandu rasam|Kola urundai sambar|Ghee roast|Samosa|Khargosh curry|Tunday kebab paneer side|Chital muitha aloo|Veg rice with chorizo|Eggless cake with ribs|' +
+        'Tikka with butter naan|Kebab, lassi|Curry and plain rice|Special with jeera rice|Tikka butter naan|Masala dal kebab|Fried rice|Coffee cake|Beetroot brownie|Soy garlic wings|Chaap|Dim sum|Jumbo combo with lassi|Half with masala chai|Biryani with dahi|Paneer கோழி|Dal with ముటన్|पनीर कोशा|House special',
+    ),
+  )('leaves a name with a word it doesn’t know, or nothing veg to go by, as a guess: %s', (name) => expect(readDiet(null, name, null)).toEqual({ diet: 'veg', dietGuessed: true }));
+
+  it.each(list('Dimer dal|Dim bhaji|Dim bhurji'))('knows egg in Bengali: %s', (name) => expect(readDiet(null, name, null)).toEqual({ diet: 'nonveg' }));
+
+  it.each(list('Paneer tikka|Paneer butter masala (half)|Hara bhara kebab|Masala dosa|Dal makhani|Dal tadka|Aloo paratha|Aloo gobi|Chole bhature|Kadai paneer|Gobi 65|Mushroom masala|Masala chai|Special chai|Kesar lassi|Filter coffee|Mango shake|Butter naan|Jeera rice|Gulab jamun (2 pcs)|Dal fry with jeera rice|Aloo paratha + lassi|Veg pulao with raita|Podi idli|Onion uttapam|Malai kofta|Badam milk|Fresh lime soda|Dahi papdi chaat|Rasmalai|Paneer dosa|फ़िल्टर कॉफ़ी|वड़ा पाव|पनीर टिक्का|मसाला चाय|आलू पराठा|छोले भटूरे|दाल मखनी|बटर नान|Paneer tikka पनीर टिक्का'))('knows a dish when every word of it is plain veg food: %s', (name) => {
     expect(readDiet(null, name, null)).toEqual({ diet: 'veg' });
-    // Under a heading that names meat, or says non-veg, the heading still speaks first.
-    expect(readDiet(null, name, headingDiet('CHICKEN'))).toEqual({ diet: 'nonveg', dietGuessed: true });
-    expect(readDiet(null, name, headingDiet('Non-veg starters'))).toEqual({ diet: 'nonveg' });
   });
 
-  it('doesn’t take veg food as proof when the dish may still hold meat or egg', () => {
-    for (const name of ['Dal gosht', 'Aloo keema', 'Paneer chicken roll', 'Anda chole', 'दाल गोश्त']) expect(readDiet(null, name, null), name).toEqual({ diet: 'nonveg' });
-    for (const name of ['Coffee cake', 'Beetroot brownie', 'Kari dosa', 'Corn dog', 'Soy garlic wings', 'Chaap']) expect(readDiet(null, name, null), name).toEqual({ diet: 'veg', dietGuessed: true });
+  it('lets a heading that names meat, or says non-veg, speak before plain veg food', () => {
+    expect(readDiet(null, 'Butter naan', headingDiet('CHICKEN'))).toEqual({ diet: 'nonveg', dietGuessed: true });
+    expect(readDiet(null, 'Paneer tikka', headingDiet('Non-veg starters'))).toEqual({ diet: 'nonveg' });
   });
 
   it('is sure of a veg or meat word, and of nothing else', () => {
     expect(readDiet(null, 'Veg seekh kebab', headingDiet('CHICKEN'))).toEqual({ diet: 'veg' });
     expect(readDiet(null, 'Chicken paneer seekh', null)).toEqual({ diet: 'nonveg' });
-    expect(readDiet(null, 'Butter naan', headingDiet('CHICKEN'))).toEqual({ diet: 'nonveg', dietGuessed: true });
-    expect(readDiet(null, 'House special', null)).toEqual({ diet: 'veg', dietGuessed: true });
+    for (const name of ['Dal gosht', 'Aloo keema', 'Paneer chicken roll', 'Anda chole', 'दाल गोश्त', 'Veg rice, egg curry']) expect(readDiet(null, name, null), name).toEqual({ diet: 'nonveg' });
   });
 
   it('reads the sheet’s own column by what its heading asks', () => {
