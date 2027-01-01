@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { dataFilePath } from '@/lib/data-path';
 import { openDocumentStore, type DocumentStore } from '@/lib/document-store';
 import { READY_SHOWS_MS } from '@/features/pickup/message';
+import { nextName } from './next-name';
 import { screensFileSchema, type CalledNumber, type PairedDevice, type Pairing, type Screen, type ScreenInput, type ScreenLink, type ScreensFile } from './schema';
 import { generatePairingCode, generateToken, hashSecret, secretMatches } from './tokens';
 
@@ -344,7 +345,8 @@ export class FileScreensRepository {
         result = { status: 'expired' };
         return { ...file, pairings: rest };
       }
-      const { link, token } = newLink(`TV ${screen.links.length + 1}`, now);
+      const theirs = file.screens.filter((entry) => entry.restaurantId === screen.restaurantId).flatMap(({ links }) => links.map((entry) => entry.label));
+      const { link, token } = newLink(nextName('TV', theirs), now);
       result = { status: 'paired', token };
       return {
         ...withScreen(file, screen.restaurantId, screen.id, (entry) => ({ ...entry, links: [...entry.links, link], updatedAt: now.toISOString() })),

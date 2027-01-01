@@ -6,6 +6,7 @@ import { getAccountsRepository } from '@/features/accounts/repository';
 import { newScreenLook } from '@/features/accounts/schema';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { recordStep } from '@/features/funnel/record';
+import { nextName } from '@/features/screens/next-name';
 import { getScreensRepository, type ClaimResult } from '@/features/screens/repository';
 import { screenInputSchema } from '@/features/screens/schema';
 import { isPairingCode } from '@/features/screens/tokens';
@@ -74,13 +75,21 @@ export async function connectTvAction(_previous: ActionState, form: FormData): P
     const now = new Date();
     if (screenId.data !== NEW_SCREEN) return claimMessage(restaurant.id, await screens.claimPairing(code, restaurant.id, screenId.data, now), now);
 
-    const count = (await screens.listScreens(restaurant.id)).length;
-    const { layout, theme } = newScreenLook(restaurant.look, count);
-    const screen = await screens.addScreen(restaurant.id, { name: count === 0 ? 'Counter TV' : `Screen ${count + 1}`, layout, theme, language: 'en' }, now);
+    const names = (await screens.listScreens(restaurant.id)).map(({ name }) => name);
+    const { layout, theme } = newScreenLook(restaurant.look, names.length);
+    const screen = await screens.addScreen(restaurant.id, { name: names.length === 0 ? 'Counter TV' : nextName('Screen', names), layout, theme, language: 'en' }, now);
     const claimed = await screens.claimPairing(code, restaurant.id, screen.id, now);
     if (claimed !== 'claimed') await screens.removeScreen(restaurant.id, screen.id);
     return claimMessage(restaurant.id, claimed, now);
   });
+}
+
+/**
+ * Draws the page again with the TVs as they are now: a TV answers seconds after someone connected it. Not `router.refresh()`,
+ * which builds the page anew when its address changed since it opened, as a rep's always does, and so closes an open sheet.
+ */
+export async function lookAgainAction(): Promise<ActionState> {
+  return guarded('tvs.change', 'studio.look_again_failed', async () => ({ status: 'ok' }), { changesNothing: true });
 }
 
 export async function rotateLinkAction(_previous: ActionState, form: FormData): Promise<ActionState> {

@@ -6,10 +6,10 @@ import { HandOver } from './hand-over';
 
 /** Giving a demo to its owner (MT-35): said before, done once, and nothing left of it on the rep's phone. */
 
-const actions = vi.hoisted(() => ({ handOver: vi.fn(), disconnect: vi.fn(), push: vi.fn() }));
+const actions = vi.hoisted(() => ({ handOver: vi.fn(), disconnect: vi.fn(), push: vi.fn(), lookAgain: vi.fn(async () => ({ status: 'ok' })) }));
 vi.mock('@/app/studio/demos/actions', () => ({ handOverAction: actions.handOver }));
-vi.mock('@/app/studio/actions', () => ({ disconnectTvAction: actions.disconnect }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: actions.push, refresh: () => undefined }) }));
+vi.mock('@/app/studio/actions', () => ({ disconnectTvAction: actions.disconnect, lookAgainAction: actions.lookAgain }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: actions.push }) }));
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
     this.open = true;
@@ -21,10 +21,13 @@ beforeAll(() => {
   };
 });
 beforeEach(() => Object.values(actions).forEach((action) => action.mockReset()));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
-const tv = (name: string) => ({ screenId: 'screen', linkId: name, screen: 'Counter TV', tv: name, status: { online: true, text: 'Online' } });
-const props = { draftId: 'draft', name: 'Sharma Sweets', signIn: 'menuontv.com/sign-in', tvs: [tv('TV 1'), tv('TV 2')] };
+const tv = (name: string) => ({ screenId: 'screen', linkId: name, screen: 'Counter TV', tv: name, connectedAt: '2027-01-01T10:12:00Z', status: { online: true, text: 'Online' } });
+const props = { now: Date.parse('2027-01-01T10:20:00Z'), timeZone: 'Asia/Kolkata', draftId: 'draft', name: 'Sharma Sweets', signIn: 'menuontv.com/sign-in', tvs: [tv('TV 1'), tv('TV 2')] };
 const typeOwner = (value: string): void => void fireEvent.change(screen.getByLabelText('Owner’s mobile number or email'), { target: { value } });
 const send = (): Promise<void> => act(async () => void fireEvent.submit(document.querySelector('#hand-over')!));
 const openSheet = () => {
@@ -59,6 +62,32 @@ it.each(['Back to Demos', 'Close'])('after the handover, "%s" leaves the shop th
   expect(screen.getByText('Handed over. Ask them to sign in with that number.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: way }));
   expect(actions.push).toHaveBeenCalledWith('/studio/demos');
+});
+
+it('says of each TV whether it plays and when it was connected, so a rep finds the one they connected by mistake', () => {
+  const quiet = { ...tv('TV 2'), connectedAt: '2026-12-31T05:30:00Z', status: { online: false, text: 'Not playing yet' } };
+  render(createElement(HandOver, { ...props, tvs: [tv('TV 1'), quiet, { ...tv('TV 3'), screenId: 'door', screen: 'Door TV' }] }));
+  fireEvent.click(screen.getByRole('button', { name: 'Hand over' }));
+  const rows = screen.getAllByRole('listitem').map((row) => Array.from(row.querySelectorAll('p'), (line) => line.textContent));
+  expect(rows).toEqual([
+    ['TV 1, on Counter TV', 'Playing now', 'Connected at 3:42 pm'],
+    ['TV 2, on Counter TV', 'Not playing yet', 'Connected at 11:00 am on 31 Dec'],
+    ['TV 3, on Door TV', 'Playing now', 'Connected at 3:42 pm'],
+  ]);
+});
+
+it('looks again when it opens, and until every TV plays, since the page may be older than the TV', async () => {
+  vi.useFakeTimers();
+  const quiet = { ...tv('TV 2'), status: { online: false, text: 'Not playing yet' } };
+  const { rerender } = render(createElement(HandOver, { ...props, tvs: [quiet] }));
+  expect(actions.lookAgain).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Hand over' }));
+  expect(actions.lookAgain).toHaveBeenCalledTimes(1);
+  act(() => void vi.advanceTimersByTime(5_000));
+  expect(actions.lookAgain).toHaveBeenCalledTimes(2);
+  rerender(createElement(HandOver, { ...props, tvs: [tv('TV 2')] }));
+  act(() => void vi.advanceTimersByTime(60_000));
+  expect(actions.lookAgain).toHaveBeenCalledTimes(2);
 });
 
 it('disconnects one of the TVs that would stay, after asking, and keeps what was typed', async () => {

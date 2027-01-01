@@ -180,6 +180,22 @@ describe('restaurants', () => {
     expect(collected.status === 'paired' ? (await repo.resolveToken(collected.token))?.link.label : null).toBe('TV 1');
   });
 
+  it('give each TV a name no other TV of theirs has, also after one is disconnected', async () => {
+    const [counterScreen, door] = [await repo.addScreen(R, counter, NOW), await repo.addScreen(R, { ...counter, name: 'Door' }, NOW)];
+    await repo.addScreen(OTHER, counter, NOW);
+    const connect = async (screenId: string) => {
+      const { code, deviceSecret } = await repo.startPairing(NOW);
+      await repo.claimPairing(code, R, screenId, NOW);
+      const collected = await repo.collectPairing(code, deviceSecret, NOW);
+      if (collected.status !== 'paired') throw new Error(collected.status);
+      return (await repo.resolveToken(collected.token))!.link;
+    };
+    const first = await connect(counterScreen.id);
+    expect([first.label, (await connect(counterScreen.id)).label, (await connect(door.id)).label]).toEqual(['TV 1', 'TV 2', 'TV 3']);
+    await repo.removeLink(R, counterScreen.id, first.id, NOW);
+    expect((await connect(counterScreen.id)).label).toBe('TV 4');
+  });
+
   it('each get their own screen allowance', async () => {
     for (let i = 0; i < MAX_SCREENS; i += 1) await repo.createScreen(R, counter, NOW);
     await expect(repo.createScreen(OTHER, counter, NOW)).resolves.toMatchObject({ screen: { restaurantId: OTHER } });
