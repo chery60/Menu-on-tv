@@ -66,6 +66,15 @@ describe('the moving line on a TV with no network', () => {
     });
   }
 
+  it('drops a promo at its end where the ready numbers and the line share the bottom', async () => {
+    vi.setSystemTime(END - 1_000);
+    const shared = { ...bundle('ticker', { promos: [HAPPY, COMBO] }), readyNumbers: true as const };
+    render(createElement(LivePlayer, { token: 'a'.repeat(43), initialBundle: shared, pairUrl: 'menu/pair' }));
+    expect(line()).toEqual([LINES.happy, LINES.combo]);
+    await wait(1_100);
+    expect(line()).toEqual([LINES.combo]);
+  });
+
   it('goes on to the featured dishes when every promo has ended', async () => {
     play(END - 1_000, 'ticker', { promos: [HAPPY], featured: [DISH] });
     await wait(1_100);

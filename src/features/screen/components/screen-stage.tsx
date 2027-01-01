@@ -273,7 +273,7 @@ export function ScreenStage({
               pickup={pickup}
               languages={bilingual ? ['en', 'hi'] : onHindi ? ['hi'] : ['en']}
               isTall={layout === 'portrait'}
-              ticker={(layout === 'lbar' || layout === 'ticker') && restaurant.ticker.length > 0 ? restaurant.ticker : undefined}
+              ticker={(layout === 'lbar' || layout === 'ticker') && restaurant.ticker.length > 0 ? <Ticker restaurant={restaurant} /> : undefined}
               clockOffsetMs={clockOffsetMs}
             />
           </div>
