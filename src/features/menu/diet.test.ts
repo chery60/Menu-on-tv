@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellDiet, headingDiet, wordDiet } from './diet';
+import { cellDiet, headingDiet, readDiet, wordDiet } from './diet';
 
 const list = (text: string): string[] => text.split('|').map((word) => word.trim());
 
@@ -13,12 +13,30 @@ describe('the veg or non-veg mark a dish is read with', () => {
 
   it.each(list('Egg-less pastry|Eggless omelette|Egg less brownie|Egg free cake|Cake (no egg)|Fishless fry|Soya keema|Paneer keema|Veg keema pav|Mock chicken|Vegetarian chicken|Veggie burger|बिना अंडे का केक|एग-लेस केक|सोया कीमा|वेज कीमा|शाकाहारी थाली'))('knows when a name says there is none: %s', (name) => expect(wordDiet(name)).toBe('veg'));
 
-  it.each(list('Eggplant parmigiana|Gift hamper|Papaya shake|Oyster mushroom|Goat cheese salad|Murugan idli|Matar paneer|Shami kebab|पपाया शेक|मीठा पान|एगप्लांट|चिकनी'))('leaves the rest for a heading or the owner to say: %s', (name) => expect(wordDiet(name)).toBeNull());
+  it.each(list('Eggplant parmigiana|Gift hamper|Papaya shake|Oyster mushroom|Goat cheese salad|Murugan idli|Matar paneer|पपाया शेक|मीठा पान|एगप्लांट|चिकनी'))('leaves the rest for a heading or the owner to say: %s', (name) => expect(wordDiet(name)).toBeNull());
 
-  it('reads a heading for the dishes under it, unless it names both', () => {
-    for (const text of ['Non veg starters', 'NON-VEG', 'Mutton and chicken', 'Starters (NV)', '🔴 Kebabs', 'नॉन वेज']) expect(headingDiet(text), text).toBe('nonveg');
-    expect(headingDiet('Veg starters')).toBe('veg');
-    for (const text of ['Veg / non-veg', 'Veg and non veg starters', 'Egg and paneer rolls', 'Kebabs']) expect(headingDiet(text), text).toBeNull();
+  it('takes a heading that says veg or non-veg at its word, and guesses from one that only names meat', () => {
+    for (const text of ['Non veg starters', 'NON-VEG', 'Starters (NV)', '🔴 Kebabs', 'नॉन वेज']) expect(headingDiet(text), text).toEqual({ diet: 'nonveg' });
+    for (const text of ['Veg starters', 'Eggless cakes', 'शाकाहारी']) expect(headingDiet(text), text).toEqual({ diet: 'veg' });
+    for (const text of ['CHICKEN', 'Mutton and chicken', 'Egg items', 'चिकन', 'Seekh kebabs']) expect(headingDiet(text), text).toEqual({ diet: 'nonveg', dietGuessed: true });
+    for (const text of ['Veg / non-veg', 'Veg and non veg starters', 'Egg and paneer rolls', 'Kebabs', 'Breads']) expect(headingDiet(text), text).toBeNull();
+  });
+
+  it.each(list('Seekh kebab|Sheekh kabab|Shami kebab|Shammi kabab|Galouti kebab|Galawti kabab|Kakori kebab|Reshmi kebab|Boti kebab|Rogan josh|सीख कबाब|शामी कबाब|गलौटी कबाब|काकोरी कबाब|रेशमी कबाब|बोटी कबाब|रोगन जोश'))('guesses non-veg for a dish that is usually meat: %s', (name) => {
+    expect(readDiet(null, name, null)).toEqual({ diet: 'nonveg', dietGuessed: true });
+    // The owner's own word comes first, whether it is a mark or a heading.
+    expect(readDiet('veg', name, null)).toEqual({ diet: 'veg' });
+    expect(readDiet(null, name, headingDiet('Veg starters'))).toEqual({ diet: 'veg' });
+    expect(readDiet(null, name, headingDiet('Non-veg starters'))).toEqual({ diet: 'nonveg' });
+  });
+
+  it.each(list('Paneer seekh kebab|Soya boti|Hara bhara seekh|Rajma galouti|Corn seekh kebab|Mushroom galouti|Dahi ke shami|Kathal shami kebab|पनीर सीख कबाब|सोया बोटी|राजमा गलौटी'))('guesses veg when such a name says what it is made of: %s', (name) => expect(readDiet(null, name, null)).toEqual({ diet: 'veg', dietGuessed: true }));
+
+  it('is sure of a veg or meat word, and of nothing else', () => {
+    expect(readDiet(null, 'Veg seekh kebab', headingDiet('CHICKEN'))).toEqual({ diet: 'veg' });
+    expect(readDiet(null, 'Chicken paneer seekh', null)).toEqual({ diet: 'nonveg' });
+    expect(readDiet(null, 'Butter naan', headingDiet('CHICKEN'))).toEqual({ diet: 'nonveg', dietGuessed: true });
+    expect(readDiet(null, 'Butter naan', null)).toEqual({ diet: 'veg', dietGuessed: true });
   });
 
   it('reads the sheet’s own column by what its heading asks', () => {

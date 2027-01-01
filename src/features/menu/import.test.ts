@@ -130,7 +130,7 @@ describe('pasted text', () => {
     for (const text of ['पनीर टिक्का 220', 'आलू पराठा 60', 'एगलेस केक 90']) expect(one(text).diet, text).toBe('veg');
   });
 
-  it('says which dishes are veg only because nothing said otherwise', () => {
+  it('says which marks are only a guess', () => {
     const guessed = (text: string) => parseMenuText(text).filter((item) => item.dietGuessed).map((item) => item.name);
     expect(guessed('Shami kebab 320\nகோழி குழம்பு 220\nMasala dosa 90')).toEqual(['Shami kebab', 'கோழி குழம்பு', 'Masala dosa']);
     // A mark, or the word, on the line itself.
@@ -160,7 +160,8 @@ describe('pasted text', () => {
   it('takes the mark from a heading that says it, unless the dish says otherwise', () => {
     const marks = (text: string) => parseMenuText(text).map((item) => `${item.name}: ${item.diet}${item.dietGuessed ? ', guessed' : ''}`);
     expect(marks('Non-veg starters\nTandoori platter 420\nVeg platter 300\n\nVeg starters\nHara bhara 180\nEgg roll 90')).toEqual(['Tandoori platter: nonveg', 'Veg platter: veg', 'Hara bhara: veg', 'Egg roll: nonveg']);
-    expect(marks('CHICKEN\nLollipop 220\n\nMutton and chicken\nKadai 320\n\nनॉन वेज\nटिक्का 250')).toEqual(['Lollipop: nonveg', 'Kadai: nonveg', 'टिक्का: nonveg']);
+    expect(marks('CHICKEN\nChicken lollipop 220\nButter naan 30\n\nनॉन वेज\nटिक्का 250')).toEqual(['Chicken lollipop: nonveg', 'Butter naan: nonveg, guessed', 'टिक्का: nonveg']);
+    expect(marks('Item,Price,Category\nLollipop,220,Chicken\nPlatter,420,Non-veg starters')).toEqual(['Lollipop: nonveg, guessed', 'Platter: nonveg']);
     expect(marks('Veg / non-veg\nManchurian 180\n\nEgg and paneer rolls\nKathi roll 90')).toEqual(['Manchurian: veg, guessed', 'Kathi roll: veg, guessed']);
   });
 
