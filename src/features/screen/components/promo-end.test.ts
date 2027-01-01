@@ -9,11 +9,12 @@ import { LivePlayer } from './live-player';
 
 /**
  * A promo leaves the TV at its end, even offline, and its countdown reaches zero as it goes (MT-26, checks 6 and 7).
- * How far the end falls from the next slide change depends on the minute it ends. Promos end on a whole minute, so 21
- * minutes running meet every case for the 7 s promos and 18 s menu pages, and the check can't pass by luck.
+ * How far the end falls from the next slide change depends on the minute it ends. Promos end on a whole minute, so at
+ * 7 s beside 18 s menu pages every case comes round within 21 minutes on Split and 35 on Full board. 105 minutes hold
+ * both, so the check can't pass by luck.
  */
 const FIRST_END = Date.parse('2027-01-01T10:21:00+05:30');
-const ENDS = Array.from({ length: 21 }, (_, minute) => FIRST_END + minute * 60_000);
+const ENDS = Array.from({ length: 105 }, (_, minute) => FIRST_END + minute * 60_000);
 /** Long enough for a slide change, too short for a guest to read a deal that is over. */
 const SOON_MS = 500;
 
