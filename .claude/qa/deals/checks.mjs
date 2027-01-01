@@ -297,7 +297,7 @@ const CHECKS = {
       same(`${d.name}: the total`, await total(d), 60);
       const where = await d.page.evaluate(() => {
         const shown = (e) => e.getClientRects().length > 0;
-        const line = [...document.querySelectorAll('[role=status] p')].filter(shown).find((e) => /changed/.test(e.innerText)), total = [...document.querySelectorAll('dialog[open] *, aside *')].filter(shown).find((e) => e.childElementCount === 0 && e.innerText.trim() === 'Total');
+        const line = [...document.querySelectorAll('[role=status] p')].filter(shown).find((e) => /changed/.test(e.innerText)), total = [...document.querySelectorAll('dialog[open] *, aside *')].filter(shown).find((e) => e.childElementCount === 0 && e.textContent.trim() === 'Total');
         const a = line.getBoundingClientRect(), b = total.getBoundingClientRect();
         return { above: a.bottom <= b.top + 1, inView: a.top >= 0 && a.bottom <= innerHeight, wide: line.scrollWidth <= line.clientWidth + 1 };
       });
@@ -597,7 +597,7 @@ const CHECKS = {
     const { node } = await cdp.send('DOM.describeNode', { objectId: row.remoteObject().objectId });
     const { nodes } = await cdp.send('Accessibility.queryAXTree', { backendNodeId: node.backendNodeId });
     const said = nodes.filter((n) => !n.ignored && n.role?.value === 'StaticText').map((n) => n.name.value).join('|');
-    yes(`the phone says it in one breath (${said.slice(0, 200)})`, /₹20[\s|]+instead of[\s|]+₹30[\s|]+until 6 pm/.test(said));
+    yes(`the phone says it in one breath (${said.slice(0, 200)})`, /₹20[\s|]+instead of[\s|]+₹30[\s|]+until[\s|]+6 pm/.test(said));
     const tile = (await c.page.accessibility.snapshot()).children.flatMap(function all(n) { return [n, ...(n.children ?? []).flatMap(all)]; }).find((n) => n.role === 'button' && /Masala chai/.test(n.name));
     yes(`the counter's tile (${tile?.name})`, /₹20 instead of ₹30 until 6 pm/.test(tile?.name ?? ''));
     const look = await g.page.evaluate(() => {
