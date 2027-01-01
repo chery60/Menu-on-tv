@@ -24,7 +24,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 | Pause and resume ordering or one table (`setOrderingModeAction`, `pausePlaceAction`); call a number (MT-40) | Yes | Yes | Yes | Yes | Yes |
 | Take an order, add dishes, take off dishes nobody started (`placeCounterOrderAction`, `changeOrderAction`), `/orders/new`; move to another table (MT-103) | Yes | Yes | Yes | No | Yes |
 | Cancel an unpaid order (`moveOrderAction`), or all waiting ones at a table (`cancelWaitingAction`) | Yes | Yes | Yes | No | Yes |
-| Cancel a paid order, so money is due back | Yes | Yes | No | No | Yes |
+| Cancel a paid order, or take any dish off one, so money is due back (`moveOrderAction`, `changeOrderAction`) | Yes | Yes | No | No | Yes |
 | **Money** | | | | | |
 | Take a payment (`takePaymentAction`; "paid" in `moveOrderAction`); the amount to pay; print a slip (`billSlipAction`) | Yes | Yes | Yes | No | Yes |
 | Give a discount | Yes | Yes | If allowed | No | If allowed |
@@ -36,7 +36,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 | Sales, its file, Past orders (MT-117) | Yes | No | No | No | No |
 | **Menu, promos, stock** | | | | | |
 | Sold out and back (`setSoldOutAction`; `set-sold-out` in `editMenuAction`) | Yes | Yes | Yes | Yes | Yes |
-| Every other menu edit, prices, hiding, the special, import, sample, photos (`editMenuAction`, `importMenuAction`, `startFromSampleAction`, `uploadPhotoAction`, `removePhotoAction`, `readMenuPhotoAction`), and the Menu page | Yes | Yes | No | No | Yes |
+| Every other menu edit, prices, hiding, the special, import, sample, photos (`editMenuAction`, `importMenuAction`, `startFromSampleAction`, `uploadPhotoAction`, `removePhotoAction`, `readMenuPhotoAction`), answering "Add today's special?" (`answerSpecialNudgeAction`), and the Menu page | Yes | Yes | No | No | Yes |
 | See Promos | Yes | Yes | No | No | Yes |
 | Change promos (`savePromoAction`, `setPromoPausedAction`, `removePromoAction`) | Yes | No | No | No | No |
 | Stock: what's left; bought, wasted, counted (MT-116) | Yes | Yes | Yes | Yes | Yes |
@@ -70,7 +70,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 - **Nobody gets stuck on one device.** The lock has a small "Stop using this as the counter". It asks for an owner's normal sign-in, with a code, not a PIN. Then the browser is an ordinary one again, with that owner signed in, and its unsent sales stay.
 - **"Who's here?"** shows the names. Tap yours, type four digits, and the page you were on is there, with a half-taken order kept. "Switch" is always on the page, and it locks by itself after 15 minutes without a tap.
 - **An owner's PIN gives a manager's rights there.** Changing People, TVs, the UPI ID or setup needs a real sign-in on their own phone.
-- **PINs:** an owner gets a first one to pass on, shown once. The person picks their own at first use. "1234" and four of the same are refused.
+- **PINs:** an owner gets a first one to pass on, shown once. The person picks their own at first use, and can change it from their own sign-in (`pickMyPinAction`): anyone with a name, whatever their role, and only their own. "1234" and four of the same are refused.
 - **Forgotten:** an owner makes a new one from People.
 - **Wrong ones:** five in a row for one person locks that person's PIN for 5 minutes, then longer each time, up to an hour. Twenty in an hour on one device locks the device for 15 minutes. We count on the server, so clearing the browser doesn't help. Their normal sign-in still works, and People tells the owner: "5 wrong PINs for Ravi at 4:10 pm."
 - **On your own phone** you're already you: no PIN.

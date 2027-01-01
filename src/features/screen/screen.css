@@ -531,6 +531,16 @@
   --pair: 4.2cqmin;
 }
 
+.scr-promo-side.is-longest,
+.scr-promo-hero.is-longest {
+  --pair: 3.6cqmin;
+}
+
+.scr-promo.scr-promo-side.is-longest:not(.has-hi) .scr-promo-headline.is-long,
+.scr-promo.scr-promo-hero.is-longest:not(.has-hi) .scr-promo-headline.is-long {
+  font-size: 4.6cqmin;
+}
+
 .scr-leader {
   flex: 1;
   min-width: 2cqmin;

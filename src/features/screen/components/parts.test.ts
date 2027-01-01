@@ -95,6 +95,7 @@ describe('promo slides on the TV (MT-26)', () => {
     expect(card('Masala dosa with sambar and chutney', 'मसाला डोसा')).toContain('is-long-pair-1"');
     expect(card('Biryani', 'दो लोगों के लिए रायते के साथ हैदराबादी सब्जी दम बिरयानी')).toContain('is-long-pair-2"');
     expect(card('Masala dosa with sambar and chutney', 'मसाला डोसा', false)).not.toContain('is-long-pair');
+    for (const bilingual of [true, false]) expect([card('A'.repeat(60), 'चाय', bilingual), card('A'.repeat(61), 'चाय', bilingual)].map((html) => html.includes('is-longest'))).toEqual([false, true]);
   });
 });
 
