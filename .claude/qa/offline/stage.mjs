@@ -297,6 +297,18 @@ function seek(words, near, exact) {
   return null;
 }
 
+/** Runs in a page: what this device still lacks to open the page for a cut, or null. The names are those in public/counter-sw.js. */
+export async function lacksForCut() {
+  const keptIn = { cacheName: 'menuontv-counter', ignoreVary: true };
+  const page = await caches.match('/studio/offline', keptIn);
+  if (!page) return 'the page for a cut is not in its cache';
+  const files = [...new Set((await page.text()).match(/\/_next\/static\/[\w\-./~%?=&]+/g))].filter((file) => /\.\w+(\?|$)/.test(file));
+  if (files.length === 0) return 'the page for a cut in its cache names no files';
+  const there = await Promise.all(files.map((file) => caches.match(file, keptIn)));
+  const missing = files.filter((_, index) => !there[index]);
+  return missing.length > 0 ? `${missing.length} of the page's ${files.length} files are not in its cache` : null;
+}
+
 /** Words weren't on the page: the check can't go on, which isn't the same as a wrong answer. */
 export class Stopped extends Error {}
 
@@ -383,6 +395,9 @@ export class Device {
     );
     const working = await until(() => this.page.evaluate(async () => Boolean((await navigator.serviceWorker?.getRegistrations())?.some((entry) => entry.active))), Boolean, 15_000);
     if (!working) throw new Stopped('This device never got what it needs to work without internet.');
+    // The worker is there before the page it opens in a cut. On a busy computer that took longer than any fixed wait.
+    const lacks = await until(() => this.page.evaluate(lacksForCut).catch((error) => error.message), (missing) => missing === null, 30_000);
+    if (lacks !== null) throw new Stopped(`After 30 seconds this device still couldn't open without internet: ${lacks}.`);
     await sleep(1_500);
   }
   text(page = this.page) {

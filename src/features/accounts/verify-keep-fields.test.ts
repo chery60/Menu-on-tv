@@ -62,7 +62,7 @@ const device = (id: string, kind: string, token: string) => ({ id, kind, name: i
 const setup = {
   version: 1,
   restaurants: {
-    r1: { ...fresh, mode: 'on', tables: [place('t1', LINK), place('t2', generateToken())], stations: [...fresh.stations, { id: 's2', name: 'Bar', categoryIds: ['drinks'] }], devices: [device('d1', 'kitchen', KITCHEN), device('d2', 'kiosk', generateToken())], prepMinutes: { drinks: 4 }, bill: { address: 'MG Road', phone: '', footer: '' } },
+    r1: { ...fresh, mode: 'on', tables: [place('t1', LINK), place('t2', generateToken())], stations: [...fresh.stations, { id: 's2', name: 'Bar', categoryIds: ['drinks'] }], devices: [device('d1', 'kitchen', KITCHEN), device('d2', 'kiosk', generateToken())], prepMinutes: { drinks: 4 }, bill: { address: 'MG Road', phone: '', footer: '' }, upi: { id: 'chaipoint@okaxis', name: 'Chai Point' } },
     r2: { ...newOrdering(mint), mode: 'on' },
   },
 };
