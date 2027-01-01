@@ -2,19 +2,21 @@
 
 Status: approved
 Tracker: MT-29
-Surface: owner app, TV
+Surface: owner app, TV, guest's phone
+
+Checked against the code on 1 January 2027: slices 1 and 2 are built, the guest's menu follows the same switch, and slice 3 is split so Platform and Design don't share a file.
 
 ## What it is
 One switch that puts calories, serving sizes, allergens and the 2,000 kcal line on every TV, from the menu you already keep. Chains with 10 or more outlets must show calories on menu boards ([research](../research.md), section 7).
 
 ## Who uses it
 - **Owners** turn it on for the restaurant, and they or their staff fill in calories and allergens.
-- **Guests** read calories and allergens at the counter.
+- **Guests** read calories and allergens at the counter, or on their phone when they order from it.
 
 ## What it does
-Built already: each dish in the Menu tab has calories, serving size and the nine FSSAI allergens, and veg marks show on every TV. None of the rest reaches the TV yet.
+Built already: each dish in the Menu tab has calories, serving size and the nine FSSAI allergens, and veg marks show on every TV. The guest's menu shows calories, allergens and the 2,000 kcal line while the switch is on (MT-107). Slice 1 sends them to the TV and counts the room they need, but the TV doesn't draw them yet.
 
-New:
+The whole feature:
 - **The switch** on the Restaurant tab (owners only), off by default: "Show calories and allergens on your TVs (FSSAI)".
 - **Before it goes on:** if any dish in stock has no calories, the switch says how many and lists them ("8 dishes have no calories yet. They'll show without calories until you add them."), then turns on if the owner goes ahead.
 - **With it on, every TV shows:**
@@ -41,8 +43,9 @@ New:
 ## Rules and edge cases
 - Calories are per serving, as typed (0 to 5,000). A dish with sizes has one calorie figure, for the serving the owner names (like "Full plate").
 - Pages are counted with the calorie line included, so turning the switch on never pushes a dish off the screen. A menu may need an extra page.
-- It works with Hindi on (MT-28): each dish row counts both.
-- Staff can enter calories and allergens, but only owners can turn the switch on or off.
+- It works with Hindi on (MT-28): each dish row counts both. It works with the ready strip too (MT-40): the footer band and the strip each take their own rows, and neither covers the other.
+- The TV and the guest's phone say the same words, from one place in the code (`src/features/screen/fssai.ts`).
+- Whoever may edit the menu can enter calories and allergens (staff now, and managers once MT-118 is in). Only owners can turn the switch on or off.
 - An offline TV keeps its last bundle until it reconnects.
 - The size of the calorie text and the reference line follows the screen playbook's legibility rules. Design checks it against the wording in FSSAI's guidance note.
 
@@ -56,7 +59,8 @@ New:
 ## Slices
 1. **Platform: the switch and the bundle.** Owns `src/features/accounts/schema.ts`, `src/features/accounts/repository.ts`, `src/app/studio/restaurant/actions.ts` (owners only), `src/features/menu/to-screen.ts`, `src/features/screen/types.ts` and `src/features/screen/loop.ts` (row heights with the calorie line), with their tests. Changes the page-count checks in `loop.test.ts`. The row count includes the calorie line under each dish and a footer band (the allergen key and the 2,000 kcal line) on menu and Spotlight slides (Design, PR #23).
 2. **Design: the switch and the missing-calories flags.** After slice 1. Owns `src/app/studio/restaurant/page.tsx`, `src/app/studio/restaurant/restaurant-forms.tsx`, `src/features/menu/components/item-row.tsx` and `src/features/menu/components/menu-editor.tsx`.
-3. **Design: calories, allergens and the reference line on the TV.** After slice 1. Owns `src/features/screen/components/parts.tsx`, `src/features/screen/components/screen-stage.tsx` and `src/features/screen/screen.css`. Checked with `npm run player` on a `/s/<token>` TV.
+3. **Platform: the words and marks.** `src/features/screen/fssai.ts` and `src/features/menu/allergens.ts`: the calorie line, the two-letter marks, the key for one slide and the reference line, shared with the guest's menu.
+4. **Design: calories, allergens and the reference line on the TV.** After slice 3. Before MT-40's strip, which edits the same files. Owns `src/features/screen/components/parts.tsx`, `src/features/screen/components/screen-stage.tsx` and `src/features/screen/screen.css`. Checked with `npm run player` on a `/s/<token>` TV.
 
 ## How we'll know it works
 On a 375 px phone as the owner, with a TV on `/s/<token>` beside it:
@@ -69,4 +73,5 @@ On a 375 px phone as the owner, with a TV on `/s/<token>` beside it:
 7. On a menu that fills two pages, turning the switch on pushes no dish off the screen. The same with Hindi on.
 8. Turn the switch off: within 10 seconds the TV drops all of it, and the Menu tab still has every calorie figure and allergen.
 9. As staff: there is no switch to change, and calling the action directly is refused. Staff can still add calories and allergens.
-10. Design walks it as an owner on a 375 px phone, then reads the TV from 3 metres, and fixes what gets in the way.
+10. On a guest's phone at a table: the same dish shows the same calories and allergens as the TV, and the same reference line. With the switch off, none of it.
+11. Design walks it as an owner on a 375 px phone, then reads the TV from 3 metres, and fixes what gets in the way.

@@ -6,6 +6,10 @@ import type { Identifier } from './identifier';
 import {
   accountsFileSchema,
   DEFAULT_TIME_ZONE,
+  inviteSchema,
+  memberSchema,
+  restaurantSchema,
+  userSchema,
   type AccountsFile,
   type Invite,
   type Look,
@@ -80,6 +84,15 @@ function prune(file: AccountsFile, now: Date): AccountsFile {
     sends: file.sends.filter((send) => Date.parse(send.at) > hourAgo),
   };
 }
+
+/** A restaurant with only the fields we know: the file may hold more. */
+function knownRestaurant(file: AccountsFile, restaurantId: string): Restaurant | null {
+  const restaurant = file.restaurants.find((entry) => entry.id === restaurantId);
+  return restaurant ? restaurantSchema.parse(restaurant) : null;
+}
+
+/** What a newer version said about someone when it invited them, which goes along when they join. */
+const unknownIn = (invite: Invite): object => Object.fromEntries(Object.entries(invite).filter(([field]) => !(field in inviteSchema.shape)));
 
 /** The restaurant a person works at. shortcut: the first one they joined; add a switcher when people work at two. */
 function firstMembership(file: AccountsFile, userId: string): Member | null {
@@ -158,7 +171,7 @@ export class FileAccountsRepository {
       const invites = file.invites.filter((invite) => invite.destination === identifier.value);
       const joined: Member[] = invites
         .filter((invite) => !file.members.some((member) => member.userId === user.id && member.restaurantId === invite.restaurantId))
-        .map((invite) => ({ restaurantId: invite.restaurantId, userId: user.id, role: invite.role, addedAt: now.toISOString() }));
+        .map((invite) => ({ ...unknownIn(invite), restaurantId: invite.restaurantId, userId: user.id, role: invite.role, addedAt: now.toISOString() }));
       const token = generateToken();
       const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
       const own = file.sessions.filter((session) => session.userId === user.id).slice(-(MAX_SESSIONS_PER_USER - 1));
@@ -187,8 +200,8 @@ export class FileAccountsRepository {
     const user = file.users.find((entry) => entry.id === session.userId);
     if (!user) return null;
     const membership = firstMembership(file, user.id);
-    const restaurant = membership ? (file.restaurants.find((entry) => entry.id === membership.restaurantId) ?? null) : null;
-    return { user, restaurant, role: restaurant ? (membership?.role ?? null) : null };
+    const restaurant = membership ? knownRestaurant(file, membership.restaurantId) : null;
+    return { user: userSchema.parse(user), restaurant, role: restaurant ? (membership?.role ?? null) : null };
   }
 
   async endSession(token: string): Promise<void> {
@@ -197,7 +210,7 @@ export class FileAccountsRepository {
   }
 
   async restaurant(restaurantId: string): Promise<Restaurant | null> {
-    return (await this.store.read()).restaurants.find((entry) => entry.id === restaurantId) ?? null;
+    return knownRestaurant(await this.store.read(), restaurantId);
   }
 
   /** A person's own restaurant, with its first outlet. v0 allows one restaurant per account. */
@@ -225,17 +238,15 @@ export class FileAccountsRepository {
   }
 
   async updateRestaurant(restaurantId: string, input: RestaurantInput, now: Date): Promise<Restaurant | null> {
-    let updated: Restaurant | null = null;
-    await this.store.update((file) => ({
-      ...file,
-      restaurants: file.restaurants.map((restaurant) => {
+    const file = await this.store.update((current) => ({
+      ...current,
+      restaurants: current.restaurants.map((restaurant) => {
         if (restaurant.id !== restaurantId) return restaurant;
         const [first, ...others] = restaurant.outlets;
-        updated = { ...restaurant, ...input, outlets: [{ ...first, name: input.name, city: input.city }, ...others], updatedAt: now.toISOString() };
-        return updated;
+        return { ...restaurant, ...input, outlets: [{ ...first, name: input.name, city: input.city }, ...others], updatedAt: now.toISOString() };
       }),
     }));
-    return updated;
+    return knownRestaurant(file, restaurantId);
   }
 
   /** Changes one of a restaurant's settings, or returns null when there's no such restaurant. */
@@ -244,7 +255,7 @@ export class FileAccountsRepository {
       ...current,
       restaurants: current.restaurants.map((restaurant) => (restaurant.id === restaurantId ? { ...restaurant, ...patch, updatedAt: now.toISOString() } : restaurant)),
     }));
-    return file.restaurants.find((restaurant) => restaurant.id === restaurantId) ?? null;
+    return knownRestaurant(file, restaurantId);
   }
 
   /** Turns calories and allergens on the TVs on or off (MT-29). The calories and allergens stay in the menu either way. */
@@ -268,9 +279,9 @@ export class FileAccountsRepository {
       .filter((member) => member.restaurantId === restaurantId)
       .map((member) => {
         const user = file.users.find((entry) => entry.id === member.userId);
-        return { ...member, phone: user?.phone ?? null, email: user?.email ?? null };
+        return { ...memberSchema.parse(member), phone: user?.phone ?? null, email: user?.email ?? null };
       });
-    return { members, invites: file.invites.filter((invite) => invite.restaurantId === restaurantId) };
+    return { members, invites: file.invites.filter((invite) => invite.restaurantId === restaurantId).map((invite) => inviteSchema.parse(invite)) };
   }
 
   /** Adds someone by mobile or email. People who already have an account join now; others join when they first sign in. */

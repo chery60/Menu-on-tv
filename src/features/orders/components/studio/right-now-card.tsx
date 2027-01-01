@@ -15,16 +15,18 @@ interface RightNowProps {
   readonly takenPaise: number;
   readonly paused: boolean;
   readonly kitchenOn: boolean;
+  /** An owner goes from what was taken to Sales; staff, who can't open that, to Bills. */
+  readonly isOwner?: boolean;
 }
 
 /** What is happening in the restaurant, at the top of the page an owner opens first. Every number leads to where it is dealt with. */
-export function RightNowCard({ now, takenPaise, paused, kitchenOn }: RightNowProps) {
+export function RightNowCard({ now, takenPaise, paused, kitchenOn, isOwner = false }: RightNowProps) {
   useFresh(false, REFRESH_MS);
   const cells = [
     { name: 'In the kitchen', value: String(now.kitchen), href: '/studio/orders' },
     { name: 'Ready', value: String(now.ready), href: '/studio/orders', needsYou: now.ready > 0 },
     { name: 'Still to pay', value: rupees(now.toPayPaise), href: '/studio/orders', needsYou: now.toPay > 0 },
-    { name: 'Taken today', value: rupees(takenPaise), href: '/studio/bills' },
+    { name: 'Taken today', value: rupees(takenPaise), href: isOwner ? '/studio/sales' : '/studio/bills' },
   ];
   return (
     <section aria-labelledby="now-title" className={card}>

@@ -37,7 +37,7 @@ describe('an order from the cart', () => {
     if (!byServer.ok || !sale) throw new Error('not priced');
     expect(sale.lines.length).toBeGreaterThan(cart.length);
     expect(sale.totalPaise).toBe(byServer.totalPaise);
-    expect(sale.lines).toEqual(byServer.lines.map(({ itemId, categoryId, name, nameHi, diet, size, paise, quantity, note, deal }) => ({ itemId, categoryId, name, nameHi, diet, size, paise, quantity, note: note.trim(), ...(deal ? { deal } : {}) })));
+    expect(sale.lines).toEqual(byServer.lines.map(({ itemId, categoryId, categoryName, name, nameHi, diet, size, paise, quantity, note, deal }) => ({ itemId, categoryId, categoryName, name, nameHi, diet, size, paise, quantity, note: note.trim(), ...(deal ? { deal } : {}) })));
     expect(sale.pickupName).toBe('Asha');
     expect(offlineSaleSchema.safeParse({ ...sale, ref: 'KTP-1' }).success).toBe(true);
   });

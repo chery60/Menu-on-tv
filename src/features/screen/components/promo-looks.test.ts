@@ -145,10 +145,9 @@ describe('MT-26 slice 4: Combo', () => {
     expect(labelOf(html)).toBe('Combo');
   });
 
-  // Design: "Combo: the plates side by side". The PRD says "Picture: the first dish's photo or plate" and
-  // screen-design.md "one picture", so this is a conflict for HQ as much as a gap in the card.
-  it.fails('shows the combo’s dishes as plates side by side (Design, slice 4)', () => {
-    expect(html.match(/class="scr-plate /g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  // PRD: "Picture: the first dish's photo or plate". HQ settled it over the design's plates side by side.
+  it('shows one picture, the first dish’s (PRD)', () => {
+    expect(html.match(/class="scr-plate /g)).toHaveLength(1);
   });
 });
 

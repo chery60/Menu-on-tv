@@ -39,11 +39,13 @@ function harness(answers: ProbeResult[] = []) {
   const waits: number[] = [];
   let pending: (() => void) | null = null;
   const versions: string[] = [];
+  const pickups: string[] = [];
   const gone = vi.fn();
   const probe = vi.fn(async (): Promise<ProbeResult> => answers.shift() ?? { status: 200, retryAfterSeconds: null });
   const stop = openLiveStream({
     url: '/api/s/token/events',
     onVersion: (version) => versions.push(version),
+    onPickup: (data) => pickups.push(data),
     onGone: gone,
     open: () => {
       const source = new FakeSource();
@@ -67,7 +69,7 @@ function harness(answers: ProbeResult[] = []) {
     await Promise.resolve();
     await Promise.resolve();
   };
-  return { sources, waits, versions, gone, probe, stop, elapse, current: () => sources[sources.length - 1], waiting: () => pending !== null };
+  return { sources, waits, versions, pickups, gone, probe, stop, elapse, current: () => sources[sources.length - 1], waiting: () => pending !== null };
 }
 
 describe('openLiveStream', () => {
@@ -80,6 +82,13 @@ describe('openLiveStream', () => {
     tv.current().emit('revoked');
     expect(tv.gone).toHaveBeenCalledOnce();
     expect(tv.current().closed).toBe(true);
+  });
+
+  it('passes on ready numbers apart from the version', () => {
+    const tv = harness();
+    tv.current().opened();
+    tv.current().emit('pickup', '{"numbers":[]}');
+    expect([tv.pickups, tv.versions]).toEqual([['{"numbers":[]}'], []]);
   });
 
   it('leaves the browser to reconnect while it is still trying', () => {

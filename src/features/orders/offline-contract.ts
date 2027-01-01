@@ -39,6 +39,8 @@ const tableSchema = z.object({ id, name: typedText().min(1).max(ORDERING_LIMITS.
 export const soldLineSchema = orderLineSchema.pick({ diet: true, quantity: true, note: true }).extend({
   itemId: id,
   categoryId: id,
+  /** Not sent by a device whose page is from before 2027. */
+  categoryName: typedText().max(MENU_LIMITS.categoryName).optional(),
   name: typedText().min(1).max(MENU_LIMITS.name),
   nameHi: typedText().max(MENU_LIMITS.name),
   size: typedText().max(MENU_LIMITS.sizeLabel),
@@ -178,6 +180,11 @@ export const offlineSnapshotSchema = z.object({
   unpaid: z.array(unpaidOrderSchema),
   /** What the owner puts on every bill. */
   bill: billDetailsSchema,
+  /**
+   * The owner's UPI ID, for the QR code on the sheet and on slips (MT-93). Not set when there is none, or in a copy from
+   * before 2027. One this version can't read is as good as none: it never costs the device its menu.
+   */
+  upi: z.object({ id: z.string(), name: z.string() }).optional().catch(undefined),
   /** This person may give a discount. */
   canDiscount: z.boolean(),
   isOwner: z.boolean(),

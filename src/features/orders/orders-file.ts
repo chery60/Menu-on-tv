@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { JsonFileStore } from '@/lib/json-file-store';
 import { billPaymentSchema, billSchema, type Bill } from './bill';
 import type { CheckIns } from './board';
+import { countsOn, type OrderingDay } from './day';
 import { DELETE_AFTER_MS, refundPaise, tick } from './lifecycle';
-import { admit, withSlip, type BillDay, type BillWithPayments, type Change, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SettleRequest, type Slips } from './orders-repository';
+import { admit, soldBillSchema, withSlip, type BillDay, type BillWithPayments, type Change, type EndedOrder, type OrdersRepository, type PlaceOutcome, type PlaceRequest, type SalesRange, type SalesRead, type SettleRequest, type Slips, type SoldBill } from './orders-repository';
 import { pushTargetSchema, type PushTarget } from './push-target';
 import { isUnpaid, type Refund } from './settle';
 import { isOver, ORDER_RATE_WINDOW_MS, orderSchema, type Order, type OrderState } from './schema';
@@ -67,6 +68,10 @@ export class FileOrdersRepository implements OrdersRepository {
   async secretHashes(restaurantId: string, orderIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
     const { orders } = await this.store.read();
     return new Map(orders.filter(({ order }) => order.restaurantId === restaurantId && orderIds.includes(order.id)).map(({ order, secretHash }) => [order.id, secretHash]));
+  }
+
+  async byIds(restaurantId: string, orderIds: readonly string[], now: Date): Promise<readonly Order[]> {
+    return (await this.ordersOf(restaurantId)).filter(({ id }) => orderIds.includes(id)).map((order) => tick(order, now));
   }
 
   async open(restaurantId: string, now: Date): Promise<readonly Order[]> {
@@ -151,6 +156,35 @@ export class FileOrdersRepository implements OrdersRepository {
         .sort((a, b) => b.number - a.number),
       payments: file.payments.filter((payment) => payment.restaurantId === restaurantId && payment.businessDay === day),
     };
+  }
+
+  async sales(restaurantId: string, { from, to, paymentsFrom }: SalesRange): Promise<SalesRead> {
+    const file = await this.store.read();
+    const bills = file.bills.map((entry) => entry.bill).filter((bill) => bill.restaurantId === restaurantId);
+    return {
+      bills: bills.filter((bill) => bill.businessDay >= from && bill.businessDay <= to).map((bill) => soldBillSchema.parse(bill)),
+      payments: file.payments.filter((payment) => payment.restaurantId === restaurantId && payment.businessDay >= paymentsFrom && payment.businessDay <= to),
+      firstDay: bills.map((bill) => bill.businessDay).sort()[0] ?? null,
+    };
+  }
+
+  /** All there are: reading the file costs the same. */
+  async slips(): Promise<Slips> {
+    return slipsIn(await this.store.read());
+  }
+
+  async billsById(restaurantId: string, billIds: readonly string[]): Promise<readonly SoldBill[]> {
+    return (await this.store.read()).bills.flatMap(({ bill }) => (bill.restaurantId === restaurantId && billIds.includes(bill.id) ? [soldBillSchema.parse(bill)] : []));
+  }
+
+  async endedSince(restaurantId: string, since: string): Promise<readonly EndedOrder[]> {
+    return (await this.ordersOf(restaurantId))
+      .filter((order) => !order.test && order.endedAt !== null && order.endedAt >= since)
+      .map(({ id, state, totalPaise, businessDay, endedAt, offline }) => ({ id, state, totalPaise, businessDay, endedAt, isOffline: offline !== undefined }));
+  }
+
+  async endedOn(restaurantId: string, day: OrderingDay, now: Date): Promise<readonly Order[]> {
+    return (await this.ordersOf(restaurantId)).filter((order) => !order.test && order.endedAt !== null && countsOn({ ...order, isOffline: order.offline !== undefined }, day)).map((order) => tick(order, now));
   }
 
   async setPush(secretHash: string, push: PushTarget | null): Promise<boolean> {

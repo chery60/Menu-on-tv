@@ -12,7 +12,7 @@ import { Checklist, OrderingOff, TurnOnOrdering } from '@/features/orders/compon
 import { OrderingStatus } from '@/features/orders/components/studio/status';
 import { loadOrderingSetup, loadOrdersToday } from '@/features/orders/studio';
 import { requestOrigin } from '@/lib/origin';
-import { billSlipAction, cancelWaitingAction, moveOrderAction, pairDeviceAction, sendTestOrderAction, setOrderingModeAction, takePaymentAction, turnOnOrderingAction, useThisDeviceAction } from './actions';
+import { billSlipAction, cancelWaitingAction, moveOrderAction, moveToTableAction, pairDeviceAction, sendTestOrderAction, setOrderingModeAction, takePaymentAction, turnOnOrderingAction, useThisDeviceAction } from './actions';
 
 export const metadata: Metadata = {
   title: 'Orders',
@@ -32,6 +32,39 @@ function Title({ children }: { readonly children?: ReactNode }) {
   );
 }
 
+interface MorePagesProps {
+  readonly isOwner: boolean;
+  /** Off while ordering is: turning it back on comes first. */
+  readonly hasSetup: boolean;
+}
+
+/** What is looked up or changed now and then, in one card so today's orders keep the page. */
+function MorePages({ isOwner, hasSetup }: MorePagesProps) {
+  const pages = [
+    { href: '/studio/bills', name: 'Bills and takings', about: 'Today’s cash, UPI and card.', shows: true },
+    { href: '/studio/sales', name: 'Sales', about: 'How it went, and what sells.', shows: isOwner },
+    { href: '/studio/orders/past', name: 'Past orders', about: 'The last 30 days, to look one up.', shows: isOwner },
+    { href: '/studio/orders/setup', name: 'Change the setup', about: 'Tables, displays, kiosk and cooking times.', shows: isOwner && hasSetup },
+  ];
+  return (
+    <ul className="divide-y divide-hairline border border-hairline bg-page">
+      {pages
+        .filter((page) => page.shows)
+        .map(({ href, name, about }) => (
+          <li key={href}>
+            <Link href={href} className="flex min-h-16 items-center justify-between gap-4 px-5 py-3 hover:bg-telly-soft sm:px-7">
+              <span className="min-w-0">
+                <span className="block font-semibold">{name}</span>
+                <span className="block text-sm text-night-soft">{about}</span>
+              </span>
+              <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+            </Link>
+          </li>
+        ))}
+    </ul>
+  );
+}
+
 async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   const { pay } = await searchParams;
   const payFor = typeof pay === 'string' ? pay : null;
@@ -46,7 +79,16 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
     return (
       <>
         <Title />
-        {!isOwner ? <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p> : everSetUp ? <OrderingOff turnOn={setOrderingModeAction} /> : <TurnOnOrdering hasMenu={setup.hasMenu} turnOn={turnOnOrderingAction} />}
+        {!isOwner ? (
+          <p className={`${card} text-night-soft`}>Ordering is off. Only an owner can turn it on.</p>
+        ) : everSetUp ? (
+          <div className="space-y-6 sm:space-y-8">
+            <OrderingOff turnOn={setOrderingModeAction} />
+            <MorePages isOwner hasSetup={false} />
+          </div>
+        ) : (
+          <TurnOnOrdering hasMenu={setup.hasMenu} turnOn={turnOnOrderingAction} />
+        )}
       </>
     );
   }
@@ -74,24 +116,9 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
         <OrderingStatus restaurantId={restaurant.id} isOwner={isOwner} mode={setup.mode} kitchenOn={setup.kitchenOn} hasDisplay={hasDisplay} waiting={orders.waiting} maxWaiting={setup.maxWaiting} actions={{ setOrderingModeAction, useThisDeviceAction }} />
         <PausedPlaces places={[setup.reception, ...setup.tables].filter((place) => place.paused && place.waiting > 0).map(({ id, name, waiting }) => ({ id, name, waiting }))} action={cancelWaitingAction} />
         {guestsWait ? null : checklist}
-        <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={isOwner || setup.staffDiscounts} payFor={payFor} />
-        <Link href="/studio/bills" className={`${card} flex items-center justify-between gap-4 hover:border-night`}>
-          <span>
-            <span className="block font-semibold">Bills and takings</span>
-            <span className="block text-night-soft">Today’s cash, UPI and card, and every bill to open or print.</span>
-          </span>
-          <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
-        </Link>
+        <LiveOrders key={payFor ?? 'now'} orders={orders} now={now.getTime()} timeZone={restaurant.outlets[0].timeZone} move={moveOrderAction} moveToTable={moveToTableAction} places={setup.tables.map(({ id, name }) => ({ id, name }))} take={takePaymentAction} loadSlip={billSlipAction} canDiscount={isOwner || setup.staffDiscounts} upi={setup.upi} payFor={payFor} />
         {guestsWait ? checklist : null}
-        {isOwner ? (
-          <Link href="/studio/orders/setup" className={`${card} flex items-center justify-between gap-4 hover:border-night`}>
-            <span>
-              <span className="block font-semibold">Change the setup</span>
-              <span className="block text-night-soft">Tables and cards, kitchen displays, kiosk, stations, cooking times, Pay first and what bills say.</span>
-            </span>
-            <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
-          </Link>
-        ) : null}
+        <MorePages isOwner={isOwner} hasSetup />
       </div>
     </>
   );

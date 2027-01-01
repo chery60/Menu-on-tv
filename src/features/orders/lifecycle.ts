@@ -9,7 +9,7 @@ const HOUR = 60 * MINUTE;
 /** An unpaid order from a restaurant that asks to be paid first closes after this. */
 export const UNPAID_CLOSES_MS = 15 * MINUTE;
 export const READY_COMPLETES_MS = 45 * MINUTE;
-export const UNFINISHED_CLOSES_MS = 6 * HOUR;
+export const UNFINISHED_ENDS_MS = 6 * HOUR;
 /** An hour early, so nothing outlives 24 hours between hourly sweeps (D3). */
 export const FORGET_MS = 23 * HOUR;
 /** Nobody is still waiting for food that was sold without internet longer ago than this (MT-115). */
@@ -34,27 +34,25 @@ export class OrderingError extends Error {
 
 export const isAwaitingPayment = (order: Order): boolean => order.payFirst && order.paidAt === null && !isOver(order.state);
 
-/** Nobody has started it and nobody has paid for it, so it can go without asking anyone. */
-export const isUnclaimed = (order: Order): boolean => order.state === 'placed' && order.paidAt === null;
+/** Nobody has started it, paid for it or moved it to another table, so it can go without asking anyone. */
+export const isUnclaimed = (order: Order): boolean => order.state === 'placed' && order.paidAt === null && !order.firstTable;
 
 /**
  * What the restaurant owes the guest: what was dropped or cancelled after they paid and since the last refund. An order
- * the clock closed counts as cancelled only if nobody started it; otherwise the food may have been served.
+ * the clock ended isn't cancelled: at a counter without a kitchen display nobody marks food made (D10).
  */
 export function refundPaise(order: Order): number {
   if (!order.paidAt) return 0;
   if (order.payment) return owedOf(order, order.payment);
   const settledAt = order.refundedAt ?? order.paidAt;
   const dropped = order.lines.filter((line) => line.state === 'unavailable' && line.doneAt !== null && line.doneAt > settledAt);
-  const unsettled = isNotMade(order) && (order.refundedAt === null || (order.endedAt ?? '') > order.refundedAt);
+  const unsettled = order.state === 'cancelled' && (order.refundedAt === null || (order.endedAt ?? '') > order.refundedAt);
   return totalOf(dropped) + (unsettled ? order.totalPaise : 0);
 }
 
-const isNotMade = (order: Order): boolean => order.state === 'cancelled' || (order.state === 'closed' && !order.startedAt);
-
 /** What they paid, less what the food they still get was worth at the price they paid, less what they already have back. */
 function owedOf(order: Order, { billedPaise, paidPaise, refundedPaise }: NonNullable<Order['payment']>): number {
-  const kept = isNotMade(order) || billedPaise === 0 ? 0 : Math.round((order.totalPaise * paidPaise) / billedPaise);
+  const kept = order.state === 'cancelled' || billedPaise === 0 ? 0 : Math.round((order.totalPaise * paidPaise) / billedPaise);
   return Math.max(0, paidPaise - kept - refundedPaise);
 }
 
@@ -162,7 +160,7 @@ function nextEnd(order: Order): Due {
   if (isAwaitingPayment(order)) return { at: after(order.placedAt, UNPAID_CLOSES_MS), apply: end('closed', NOT_PAID) };
   if (order.state === 'ready' && order.readyAt) return { at: after(order.readyAt, READY_COMPLETES_MS), apply: end('completed', null) };
   // From when the kitchen got it: a payment sent late can bring back an old order (MT-115).
-  return { at: after(order.queuedAt ?? order.placedAt, UNFINISHED_CLOSES_MS), apply: end('closed', null) };
+  return { at: after(order.queuedAt ?? order.placedAt, UNFINISHED_ENDS_MS), apply: end(order.paidAt === null ? 'closed' : 'completed', null) };
 }
 
 /** When the clock next changes this order: what the sweep looks for. */

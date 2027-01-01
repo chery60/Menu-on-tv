@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 async function BillsContent({ searchParams }: PageProps<'/studio/bills'>) {
   const { day: asked } = await searchParams;
-  const { restaurant } = await requireRestaurant('/studio/bills');
+  const { restaurant, role } = await requireRestaurant('/studio/bills');
   const { day, today, takings, bills: rows } = await loadBills(restaurant, typeof asked === 'string' ? asked : null, new Date());
   const name = day === today ? 'Today' : new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(day));
   const { timeZone } = restaurant.outlets[0];
@@ -53,6 +53,12 @@ async function BillsContent({ searchParams }: PageProps<'/studio/bills'>) {
           ))}
         </dl>
         <p className="mt-3 text-sm text-night-soft">What you and your staff recorded, after refunds. We don’t check payments with your bank.</p>
+        {role === 'owner' ? (
+          <Link href={`/studio/sales?by=day&on=${day}`} className={`${textLink} mt-1 inline-flex min-h-11 items-center gap-2`}>
+            See sales for this day
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        ) : null}
       </section>
       <section aria-labelledby="bills-title" className={card}>
         <h2 id="bills-title" className={heading}>

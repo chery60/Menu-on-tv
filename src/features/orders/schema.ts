@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MENU_LIMITS } from '@/features/menu/schema';
 import { typedText } from '@/lib/clean-text';
-import { PAY_METHODS, slipRefSchema } from './bill';
+import { PAY_METHODS, slipRefSchema, SOURCES } from './bill';
 
 /** Orders as stored, and what guests and kitchens may send (MT-107). Money is in paise; times are ISO strings. Safe to import in the browser. */
 
@@ -19,15 +19,13 @@ const id = z.string().min(1).max(64);
 const time = z.string();
 const paise = z.number().int().min(0);
 
-/** `counter`: staff took it for a guest (MT-111). */
-export const SOURCES = ['table', 'reception', 'kiosk', 'counter'] as const;
 export const SERVICES = ['dine-in', 'takeaway'] as const;
 /** Placed: nothing started. Preparing: at least one dish started. The last three are over. */
 export const ORDER_STATES = ['placed', 'preparing', 'ready', 'completed', 'cancelled', 'closed'] as const;
 /** `unavailable`: the kitchen ran out, so the line is off the order and its total. */
 export const LINE_STATES = ['waiting', 'cooking', 'done', 'unavailable'] as const;
 
-export type OrderSource = (typeof SOURCES)[number];
+export type { OrderSource } from './bill';
 export type OrderService = (typeof SERVICES)[number];
 export type OrderState = (typeof ORDER_STATES)[number];
 export type LineState = (typeof LINE_STATES)[number];
@@ -36,6 +34,8 @@ export const orderLineSchema = z.object({
   id,
   itemId: id,
   categoryId: id,
+  /** As it was when ordered. Orders from before 2027 don't have it. */
+  categoryName: z.string().optional(),
   name: z.string(),
   nameHi: z.string(),
   diet: z.enum(['veg', 'nonveg']),
@@ -61,6 +61,8 @@ export const orderSchema = z.object({
   sourceId: id,
   service: z.enum(SERVICES),
   table: z.object({ id, name: z.string() }).nullable(),
+  /** Where it was placed, while staff have it at another table (MT-103). */
+  firstTable: z.object({ id, name: z.string() }).optional(),
   /** The ordering day (it turns over at 04:00 outlet time), YYYY-MM-DD. */
   businessDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   number: z.number().int().positive(),

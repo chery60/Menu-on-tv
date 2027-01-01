@@ -8,7 +8,7 @@
 /** The parts of an EventSource the player uses. */
 export interface StreamSource {
   readonly readyState: number;
-  addEventListener(type: 'open' | 'version' | 'revoked' | 'error', listener: (event: Event) => void): void;
+  addEventListener(type: 'open' | 'version' | 'pickup' | 'revoked' | 'error', listener: (event: Event) => void): void;
   close(): void;
 }
 
@@ -22,6 +22,8 @@ export interface LiveStreamOptions {
   readonly url: string;
   /** The version the stream announces: on every (re)connect, then whenever it changes. */
   readonly onVersion: (version: string) => void;
+  /** Ready numbers, for a screen that shows them: on every (re)connect, then whenever they change (MT-40). */
+  readonly onPickup?: (data: string) => void;
   /** The link no longer works. */
   readonly onGone: () => void;
   readonly open?: (url: string) => StreamSource;
@@ -63,7 +65,7 @@ function later(run: () => void, ms: number): () => void {
 }
 
 /** Opens the stream and keeps it open, reopening it whenever the browser gives up, until the returned function is called. */
-export function openLiveStream({ url, onVersion, onGone, open = (address) => new EventSource(address), probe = probeStream, schedule = later }: LiveStreamOptions): () => void {
+export function openLiveStream({ url, onVersion, onPickup, onGone, open = (address) => new EventSource(address), probe = probeStream, schedule = later }: LiveStreamOptions): () => void {
   let source: StreamSource | null = null;
   let cancelWait: (() => void) | null = null;
   let failures = 0;
@@ -103,6 +105,7 @@ export function openLiveStream({ url, onVersion, onGone, open = (address) => new
       failures = 0;
     });
     current.addEventListener('version', (event) => onVersion(String((event as MessageEvent).data)));
+    current.addEventListener('pickup', (event) => onPickup?.(String((event as MessageEvent).data)));
     current.addEventListener('revoked', () => {
       stop();
       onGone();

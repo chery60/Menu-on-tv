@@ -24,18 +24,26 @@ export type PayRequest = z.infer<typeof payRequestSchema>;
 /** Food the guest has had or will get, not paid for yet. */
 export const isUnpaid = (order: Pick<Order, 'paidAt' | 'test' | 'state'>): boolean => order.paidAt === null && !order.test && order.state !== 'cancelled' && order.state !== 'closed';
 
-const sameDish = (a: BillLine, b: BillLine): boolean => a.name === b.name && a.size === b.size && a.paise === b.paise && a.deal?.name === b.deal?.name;
+type OrderedLine = BillLine & Partial<Pick<OrderLine, 'state'>>;
 
-/** The dishes of these orders, the same ones together. No notes: a bill says nothing about the guest. */
-export function billLines(lines: readonly (BillLine & Partial<Pick<OrderLine, 'state'>>)[]): readonly BillLine[] {
-  return lines
-    .filter((line) => line.state !== 'unavailable')
-    .map(({ name, size, quantity, paise, deal }): BillLine => ({ name, size, quantity, paise, ...(deal ? { deal: { name: deal.name, menuPaise: deal.menuPaise } } : {}) }))
-    .reduce<readonly BillLine[]>((all, line) => {
-      const at = all.findIndex((other) => sameDish(other, line));
-      return at < 0 ? [...all, line] : all.map((other, index) => (index === at ? { ...other, quantity: other.quantity + line.quantity } : other));
-    }, []);
-}
+const looksSame = (a: BillLine, b: BillLine): boolean => a.name === b.name && a.size === b.size && a.paise === b.paise && a.deal?.name === b.deal?.name;
+const isSameDish = (a: BillLine, b: BillLine): boolean => looksSame(a, b) && a.itemId === b.itemId && a.categoryId === b.categoryId;
+
+const together = (lines: readonly BillLine[], isSame: (a: BillLine, b: BillLine) => boolean): readonly BillLine[] =>
+  lines.reduce<readonly BillLine[]>((all, line) => {
+    const at = all.findIndex((other) => isSame(other, line));
+    return at < 0 ? [...all, line] : all.map((other, index) => (index === at ? { ...other, quantity: other.quantity + line.quantity } : other));
+  }, []);
+
+const served = (lines: readonly OrderedLine[]): readonly OrderedLine[] => lines.filter((line) => line.state !== 'unavailable');
+const asPrinted = ({ name, size, quantity, paise, deal }: OrderedLine): BillLine => ({ name, size, quantity, paise, ...(deal ? { deal: { name: deal.name, menuPaise: deal.menuPaise } } : {}) });
+
+/** Dishes as a guest reads them, the ones that look the same together. No notes: a bill says nothing about the guest. */
+export const billLines = (lines: readonly OrderedLine[]): readonly BillLine[] => together(served(lines).map(asPrinted), looksSame);
+
+/** Dishes as a bill keeps them: each says which dish and category it was, so two dishes with one name stay apart in reports (MT-117). */
+const keptLines = (lines: readonly OrderedLine[]): readonly BillLine[] =>
+  together(served(lines).map((line) => ({ ...asPrinted(line), itemId: line.itemId, categoryId: line.categoryId, categoryName: line.categoryName })), isSameDish);
 
 export interface SettleParts {
   readonly billId: string;
@@ -56,7 +64,7 @@ export interface Settlement {
 }
 
 /** The orders to pay for, or why they can't be. `held` also has the table's other unpaid orders, so a new round is noticed. */
-function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[]): readonly Order[] {
+function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[], isTaken: boolean): readonly Order[] {
   const orders = held.filter((order) => orderIds.includes(order.id)).sort((a, b) => a.placedAt.localeCompare(b.placedAt) || a.number - b.number);
   if (orders.length !== new Set(orderIds).size) throw new OrderingError(ALREADY_MOVED);
   const paid = orders.find((order) => order.paidAt !== null);
@@ -65,7 +73,9 @@ function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[
   if (over?.test) throw new OrderingError('A test order isn’t paid for.');
   if (over) throw new OrderingError(`Order ${over.number} was cancelled or closed, so there’s nothing to pay.`, { kind: 'cancelled', orderNumber: over.number });
   const [{ table }] = orders;
-  if (orders.length > 1 && (!table || orders.some((order) => order.table?.id !== table.id))) throw new OrderingError('Only orders from one table can go on one bill.');
+  // Money that was taken without internet is recorded, even if one of its orders was moved to another table since.
+  const isTogether = orders.length === 1 || orders.every((order) => order.table && (isTaken || order.table.id === table?.id));
+  if (!isTogether) throw new OrderingError('These orders aren’t at one table now, so they can’t go on one bill. Check the new total, then take the payment.');
   const fresh = held.find((order) => !orderIds.includes(order.id) && !leftOutIds.includes(order.id) && isUnpaid(order) && order.table?.id === table?.id);
   if (fresh) throw new OrderingError(`${fresh.table?.name ?? 'The guest'} has another order, ${fresh.number}. Check the new total, then take the payment.`);
   return orders;
@@ -73,7 +83,7 @@ function ordersToPay({ orderIds, leftOutIds }: PayRequest, held: readonly Order[
 
 /** One bill for these orders, its payments, and the orders marked paid. Throws, changing nothing, when anything differs from what staff saw. */
 export function settle(request: PayRequest, held: readonly Order[], { billId, restaurantId, restaurant, businessDay, now, takenAt = now, slip }: SettleParts): Settlement {
-  const orders = ordersToPay(request, held);
+  const orders = ordersToPay(request, held, slip !== undefined);
   const subtotalPaise = orders.reduce((sum, order) => sum + order.totalPaise, 0);
   sameAmount(orders.length === 1 ? 'This order' : 'The total', request.seenTotalPaise, subtotalPaise, { kind: 'amount', orderNumbers: orders.map((order) => order.number), totalPaise: subtotalPaise });
   const off = discountPaise(request.discount, subtotalPaise);
@@ -93,7 +103,8 @@ export function settle(request: PayRequest, held: readonly Order[], { billId, re
       restaurant,
       table: orders[0].table?.name ?? null,
       orderNumbers: orders.map((order) => order.number),
-      lines: [...billLines(orders.flatMap((order) => order.lines))],
+      orders: orders.map(({ number, source, placedAt }, index) => ({ number, source, placedAt, paidPaise: shares[index] })),
+      lines: [...keptLines(orders.flatMap((order) => order.lines))],
       subtotalPaise,
       discount: request.discount ? { paise: off, percent: request.discount.kind === 'percent' ? request.discount.value : null, reason: request.discount.reason } : null,
       totalPaise,

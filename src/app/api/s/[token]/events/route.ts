@@ -1,6 +1,7 @@
 import { fail } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
+import { loadPickup } from '@/features/pickup/live';
 import { LINK_GONE, loadLiveScreen, turnedAway, type LiveScreen } from '@/features/screens/live';
 
 // Per TV link (streams reconnect about once a minute), plus a per-address ceiling.
@@ -8,7 +9,7 @@ const perLink = new RateLimiter(10, 60 * 1000);
 const perAddress = new RateLimiter(600, 60 * 1000);
 /**
  * How often the stream checks for a new version, and how soon a TV reopens one that ended. Both leave time for the TV
- * to fetch the menu before a new special's first slide, SPECIAL_LEAD_MS after it was set (loop.ts).
+ * to fetch the menu within SPECIAL_LEAD_MS of a new special (loop.ts), so a shop's TVs are back in step after it.
  */
 const CHECK_MS = 2_000;
 const RETRY_MS = 1_000;
@@ -18,7 +19,8 @@ const PING_MS = 20_000;
 const MAX_STREAM_MS = 50 * 1000;
 
 /**
- * Server-sent events: "version" whenever the screen's bundle changes, "revoked" if its link stops working.
+ * Server-sent events: "version" whenever the screen's bundle changes, "revoked" if its link stops working, and "pickup"
+ * with the ready numbers (MT-40) on every connect and whenever they change, for a screen that shows them.
  * shortcut: each open stream re-reads the data file every few seconds; move to a pub/sub channel with Postgres (ADR-004).
  */
 export async function GET(request: Request, context: RouteContext<'/api/s/[token]/events'>): Promise<Response> {
@@ -57,6 +59,20 @@ export async function GET(request: Request, context: RouteContext<'/api/s/[token
         last = version;
         send(`event: version\ndata: ${version}\n\n`);
       };
+      let lastPickup = '';
+      /** On its own, so a problem with the orders never holds back a change to the menu. */
+      const tellPickup = async (live: LiveScreen): Promise<void> => {
+        if (!live.screen.readyNumbers) return;
+        try {
+          const { now, ...pickup } = await loadPickup(live, new Date());
+          const content = JSON.stringify(pickup);
+          if (content === lastPickup) return;
+          lastPickup = content;
+          send(`event: pickup\ndata: ${JSON.stringify({ ...pickup, now })}\n\n`);
+        } catch (error) {
+          logger.error('screens.events_pickup_failed', error);
+        }
+      };
       const check = async (): Promise<void> => {
         try {
           const live = await loadLiveScreen(token);
@@ -66,6 +82,7 @@ export async function GET(request: Request, context: RouteContext<'/api/s/[token
             return;
           }
           announce(live.bundle.version);
+          await tellPickup(live);
         } catch (error) {
           logger.error('screens.events_check_failed', error);
         }
@@ -76,6 +93,7 @@ export async function GET(request: Request, context: RouteContext<'/api/s/[token
       request.signal.addEventListener('abort', close);
       send(`retry: ${RETRY_MS}\n\n`);
       announce(opening);
+      void tellPickup(first);
     },
   });
 

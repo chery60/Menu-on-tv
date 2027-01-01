@@ -2,13 +2,14 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import type { Restaurant } from '@/features/accounts/schema';
+import { anyoneCanSignIn } from '@/features/accounts/send-code';
 import { getMenusRepository } from '@/features/menu/repository';
 import { generateToken, hashSecret } from '@/features/screens/tokens';
 import { tvStatus } from '@/features/screens/status';
 import { localClock } from '@/lib/local-date';
 import { requestOrigin } from '@/lib/origin';
 import { DEVICE_ON_WITHIN_MS, displaysOn, onceEach, shows } from './board';
-import { businessDay, dayStart, payableSince } from './day';
+import { businessDay, countsOn, dayStart, orderingDay, payableSince } from './day';
 import { draftOrder } from './guest';
 import { isAwaitingPayment, isUnclaimed, OrderingError, refundPaise } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
@@ -53,7 +54,7 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
     requestOrigin(),
   ]);
   const on = displaysOn(ordering, checkIns, now.getTime());
-  const { mode, dineIn, takeaway, payFirst, startNumber, maxWaiting, testOrderDone, bill, staffDiscounts } = ordering;
+  const { mode, dineIn, takeaway, payFirst, startNumber, maxWaiting, testOrderDone, bill, staffDiscounts, upi, tellWait } = ordering;
   return {
     mode,
     dineIn,
@@ -63,6 +64,9 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
     maxWaiting,
     bill,
     staffDiscounts,
+    upi,
+    canSetUpi: !anyoneCanSignIn(),
+    tellWait,
     defaultPrepMinutes: DEFAULT_PREP_MINUTES,
     hasMenu: menu.categories.some((category) => category.items.some((item) => !item.hidden)),
     kitchenOn: on.length > 0,
@@ -122,9 +126,8 @@ export async function loadOrdersToday(restaurant: Restaurant, now: Date): Promis
   // A refund stays in view until staff mark it given back, past 04:00 too (MT-91), but only what ended today counts as today's sales.
   const refunds = onceEach([...justEnded, ...owed]).filter((order) => refundPaise(order) > 0);
   const done = [...refunds, ...unpaid, ...ended.filter((order) => refundPaise(order) === 0)].sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
-  // One sold without internet counts in the day it was sold, though it may have ended as it reached us (MT-115).
-  const today = businessDay(now, timeZone);
-  const sales = ended.filter((order) => order.state === 'completed' && !order.test && (!order.offline || order.businessDay === today));
+  const today = orderingDay(businessDay(now, timeZone), timeZone);
+  const sales = ended.filter((order) => order.state === 'completed' && !order.test && countsOn({ ...order, isOffline: order.offline !== undefined }, today));
   return {
     open: open.filter((order) => !isOver(order.state)).map((order) => toRow(order, since)),
     done: done.map((order) => toRow(order, since)),

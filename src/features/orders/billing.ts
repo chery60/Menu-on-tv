@@ -1,16 +1,18 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { Restaurant } from '@/features/accounts/schema';
+import { stockFollows } from '@/features/stock/after-order';
 import { logger } from '@/lib/logger';
 import { takingsOf, type Bill } from './bill';
 import type { AmountToPay, BillPage, BillsPage } from './billing-contract';
 import { onceEach } from './board';
-import { businessDay, payableSince } from './day';
+import { businessDay, isDay, payableSince } from './day';
 import { ALREADY_MOVED, asPaidOffline, OrderingError } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
 import type { MoneyMove, Order } from './schema';
 import { billLines, giveBack, isUnpaid, settle, type PayRequest } from './settle';
+import { upiLink } from './upi';
 
 /** Taking money, giving it back, and reading the bills it made (MT-103, MT-113). We record how a guest paid; nothing here checks that they did. */
 
@@ -52,6 +54,7 @@ export async function takePayment(restaurant: Restaurant, request: PayRequest, i
     },
     now,
   );
+  stockFollows(restaurant, request.orderIds);
   logger.info('bills.made', { orders: bill.orderNumbers.length, payments: request.payments.length, discount: bill.discount !== null, again: bill.id !== billId });
   return bill;
 }
@@ -81,7 +84,7 @@ export async function moveMoney(restaurant: Restaurant, move: MoneyMove, now: Da
 /** The bills of one ordering day and what was taken. `asked` is a day from the address, today when it isn't one. */
 export async function loadBills(restaurant: Restaurant, asked: string | null, now: Date): Promise<BillsPage> {
   const today = businessDay(now, zoneOf(restaurant));
-  const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(asked)) && asked <= today ? asked : today;
+  const day = asked && isDay(asked) && asked <= today ? asked : today;
   const { bills, payments } = await getOrdersRepository().billDay(restaurant.id, day);
   return {
     day,
@@ -105,21 +108,27 @@ export async function loadBills(restaurant: Restaurant, asked: string | null, no
 
 export async function loadBill(restaurant: Restaurant, billId: string): Promise<BillPage | null> {
   const found = await getOrdersRepository().bill(restaurant.id, billId);
-  return found ? { bill: found.bill, payments: found.payments.map(({ kind, method, paise, at }) => ({ kind, method, paise, at })), timeZone: zoneOf(restaurant) } : null;
+  // A bill keeps more about each dish than a guest reads (MT-117).
+  return found ? { bill: { ...found.bill, lines: [...billLines(found.bill.lines)] }, payments: found.payments.map(({ kind, method, paise, at }) => ({ kind, method, paise, at })), timeZone: zoneOf(restaurant) } : null;
 }
 
 /** What these unpaid orders come to, to show or print before the guest pays. Null when none of them is left to pay. */
 export async function loadAmount(restaurant: Restaurant, orderIds: readonly string[], now: Date): Promise<AmountToPay | null> {
   const orders = (await unpaidOrders(restaurant, now)).filter((order) => orderIds.includes(order.id));
   if (orders.length === 0) return null;
-  const { bill } = await getOrderingRepository().get(restaurant.id);
+  const { bill, upi } = await getOrderingRepository().get(restaurant.id);
+  const table = orders[0].table?.name ?? null;
+  const totalPaise = orders.reduce((sum, order) => sum + order.totalPaise, 0);
+  const timeZone = zoneOf(restaurant);
+  const payLink = upi && upiLink({ upi, orders, table, timeZone, paise: totalPaise, mode: 'qr' });
   return {
     restaurant: { ...bill, name: restaurant.name },
-    table: orders[0].table?.name ?? null,
+    table,
     orderNumbers: orders.map((order) => order.number),
     lines: billLines(orders.flatMap((order) => order.lines)),
-    totalPaise: orders.reduce((sum, order) => sum + order.totalPaise, 0),
+    totalPaise,
     at: now.toISOString(),
-    timeZone: zoneOf(restaurant),
+    timeZone,
+    ...(payLink ? { payLink } : {}),
   };
 }

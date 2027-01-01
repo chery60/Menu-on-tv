@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { discountPaise, NO_DETAILS, shareOut, takingsOf } from './bill';
+import { billSchema, discountPaise, NO_DETAILS, shareOut, takingsOf } from './bill';
 import { refundPaise } from './lifecycle';
 import type { Order } from './schema';
-import { payRequestSchema, settle, type PayRequest, type Settlement } from './settle';
+import { billLines, payRequestSchema, settle, type PayRequest, type Settlement } from './settle';
 import { later, line, NOW, order, play } from './test-fixtures';
 
 const dosa = order();
@@ -37,7 +37,33 @@ describe('one bill for a table', () => {
     expect(() => pay(ask(), [{ ...dosa, paidAt: NOW.toISOString() }, chai])).toThrow('Order 1 is already paid');
     expect(() => pay(ask(), [{ ...dosa, state: 'cancelled' }, chai])).toThrow('cancelled');
     expect(() => pay(ask(), [{ ...dosa, test: true }, chai])).toThrow('test order');
-    expect(() => pay(ask(), [dosa, { ...chai, table: { id: 't2', name: 'Table 2' } }])).toThrow('one table');
+    expect(() => pay(ask(), [dosa, { ...chai, table: { id: 't2', name: 'Table 2' } }])).toThrow('at one table');
+  });
+});
+
+describe('what a bill keeps for the sales report', () => {
+  const chaiAt = (id: string, change: Partial<Order['lines'][number]>) => line({ id, name: 'Chai', paise: 3_000, ...change });
+  const hot = order({ lines: [chaiAt('o1:1', { itemId: 'chai', categoryId: 'hot', categoryName: 'Hot drinks' }), chaiAt('o1:2', { itemId: 'chai', categoryId: 'hot', categoryName: 'Hot drinks', note: 'no sugar' })] });
+  const cold = order({ id: 'o2', number: 2, source: 'counter', sourceId: 'counter', lines: [chaiAt('o2:1', { itemId: 'iced', categoryId: 'cold', categoryName: 'Cold drinks' }), line({ id: 'o2:2' })] });
+  const orders = [hot, cold];
+  const { bill } = pay(ask({ seenTotalPaise: 21_000, discount: { kind: 'amount', value: 2_100, reason: 'Regular' }, payments: [{ method: 'cash', paise: 18_900 }] }), orders);
+
+  it('which dish and category each line was, with two dishes of one name kept apart', () => {
+    expect(bill.lines.map((entry) => [entry.itemId, entry.categoryId, entry.categoryName, entry.quantity])).toEqual([['chai', 'hot', 'Hot drinks', 2], ['iced', 'cold', 'Cold drinks', 1], ['dosa', 'mains', undefined, 1]]);
+  });
+
+  it('where each order came from, and what was paid for it', () => {
+    expect(bill.orders).toEqual([{ number: 1, source: 'table', placedAt: hot.placedAt, paidPaise: 5_400 }, { number: 2, source: 'counter', placedAt: cold.placedAt, paidPaise: 13_500 }]);
+  });
+
+  it('and the guest reads the same dishes as before it kept any of that', () => {
+    expect(billLines(bill.lines)).toEqual([{ name: 'Chai', size: '', quantity: 3, paise: 3_000 }, { name: 'Masala dosa', size: '', quantity: 1, paise: 12_000 }]);
+    expect(billLines(bill.lines)).toEqual(billLines(orders.flatMap((entry) => entry.lines)));
+  });
+
+  it('while a bill from before then still opens', () => {
+    const old = { id: 'b0', restaurantId: 'r1', number: 1, businessDay: '2026-12-29', createdAt: NOW.toISOString(), restaurant: { ...NO_DETAILS, name: 'Chai Point' }, table: null, orderNumbers: [1], lines: [{ name: 'Chai', size: '', quantity: 1, paise: 3_000 }], subtotalPaise: 3_000, discount: null, totalPaise: 3_000 };
+    expect(billSchema.parse(old)).toEqual(old);
   });
 });
 

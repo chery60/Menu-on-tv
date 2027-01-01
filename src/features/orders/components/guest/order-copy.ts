@@ -34,6 +34,7 @@ function cookingLine(order: GuestOrder): string {
 function words(order: GuestOrder, broughtBack: boolean): Omit<OrderWords, 'title'> {
   switch (order.state) {
     case 'placed':
+      if (order.awaitingPayment && order.upi) return { tone: 'pay', headline: `Pay ${rupees(order.totalPaise)} now.`, line: 'By UPI here, or at the counter. The kitchen starts once the staff mark it paid.' };
       if (order.awaitingPayment) return { tone: 'pay', headline: `Pay ${rupees(order.totalPaise)} at the counter.`, line: 'Show this number. The kitchen starts once it’s paid.' };
       return broughtBack ? { tone: 'cooking', headline: 'Nearly there.', line: 'The kitchen is finishing one more thing.' } : { tone: 'waiting', headline: 'In the queue.', line: queueLine(order.ahead) };
     case 'preparing':
@@ -41,6 +42,8 @@ function words(order: GuestOrder, broughtBack: boolean): Omit<OrderWords, 'title
     case 'ready':
       return { tone: 'ready', headline: 'Ready.', line: order.service === 'takeaway' ? 'Collect it at the counter.' : `It’s on its way to ${order.table ?? 'your table'}.` };
     case 'completed':
+      // The clock finished it (after 6 hours), and nobody said it was made.
+      if (order.lines.some(({ state }) => state === 'waiting' || state === 'cooking')) return { tone: 'over', headline: 'This order is finished.', line: 'Ask the staff if something is missing.' };
       return { tone: 'over', headline: 'Enjoy your meal.', line: order.service === 'takeaway' ? 'You’ve collected this order.' : 'This order has been served.' };
     case 'cancelled':
       return { tone: 'over', headline: 'Order cancelled.', line: order.reason ?? 'The kitchen won’t make this order.' };
@@ -52,12 +55,13 @@ function words(order: GuestOrder, broughtBack: boolean): Omit<OrderWords, 'title
 const TITLE: Readonly<Record<GuestOrder['state'], string>> = { placed: 'In the queue', preparing: 'Being made', ready: 'Ready', completed: 'Served', cancelled: 'Cancelled', closed: 'Closed' };
 
 export function orderWords(order: GuestOrder, broughtBack = false): OrderWords {
-  return { ...words(order, broughtBack), title: `${order.awaitingPayment ? 'Pay at the counter' : TITLE[order.state]}: order ${order.number}` };
+  return { ...words(order, broughtBack), title: `${order.awaitingPayment ? (order.upi ? 'Pay now' : 'Pay at the counter') : TITLE[order.state]}: order ${order.number}` };
 }
 
 /** Where to pay, under the total; null when it is paid, free or won't be made, and with Pay first, which says so at the top. */
 export function payLine(order: GuestOrder): string | null {
   if (order.paid || order.awaitingPayment || order.totalPaise === 0 || order.state === 'cancelled' || order.state === 'closed') return null;
+  if (order.upi) return order.service === 'takeaway' ? 'Pay here, or at the counter.' : 'Pay here, or pay the staff when you’re ready.';
   return order.service === 'takeaway' ? 'Pay at the counter.' : 'Pay the staff when you’re ready.';
 }
 
