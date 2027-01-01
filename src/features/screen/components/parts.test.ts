@@ -88,6 +88,14 @@ describe('promo slides on the TV (MT-26)', () => {
     expect(repeated).toContain('scr-promo-hi');
     expect(repeated).not.toContain('scr-promo-label');
   });
+
+  it('steps a long pair of names down together, so the price stays on the card', () => {
+    const card = (headline: string, headlineHi: string, bilingual = true): string => renderToStaticMarkup(createElement(PromoCard, { promo: promo({ kind: 'special', headline, headlineHi }), variant: 'hero', bilingual }));
+    expect(card('Masala chai', 'मसाला चाय')).not.toContain('is-long-pair');
+    expect(card('Masala dosa with sambar and chutney', 'मसाला डोसा')).toContain('is-long-pair-1"');
+    expect(card('Biryani', 'दो लोगों के लिए रायते के साथ हैदराबादी सब्जी दम बिरयानी')).toContain('is-long-pair-2"');
+    expect(card('Masala dosa with sambar and chutney', 'मसाला डोसा', false)).not.toContain('is-long-pair');
+  });
 });
 
 it('keeps both lines the page counted for a long Hindi name, so it stays as tall when "Sold out" makes it wrap', () => {
