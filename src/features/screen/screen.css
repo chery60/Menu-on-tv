@@ -1194,10 +1194,16 @@
   row-gap: 2.4cqmin;
 }
 
+/* Inside the first pair's own row, so the two show or go together and it never stands over nothing. */
 .scr-pairs-title {
-  margin-bottom: 1.2cqmin;
+  position: absolute;
+  inset: 0 0 auto;
+  padding-bottom: 1.2cqmin;
+  border-bottom: var(--scr-hair) solid var(--scr-line);
   font-family: var(--scr-mono);
   font-size: 2.4cqmin;
+  font-weight: 400;
+  line-height: 3cqmin;
   color: var(--scr-dim);
 }
 
@@ -1209,7 +1215,6 @@
   flex-flow: column wrap;
   min-height: 0;
   overflow: hidden;
-  border-top: var(--scr-hair) solid var(--scr-line);
 }
 
 /* Nothing tall comes first, so even the first pair can wrap away whole. */
@@ -1227,6 +1232,11 @@
   padding: 1cqmin 0;
   border-bottom: var(--scr-hair) solid var(--scr-line);
   font-size: 3.3cqmin;
+}
+
+.scr-pairs li:first-child {
+  position: relative;
+  padding-top: 5.2cqmin;
 }
 
 .scr-pair-name {
@@ -1416,6 +1426,21 @@
 .has-ready .scr-spotlight-art .scr-plate-lg {
   width: 66cqmin;
   font-size: 36cqmin;
+}
+
+/* Three sizes under two long names and a calorie line: smaller, so every price stays above the strip. */
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-long ~ .scr-sizes:has(> :nth-child(3)) {
+  column-gap: 2.4cqmin;
+  font-size: 7.5cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-long ~ .scr-sizes:has(> :nth-child(3)) .scr-size-label {
+  font-size: 2.6cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-plate-lg {
+  width: 62cqmin;
+  font-size: 34cqmin;
 }
 
 /* On Portrait the promo keeps the height it has without the strip (14.8cqmin with its gap): the menu gives all of it. */

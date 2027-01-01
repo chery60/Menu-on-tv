@@ -80,21 +80,19 @@ function Spotlight({ item, pairs: candidates, bilingual, fssai }: { readonly ite
         <Facts item={item} />
         {item.sizes ? <Sizes sizes={item.sizes} className="scr-spotlight-price" /> : <Price amount={item.price} className="scr-spotlight-price" />}
         {pairs.length > 0 ? (
-          <>
-            <p className="scr-pairs-title">Goes well with</p>
-            <ul className="scr-pairs">
-              {pairs.map((pair) => (
-                <li key={pair.id}>
-                  <Plate emoji={pair.emoji} photo={pair.photo} size="sm" />
-                  <span className="scr-pair-name">
-                    {pair.name}
-                    <Facts item={pair} />
-                  </span>
-                  <Price amount={pair.price} />
-                </li>
-              ))}
-            </ul>
-          </>
+          <ul className="scr-pairs">
+            {pairs.map((pair, index) => (
+              <li key={pair.id}>
+                {index === 0 ? <p className="scr-pairs-title">Goes well with</p> : null}
+                <Plate emoji={pair.emoji} photo={pair.photo} size="sm" />
+                <span className="scr-pair-name">
+                  {pair.name}
+                  <Facts item={pair} />
+                </span>
+                <Price amount={pair.price} />
+              </li>
+            ))}
+          </ul>
         ) : null}
       </div>
       {fssai ? <FactsFooter items={[item, ...pairs]} /> : null}
