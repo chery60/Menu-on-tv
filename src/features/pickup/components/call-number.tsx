@@ -31,6 +31,8 @@ interface CallNumberProps {
   readonly now: number;
   /** Whether any TV shows ready numbers. Without one there is no button, but a sheet already open stays, with what was typed. */
   readonly hasTv: boolean;
+  /** Whether the person reading can turn ready numbers on, so is never told to ask an owner. */
+  readonly canTurnOn: boolean;
   /** Whether a TV that shows ready numbers is on. If not, someone has to call the number out. */
   readonly isTvOn: boolean;
   /** The page's one action: no New order, and nothing to turn on. */
@@ -54,7 +56,7 @@ export function CallNumber({ isMain = false, ...sheet }: CallNumberProps) {
 /** Says so when nothing reached us: it isn't kept for later, since the guest will have gone. */
 const reached = (action: () => Promise<ActionState>) => (): Promise<ActionState> => action().catch(() => NO_INTERNET);
 
-function CallSheet({ showing, owed, now, hasTv, isTvOn, actions, onClose }: Omit<CallNumberProps, 'isMain'> & { readonly onClose: () => void }) {
+function CallSheet({ showing, owed, now, hasTv, canTurnOn, isTvOn, actions, onClose }: Omit<CallNumberProps, 'isMain'> & { readonly onClose: () => void }) {
   const [typed, setTyped] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const call = useRun();
@@ -77,7 +79,7 @@ function CallSheet({ showing, owed, now, hasTv, isTvOn, actions, onClose }: Omit
       <div role="status">
         {isTvOn ? null : (
           <p className="mb-5 border border-night/30 bg-telly-soft px-4 py-3">
-            {hasTv ? 'No TV with ready numbers is on right now. Turn it on, or call the number out.' : 'Ready numbers were turned off for the TV. Call the number out, or ask an owner to turn them on.'}
+            {hasTv ? 'No TV with ready numbers is on right now. Turn it on, or call the number out.' : `Ready numbers were turned off for the TV. Call the number out, or ${canTurnOn ? 'turn them on again under TVs' : 'ask an owner to turn them on'}.`}
           </p>
         )}
       </div>
@@ -131,7 +133,7 @@ function CallSheet({ showing, owed, now, hasTv, isTvOn, actions, onClose }: Omit
 }
 
 /** `onChange`: what was said about a number may not hold any more. */
-function OnTv({ showing, owed, now, isTvOn, actions, onChange }: Omit<CallNumberProps, 'isMain' | 'hasTv'> & { readonly onChange: () => void }) {
+function OnTv({ showing, owed, now, isTvOn, actions, onChange }: Omit<CallNumberProps, 'isMain' | 'hasTv' | 'canTurnOn'> & { readonly onChange: () => void }) {
   const { pending, state, run } = useRun();
   const [last, setLast] = useState<(Showing & { /** As it was then: a collected order isn't in `owed` any more. */ readonly unpaid: number }) | null>(null);
   const here = useRef<HTMLHeadingElement>(null);

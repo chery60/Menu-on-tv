@@ -96,6 +96,7 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
     <CallNumber
       isMain={setup.mode === 'off' && !isOwner && !hasOrders}
       hasTv={withNumbers.length > 0}
+      canTurnOn={isOwner}
       isTvOn={isTvOn}
       showing={desk.showing}
       // Also with ordering off: an order already in the kitchen can be ready and not paid.
