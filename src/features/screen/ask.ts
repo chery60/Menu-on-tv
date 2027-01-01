@@ -1,5 +1,5 @@
 import type { ScreenBundle } from '@/features/screens/bundle';
-import { TV_ANSWER } from '@/features/screens/tv-answer';
+import { linkAnswer, type LinkAnswer } from '@/features/screens/tv-answer';
 
 /** No request a TV makes waits longer than this. Without a limit, ones that never get an answer fill the browser's connections to us, and everything else waits behind them. */
 export const ASK_LIMIT_MS = 15_000;
@@ -7,8 +7,8 @@ export const ASK_LIMIT_MS = 15_000;
 export type Asked<T> =
   /** Our server's answer. `data` is missing when nothing changed. */
   | { readonly from: 'us'; readonly data?: T }
-  /** Our server knows this TV, and it was removed. */
-  | { readonly from: 'us-removed' }
+  /** Our server's word that the link doesn't play: removed, or not known there. */
+  | { readonly from: LinkAnswer }
   /** No answer, or not ours: whatever it says, the TV keeps playing. */
   | { readonly from: 'nobody' };
 
@@ -50,7 +50,8 @@ export async function fetchInTime<T>(url: string, init: RequestInit, read: (resp
 export async function ask<T>(url: string, isOurs: (data: Partial<T> | undefined) => data is T, init: RequestInit = {}): Promise<Asked<T>> {
   try {
     return await fetchInTime<Asked<T>>(url, init, async (response) => {
-      if (response.headers.get(TV_ANSWER) === 'removed') return { from: 'us-removed' };
+      const why = await linkAnswer(response);
+      if (why) return { from: why };
       if (response.status === 304) return { from: 'us' };
       const { data } = (await response.json()) as { readonly data?: Partial<T> };
       return response.ok && isOurs(data) ? { from: 'us', data } : { from: 'nobody' };

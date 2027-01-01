@@ -68,26 +68,29 @@ const goOnline = () => act(async () => void window.dispatchEvent(new Event('onli
 describe('content that changes while slides are on', () => {
   it('swaps once, at the next slide change, and counts each slide once, the one in progress too', async () => {
     await open('split');
-    await watch(3);
+    await watch(4);
     served = bundle('v2');
     await goOnline();
     // The first promo ends at 7 s, while the menu page is up until 18 s.
-    expect(await watch(16)).toEqual([8]);
+    expect(await watch(15)).toEqual([8]);
     expect(document.body.textContent).toContain('Deal v2');
     await goOnline();
     expect(beats.at(-1)?.counts.map(({ slides }) => slides)).toEqual([{ 'promo:promo-a': [1, 7], 'promo:promo-b': [1, 7], 'menu:0': [1, 18] }]);
   });
 
-  it('waits for a slide to end for each new version, however soon the next one comes', async () => {
+  it('swaps within 4 seconds when no slide ends sooner, and still counts each slide once (MT-23)', async () => {
     await open('split');
-    await watch(3);
+    await watch(4);
     served = bundle('v2');
     await goOnline();
-    expect(await watch(5)).toEqual([8]);
+    expect(await watch(4)).toEqual([8]);
     served = bundle('v3');
     await goOnline();
-    expect(await watch(12)).toEqual([15]);
+    // The second promo is up until 14 s: its words change in place.
+    expect(await watch(11)).toEqual([12]);
     expect(version()).toBe('v3');
+    await goOnline();
+    expect(beats.at(-1)?.counts.map(({ slides }) => slides)).toEqual([{ 'promo:promo-a': [1, 7], 'promo:promo-b': [1, 7], 'menu:0': [1, 18] }]);
   });
 
   it.each<[LayoutId, object]>([
