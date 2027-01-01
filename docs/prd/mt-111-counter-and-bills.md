@@ -19,6 +19,7 @@ Owners and staff, on a phone, tablet or computer at the counter.
 
 ## Combo and happy-hour prices
 While such a promo is on the TV, the same price is charged on the phone, the kiosk and the counter. The saving is put into the dishes' own prices, so every total, refund and bill adds up from its lines. If several fit, the biggest saving goes first. The price is fixed when the order is placed. If a combo dish runs out, the others keep their price. If staff take one off, only the combos it breaks go back to the menu price.
+- **The list shows the deal too, not only the basket.** While a happy hour is on, its dish shows the happy-hour price with the menu price struck through, and "until 6 pm", on the guest's phone, the kiosk and the counter. At the end it goes back by itself, without a reload. What's charged is still worked out on the server, and a basket filled before the end asks first, as now. A combo that can be ordered today is named on its dishes: "₹59 with a samosa".
 
 ## Taking payment
 - For one order, or for a table's unpaid orders together, served ones included. A served order can be paid for until 4 am, and for at least 6 hours. A table shows its rounds in one group with one total.
