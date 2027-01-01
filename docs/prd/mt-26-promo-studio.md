@@ -55,6 +55,7 @@ Every promo also has:
 
 - **Languages.** "English and Hindi": both dish names, then the size once. "English, then Hindi": the same size name on both passes. A size typed in Hindi gets the taller line and is never smaller than an English one.
 - **Never twice.** A studio promo leaves the size out when its headline already has that word, whole, outside the dish's own name: "Full masala chai for less" drops "Full"; "Masala chai for less" keeps it. Only the headline counts, not the line, because "Full of flavour" says nothing about the size. In doubt it shows twice: a repeated word costs less than a wrong price.
+- **The kiosk's first slip** says it the same way: the size's name, as typed, small and quiet before the price. There the price is the lowest a guest can pay now, happy hour included ("Half ₹50", ₹70 struck through, "until 6 pm"), because they order on that screen. A TV keeps the first size, the one the owner put first, so no TV changes its price.
 - **No change** for a dish with one price, a combo (its price is for the whole combo), a festival with two dishes, menu pages, or the big dish on Spotlight, which shows every size.
 
 ## Data it touches
