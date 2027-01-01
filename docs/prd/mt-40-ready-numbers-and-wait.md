@@ -14,7 +14,7 @@ Guests waiting at the counter. Staff, who stop shouting numbers. The owner choos
 **Ready numbers on the TV**
 - **A strip of its own, "Ready for pickup",** on every layout. The menu is laid out in the space that is left, so the strip never covers a price or a dish, and it stays up while promos play.
 - **The menu doesn't jump.** The space is kept while the strip is on for that TV. With nothing ready it says "Your number shows here when it's ready." On L-bar and Ticker it takes the place of the moving line of offers while a number is up.
-- **Newest first,** and a new number stands out for 10 seconds. No sound. If they don't all fit, they take turns, and each one shows at least once every 20 seconds.
+- **Newest first,** and a new number stands out for 10 seconds. No sound. If they don't all fit, they take turns, and each one shows at least once every 20 seconds (25 in a rush, when more numbers keep coming).
 - **A number goes** when the order is collected, or 15 minutes after it was ready. The TV does this by its own clock, so an old number never stays up in an internet cut.
 - **Which orders:** takeaway only. Food for a table is carried there.
 
@@ -62,7 +62,7 @@ Numbers for eat-in orders that guests collect themselves (staff can call them on
 4. Tap Collected: it goes within 10 seconds. Leave another for 15 minutes with the TV's internet off: it goes by itself.
 5. Undo a Ready order: its number goes. Mark it ready again: it comes back.
 6. An order for a table, a test order and an unpaid Pay first order never show.
-7. Fifteen numbers at once: watch for 20 seconds and see each of them.
+7. Fifteen numbers at once: watch for 20 seconds and see each of them. When more keep coming, 25 seconds.
 8. Call 57 on the keypad from a phone: it's on the TV within 10 seconds, also with ordering off. Letters and a fifth digit can't be typed or sent.
 9. What the TV receives holds numbers, times and one wait, and no name, dish, table or order id.
 10. Seed 20 orders averaging 12 minutes in the last two hours: a new order's page says 10 to 14 minutes. Four minutes later it says about 4 less.
