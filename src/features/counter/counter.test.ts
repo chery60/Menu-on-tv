@@ -227,8 +227,7 @@ describe.each(STORES)('the shared counter, on %s', (store) => {
       pass(15);
       expect(await trouble()).toEqual(['20 wrong PINs at 1:00 pm.']);
       expect(await enter(you, '4826')).toEqual({ status: 'in' });
-      // Twenty PINs in a row, each slow to check on purpose.
-    }, 20_000);
+    });
 
     it('lets go of whoever is in after 15 minutes without a tap', async () => {
       await enter(you, '4826');

@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    setupFiles: ['./vitest.setup.mts'],
     coverage: {
       provider: 'v8',
       include: ['src/lib/**/*.ts', 'src/features/**/*.ts'],
