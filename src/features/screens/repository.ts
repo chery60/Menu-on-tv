@@ -290,14 +290,21 @@ export class FileScreensRepository {
   /**
    * The waiting TV polls with its secret. Once the owner has claimed the code, the TV's link is created
    * here and its token returned once; the pairing request is deleted. No token is ever stored.
+   * `onlyFor`: the one restaurant that may have this screen. Claimed by another, it starts over with a new code.
    */
-  async collectPairing(code: string, deviceSecret: string, now: Date): Promise<CollectResult> {
+  async collectPairing(code: string, deviceSecret: string, now: Date, onlyFor?: string): Promise<CollectResult> {
     let result: CollectResult = { status: 'unknown' };
     await this.store.update((file) => {
       const pairing = file.pairings.find((entry) => entry.code === code);
       if (!pairing || !secretMatches(deviceSecret, pairing.deviceSecretHash)) return file;
       const rest = file.pairings.filter((entry) => entry.code !== code);
       if (!isLive(pairing.expiresAt, now)) {
+        result = { status: 'expired' };
+        return { ...file, pairings: rest };
+      }
+      const screen = file.screens.find((entry) => entry.id === pairing.screenId);
+      const claimedFor = pairing.device?.restaurantId ?? screen?.restaurantId;
+      if (onlyFor && claimedFor && claimedFor !== onlyFor) {
         result = { status: 'expired' };
         return { ...file, pairings: rest };
       }
@@ -309,7 +316,6 @@ export class FileScreensRepository {
         result = { status: 'waiting' };
         return file;
       }
-      const screen = file.screens.find((entry) => entry.id === pairing.screenId);
       if (!screen || screen.links.length >= MAX_LINKS_PER_SCREEN) {
         // The screen was removed or filled up after the claim: the TV starts over with a new code.
         result = { status: 'expired' };

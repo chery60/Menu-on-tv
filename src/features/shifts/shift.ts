@@ -37,16 +37,19 @@ export const isFromBefore = ({ startedAt }: Pick<Shift, 'startedAt'>, now: Date,
 /** The shift that started over this one, which nobody counted. */
 export const passedOverBy = (shift: Shift | null): Shift['next'] => (shift && countsOf(shift).length === 0 ? shift.next : null);
 
-/** From the start to a count. Cash taken after it belongs to the next shift. */
+/** From the start to a count. Cash taken after it isn't in the count. */
 export const spanOf = ({ startedAt }: Pick<Shift, 'startedAt'>, until: string): Span => ({ after: startedAt, until });
+
+/** Until when cash that reaches us later goes under this shift: the next start, so none is ever between two shifts. Before that, until the last count. Null while it is open. */
+export const coversUntil = (shift: Shift): string | null => shift.next?.startedAt ?? countsOf(shift).at(-1)?.at ?? null;
 
 /** Now, or just as late as what came before it: two servers' clocks can differ a little, and time never runs back in a drawer. */
 export const notBefore = (now: Date, last: string | undefined): string => (last && last > now.toISOString() ? last : now.toISOString());
 
 const total = (entries: readonly { readonly paise: number }[]): number => entries.reduce((sum, { paise }) => sum + paise, 0);
 
-/** Someone with another name since the morning is still one person. */
-const sameHand = (by: DoneBy | undefined): string => (by?.kind === 'person' ? `person/${by.id}` : JSON.stringify(by ?? null));
+/** Someone with another name since the morning is still one person. What isn't confirmed as theirs stays apart. */
+const sameHand = (by: DoneBy | undefined): string => (by?.kind === 'person' ? `person/${by.id}/${by.sentBy?.id ?? ''}` : JSON.stringify(by ?? null));
 
 /** Everything a shift came to at one moment. */
 export function recordOf(shift: Shift, happened: MoneyDuring): FrozenRecord {

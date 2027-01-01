@@ -83,7 +83,7 @@ async function TodayContent() {
     checkAddress: typedAddress(origin, '/tv-check'),
   };
   // Asked once, while a TV is showing the menu. Someone who has already picked a special knows about it.
-  const asksForSpecial = changesTvs && hasMenu && onAir > 0 && !restaurant.specialNudgeAnswered && !menu.special;
+  const asksForSpecial = editsMenu && hasMenu && onAir > 0 && !restaurant.specialNudgeAnswered && !menu.special;
 
   return (
     <div className="space-y-6 sm:space-y-8">

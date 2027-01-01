@@ -78,6 +78,8 @@ export const PERMISSIONS = {
   /** What the TVs played, and its file (MT-31). */
   'tvs.plays': OWNER,
   'restaurant.see': KITCHEN_TOO,
+  /** One's own PIN for the shared counter, from one's own sign-in. */
+  'counter.own-pin': KITCHEN_TOO,
   /** Its details, calories on TVs, and people. */
   'restaurant.change': OWNER,
 } as const satisfies Readonly<Record<string, readonly Who[]>>;

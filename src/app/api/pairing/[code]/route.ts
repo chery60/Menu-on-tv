@@ -8,7 +8,7 @@ import { fail, ok, readJson } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
 import { OrderingError } from '@/features/orders/lifecycle';
-import { getOrderingRepository } from '@/features/orders/ordering-repository';
+import { getOrderingRepository, type OrderingRepository } from '@/features/orders/ordering-repository';
 import { rateLimited } from '@/features/screens/live';
 import { getScreensRepository } from '@/features/screens/repository';
 import type { PairedDevice } from '@/features/screens/schema';
@@ -25,7 +25,7 @@ const paired = (token: string, path: string): Collected => ({ status: 'paired', 
 /** What this browser was until now. */
 interface Before {
   readonly session: string | undefined;
-  readonly counter: string | undefined;
+  readonly counter: Awaited<ReturnType<OrderingRepository['findCounter']>>;
 }
 
 async function addDevice({ restaurantId, claimedBy, ...device }: PairedDevice, { session, counter }: Before, now: Date): Promise<Collected> {
@@ -33,8 +33,7 @@ async function addDevice({ restaurantId, claimedBy, ...device }: PairedDevice, {
   // is the owner's own: ending its session would sign them out of the Orders page they are looking at.
   if (session && !(claimedBy && secretMatches(session, claimedBy))) await revokeSession(session);
   // Nor is it a shared counter any more: a guest at a kiosk must not find the names of who works here.
-  const wasCounter = counter ? await getOrderingRepository().findCounter(counter) : null;
-  if (wasCounter) await stopCounter(wasCounter.restaurantId, wasCounter.counterId);
+  if (counter) await stopCounter(counter.restaurantId, counter.counterId);
   try {
     return paired(await getOrderingRepository().addDevice(restaurantId, device, now), device.kind === 'kiosk' ? '/kiosk/' : '/k/');
   } catch (error) {
@@ -45,7 +44,8 @@ async function addDevice({ restaurantId, claimedBy, ...device }: PairedDevice, {
 }
 
 async function collect(code: string, deviceSecret: string, before: Before, now: Date): Promise<Collected> {
-  const result = await getScreensRepository().collectPairing(code, deviceSecret, now);
+  // While it is a shared counter, no other restaurant can make it something else.
+  const result = await getScreensRepository().collectPairing(code, deviceSecret, now, before.counter?.restaurantId);
   if (result.status === 'paired') return paired(result.token, '/s/');
   return result.status === 'device' ? addDevice(result.device, before, now) : result;
 }
@@ -58,8 +58,9 @@ export async function POST(request: Request, context: RouteContext<'/api/pairing
   const parsed = bodySchema.safeParse(await readJson(request));
   if (!isPairingCode(code) || !parsed.success) return fail('Send the pairing code and this screen’s secret.', 422);
   const { cookies } = new NextRequest(request.url, { headers: request.headers });
-  const before = { session: cookies.get(SESSION_COOKIE)?.value, counter: cookies.get(COUNTER_COOKIE)?.value };
+  const counterKey = cookies.get(COUNTER_COOKIE)?.value;
   try {
+    const before = { session: cookies.get(SESSION_COOKIE)?.value, counter: counterKey ? await getOrderingRepository().findCounter(counterKey) : null };
     return ok(await collect(code, parsed.data.deviceSecret, before, new Date()));
   } catch (error) {
     logger.error('pairing.collect_failed', error);

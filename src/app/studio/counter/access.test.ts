@@ -36,6 +36,7 @@ const { signOutAction, verifySignInAction } = await import('@/app/sign-in/action
 const { default: SignInPage } = await import('@/app/sign-in/page');
 const { editMenuAction } = await import('@/app/studio/menu/actions');
 const { setOrderingModeAction, saveBillDetailsAction } = await import('@/app/studio/orders/actions');
+const { pickMyPinAction } = await import('@/app/studio/counter/actions');
 const { addAtCounterAction, changePersonAction } = await import('@/app/studio/restaurant/actions');
 const { GET: OFFLINE } = await import('@/app/api/studio/offline/route');
 const { proxy } = await import('@/proxy');
@@ -93,6 +94,33 @@ describe.each(STORES)('someone at the shared counter, on %s', (store) => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
     await closeStorage();
+  });
+
+  it.each(['owner', 'manager', 'cashier', 'kitchen', 'staff'] as const)('lets a %s change their own PIN from their own sign-in and nobody else’s, and not at the counter', async (role) => {
+    const [ravi, asha] = [await add('Ravi', role), await add('Asha', role)];
+    for (const { userId } of [ravi, asha]) await setOwnPin(cafe.id, userId, '4826');
+    const counter = jar.get('mt_counter') ?? '';
+    jar.clear();
+    jar.set('mt_session', ravi.session);
+    expect(await pickMyPinAction('7391')).toEqual({ status: 'ok' });
+    expect((await pickMyPinAction('1234')).status).toBe('error');
+    // Anything more that is sent says nothing about whose it is.
+    expect(await (pickMyPinAction as (...args: readonly unknown[]) => Promise<unknown>)('7391', asha.userId)).toEqual({ status: 'ok' });
+    jar.set('mt_counter', counter);
+    expect(await enter(at, asha.userId, '7391', now())).toMatchObject({ status: 'wrong' });
+    expect(await enter(at, ravi.userId, '7391', now())).toEqual({ status: 'in' });
+    // Whoever walks up while Ravi is still in can't make his PIN theirs.
+    expect(await pickMyPinAction('6150')).toEqual({ status: 'error', message: 'You can’t change your PIN here. Sign in on your own phone to change it.' });
+    await goOut(at);
+    expect(await enter(at, ravi.userId, '7391', now())).toEqual({ status: 'in' });
+  });
+
+  it('asks someone without a name to get one before they pick a PIN', async () => {
+    const { userId, session } = await add('Ravi', 'cashier');
+    await accounts().changePerson(cafe.id, userId, { name: '' });
+    jar.clear();
+    jar.set('mt_session', session);
+    expect(await pickMyPinAction('7391')).toEqual({ status: 'error', message: 'The counter shows your name, so you need one first. An owner adds it under Restaurant.' });
   });
 
   it('can do nothing until someone is in, and is sent to the names', async () => {
@@ -204,7 +232,7 @@ describe.each(STORES)('someone at the shared counter, on %s', (store) => {
       await comeIn(ravi.userId);
       const before = key();
       await expect(signInHere(owner)).rejects.toThrow('Sent to /studio');
-      expect(jar.has('mt_counter')).toBe(false);
+      expect([jar.has('mt_counter'), jar.has('mt_counter_stopped')]).toEqual([false, true]);
       expect(await getOrderingRepository().findCounter(before)).toBeNull();
       const access = await currentAccess();
       expect(access).toMatchObject({ user: { id: owner }, role: 'owner' });

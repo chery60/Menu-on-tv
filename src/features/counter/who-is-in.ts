@@ -22,10 +22,10 @@ export async function whoIsIn(token: string | undefined, now: Date): Promise<AtC
 }
 
 /**
- * Whose discount this is, for a payment from a cut: the user id of the last one in with a PIN when the internet dropped,
+ * Whose a payment from a cut is, and its discount: the user id of the last one in with a PIN when the internet dropped,
  * by our own record. Null when nobody was, or when we can't tell. `offPaise`: what came off, or it isn't the same one.
  */
-export const lastInWhenCut = async ({ restaurantId, counterId }: Pick<AtCounter, 'restaurantId' | 'counterId'>, key: string, offPaise: number): Promise<string | null> => giverOf(await getCounterRepository().book(restaurantId), counterId, { key, offPaise });
+export const lastInWhenCut = async ({ restaurantId, counterId }: Pick<AtCounter, 'restaurantId' | 'counterId'>, key: string, offPaise: number, now: Date): Promise<string | null> => giverOf(await getCounterRepository().book(restaurantId), counterId, { key, offPaise }, now);
 
 /** For a counter that is online and that nobody is in at any more: whoever was in before can't be the last one in for a cut later. Writes only when there is someone to put out. */
 export async function lockedHere({ restaurantId, counterId }: Pick<AtCounter, 'restaurantId' | 'counterId'>, now: Date): Promise<void> {

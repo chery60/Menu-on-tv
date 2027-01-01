@@ -114,15 +114,12 @@ export const offlineSendSchema = z.object({
   restaurantId: id,
   /** The time as it sends this, by the same clock as the sale's `at`, set anew for each try. */
   sentAt: deviceTime,
-  /**
-   * Someone who isn't an owner gave this payment's discount, and nobody has allowed it here with "Try again". Only counts
-   * when `madeById` isn't sent: else our own list says what whoever made it may do.
-   */
+  /** Someone who isn't an owner gave this payment's discount, and nobody has allowed it here. Only a server from before `madeById` goes by it. */
   discountByStaff: z.boolean().optional(),
   /**
    * The user id of whoever made this sale, and of whoever cancelled it here: never whoever sends it. The name comes from
    * our own list of the restaurant's people. Not set, or not one of them: the record says nobody recorded it, and the
-   * sale is taken all the same.
+   * sale is taken all the same, but never its discount.
    */
   madeById: id.optional().catch(undefined),
   cancelledById: id.optional().catch(undefined),

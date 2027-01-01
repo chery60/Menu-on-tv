@@ -95,7 +95,7 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'menu.sold-out': ['action setSoldOutAction', 'action editMenuAction set-sold-out', 'action sellOutDishesAction', 'action undoSellOutAction'],
   'menu.edit': [
     ...['add-category', 'update-category', 'remove-category', 'move-category', 'add-item', 'update-item', 'set-prices', 'remove-item', 'move-item', 'set-hidden', 'set-special'].map((type) => `action editMenuAction ${type}`),
-    ...['importMenu', 'startFromSample', 'uploadPhoto', 'removePhoto', 'readMenuPhoto'].map((name) => `action ${name}Action`),
+    ...['importMenu', 'startFromSample', 'uploadPhoto', 'removePhoto', 'readMenuPhoto', 'answerSpecialNudge'].map((name) => `action ${name}Action`),
     'page /studio/menu',
   ],
   'promos.see': ['page /studio/promos'],
@@ -105,10 +105,11 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'offline.sell': ['route GET /api/studio/offline', 'route POST /api/studio/offline'],
   'offline.sort-out': ['route DELETE /api/studio/offline'],
   'tvs.see': ['page /studio/tvs'],
-  'tvs.change': ['createScreen', 'updateScreen', 'connectTv', 'rotateLink', 'disconnectTv', 'removeScreen', 'keepLook', 'answerSpecialNudge', 'setReadyNumbers'].map((name) => `action ${name}Action`),
+  'tvs.change': ['createScreen', 'updateScreen', 'connectTv', 'rotateLink', 'disconnectTv', 'removeScreen', 'keepLook', 'setReadyNumbers'].map((name) => `action ${name}Action`),
   'tvs.plays': ['page /studio/tvs/plays', 'route GET /studio/tvs/plays/file'],
   'restaurant.see': ['page /studio/restaurant'],
-  'restaurant.change': ['updateRestaurant', 'addPerson', 'changePerson', 'removePerson', 'addAtCounter', 'setFssai', 'cancelInvite', 'newPin', 'pickMyPin'].map((name) => `action ${name}Action`),
+  'counter.own-pin': ['action pickMyPinAction'],
+  'restaurant.change': ['updateRestaurant', 'addPerson', 'changePerson', 'removePerson', 'addAtCounter', 'setFssai', 'cancelInvite', 'newPin'].map((name) => `action ${name}Action`),
 };
 
 /** These ask for no permission, and why. */
@@ -339,7 +340,7 @@ async function signInAs(role: Role): Promise<void> {
 }
 
 const { addIngredientAction, saveUsesAction } = await import('./studio/stock/actions');
-const { billSlipAction, moveOrderAction, takePaymentAction } = await import('./studio/orders/actions');
+const { billSlipAction, changeOrderAction, moveOrderAction, takePaymentAction } = await import('./studio/orders/actions');
 
 /** A dosa somebody pays for, and its order. */
 async function paidOrder(): Promise<{ readonly orderId: string; readonly billId: string }> {
@@ -538,6 +539,25 @@ describe('what an action asks once someone is in', () => {
     if (may) expect((await moveOrderAction({ type: 'refunded', orderId, amountPaise: 12_000, method: 'cash', key: 'back' })).status).toBe('ok');
   });
 
+  // Nobody can today (MT-111), so nobody who shouldn't can: a dish off a paid order is money due back, like cancelling it.
+  it.each(EVERY_ROLE)('takes no dish off a paid order for a %s, and a change that was in before it was paid stays as it was', async (role) => {
+    const two = async () => {
+      const { number } = await placed(cafe.reception, cart(dishes('dosa', 'chai'), { service: 'takeaway', pickupName: 'Asha' }));
+      return orderNow(ticketOf((await boardOf(cafe.kitchen)).data, number).orderId);
+    };
+    const chaiOff = ({ id, lines }: Awaited<ReturnType<typeof two>>, key: string) => ({ orderId: id, key, add: [], remove: [lines[1].id], seenTotalPaise: 12_000 });
+    const [changed, whole] = [await two(), await two()];
+    const made = chaiOff(changed, 'reply-lost');
+    expect((await changeOrderAction(made)).status).toBe('ok');
+    expect((await payFor(changed.id)).status).toBe('ok');
+    expect((await takePaymentAction({ key: 'whole', orderIds: [whole.id], leftOutIds: [], seenTotalPaise: 15_000, discount: null, payments: [{ method: 'cash', paise: 15_000 }] })).status).toBe('ok');
+    const before = [await orderNow(changed.id), await orderNow(whole.id)];
+    await signInAs(role);
+    expect((await changeOrderAction(made)).status).toBe(byPrd(role, 'orders.take') ? 'ok' : 'error');
+    expect((await changeOrderAction(chaiOff(whole, 'never-arrived'))).status).toBe('error');
+    expect([await orderNow(changed.id), await orderNow(whole.id)]).toEqual(before);
+  });
+
   it.each(EVERY_ROLE)('is the PRD’s table for a discount a %s gives, before and after the owner lets cashiers and staff', async (role) => {
     const [first, second] = [await newOrder(), await newOrder()];
     await signInAs(role);
@@ -643,11 +663,11 @@ describe('what an action asks once someone is in', () => {
 
   it.each(EVERY_ROLE.filter((role) => role !== 'owner'))('leaves all an owner sets as it was, whatever a %s adds to any action', async (role) => {
     await signInAs(role);
-    // Everyone may pause.
+    // Everyone may pause, and whoever edits the menu answers "Add today's special?".
     const settings = async () => {
       const [ordering, accounts] = [{ ...(await getOrderingRepository().get(cafe.id)), mode: undefined }, JSON.parse(await readFile(process.env.ACCOUNTS_DATA_FILE ?? '', 'utf8')) as object];
       const others = await Promise.all(['SCREENS', 'PROMOS'].map((name) => readFile(process.env[`${name}_DATA_FILE`] ?? '', 'utf8').catch(() => '')));
-      return JSON.stringify([ordering, accounts, others]).replace(/"paused":(true|false)/g, '');
+      return JSON.stringify([ordering, accounts, others]).replace(/"(paused|specialNudgeAnswered)":(true|false)/g, '');
     };
     const before = await settings();
     const { orderId } = await paidOrder().catch(() => ({ orderId: NO_ORDER }));

@@ -13,7 +13,7 @@ import { getOrdersRepository } from './orders-store';
 import { billRows } from './print/slip';
 import type { OrderingActions } from './setup-contract';
 import { loadOrdersToday } from './studio';
-import { boardOf, cart, dishes, linesOf, MINUTE, openCafe, pass, PRICES, setClock, setPrice, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
+import { boardOf, cart, dishes, linesOf, MINUTE, openCafe, pass, PRICES, setClock, setPrice, START, statusOf, tap, ticketOf, userOf, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, query, startPostgres, stopPostgres, storedOrders, STORES } from './verify-storage';
 
 /**
@@ -76,7 +76,7 @@ describe.each(STORES)('what an owner can see of a sale made without internet, on
 
   /** `change` is what a hand-made request says beside the sale, or instead of what the page would. */
   const send = async (sale: object, change: object = {}): Promise<Answer> => {
-    const response = await POST(new Request('http://localhost:3000/api/studio/offline', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ version: 1, restaurantId: cafe.id, sentAt: iso(Date.now()), sale, ...change }) }));
+    const response = await POST(new Request('http://localhost:3000/api/studio/offline', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ version: 1, restaurantId: cafe.id, sentAt: iso(Date.now()), madeById: await userOf(session.token), sale, ...change }) }));
     return { ...((await response.json()) as Omit<Answer, 'status'>), status: response.status };
   };
   const record = async (sale: object, change: object = {}): Promise<SentOrder & SentPayment> => {
@@ -431,10 +431,13 @@ describe.each(STORES)('what an owner can see of a sale made without internet, on
     it('is refused while an owner is signed in, until the owner allows it', async () => {
       const { orderId } = await live();
       const payment = paying([{ orderId }], 12_000, START, TENTH);
-      for (let tries = 0; tries < 3; tries += 1) expect(await send(payment, { discountByStaff: true })).toMatchObject(DISCOUNT);
+      await asStaff();
+      const theirs = { madeById: await userOf(session.token) };
+      session.token = cafe.token;
+      for (const beside of [theirs, {}, { madeById: undefined }]) expect(await send(payment, { ...theirs, ...beside })).toMatchObject(DISCOUNT);
       expect(await billsOf()).toEqual([]);
       expect(await row(orderId)).toMatchObject({ paid: false });
-      const { billId } = await record(payment, { discountByStaff: false });
+      const { billId } = await record(payment, { ...theirs, allowedById: await userOf(cafe.token) });
       expect(await billOf(billId)).toMatchObject({ totalPaise: 10_800, discount: { paise: 1_200, reason: 'Friend' } });
     });
 
@@ -446,7 +449,7 @@ describe.each(STORES)('what an owner can see of a sale made without internet, on
       expect(await billsOf()).toEqual([]);
     });
 
-    it('goes by itself when staff may give one, or when it isn’t said to be theirs and an owner sends it', async () => {
+    it('goes by itself when staff may give one, or when an owner gave it and sends it', async () => {
       const [first, second] = [await live(), await live()];
       await record(paying([{ orderId: first.orderId }], 12_000, START, TENTH));
       await actions.setStaffDiscountsAction(true);

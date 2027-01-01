@@ -410,16 +410,15 @@ describe('getting started (MT-34)', () => {
     expect((await getAccountsRepository().restaurant(restaurant.id))?.look).toBeNull();
   });
 
-  it('answers the special nudge once, for owners only', async () => {
-    const { owner, staff, restaurant } = await ownerWithStaff();
+  it('answers the special nudge once, for whoever may edit the menu', async () => {
+    const { staff, restaurant } = await ownerWithStaff();
     signInAs(staff.token);
     expect(await keepLookAction(IDLE, form({ layout: 'board', theme: 'night' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/Only an owner/) });
-    expect(await answerSpecialNudgeAction()).toMatchObject({ status: 'error', message: expect.stringMatching(/Only an owner/) });
     signInAs(null);
     expect(await keepLookAction(IDLE, form({ layout: 'board', theme: 'night' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/signed out/) });
     expect(await answerSpecialNudgeAction()).toMatchObject({ status: 'error', message: expect.stringMatching(/signed out/) });
     expect(await getAccountsRepository().restaurant(restaurant.id)).toMatchObject({ look: null, specialNudgeAnswered: false });
-    signInAs(owner.token);
+    signInAs(staff.token);
     expect(await answerSpecialNudgeAction()).toMatchObject({ status: 'ok' });
     expect((await getAccountsRepository().restaurant(restaurant.id))?.specialNudgeAnswered).toBe(true);
   });

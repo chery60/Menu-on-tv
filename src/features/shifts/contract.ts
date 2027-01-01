@@ -84,7 +84,7 @@ export interface CountedShift extends BeforeStart {
 export interface ShiftResult {
   readonly shiftId: string;
   readonly startedAt: string;
-  /** The last count. The shift ran until then, so cash taken later belongs to the next one. */
+  /** The last count. Cash taken later isn't in it. */
   readonly endedAt: string;
   readonly startPaise: number;
   /** Cash taken for bills, by anyone, on any device. */
@@ -96,7 +96,7 @@ export interface ShiftResult {
   readonly expectedPaise: number;
   readonly countedPaise: number;
   readonly staysPaise: number | null;
-  /** Cash from the shift that reached us after the count, less any given back. It changes nothing above. 0 when there is none. */
+  /** Cash that reached us after the count, less any given back: from the shift, and from between its count and the next start once there is one. It changes nothing above. 0 when there is none. */
   readonly latePaise: number;
   /**
    * What needed a look on the device that counted, at that moment and by its own word, or null. It isn't in anything above.
