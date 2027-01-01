@@ -103,6 +103,8 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
         const isNews = noteSpecial(next.restaurant.specialSetAt);
         catchingUpRef.current = false;
         if (next.version !== latest.version && !isNewerBundle(next, latest)) return;
+        // The service worker's saved copy, as our server would have said "nothing new". It may have been taken back since.
+        if (answer.data?.version === latest.version && answer.data.servedAt === latest.servedAt) return;
         latestRef.current = next;
         // Whatever still waits to come up was taken back.
         if (next.version === versionRef.current) return dropPending();

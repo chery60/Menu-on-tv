@@ -250,6 +250,42 @@ describe('a change in the middle of a slide', () => {
     expect(saved).toEqual([change.version, before.version]);
   });
 
+  it('never puts up the service worker’s saved copy of a change that was taken back', async () => {
+    const before = bundle();
+    await open(before, 2);
+    const quick = fetch;
+    let saved: unknown;
+    let isDown = false;
+    // With no answer from the server, the service worker hands over the last content it saved, as it was.
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (!url.endsWith('/bundle')) return quick(url, init);
+      if (isDown) return Response.json(saved);
+      const response = await quick(url, init);
+      if (response.status === 200) saved = await response.clone().json();
+      return response;
+    });
+    await hear(bundle({ price: 35 }));
+    await until(3);
+    isDown = true;
+    await hear(before);
+    await until(12);
+    expect(playing()).toBe(before.version);
+  });
+
+  it('brings a change up that was made again when something on the way always sends the whole answer', async () => {
+    const before = bundle();
+    await open(before, 2);
+    const quick = fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => quick(url, url.endsWith('/bundle') ? { ...init, headers: { 'If-None-Match': '' } } : init));
+    const change = bundle({ price: 35 });
+    await hear(change);
+    await until(3);
+    await act(async () => announce(before.version));
+    await hear(change);
+    await until(8);
+    expect(playing()).toBe(change.version);
+  });
+
   it('brings a change up that was taken back and then made again', async () => {
     const before = bundle();
     await open(before, 2);
