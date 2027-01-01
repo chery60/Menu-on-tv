@@ -171,6 +171,22 @@ describe('promos with an end', () => {
     expect(liveSlides(board, END).every((slide) => slide.kind === 'menu')).toBe(true);
   });
 
+  it('leave the featured dishes on when the last promo ends, on the same turns as a TV that has heard of the end', () => {
+    const [ending, ...dishes] = DEMO_RESTAURANT.promos;
+    const end = 600_000;
+    const offline = sideLoop({ ...DEMO_RESTAURANT, ads: [], promos: [{ ...ending, endsAt: end }], featured: dishes });
+    const online = sideLoop({ ...DEMO_RESTAURANT, ads: [], promos: dishes });
+    const up = (slides: readonly Slide[], now: number): string => slideLabel(slideAt(slides, now).slide);
+    expect(up(offline, end - 1)).toBe(`promo:${ending.id}`);
+    const seen = new Set<string>();
+    // From the first slide change after the end, as the slide up at the end can be cut short.
+    for (let now = Math.ceil(end / 7_000) * 7_000 + 7_000; now < end + 120_000; now += 500) {
+      expect(up(offline, now)).toBe(up(online, now));
+      seen.add(up(offline, now));
+    }
+    expect(seen.size).toBe(dishes.length);
+  });
+
   it('leave the welcome card behind when every side promo has ended, so the zone is never empty', () => {
     const side = sideLoop({ ...DEMO_RESTAURANT, promos: [ending], ads: [] });
     expect(ids(side)).toEqual(['ending', 'welcome']);
@@ -200,15 +216,16 @@ describe('promos with an end', () => {
         // The same loop, started at another moment, so the end falls everywhere in it.
         const at = (now: number) => slideAt(slides, now, offset);
         const shown: { label: string; from: number; until: number }[] = [];
+        const wrong: number[] = [];
         for (let now = END - 60_000; now < END + 60_000; now += STEP) {
           const { slide, endsAt, elapsedMs } = at(now);
           const label = slideLabel(slide);
-          expect(endsAt).toBeGreaterThan(now);
-          // The time bar: full when the slide leaves.
-          expect(endsAt - now).toBe(slide.durationMs - elapsedMs);
+          // The time bar is full when the slide leaves. One `expect` for each of these moments would take seconds.
+          if (endsAt <= now || endsAt - now !== slide.durationMs - elapsedMs) wrong.push(now);
           if (shown.at(-1)?.label === label) shown[shown.length - 1] = { ...shown[shown.length - 1], until: now + STEP };
           else shown.push({ label, from: now, until: now + STEP });
         }
+        expect(wrong).toEqual([]);
         expect(shown.every(({ label, until }) => label !== 'promo:ending' || until <= END)).toBe(true);
         const whole = shown.slice(1, -1);
         expect(whole.filter(({ from, until }) => until - from < MIN_SHOWN_MS)).toEqual([]);

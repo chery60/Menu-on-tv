@@ -263,6 +263,13 @@ describe('promos from the studio on the TV', () => {
     expect(play([made()]).promos[0]).not.toHaveProperty('dishPrices');
   });
 
+  it('bring the featured dishes along only while every one of them can end, for a TV with no internet by then', () => {
+    const ends = made({ endsAt: '2026-10-19T21:00' });
+    expect(play([ends]).featured).toEqual(plain.promos);
+    expect(play([ends, made()])).not.toHaveProperty('featured');
+    expect(play([])).not.toHaveProperty('featured');
+  });
+
   it('carry a happy hour’s times for its tag, and no times on other promos', () => {
     const morning = { from: 9 * 60, to: 11 * 60, days: [0, 1, 2, 3, 4, 5, 6] };
     const happyHour = made({ template: 'happy-hour', dishes: [{ itemId: dish('Adrak'), size: '' }], dealPaise: 2500, daypart: morning });

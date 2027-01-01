@@ -75,11 +75,15 @@ export const pairingSchema = z.object({
 /** A number staff typed to show on the TVs (MT-40). Deleted within an hour. */
 const calledNumberSchema = z.object({ restaurantId: z.string(), number: z.number(), at: z.string() });
 
+/** A TV link that was removed or replaced, so its TV can be told so for certain. Only the hash, as for a link in use. */
+const removedLinkSchema = z.object({ tokenHash: z.string(), at: z.string() });
+
 const currentFileSchema = z.object({
   version: z.literal(2),
   screens: z.array(screenSchema),
   pairings: z.array(pairingSchema),
   called: z.array(calledNumberSchema).optional(),
+  removed: z.array(removedLinkSchema).optional(),
 });
 
 /**
