@@ -4,7 +4,7 @@ Status: approved
 Tracker: MT-29
 Surface: owner app, TV, guest's phone
 
-Checked against the code on 1 January 2027: slices 1 and 2 are built, the guest's menu follows the same switch, and slice 3 is split so Platform and Design don't share a file.
+Checked against the code on 1 January 2027: all four slices are built, and the guest's menu follows the same switch. Slices 3 and 4 went in together (ccc0268), before MT-40's ready strip. Calories, allergens and the strip were then tried together on all six layouts.
 
 ## What it is
 One switch that puts calories, serving sizes, allergens and the 2,000 kcal line on every TV, from the menu you already keep. Chains with 10 or more outlets must show calories on menu boards ([research](../research.md), section 7).
@@ -14,7 +14,7 @@ One switch that puts calories, serving sizes, allergens and the 2,000 kcal line 
 - **Guests** read calories and allergens at the counter, or on their phone when they order from it.
 
 ## What it does
-Built already: each dish in the Menu tab has calories, serving size and the nine FSSAI allergens, and veg marks show on every TV. The guest's menu shows calories, allergens and the 2,000 kcal line while the switch is on (MT-107). Slice 1 sends them to the TV and counts the room they need, but the TV doesn't draw them yet.
+Built already: each dish in the Menu tab has calories, serving size and the nine FSSAI allergens, and veg marks show on every TV. The guest's menu shows calories, allergens and the 2,000 kcal line while the switch is on (MT-107). The TV draws them on every menu page and Spotlight dish.
 
 The whole feature:
 - **The switch** on the Restaurant tab (owners only), off by default: "Show calories and allergens on your TVs (FSSAI)".
@@ -60,7 +60,7 @@ The whole feature:
 1. **Platform: the switch and the bundle.** Owns `src/features/accounts/schema.ts`, `src/features/accounts/repository.ts`, `src/app/studio/restaurant/actions.ts` (owners only), `src/features/menu/to-screen.ts`, `src/features/screen/types.ts` and `src/features/screen/loop.ts` (row heights with the calorie line), with their tests. Changes the page-count checks in `loop.test.ts`. The row count includes the calorie line under each dish and a footer band (the allergen key and the 2,000 kcal line) on menu and Spotlight slides (Design, PR #23).
 2. **Design: the switch and the missing-calories flags.** After slice 1. Owns `src/app/studio/restaurant/page.tsx`, `src/app/studio/restaurant/restaurant-forms.tsx`, `src/features/menu/components/item-row.tsx` and `src/features/menu/components/menu-editor.tsx`.
 3. **Platform: the words and marks.** `src/features/screen/fssai.ts` and `src/features/menu/allergens.ts`: the calorie line, the two-letter marks, the key for one slide and the reference line, shared with the guest's menu.
-4. **Design: calories, allergens and the reference line on the TV.** After slice 3. Before MT-40's strip, which edits the same files. Owns `src/features/screen/components/parts.tsx`, `src/features/screen/components/screen-stage.tsx` and `src/features/screen/screen.css`. Checked with `npm run player` on a `/s/<token>` TV.
+4. **Design: calories, allergens and the reference line on the TV.** After slice 3. Owns `src/features/screen/components/parts.tsx`, `src/features/screen/components/screen-stage.tsx` and `src/features/screen/screen.css`. Checked with `npm run player` on a `/s/<token>` TV.
 
 ## How we'll know it works
 On a 375 px phone as the owner, with a TV on `/s/<token>` beside it:

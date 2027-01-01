@@ -338,14 +338,38 @@
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
+  justify-content: center;
   min-width: 0;
+  /* As tall as the lines it was given, used or not, for sale or sold out: the wider "Sold out" tag may take one more, and no dish below may move. */
+  min-height: calc(var(--name, 1.15em) + var(--badge, 0em) + var(--hindi, 0em));
 }
 
-/* A badge that doesn't fit beside the name takes its own line under it, where the page has room. */
+.scr-row-name.has-two-lines {
+  --name: 2.24em;
+}
+
+.scr[lang='hi'] .scr-row-name.has-two-lines {
+  --name: 2.6em;
+}
+
+/* The badge, its border and the gap above it. */
+.scr-row-name.has-badge-line {
+  --badge: calc(0.884em + 2 * var(--scr-hair) + 0.5cqmin);
+}
+
+.scr-row-name.has-hindi {
+  --hindi: 1.25em;
+}
+
+.scr-row-name.has-two-hindi {
+  --hindi: 2.6em;
+}
+
+/* A badge that doesn't fit beside the name takes its own line under it, where the page has room. Never beside it by chance. */
 .scr-row-title {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 0.5cqmin 1.2cqmin;
   min-width: 0;
   font-weight: 600;
@@ -355,12 +379,14 @@
 }
 
 .scr-row-title.is-beside {
-  flex-wrap: nowrap;
+  flex-direction: row;
+  align-items: center;
 }
 
 .scr-row-label {
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -404,8 +430,7 @@
   grid-area: 1 / 1;
 }
 
-.scr-slot > :not(.scr-sold-out),
-.scr-row.is-sold-out .scr-badge {
+.scr-slot > :not(.scr-sold-out) {
   visibility: hidden;
 }
 
@@ -463,9 +488,6 @@
   line-height: 1.4;
   margin-block: -0.3em -0.15em;
   padding-bottom: 0.05em;
-  /* Both lines were counted, so both are kept: a name that fits on one can need two beside "Sold out", and no dish may move. */
-  box-sizing: border-box;
-  min-height: 3.05em;
 }
 
 .scr-row.is-sold-out .scr-hi {
@@ -1192,6 +1214,16 @@
   font-size: 15cqmin;
 }
 
+/* Three wide sizes under a long name: smaller, so they share one row. A second row would reach the calories or ready numbers. */
+.is-long ~ .scr-spotlight-price.is-wide {
+  column-gap: 2.4cqmin;
+  font-size: 6.8cqmin;
+}
+
+.is-long ~ .scr-spotlight-price.is-wide .scr-size-label {
+  font-size: 2.4cqmin;
+}
+
 .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-price {
   margin-bottom: 1.6cqmin;
 }
@@ -1200,10 +1232,16 @@
   row-gap: 2.4cqmin;
 }
 
+/* Inside the first pair's own row, so the two show or go together and it never stands over nothing. */
 .scr-pairs-title {
-  margin-bottom: 1.2cqmin;
+  position: absolute;
+  inset: 0 0 auto;
+  padding-bottom: 1.2cqmin;
+  border-bottom: var(--scr-hair) solid var(--scr-line);
   font-family: var(--scr-mono);
   font-size: 2.4cqmin;
+  font-weight: 400;
+  line-height: 2.7cqmin;
   color: var(--scr-dim);
 }
 
@@ -1215,7 +1253,6 @@
   flex-flow: column wrap;
   min-height: 0;
   overflow: hidden;
-  border-top: var(--scr-hair) solid var(--scr-line);
 }
 
 /* Nothing tall comes first, so even the first pair can wrap away whole. */
@@ -1233,6 +1270,11 @@
   padding: 1cqmin 0;
   border-bottom: var(--scr-hair) solid var(--scr-line);
   font-size: 3.3cqmin;
+}
+
+.scr-pairs li:first-child {
+  position: relative;
+  padding-top: 5.1cqmin;
 }
 
 .scr-pair-name {
@@ -1439,6 +1481,39 @@
 .has-ready .scr-spotlight-art .scr-plate-lg {
   width: 66cqmin;
   font-size: 36cqmin;
+}
+
+/* Two names past 60 letters take seven lines. Over calories or ready numbers they step down; the price never gives way. */
+.has-ready .scr-spotlight-name.is-longest:has(+ .scr-spotlight-hi),
+.scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-name.is-longest:has(+ .scr-spotlight-hi) {
+  font-size: 7.4cqmin;
+}
+
+.has-ready .scr-spotlight-hi.is-longest,
+.scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-longest {
+  font-size: 5.6cqmin;
+}
+
+/* Calories and ready numbers together leave two long names less room, so the names step down and the price stays whole. */
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-name.is-longer:has(+ .scr-spotlight-hi) {
+  font-size: 7.4cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-longer {
+  font-size: 5.6cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-name.is-longest:has(+ .scr-spotlight-hi) {
+  font-size: 6cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-longest {
+  font-size: 4.6cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-plate-lg {
+  width: 62cqmin;
+  font-size: 34cqmin;
 }
 
 /* On Portrait the promo keeps the height it has without the strip (14.8cqmin with its gap): the menu gives all of it. */
