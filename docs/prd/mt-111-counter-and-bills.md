@@ -27,6 +27,7 @@ While such a promo is on the TV, the same price is charged on the phone, the kio
   - **A combo:** one quiet line under the price, on each of its dishes: "₹59 with Samosa", or "Half: ₹99 with Coke" when it is for one size. The other dish is written as the menu has it, without "a": "a Idli" and "a French fries" read wrong. Only where the basket would charge it: when a happy hour saves more, the combo isn't named.
   - **Sold out:** the promo is off the TV, so the menu price is back beside "Sold out".
   - **The end:** the list follows the server, as for sold out: within half a minute on the phone and the kiosk. If that raises the total of a basket, the sheet says "Prices changed while you were choosing" and the button names the new total.
+  - **At the counter** staff are told too, above the total and before they send the order or take the money: "The price changed. 1 × Masala chai went from ₹20 to ₹35." Several dishes at once: "Prices changed. The total went from ₹80 to ₹140." It goes up or down, stays until the order is sent, and asks for no extra tap. Without internet the price when the order is made counts, as before.
   - **Long and Hindi names** wrap. The price, the old price and the tag go to a second line before anything is cut, at 360px and on the counter's half-width tiles. A screen reader hears "₹20 instead of ₹35 until 6 pm".
 
 ## Taking payment

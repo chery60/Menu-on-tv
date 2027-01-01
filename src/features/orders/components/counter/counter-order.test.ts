@@ -52,6 +52,44 @@ const buttons = (name: string | RegExp): readonly HTMLElement[] => screen.queryA
 /** The buttons are back once the answer is in. */
 const answered = (): Promise<void> => waitFor(() => expect(document.querySelector('[aria-label="This order"] .animate-spin')).toBeNull());
 
+describe('a price that changes while an order is being taken', () => {
+  const happy = { ...menu, deals: [{ id: 'h', name: 'Chai time', dishes: [{ itemId: 'chai', size: '' }], dealPaise: 2_000, until: '6 pm' }] } as CounterMenu;
+  const page = (served: CounterMenu, action: () => Promise<object>, order: OpenOrder | null = null) => createElement(CounterOrder, { menu: served, asOf: LOADED, order, actions: { placeCounterOrderAction: action, changeOrderAction: action } as never });
+  const ended = 'The price changed. 1 × Chai went from ₹20 to ₹30.';
+
+  it('is told in one line until the order is sent, which takes one tap at the new total', async () => {
+    const place = vi.fn().mockResolvedValue({ status: 'ok', sent });
+    const { rerender } = render(page(happy, place));
+    tap(/Veg ?Chai/);
+    expect(screen.queryByText(/price changed/i)).toBeNull();
+    rerender(page(menu, place));
+    expect(screen.getByText(ended).closest('[role="status"]')).toBeTruthy();
+    // Another dish doesn't hide it: on a phone the order isn't in view while dishes are tapped.
+    tap(/Veg ?Masala dosa/);
+    expect(screen.getByText(ended)).toBeTruthy();
+    tap('Send to kitchen');
+    await screen.findByText(/is with the kitchen/);
+    expect(place).toHaveBeenCalledTimes(1);
+    expect(place).toHaveBeenCalledWith(expect.objectContaining({ seenTotalPaise: 15_000 }));
+    expect(screen.queryByText(ended)).toBeNull();
+    // The next order starts at today's prices.
+    tap(/Veg ?Chai/);
+    expect(screen.queryByText(/price changed/i)).toBeNull();
+  });
+
+  it('names the total when several dishes changed, or what the order already had counts too', () => {
+    const dearer = { ...menu, categories: [{ ...menu.categories[0], dishes: [dish('dosa', 'Masala dosa', 13_000), dish('chai', 'Chai', 3_000)] }] } as unknown as CounterMenu;
+    const { rerender } = render(page(happy, vi.fn(), open));
+    tap(/Veg ?Chai/);
+    tap(/Veg ?Masala dosa/);
+    rerender(page(dearer, vi.fn(), open));
+    expect(screen.getByText('Prices changed. The total went from ₹200 to ₹220.')).toBeTruthy();
+    // Back as it was: nothing to tell.
+    rerender(page(happy, vi.fn(), open));
+    expect(screen.queryByText(/prices? changed/i)).toBeNull();
+  });
+});
+
 describe('a new order that may have been sent', () => {
   const again = { status: 'ok', sent: { ...sent, again: true } };
 

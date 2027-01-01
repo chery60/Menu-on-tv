@@ -86,6 +86,7 @@ export function CounterOrder({ menu: served, asOf, order, actions }: CounterOrde
   // The menu is all there is to a new order, and this device may have it newer already. A change needs the order too.
   const isShown = changes.stage === 'shown' || (changes.stage !== 'none' && order === null && readHere > before.readHere);
   const isBehind = changes.stage !== 'none' && !isShown;
+  const isRefusalOpen = refusal !== null && (isBehind || (isShown && isAsBefore));
   const showChanges = (): void => {
     if (!isAsBefore) setBefore({ cart, removed, totalPaise, readHere });
     changes.show();
@@ -225,6 +226,7 @@ export function CounterOrder({ menu: served, asOf, order, actions }: CounterOrde
         onDestination={(next) => change({ destination: next })}
         // An order that has the change by now would count it twice.
         totalPaise={maybeSent && (order || priced.blocked) ? null : totalPaise}
+        isTotalTold={isRefusalOpen}
         lock={!maybeSent ? null : order ? 'This change may already be saved. Save it again first, then change more.' : isCut ? 'This order may already be with the kitchen, so it can’t be changed until we have an answer.' : 'This order may already be with the kitchen. Send it again first, then change it in Orders.'}
         title={order ? `Order ${order.number}` : 'New order'}
         bar={order ? `Order ${order.number}: ${cart.length + takenOff.length === 0 ? 'see it' : 'check and save'}` : maybeSent && !isCut ? 'Check it and send again' : cart.length > 0 ? `Check the order, ${plural(priced.dishes, 'dish', 'dishes')}` : null}
@@ -232,7 +234,7 @@ export function CounterOrder({ menu: served, asOf, order, actions }: CounterOrde
         panel={panel}
         clear={order || cart.length === 0 ? null : <ClearOrder asking={clearing} onAsk={clear} onClear={reset} onKeep={() => setClearing(null)} />}
       >
-        {refusal && (isBehind || (isShown && isAsBefore)) ? <ShowChanges changes={{ ...changes, show: showChanges }} message={refusal} news={!isShown ? null : priced.blocked ? refusal : totalNews(refusal, before.totalPaise, totalPaise)} /> : null}
+        {refusal && isRefusalOpen ? <ShowChanges changes={{ ...changes, show: showChanges }} message={refusal} news={!isShown ? null : priced.blocked ? refusal : totalNews(refusal, before.totalPaise, totalPaise)} /> : null}
         {/* The same height with and without internet, so nothing moves under someone typing. */}
         {isCut && canCarryOn && !order && !pending ? (
           <CarryOn place={place} className={`${primary} w-full`} />
