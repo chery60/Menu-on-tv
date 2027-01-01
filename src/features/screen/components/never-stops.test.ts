@@ -117,3 +117,16 @@ it('fetches again when the menu changes while a fetch is on its way', async () =
   await pass(20_000);
   expect(playing()).toBe('v3');
 });
+
+it('still hears of new content on an old TV whose browser can’t cancel a request, also after one never got an answer', async () => {
+  vi.stubGlobal('AbortController', undefined);
+  await start();
+  answer = ours('v2');
+  await pass(MINUTE + 20_000);
+  expect(playing()).toBe('v2');
+  answer = hangs;
+  await pass(MINUTE);
+  answer = ours('v3');
+  await pass(MINUTE);
+  expect(playing()).toBe('v3');
+});

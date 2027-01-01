@@ -1,5 +1,5 @@
 import { TV_ANSWER } from '@/features/screens/tv-answer';
-import { ASK_LIMIT_MS } from './ask';
+import { fetchInTime } from './ask';
 
 /**
  * A TV reloads itself once a day in the small hours, to clear memory on weak TV browsers (MT-21). It reloads only
@@ -20,14 +20,10 @@ export function msUntilNextReload(now: Date): number {
 
 /** Whether our server has the TV's page now. HEAD, so nothing is downloaded; the service worker leaves HEAD to the network. */
 export async function pageReachable(url: string): Promise<boolean> {
-  const limit = new AbortController();
-  const timer = setTimeout(() => limit.abort(), ASK_LIMIT_MS);
   try {
-    return (await fetch(url, { method: 'HEAD', cache: 'no-store', signal: limit.signal })).headers.get(TV_ANSWER) === 'playing';
+    return await fetchInTime(url, { method: 'HEAD' }, (response) => response.headers.get(TV_ANSWER) === 'playing');
   } catch {
     return false;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
