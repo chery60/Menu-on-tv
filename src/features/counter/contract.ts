@@ -13,6 +13,12 @@ import type { TeamMember } from '@/features/accounts/repository';
  * the lock would go.
  */
 
+/**
+ * Where "Stop using this as the counter" on the lock goes: an owner signs in there with a code, and this browser is an
+ * ordinary one with them signed in. What it hasn't sent stays. Everyone else at a counter who opens /sign-in gets the names.
+ */
+export const STOP_HERE_PATH = '/sign-in?counter=stop';
+
 /** Nobody is in after this long without a tap. The server keeps to it as well, so a page that sleeps can't. */
 export const LOCK_AFTER_MS = 15 * 60_000;
 

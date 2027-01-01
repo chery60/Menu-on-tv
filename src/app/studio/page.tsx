@@ -29,6 +29,7 @@ import type { Ordering } from '@/features/orders/settings';
 import { ordersTodayFor } from '@/features/orders/studio';
 import { getScreensRepository } from '@/features/screens/repository';
 import { tvStatus } from '@/features/screens/status';
+import { LowStockToday } from '@/features/stock/components/low-stock-today';
 import { typedAddress } from '@/config/site';
 import { localClock } from '@/lib/local-date';
 import { requestOrigin } from '@/lib/origin';
@@ -92,7 +93,12 @@ async function TodayContent() {
         {role === 'staff' ? <p className="mt-2 text-night-soft">You’re signed in as staff: you can take orders and payments, mark dishes sold out and edit the menu.</p> : null}
       </div>
 
-      {takesOrders ? <RightNowToday access={access} ordering={ordering} now={now} /> : null}
+      {takesOrders ? (
+        <>
+          <RightNowToday access={access} ordering={ordering} now={now} />
+          {may(role, 'stock.record') ? <LowStockToday restaurant={restaurant} now={now} /> : null}
+        </>
+      ) : null}
 
       {asksForSpecial ? <SpecialNudge menu={menu} today={today} /> : null}
 

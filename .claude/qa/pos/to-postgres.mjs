@@ -1,4 +1,4 @@
-// Puts the café in DATA_DIR into a new database on the Postgres at QA_POSTGRES_URL, with the app's own migrations, and prints its address for NETLIFY_DB_URL.
+// Puts the café in DATA_DIR into a new database on the Postgres at QA_POSTGRES_URL, with the app's own migrations, and prints its address for NETLIFY_DB_URL. MIGRATIONS_BUT=1 leaves out the newest one.
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const { Client } = createRequire(`${process.cwd()}/`)('pg');
@@ -11,7 +11,7 @@ const url = new URL(process.env.QA_POSTGRES_URL);
 url.pathname = `/${name}`;
 const db = await connect(url.href);
 const folder = 'netlify/database/migrations';
-for (const file of readdirSync(folder).filter((entry) => entry.endsWith('.sql')).sort()) await db.query(readFileSync(`${folder}/${file}`, 'utf8'));
+for (const file of readdirSync(folder).filter((entry) => entry.endsWith('.sql')).sort().slice(0, -Number(process.env.MIGRATIONS_BUT ?? 0) || undefined)) await db.query(readFileSync(`${folder}/${file}`, 'utf8'));
 const read = (file) => JSON.parse(readFileSync(`${process.env.DATA_DIR}${file}.json`, 'utf8'));
 for (const document of ['accounts', 'menus', 'screens', 'promos', 'ordering']) await db.query('INSERT INTO documents (name, body) VALUES ($1, $2)', [document, JSON.stringify(read(document))]);
 const { orders, bills, payments } = read('orders');

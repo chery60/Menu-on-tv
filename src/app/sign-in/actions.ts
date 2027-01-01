@@ -7,7 +7,7 @@ import { formatIdentifier, parseIdentifier } from '@/features/accounts/identifie
 import { safeNextPath } from '@/features/accounts/next-path';
 import { AccountsLimitError, getAccountsRepository } from '@/features/accounts/repository';
 import { canSend, DeliveryError, sendSignInCode } from '@/features/accounts/send-code';
-import { endSession, startSession } from '@/features/accounts/session';
+import { endSession, signInHere } from '@/features/accounts/session';
 import { logger } from '@/lib/logger';
 import { clientKey, RateLimiter } from '@/lib/rate-limit';
 import type { StartState, VerifyState } from './sign-in-state';
@@ -18,6 +18,7 @@ const startLimiter = new RateLimiter(10, 10 * 60 * 1000);
 const verifyLimiter = new RateLimiter(30, 10 * 60 * 1000);
 const SLOW_DOWN = 'Too many tries from this connection. Wait a few minutes and try again.';
 const TRY_AGAIN = 'Something went wrong. Try again.';
+const NOT_AN_OWNER_HERE = 'Only an owner of this restaurant can stop this counter. Ask one to sign in here.';
 
 async function limited(limiter: RateLimiter, scope: string): Promise<boolean> {
   return !limiter.take(`${scope}:${clientKey(await headers())}`, Date.now()).allowed;
@@ -78,8 +79,8 @@ export async function verifySignInAction(_previous: VerifyState, form: FormData)
     }
     if (result.status === 'locked') return { status: 'error', message: 'Too many wrong tries. Ask for a new code.', needsNewCode: true };
     if (result.status === 'expired') return { status: 'error', message: 'That code has expired. Ask for a new one.', needsNewCode: true };
-    await startSession(result.token, result.expiresAt);
     const access = await accounts.access(result.token, new Date());
+    if (!(await signInHere(access, result.token, result.expiresAt))) return { status: 'error', message: NOT_AN_OWNER_HERE, needsNewCode: true };
     destination = access?.restaurant ? safeNextPath(form.get('next')) : '/studio/setup';
   } catch (error) {
     logger.error('auth.verify_failed', error);
