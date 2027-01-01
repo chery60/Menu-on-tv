@@ -1186,6 +1186,16 @@
   font-size: 15cqmin;
 }
 
+/* Three wide sizes under a long name: smaller, so they share one row. A second row would reach the calories or ready numbers. */
+.is-long ~ .scr-spotlight-price.is-wide {
+  column-gap: 2.4cqmin;
+  font-size: 6.8cqmin;
+}
+
+.is-long ~ .scr-spotlight-price.is-wide .scr-size-label {
+  font-size: 2.4cqmin;
+}
+
 .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-price {
   margin-bottom: 1.6cqmin;
 }
@@ -1203,7 +1213,7 @@
   font-family: var(--scr-mono);
   font-size: 2.4cqmin;
   font-weight: 400;
-  line-height: 3cqmin;
+  line-height: 2.7cqmin;
   color: var(--scr-dim);
 }
 
@@ -1236,7 +1246,7 @@
 
 .scr-pairs li:first-child {
   position: relative;
-  padding-top: 5.2cqmin;
+  padding-top: 5.1cqmin;
 }
 
 .scr-pair-name {
@@ -1445,14 +1455,32 @@
   font-size: 36cqmin;
 }
 
-/* Three sizes under two long names and a calorie line: smaller, so the widest three (16-letter names, five digits) share one row above the strip. */
-.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-long ~ .scr-sizes:has(> :nth-child(3)) {
-  column-gap: 2.4cqmin;
-  font-size: 6.8cqmin;
+/* Two names past 60 letters take seven lines. Over calories or ready numbers they step down; the price never gives way. */
+.has-ready .scr-spotlight-name.is-longest:has(+ .scr-spotlight-hi),
+.scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-name.is-longest:has(+ .scr-spotlight-hi) {
+  font-size: 7.4cqmin;
 }
 
-.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-long ~ .scr-sizes:has(> :nth-child(3)) .scr-size-label {
-  font-size: 2.4cqmin;
+.has-ready .scr-spotlight-hi.is-longest,
+.scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-longest {
+  font-size: 5.6cqmin;
+}
+
+/* Calories and ready numbers together leave two long names less room, so the names step down and the price stays whole. */
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-name.is-longer:has(+ .scr-spotlight-hi) {
+  font-size: 7.4cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-longer {
+  font-size: 5.6cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-name.is-longest:has(+ .scr-spotlight-hi) {
+  font-size: 6cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-longest {
+  font-size: 4.6cqmin;
 }
 
 .has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-plate-lg {

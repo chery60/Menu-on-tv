@@ -3,7 +3,7 @@
 import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
 import type { Pickup } from '@/features/pickup/on-tv';
 import { inHindi, itemInHindi, languageAt, promoInHindi, rowWeightFor } from '../language';
-import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt, type SpecialShowing } from '../loop';
+import { DEFAULT_TIMING, formatRupees, mainSlides, menuFrame, paginateMenu, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt, type SpecialShowing } from '../loop';
 import { themeStyle } from '../themes';
 import type { LayoutId, MenuCategory, MenuItem, Restaurant, ScreenLanguage, ThemeId } from '../types';
 import { AdCard, BadgePill, Facts, FactsFooter, LONG_NAME_CHARS, MenuColumns, Plate, Price, PromoCard, Sizes, TickerBand } from './parts';
@@ -62,6 +62,14 @@ function pairsThatFit(item: MenuItem, bilingual: boolean, fssai: boolean): numbe
   return 3 - secondLines;
 }
 
+/** Where a Spotlight name runs to a second, a third and a fourth line: each step has a class of its own. */
+const LONG_NAME_STEPS = [[LONG_NAME_CHARS, 'is-long'], [45, 'is-longer'], [60, 'is-longest']] as const;
+const longName = (name: string): string => LONG_NAME_STEPS.filter(([limit]) => name.length > limit).map(([, step]) => ` ${step}`).join('');
+
+/** Spotlight's copy column and its sizes side by side, in cqmin: letters as wide as measured on a 1080p TV, prices at 10cqmin and names at 3.2. */
+const COPY_WIDTH = 79;
+const sizesWidth = (sizes: NonNullable<MenuItem['sizes']>): number => sizes.reduce((width, { label, price }) => width + Math.max(label.length * 1.95, (formatRupees(price).length + 1) * 5), (sizes.length - 1) * 3.6);
+
 function Spotlight({ item, pairs: candidates, bilingual, fssai }: { readonly item: MenuItem; readonly pairs: readonly MenuItem[]; readonly bilingual: boolean; readonly fssai: boolean }) {
   const pairs = candidates.slice(0, pairsThatFit(item, bilingual, fssai));
   return (
@@ -71,14 +79,14 @@ function Spotlight({ item, pairs: candidates, bilingual, fssai }: { readonly ite
       </div>
       <div className="scr-spotlight-copy">
         <div className="scr-spotlight-badges">{item.badges?.map((badge) => <BadgePill key={badge} badge={badge} />)}</div>
-        <h2 className={`scr-spotlight-name${item.name.length > LONG_NAME_CHARS ? ' is-long' : ''}`}>{item.name}</h2>
+        <h2 className={`scr-spotlight-name${longName(item.name)}`}>{item.name}</h2>
         {bilingual && item.nameHi ? (
-          <p className={`scr-hi scr-spotlight-hi${item.nameHi.length > LONG_NAME_CHARS ? ' is-long' : ''}`} lang="hi">
+          <p className={`scr-hi scr-spotlight-hi${longName(item.nameHi)}`} lang="hi">
             {item.nameHi}
           </p>
         ) : null}
         <Facts item={item} />
-        {item.sizes ? <Sizes sizes={item.sizes} className="scr-spotlight-price" /> : <Price amount={item.price} className="scr-spotlight-price" />}
+        {item.sizes ? <Sizes sizes={item.sizes} className={`scr-spotlight-price${sizesWidth(item.sizes) > COPY_WIDTH ? ' is-wide' : ''}`} /> : <Price amount={item.price} className="scr-spotlight-price" />}
         {pairs.length > 0 ? (
           <ul className="scr-pairs">
             {pairs.map((pair, index) => (
