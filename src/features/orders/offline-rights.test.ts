@@ -141,7 +141,7 @@ describe.each(STORES)('what a device may send and ask, on %s', (store) => {
     const named = (role: Role) => ({ kind: 'person', id: people[role].id, name: `The ${role}` });
     const page = await loadBill(cafe.restaurant, data.billId, true);
     expect(page?.who?.discount).toEqual(maker ? named(maker) : null);
-    expect(page?.who?.discountAllowed).toEqual(allower ? named(allower) : undefined);
+    expect(page?.who?.allowed).toEqual(allower ? named(allower) : undefined);
     // Paper and whoever may not see names get none.
     expect(JSON.stringify([page?.bill, await loadBill(cafe.restaurant, data.billId)])).not.toMatch(/The (owner|manager|cashier)/);
   });
@@ -149,13 +149,13 @@ describe.each(STORES)('what a device may send and ask, on %s', (store) => {
   it('keeps who allowed it only when it had to be allowed, and when it is sent again after a lost reply', async () => {
     const payment = await tenthOff();
     const first = await send(payment, { madeById: people.manager.id, allowedById: people.owner.id });
-    expect((await loadBill(cafe.restaurant, first.data.billId, true))?.who).not.toHaveProperty('discountAllowed');
+    expect((await loadBill(cafe.restaurant, first.data.billId, true))?.who).not.toHaveProperty('allowed');
     const other = await tenthOff();
     const allowed = await send(other, { madeById: people.cashier.id, allowedById: people.owner.id });
     // By then someone else is in, who couldn't have allowed it. It is in already.
     session.token = people.cashier.token;
     expect(await send(other, { madeById: people.cashier.id })).toMatchObject({ status: 200, data: { billId: allowed.data.billId } });
-    expect((await loadBill(cafe.restaurant, allowed.data.billId, true))?.who).toMatchObject({ discount: { name: 'The cashier' }, discountAllowed: { name: 'The owner' } });
+    expect((await loadBill(cafe.restaurant, allowed.data.billId, true))?.who).toMatchObject({ discount: { name: 'The cashier' }, allowed: { name: 'The owner' } });
   });
 
   it('takes everything but a discount whatever became of who made it, and a discount only once someone allows it', async () => {
@@ -168,7 +168,7 @@ describe.each(STORES)('what a device may send and ask, on %s', (store) => {
     expect((await send(later, { madeById: people.manager.id })).status).toBe(200);
     expect(await send(discount, { madeById: people.manager.id })).toMatchObject({ status: 409, refusal: { kind: 'discount' } });
     const { data } = await send(discount, { madeById: people.manager.id, allowedById: people.owner.id });
-    expect((await loadBill(cafe.restaurant, data.billId, true))?.who).toEqual({ payments: [null], discount: null, discountAllowed: { kind: 'person', id: people.owner.id, name: 'The owner' } });
+    expect((await loadBill(cafe.restaurant, data.billId, true))?.who).toEqual({ payments: [null], discount: null, allowed: { kind: 'person', id: people.owner.id, name: 'The owner' } });
   });
 
   it('lets a job send no more than it may do with internet, and says that apart from being signed out', async () => {
@@ -190,7 +190,7 @@ describe.each(STORES)('what a device may send and ask, on %s', (store) => {
     // Someone without the right of their own allowed nothing, whatever the device says: the owner's switch did.
     const other = await send(await tenthOff(), { allowedById: people.cashier.id });
     expect(other.status).toBe(200);
-    expect((await loadBill(cafe.restaurant, other.data.billId, true))?.who).not.toHaveProperty('discountAllowed');
+    expect((await loadBill(cafe.restaurant, other.data.billId, true))?.who).not.toHaveProperty('allowed');
   });
 
   it('knows nobody of another restaurant', async () => {

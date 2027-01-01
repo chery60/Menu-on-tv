@@ -57,7 +57,7 @@ export interface SettleParts {
   /** The reference on the paper the guest got for it. */
   readonly slip?: string;
   readonly by?: DoneBy;
-  /** Who allowed its discount, when whoever gave it may not (MT-118). */
+  /** Who said it may be recorded, when someone had to (MT-118). */
   readonly allowedBy?: DoneBy;
 }
 
@@ -110,10 +110,11 @@ export function settle(request: PayRequest, held: readonly Order[], { billId, re
       orders: orders.map(({ number, source, placedAt }, index) => ({ number, source, placedAt, paidPaise: shares[index] })),
       lines: [...keptLines(orders.flatMap((order) => order.lines))],
       subtotalPaise,
-      discount: request.discount ? { paise: off, percent: request.discount.kind === 'percent' ? request.discount.value : null, reason: request.discount.reason, by, ...(allowedBy ? { allowedBy } : {}) } : null,
+      discount: request.discount ? { paise: off, percent: request.discount.kind === 'percent' ? request.discount.value : null, reason: request.discount.reason, by } : null,
       totalPaise,
       ...(slip ? { slip, receivedAt: now.toISOString() } : {}),
       ...(orders.some((order) => order.offline?.pricesDiffer) ? { pricesDiffer: true } : {}),
+      ...(allowedBy ? { allowedBy } : {}),
     },
     payments: request.payments.map(({ method, paise }, index) => ({ id: `${billId}:${index + 1}`, restaurantId, billId, kind: 'payment', method, paise, businessDay, key: `${request.key}:${index + 1}`, at, by })),
     orders: orders.map((order, index) => ({

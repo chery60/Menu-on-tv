@@ -1,5 +1,5 @@
 import { gate } from '@/app/studio/guard';
-import { isSharedCounter } from '@/features/accounts/session';
+import { isSharedCounter, noteLocked } from '@/features/accounts/session';
 import { may, refusalOf, SALE_NEEDS } from '@/features/accounts/permissions';
 import { NOBODY_IN, NOT_ALLOWED, offlineSendSchema, SERVER_TIME_HEADER } from '@/features/orders/offline-contract';
 import { offlineSnapshotFor, recordSale } from '@/features/orders/offline-sales';
@@ -24,7 +24,10 @@ async function turnedAway({ message, status }: { readonly message: string; reado
 
 export async function GET(request: Request): Promise<Response> {
   const checked = await gate('offline.sell');
-  if (!checked.ok) return turnedAway(checked);
+  if (!checked.ok) {
+    await noteLocked();
+    return turnedAway(checked);
+  }
   const now = new Date();
   try {
     const snapshot = await offlineSnapshotFor(checked.access, now);
@@ -38,7 +41,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!(await isSameOrigin(request))) return fail('Send this from MenuOnTV itself.', 403);
   const checked = await gate('offline.sell');
   if (!checked.ok) return turnedAway(checked);
-  const { restaurant, role, user } = checked.access;
+  const { restaurant, role, user, counterId } = checked.access;
   const refusal = rateLimited(sales, request, 'offline-sale', restaurant.id);
   if (refusal) return refusal;
   const parsed = offlineSendSchema.safeParse(await readJson(request));
@@ -46,11 +49,10 @@ export async function POST(request: Request): Promise<Response> {
   if (parsed.data.restaurantId !== restaurant.id) return fail('This was sold at another restaurant. Sign in there to send it.', 403);
   const needs = SALE_NEEDS[parsed.data.sale.kind];
   if (!may(role, needs)) return turnedAway({ message: refusalOf(needs), status: 403 });
-  const mayDiscount = may(role, 'bills.discount');
-  // Only whoever is signed in can allow a discount, and only with the right to: a device may name anyone.
-  const allowedById = mayDiscount && parsed.data.allowedById === user.id ? user.id : undefined;
+  // Only whoever is signed in can allow something: a device may name anyone.
+  const allowedById = parsed.data.allowedById === user.id ? user.id : undefined;
   try {
-    const response = ok(await recordSale(restaurant, { ...parsed.data, allowedById }, mayDiscount, new Date()));
+    const response = ok(await recordSale(restaurant, { ...parsed.data, allowedById }, may(role, 'bills.discount'), new Date(), counterId));
     response.headers.set(SERVER_TIME_HEADER, new Date().toISOString());
     return response;
   } catch (error) {

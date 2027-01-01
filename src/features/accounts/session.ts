@@ -5,7 +5,7 @@ import { connection } from 'next/server';
 import { cache } from 'react';
 import { COUNTER_COOKIE } from '@/features/counter/cookie';
 import { goOut } from '@/features/counter/run';
-import { whoIsIn, type AtCounter } from '@/features/counter/who-is-in';
+import { lockedHere, whoIsIn, type AtCounter } from '@/features/counter/who-is-in';
 import { hashSecret } from '@/features/screens/tokens';
 import { SESSION_COOKIE } from './cookie';
 import { getAccountsRepository, type Access } from './repository';
@@ -32,6 +32,12 @@ const counterHere = cache(async (): Promise<AtCounter | null> => {
 });
 
 export const isSharedCounter = async (): Promise<boolean> => (await counterHere()) !== null;
+
+/** This counter asked while nobody is in, so it has internet and is locked: whoever was there before is out for good. Nothing for any other browser. */
+export async function noteLocked(): Promise<void> {
+  const counter = await counterHere();
+  if (counter && !counter.person) await lockedHere(counter, new Date());
+}
 
 /** Whoever is in at a counter. Anyone can pick up a shared tablet, so an owner may do no more there than a manager. */
 async function accessAt({ counterId, restaurantId, person }: AtCounter): Promise<Access | null> {
