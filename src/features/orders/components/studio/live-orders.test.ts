@@ -386,6 +386,36 @@ describe('moving to another table', () => {
     expect(screen.getByText('Order 14 is at Table 6 now, so nothing was moved.')).toBeTruthy();
   });
 
+  const served = (number: number, more: Partial<OrderRow> = {}) => round(number, { state: 'completed', ...more });
+  const moveLink = () => screen.queryByRole('button', { name: 'Move to another table, Table 4' });
+
+  it('moves a table whose orders are all served, from its row, all of them or any one', async () => {
+    render(view(today([], [served(15), served(14)])));
+    fireEvent.click(moveLink()!);
+    expect(screen.getByRole('dialog', { name: 'Table 4' })).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'All 2 orders at Table 4 ₹90' }).checked).toBe(true);
+    expect(screen.getByRole('radio', { name: 'Only order 15 ₹45' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Only order 14 ₹45' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Table 5' }));
+    expect(button('Move order 14 to Table 5')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'All 2 orders at Table 4 ₹90' }));
+    fireEvent.click(button('Move 2 orders to Table 5'));
+    const { orderIds, ...way } = moveToTable.mock.calls[0][0];
+    expect([...orderIds].sort()).toEqual(['o14', 'o15']);
+    expect(way).toEqual({ fromTableId: 't4', toTableId: 't5' });
+    await screen.findByText('2 orders are now at Table 5.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('offers it on the row only when everything was brought, to someone who takes orders', () => {
+    const { rerender } = render(view(today([round(15)], [served(14)])));
+    expect(moveLink()).toBeNull();
+    rerender(view(today([], [served(14)]), { ...EVERYTHING, take: false }));
+    expect(moveLink()).toBeNull();
+    rerender(view(today([], [served(14, { paid: true })])));
+    expect(moveLink()).toBeNull();
+  });
+
   it('isn’t offered for takeaway or a paid order, which says why', () => {
     render(view(today([row(16, { state: 'preparing' }), round(17, { paid: true })])));
     fireEvent.click(button('Change order 16'));

@@ -12,6 +12,8 @@ export interface TabToPay {
   readonly totalPaise: number;
   /** Paid on this device and not sent yet: its slip, or `BEING_PAID`. It can't be paid a second time. */
   readonly paidSlip?: string;
+  /** Everything was brought and nothing is paid, so its orders have no card any more: the way to another table is here (MT-103). */
+  readonly isServed?: boolean;
 }
 
 /** A slip's number on two lines reads as another one. */
@@ -27,11 +29,11 @@ const unbroken = (text: string) =>
   );
 
 /** Everything someone still has to pay for, one tap from the payment (MT-103, MT-115). */
-export function TabsToPay({ tabs, isNarrow = false, onPay }: { readonly tabs: readonly TabToPay[]; /** Something is beside it. */ readonly isNarrow?: boolean; readonly onPay: (id: string) => void }) {
+export function TabsToPay({ tabs, isNarrow = false, onPay, onMove }: { readonly tabs: readonly TabToPay[]; /** Something is beside it. */ readonly isNarrow?: boolean; readonly onPay: (id: string) => void; readonly onMove?: (id: string) => void }) {
   const row = 'flex min-h-16 w-full items-center justify-between gap-3 border border-hairline bg-page px-4 py-2 text-left';
   return (
     <ul className={`grid grid-cols-[minmax(0,1fr)] gap-2 ${isNarrow ? '' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
-      {tabs.map(({ id, title, detail, note, totalPaise, paidSlip }) => {
+      {tabs.map(({ id, title, detail, note, totalPaise, paidSlip, isServed }) => {
         // Read out as it is written: the button has no other name.
         const what = (
           <>
@@ -55,6 +57,14 @@ export function TabsToPay({ tabs, isNarrow = false, onPay }: { readonly tabs: re
                 {what}
               </button>
             )}
+            {isServed && onMove ? (
+              <div className="-mt-px flex min-h-11 items-center justify-between gap-3 border border-hairline bg-page px-4 text-sm">
+                <span className="text-night-soft">All served</span>
+                <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={() => onMove(id)}>
+                  Move to another table<span className="sr-only">, {title}</span>
+                </button>
+              </div>
+            ) : null}
           </li>
         );
       })}

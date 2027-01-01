@@ -12,6 +12,7 @@ Owners and staff, signed in. Not a guest, and not a kitchen display.
 
 ## What it does
 - **Where:** open an order on Orders, "Move to another table". Pick from the restaurant's tables. One that has something to pay says so: "Table 5, ₹300 to pay".
+- **A table whose orders are all served** has no order card left to open, so its row under "Tables to pay" says "All served" with "Move to another table" beside it. Guests often change tables after eating and order again, and the bill follows them.
 - **One order or all of them.** If the table has more than one unpaid order, staff choose: "Only order 14" or "All 3 orders at Table 4, ₹840". Served ones that aren't paid come along.
 - **If the new table has something to pay,** it says "Table 5 already has ₹300 to pay. It will be one bill." before the move.
 - **After:** "Order 14 is now at Table 5." No undo button; move it back the same way.
@@ -30,6 +31,7 @@ Owners and staff, signed in. Not a guest, and not a kitchen display.
 
 Taps from Orders: the order, Move, the table, the button. Four, or five for only one of several.
 
+- **From a served table's row** the same picker opens with the table's name on top, and "What moves?" lists every order, since staff came from the table and not from one of them. Three taps: the link, the table, the button. A table with food still to come has no link on its row: its orders have cards, which move it already, and the row stays one tap to the payment.
 - **After:** the sheet closes, and "3 orders are now at Table 5." sits above the lists, where a saved order says so today. A screen reader hears it, and the keyboard goes there.
 - **Someone was quicker:** the reason stays in the sheet, which shows the order where it is now, and staff pick again. No "Show what changed" button: that is for a total someone is about to take, and nothing is typed here.
 - **A paid order** has no button. A plain line says "Paid, so it stays at Table 4. If they moved, tell the kitchen where to take it." An order waiting to be sent from this device has none either.
@@ -72,4 +74,5 @@ Moving a paid order, a takeaway order to a table, or one dish of an order. Joini
 11. Without internet there is no way to move an order. A payment taken in a cut for two orders, one moved meanwhile, makes one bill when the internet is back.
 12. Move it back to Table 4: "Was Table 4" is gone.
 13. A kitchen display's link, a guest, and another restaurant's staff can't move it.
-14. On a phone at 375px, moving a table's orders takes five taps or fewer from Orders.
+14. A table whose orders are all served and unpaid moves from its row under "Tables to pay", and what the guests order next at the new table is on the same bill. A paid one has no link.
+15. On a phone at 375px, moving a table's orders takes five taps or fewer from Orders.

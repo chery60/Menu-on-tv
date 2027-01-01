@@ -31,6 +31,8 @@ interface MoveToTableProps {
   readonly order: OrderRow;
   /** This order and the others at its table that aren't paid. */
   readonly together: readonly OrderRow[];
+  /** Opened from the table, not from one order: any of them can move by itself. */
+  readonly isWholeTable?: boolean;
   readonly tables: readonly TableToPick[];
   readonly pending: boolean;
   readonly state: ActionState;
@@ -39,15 +41,17 @@ interface MoveToTableProps {
 }
 
 /** Where the guests sit now (MT-103). The button says what will happen, so nothing asks twice: moving back is the same few taps. */
-export function MoveToTable({ order, together, tables, pending, state, onMove, onKeep }: MoveToTableProps) {
-  const [onlyThis, setOnlyThis] = useState(false);
+export function MoveToTable({ order, together, isWholeTable = false, tables, pending, state, onMove, onKeep }: MoveToTableProps) {
+  const [onlyId, setOnlyId] = useState<string | null>(null);
   const [pick, setPick] = useState<{ readonly id: string; readonly from: string | null } | null>(null);
   // Someone moved the order since: they pick again, from where it is now. What moves stays as they said.
   const picked = pick?.from === order.tableId ? pick.id : null;
   const form = useRef<HTMLFormElement>(null);
   // The button that opened this is gone.
   useEffect(() => form.current?.focus(), []);
-  const moving = onlyThis ? [order] : together;
+  const singles = isWholeTable ? together : [order];
+  const only = singles.find(({ orderId }) => orderId === onlyId);
+  const moving = only ? [only] : together;
   // The page can be newer than the tap: a table that was removed isn't picked any more.
   const others = tables.filter(({ id }) => id !== order.tableId);
   const to = others.find(({ id }) => id === picked);
@@ -68,11 +72,11 @@ export function MoveToTable({ order, together, tables, pending, state, onMove, o
         <fieldset className="mb-5">
           <legend className="mb-2 font-semibold">What moves?</legend>
           <div className="grid gap-2">
-            {[false, true].map((only) => (
-              <Cell key={String(only)} name="what" isChosen={onlyThis === only} onChoose={() => setOnlyThis(only)} className="min-h-14">
+            {[undefined, ...singles].map((one) => (
+              <Cell key={one?.orderId ?? 'all'} name="what" isChosen={only === one} onChoose={() => setOnlyId(one?.orderId ?? null)} className="min-h-14">
                 <span className="flex items-baseline justify-between gap-3 font-semibold">
-                  <span className="min-w-0 break-words">{only ? `Only order ${order.number}` : `All ${together.length} orders at ${order.table}`}</span>{' '}
-                  <span className="tabular shrink-0">{rupees(only ? order.totalPaise : total)}</span>
+                  <span className="min-w-0 break-words">{one ? `Only order ${one.number}` : `All ${together.length} orders at ${order.table}`}</span>{' '}
+                  <span className="tabular shrink-0">{rupees(one ? one.totalPaise : total)}</span>
                 </span>
               </Cell>
             ))}
