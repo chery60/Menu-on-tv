@@ -33,6 +33,7 @@ export const PRD_TABLE: Readonly<Record<Permission, string>> = {
   'tvs.change': 'O',
   'tvs.plays': 'O',
   'restaurant.see': 'O M C K S',
+  'counter.own-pin': 'O M C K S',
   'restaurant.change': 'O',
 };
 export const LETTERS: Readonly<Record<Role, string>> = { owner: 'O', manager: 'M', cashier: 'C', kitchen: 'K', staff: 'S' };

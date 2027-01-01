@@ -64,7 +64,7 @@ async function savePin(restaurantId: string, userId: string, pin: string, isFirs
   const team = await teamOf(restaurantId);
   const person = team.find((member) => member.userId === userId);
   if (!person) throw new CounterError('That person isn’t here any more.');
-  if (!person.name) throw new CounterError('Give them a name first. The counter shows it.');
+  if (!person.name) throw new CounterError(isFirst ? 'Give them a name first. The counter shows it.' : 'The counter shows your name, so you need one first. An owner adds it under Restaurant.');
   const made = await makePin(pin);
   const joined = new Map(team.map((member) => [member.userId, member.addedAt]));
   await getCounterRepository().update(restaurantId, (book) => [givePin(book, userId, made, isFirst, joined), null]);
@@ -77,7 +77,7 @@ export async function makeFirstPin(restaurantId: string, userId: string): Promis
   return pin;
 }
 
-/** An owner's own PIN, picked while signed in. */
+/** Someone's own PIN, picked while signed in as themselves. */
 export async function setOwnPin(restaurantId: string, userId: string, pin: string): Promise<void> {
   const why = whyNot(pin);
   if (why) throw new CounterError(why);

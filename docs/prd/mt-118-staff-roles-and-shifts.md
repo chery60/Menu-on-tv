@@ -24,7 +24,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 | Pause and resume ordering or one table (`setOrderingModeAction`, `pausePlaceAction`); call a number (MT-40) | Yes | Yes | Yes | Yes | Yes |
 | Take an order, add dishes, take off dishes nobody started (`placeCounterOrderAction`, `changeOrderAction`), `/orders/new`; move to another table (MT-103) | Yes | Yes | Yes | No | Yes |
 | Cancel an unpaid order (`moveOrderAction`), or all waiting ones at a table (`cancelWaitingAction`) | Yes | Yes | Yes | No | Yes |
-| Cancel a paid order, so money is due back | Yes | Yes | No | No | Yes |
+| Cancel a paid order, or take any dish off one, so money is due back (`moveOrderAction`, `changeOrderAction`) | Yes | Yes | No | No | Yes |
 | **Money** | | | | | |
 | Take a payment (`takePaymentAction`; "paid" in `moveOrderAction`); the amount to pay; print a slip (`billSlipAction`) | Yes | Yes | Yes | No | Yes |
 | Give a discount | Yes | Yes | If allowed | No | If allowed |
@@ -36,7 +36,7 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 | Sales, its file, Past orders (MT-117) | Yes | No | No | No | No |
 | **Menu, promos, stock** | | | | | |
 | Sold out and back (`setSoldOutAction`; `set-sold-out` in `editMenuAction`) | Yes | Yes | Yes | Yes | Yes |
-| Every other menu edit, prices, hiding, the special, import, sample, photos (`editMenuAction`, `importMenuAction`, `startFromSampleAction`, `uploadPhotoAction`, `removePhotoAction`, `readMenuPhotoAction`), and the Menu page | Yes | Yes | No | No | Yes |
+| Every other menu edit, prices, hiding, the special, import, sample, photos (`editMenuAction`, `importMenuAction`, `startFromSampleAction`, `uploadPhotoAction`, `removePhotoAction`, `readMenuPhotoAction`), answering "Add today's special?" (`answerSpecialNudgeAction`), and the Menu page | Yes | Yes | No | No | Yes |
 | See Promos | Yes | Yes | No | No | Yes |
 | Change promos (`savePromoAction`, `setPromoPausedAction`, `removePromoAction`) | Yes | No | No | No | No |
 | Stock: what's left; bought, wasted, counted (MT-116) | Yes | Yes | Yes | Yes | Yes |
@@ -73,9 +73,11 @@ Owner, manager, cashier, kitchen, and **staff, which stays exactly as it is toda
 - **An owner sets it up once,** in Orders setup: "Use this device as the counter". It signs the owner out of that browser, so nobody works under the owner's sign-in.
 - **An owner can stop it from anywhere.** Orders setup lists each shared counter with when it was set up, when it was last used, and "Stop this counter". Once it's online, nobody can get in there, so a lost tablet is shut out. Before it stops, we say: "Sales it hasn't sent yet stay on it. To record them, an owner or a manager signs in on that tablet and checks each one. If it has no internet now, it can still take orders and payments until it's back online. Those wait for the same check." The bill keeps who said yes.
 - **Nobody gets stuck on one device.** The lock has a small "Stop using this as the counter". It asks for an owner's normal sign-in, with a code, not a PIN. Then the browser is an ordinary one again, with that owner signed in, and its unsent sales stay.
+- **Another restaurant can't take it over.** While a browser is a counter, a code from a different restaurant is refused there.
+- **When someone is removed,** we tell the owner: "If they may know someone else's PIN, change it, or stop the counter and set it up again."
 - **"Who's here?"** shows the names. Tap yours, type four digits, and the page you were on is there, with a half-taken order kept. "Switch" is always on the page, and it locks by itself after 15 minutes without a tap.
 - **An owner's PIN gives a manager's rights there.** Changing People, TVs, the UPI ID or setup needs a real sign-in on their own phone.
-- **PINs:** an owner gets a first one to pass on, shown once. The person picks their own at first use. "1234" and four of the same are refused.
+- **PINs:** an owner gets a first one to pass on, shown once. The person picks their own at first use, and can change it from their own sign-in (`pickMyPinAction`): anyone with a name, whatever their role, and only their own. "1234" and four of the same are refused.
 - **Forgotten:** an owner makes a new one from People.
 - **Wrong ones:** five in a row for one person locks that person's PIN for 5 minutes, then longer each time, up to an hour. Twenty in an hour on one device locks the device for 15 minutes. We count on the server, so clearing the browser doesn't help. Their normal sign-in still works, and People tells the owner: "5 wrong PINs for Ravi at 4:10 pm."
 - **On your own phone** you're already you: no PIN.
@@ -99,7 +101,10 @@ One drawer for the restaurant. Every cash payment and refund recorded on any dev
 - Whoever was in when it dropped carries on, and it doesn't lock. To switch, pick a name; the record says "picked without a PIN". You then have only what both of you may do, but no discount. If nobody was in, you have a cashier's rights with no discounts.
 - Each sale keeps who made it. It's sent with that name and that person's rights, never the rights of whoever is in later. One it doesn't allow goes to "Needs a look". Sales already waiting from before this have no name and are still sent. So is a sale from someone removed before it arrived: it reads "Not recorded", since the server can't check who they were. A discount an owner or manager allows keeps both names, who gave it and who allowed it.
 - **A discount needs more than a name from the device,** because a tampered tablet could name a manager. At a shared counter it counts if our own record shows that person was the last one in there with a PIN when the internet dropped. On someone's own sign-in it counts if the person who made it and the person signed in when it's sent may both give it. Any other goes to "Needs a look", where an owner or manager can allow it. The cash already taken is never lost from view.
-- **A shift can end only with internet and nothing waiting on this device.** A cash sale that arrives later from another device is added under the shift, "₹120 cash reached us later"; the count and the difference stay as they were.
+- **A yes is an act, never something stored.** "Try again" counts for the sale on screen, while that owner or manager is in. It's never kept on the device, so a reload asks again, and a sale that brings its own "allowed by" is treated as if it had none.
+- **A discount without a name is never taken on trust.** It goes to "Needs a look". So does every sale from a browser whose counter was stopped, whether or not the sale says so: the browser stays marked after an owner signs in on it.
+- **A name we can't confirm says so.** A payment is never refused for it. If our record doesn't support the name, and it isn't the person who sent it, the bill and the shift say "Ravi, not confirmed" and keep who sent it.
+- **A shift can end only with internet and nothing waiting on this device.** A cash sale that arrives later from another device is added under the shift, "₹120 cash reached us later"; the count and the difference stay as they were. Cash dated between that count and the next start goes there too, so no cash sale is ever in no shift.
 
 ## Data it touches
 Each person's name, role, PIN (only as a slow, salted hash), wrong tries. The person's id and name on new bills, payments, refunds and orders. Shifts, counts and cash moves: only added to, kept as long as bills. Restaurant data about staff, nothing about guests.
@@ -185,7 +190,7 @@ Each is safe alone. Platform's come first; Design never edits a file Platform ow
 ## How we'll know it works
 1. One test runs every action, move type, menu edit type, page and route as each of the five roles, and matches the table. It fails when something new isn't in the table.
 2. Someone signed in as staff before this can do exactly what they could, until an owner changes their role.
-3. A cashier takes an order and a payment. They can't give money back, cancel a paid order, change a price or open Sales, even by calling the action. The day's takings aren't in anything sent to them.
+3. A cashier takes an order and a payment. They can't give money back, cancel a paid order, change a price or open Sales, even by calling the action. No total of the day is in anything sent to them. Each order and bill they work with shows its own amount, so someone patient could add them up, and we accept that.
 4. Kitchen marks a dish done and sold out, and can't take a payment or get the offline copy.
 5. An owner makes a cashier a manager: it counts on that person's next tap. The last owner can't be changed or removed.
 6. Set up a counter: the owner is signed out there, and with nobody in, no action works. Switching takes a tap and four digits, and a half-taken order is still there.
