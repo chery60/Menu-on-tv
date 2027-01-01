@@ -29,6 +29,7 @@ import type { Ordering } from '@/features/orders/settings';
 import { ordersTodayFor } from '@/features/orders/studio';
 import { getScreensRepository } from '@/features/screens/repository';
 import { tvStatus } from '@/features/screens/status';
+import { ShiftStillOpen } from '@/features/shifts/components/shift-still-open';
 import { LowStockToday } from '@/features/stock/components/low-stock-today';
 import { typedAddress } from '@/config/site';
 import { localClock } from '@/lib/local-date';
@@ -96,6 +97,7 @@ async function TodayContent() {
       {takesOrders ? (
         <>
           <RightNowToday access={access} ordering={ordering} now={now} />
+          {may(role, 'shifts.run') ? <ShiftStillOpen restaurant={restaurant} now={now} /> : null}
           {may(role, 'stock.record') ? <LowStockToday restaurant={restaurant} now={now} /> : null}
         </>
       ) : null}
