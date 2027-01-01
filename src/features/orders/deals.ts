@@ -17,6 +17,8 @@ export interface Deal {
   readonly name: string;
   readonly dishes: readonly DealDish[];
   readonly dealPaise: number;
+  /** When a happy hour stops, in the guest's words: "6 pm". */
+  readonly until?: string;
 }
 
 export interface DealLine extends DealDish {

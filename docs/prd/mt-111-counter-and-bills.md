@@ -21,6 +21,14 @@ Owners and staff, on a phone, tablet or computer at the counter.
 While such a promo is on the TV, the same price is charged on the phone, the kiosk and the counter. The saving is put into the dishes' own prices, so every total, refund and bill adds up from its lines. If several fit, the biggest saving goes first. The price is fixed when the order is placed. If a combo dish runs out, the others keep their price. If staff take one off, only the combos it breaks go back to the menu price.
 - **The list shows the deal too, not only the basket.** While a happy hour is on, its dish shows the happy-hour price with the menu price struck through, and "until 6 pm", on the guest's phone, the kiosk and the counter. At the end it goes back by itself, without a reload. What's charged is still worked out on the server, and a basket filled before the end asks first, as now. A combo that can be ordered today is named on its dishes: "₹59 with a samosa".
 
+  **Design.** One job: someone who walked in for the offer on the TV finds it in the list at a glance.
+  - **A happy hour:** the new price stands where the price always is, at the same size. The menu price follows it, struck through and quieter, then "until 6 pm" in the same outlined tag the TV uses for its hours. Nothing is chilli: that stays with "See your order". A dish with sizes shows it beside the size it is for.
+  - **Where:** the dish's row, today's special, the dish's sheet with its sizes and the amount on "Add to order", the kiosk's first slip, and the counter's tiles and sizes. "From ₹60" counts the happy-hour price.
+  - **A combo:** one quiet line under the price, on each of its dishes: "₹59 with Samosa", or "Half: ₹99 with Coke" when it is for one size. The other dish is written as the menu has it, without "a": "a Idli" and "a French fries" read wrong. Only where the basket would charge it: when a happy hour saves more, the combo isn't named.
+  - **Sold out:** the promo is off the TV, so the menu price is back beside "Sold out".
+  - **The end:** the list follows the server, as for sold out: within half a minute on the phone and the kiosk. If that raises the total of a basket, the sheet says "Prices changed while you were choosing" and the button names the new total.
+  - **Long and Hindi names** wrap. The price, the old price and the tag go to a second line before anything is cut, at 360px and on the counter's half-width tiles. A screen reader hears "₹20 instead of ₹35 until 6 pm".
+
 ## Taking payment
 - For one order, or for a table's unpaid orders together, served ones included. A served order can be paid for until 4 am, and for at least 6 hours. A table shows its rounds in one group with one total.
 - Cash, UPI or card, or a mix. For cash, typing what the guest gave shows the change. The parts must add up to the total.

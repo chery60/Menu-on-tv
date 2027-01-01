@@ -1,7 +1,8 @@
-import { showsAt } from '@/features/menu/dayparts';
+import { clockTime, showsAt } from '@/features/menu/dayparts';
 import { findItem, isSoldOut } from '@/features/menu/edit';
 import type { Menu } from '@/features/menu/schema';
 import type { LocalClock } from '@/lib/local-date';
+import { clockAt, playingUntil } from '@/features/promos/schedule';
 import { promoDishes, promoStatus } from '@/features/promos/status';
 import type { Promo } from '@/features/promos/schema';
 import type { OrderRefusal } from './contract';
@@ -17,7 +18,13 @@ const refuse = (itemId: string, message: string): PricedCart => ({ ok: false, re
 
 /** The promos on the TV at this moment that have their own price, with each dish's size as an order names it. */
 export function dealsOnAir(promos: readonly Promo[], menu: Menu, clock: LocalClock): readonly Deal[] {
-  return promos.filter((promo) => promoStatus(promo, menu, clock).state === 'on-air').flatMap((promo) => dealOf(promo, menu));
+  return promos.filter((promo) => promoStatus(promo, menu, clock).state === 'on-air').flatMap((promo) => dealOf(promo, menu).map((deal) => ({ ...deal, ...untilOf(promo, clock) })));
+}
+
+/** Only a happy hour's: a combo can end on another day, and then the time alone would be wrong. */
+function untilOf(promo: Promo, clock: LocalClock): Pick<Deal, 'until'> {
+  const until = promo.template === 'happy-hour' ? playingUntil(promo, clock) : null;
+  return until ? { until: clockTime(clockAt(until).minute) } : {};
 }
 
 /** What a promo offers at its own price, whether or not it is on now. Empty when it has none, or its dishes left the menu. */

@@ -5,22 +5,41 @@ import { useRef, useState } from 'react';
 import { fieldBox } from '@/components/owner/ui';
 import { DietMark } from '@/features/menu/components/item-row';
 import { closeSheet, Sheet } from '@/features/menu/components/sheet';
-import type { GuestCategory, GuestDish } from '../../contract';
-import { quantityOf, roomFor, rupees, type Cart } from '../guest/cart';
+import type { GuestDish, GuestMenu } from '../../contract';
+import { combosWith, listPrice } from '../../list-prices';
+import { comboText, quantityOf, roomFor, rupees, type Cart } from '../guest/cart';
 
+type Listed = Pick<GuestMenu, 'categories' | 'deals'>;
 type Add = (dish: GuestDish, size: string) => void;
 
 interface PickerProps {
-  readonly categories: readonly GuestCategory[];
+  readonly menu: Listed;
   readonly cart: Cart;
   readonly onAdd: Add;
 }
 
 const matches = (dish: GuestDish, typed: string): boolean => `${dish.name} ${dish.nameHi}`.toLowerCase().includes(typed);
 
-function DishTile({ dish, count, full, onPick }: { readonly dish: GuestDish; readonly count: number; readonly full: boolean; readonly onPick: () => void }) {
-  const [first] = dish.prices;
-  const price = dish.prices.length > 1 ? `from ${rupees(Math.min(...dish.prices.map((entry) => entry.paise)))}` : rupees(first?.paise ?? 0);
+/** A price now; in a happy hour with the menu price struck through and when it ends, as the guest sees it on their phone. */
+function PriceNow({ dish, size, menu }: { readonly dish: GuestDish; readonly size: string; readonly menu: Listed }) {
+  const { paise, deal, menuPaise } = listPrice(dish, size, menu);
+  return (
+    <span className="tabular">
+      <span className={deal ? 'font-semibold text-night' : ''}>{rupees(paise)}</span>{' '}
+      {deal ? (
+        <s className="font-normal text-night-soft">
+          <span className="sr-only">instead of </span>
+          {rupees(menuPaise)}
+        </s>
+      ) : null}{' '}
+      {deal?.until ? <span className="text-sm font-normal whitespace-nowrap text-night-soft">until {deal.until}</span> : null}
+    </span>
+  );
+}
+
+function DishTile({ dish, menu, count, full, onPick }: { readonly dish: GuestDish; readonly menu: Listed; readonly count: number; readonly full: boolean; readonly onPick: () => void }) {
+  const hasSizes = dish.prices.length > 1;
+  const onOffer = hasSizes ? dish.prices.filter(({ size }) => listPrice(dish, size, menu).deal) : [];
   return (
     <button
       type="button"
@@ -40,12 +59,24 @@ function DishTile({ dish, count, full, onPick }: { readonly dish: GuestDish; rea
           </span>
         ) : null}
       </span>
-      <span className="tabular text-sm text-night-soft">{dish.soldOut ? 'Sold out' : price}</span>
+      <span className="tabular grid gap-0.5 text-sm text-night-soft">
+        {dish.soldOut ? 'Sold out' : hasSizes ? `from ${rupees(Math.min(...dish.prices.map(({ size }) => listPrice(dish, size, menu).paise)))}` : <PriceNow dish={dish} size={dish.prices[0]?.size ?? ''} menu={menu} />}
+        {onOffer.map(({ size }) => (
+          <span key={size}>
+            {size} <PriceNow dish={dish} size={size} menu={menu} />
+          </span>
+        ))}
+        {combosWith(dish, menu).map((combo) => (
+          <span key={combo.id} className="break-words">
+            {comboText(combo)}
+          </span>
+        ))}
+      </span>
     </button>
   );
 }
 
-function SizeSheet({ dish, onAdd, onClose }: { readonly dish: GuestDish; readonly onAdd: Add; readonly onClose: () => void }) {
+function SizeSheet({ dish, menu, onAdd, onClose }: { readonly dish: GuestDish; readonly menu: Listed; readonly onAdd: Add; readonly onClose: () => void }) {
   return (
     <Sheet title={dish.name} onClose={onClose}>
       <div className="grid gap-2">
@@ -60,7 +91,7 @@ function SizeSheet({ dish, onAdd, onClose }: { readonly dish: GuestDish; readonl
             }}
           >
             {price.size}
-            <span className="tabular">{rupees(price.paise)}</span>
+            <PriceNow dish={dish} size={price.size} menu={menu} />
           </button>
         ))}
       </div>
@@ -69,7 +100,8 @@ function SizeSheet({ dish, onAdd, onClose }: { readonly dish: GuestDish; readonl
 }
 
 /** Every dish served now: one tap adds it, and a dish with sizes asks which. */
-export function DishPicker({ categories, cart, onAdd }: PickerProps) {
+export function DishPicker({ menu, cart, onAdd }: PickerProps) {
+  const { categories } = menu;
   const [typed, setTyped] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -128,14 +160,14 @@ export function DishPicker({ categories, cart, onAdd }: PickerProps) {
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {category.dishes.map((dish) => (
                 <li key={dish.id} className="flex">
-                  <DishTile dish={dish} count={quantityOf(cart, dish.id)} full={roomFor(cart, dish.id) === 0} onPick={() => pick(dish)} />
+                  <DishTile dish={dish} menu={menu} count={quantityOf(cart, dish.id)} full={roomFor(cart, dish.id) === 0} onPick={() => pick(dish)} />
                 </li>
               ))}
             </ul>
           </section>
         ))}
       </div>
-      {sizing ? <SizeSheet dish={sizing} onAdd={onAdd} onClose={() => setSizing(null)} /> : null}
+      {sizing ? <SizeSheet dish={sizing} menu={menu} onAdd={onAdd} onClose={() => setSizing(null)} /> : null}
     </div>
   );
 }

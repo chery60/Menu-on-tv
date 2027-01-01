@@ -3,7 +3,7 @@
 import { Plus } from 'lucide-react';
 import type { GuestDish } from '../../contract';
 import { quantityOf, roomFor } from './cart';
-import { Badges, DietMark, Facts, Hindi, Photo, Prices, Stepper } from './parts';
+import { Badges, Combos, DietMark, Facts, Hindi, Photo, Prices, Stepper } from './parts';
 import type { Ordering } from './use-ordering';
 
 interface DishProps {
@@ -46,9 +46,10 @@ export function DishRow({ dish, ordering, onOpen }: DishProps) {
           {dish.description ? <p className="od-dish-line">{dish.description}</p> : null}
           <Facts dish={dish} />
           <p className="od-dish-foot">
-            <Prices dish={dish} />
+            <Prices dish={dish} menu={ordering.menu} />
             <Badges badges={dish.badges} />
           </p>
+          <Combos dish={dish} menu={ordering.menu} />
         </div>
       </div>
       <div className={`od-dish-side ${dish.photo ? 'has-photo' : ''}`}>
@@ -74,9 +75,10 @@ export function SpecialCard({ dish, ordering, onOpen }: DishProps) {
         {dish.description ? <p className="od-dish-line">{dish.description}</p> : null}
         <div className="od-special-foot">
           <DietMark diet={dish.diet} />
-          <Prices dish={dish} />
+          <Prices dish={dish} menu={ordering.menu} />
           <DishAction dish={dish} ordering={ordering} onOpen={onOpen} />
         </div>
+        <Combos dish={dish} menu={ordering.menu} />
       </div>
     </section>
   );

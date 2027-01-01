@@ -148,6 +148,13 @@ html:has(.od-kiosk) {
   align-items: center;
 }
 
+/* The end goes under the prices, so the dish's name keeps its room. */
+.ok-print .od-price-now {
+  max-width: 8.5rem;
+  flex: none;
+  justify-content: flex-end;
+}
+
 .ok-print .od-slip-line:last-child {
   border-bottom: 0;
 }
