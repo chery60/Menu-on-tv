@@ -111,22 +111,29 @@ describe.each(STORES)('deal prices, on %s', (store) => {
     await costs(130, '3 chai', 'lassi');
   });
 
-  it('with two sizes, show it beside the size it is for, and "from" counts it', async () => {
+  it('with two sizes, show it beside the size it is for, and the counter says the lowest price once', async () => {
     await happy(60, ['thali', 'Half']);
     const [phone, kiosk, counter] = await lists();
     for (const list of [phone, kiosk]) expect(beside(list, 'thali').replace(/\s/g, '')).toBe('Half₹60insteadof₹90until6pmFull₹150');
-    expect(tile(counter, 'thali')).toMatch(/from ₹60/);
     expect(tile(counter, 'thali')).toMatch(/Half ₹60 instead of ₹90 until 6 pm/);
-    expect(tile(counter, 'thali')).not.toMatch(/Full/);
+    expect(tile(counter, 'thali')).not.toMatch(/Full|from/);
     await costs(210, 'thali Half', 'thali Full');
   });
 
-  it('with the dearer size in the happy hour and below the other, "from" counts that too', async () => {
+  it('with the dearer size in the happy hour and below the other, the counter names that one alone', async () => {
     await happy(80, ['thali', 'Full']);
     const [phone, , counter] = await lists();
     expect(beside(phone, 'thali').replace(/\s/g, '')).toBe('Half₹90Full₹80insteadof₹150until6pm');
-    expect(tile(counter, 'thali')).toMatch(/from ₹80/);
+    expect(tile(counter, 'thali')).toMatch(/Full ₹80 instead of ₹150 until 6 pm/);
+    expect(tile(counter, 'thali')).not.toMatch(/Half|from/);
     await costs(170, 'thali Half', 'thali Full');
+  });
+
+  it('with the dearer size in the happy hour and still dearer, the counter says "from" the other too', async () => {
+    await happy(110, ['thali', 'Full']);
+    const counter = (await lists())[2];
+    expect(tile(counter, 'thali')).toMatch(/from ₹90/);
+    expect(tile(counter, 'thali')).toMatch(/Full ₹110 instead of ₹150 until 6 pm/);
   });
 
   it('with two happy hours on one dish, show the lower, then the other with its own end when that is over', async () => {

@@ -129,7 +129,7 @@ const CHECKS = {
       yes(`${d.name}: samosa doesn't name the combo that loses (${rows[SAMOSA]})`, /₹40/.test(rows[SAMOSA]) && !/with|until/.test(rows[SAMOSA]));
       yes(`${d.name}: bhel puri names its combo (${rows['Bhel puri']})`, /₹60.*₹90 with Vada pav/.test(rows['Bhel puri']));
       yes(`${d.name}: vada pav names its combo (${rows['Vada pav']})`, /₹45.*₹90 with Bhel puri/.test(rows['Vada pav']));
-      yes(`${d.name}: noodles show it at Half alone (${rows[noodles]})`, /Half ₹50 instead of ₹70 until 6 pm/.test(rows[noodles]) && !/Full ₹\d+ instead/.test(rows[noodles]) && (d === c || d === s ? /from ₹50/.test(rows[noodles]) : /Full ₹120/.test(rows[noodles])));
+      yes(`${d.name}: noodles show it at Half alone (${rows[noodles]})`, /Half ₹50 instead of ₹70 until 6 pm/.test(rows[noodles]) && !/Full ₹\d+ instead/.test(rows[noodles]) && (d === c || d === s ? !/from/.test(rows[noodles]) : /Full ₹120/.test(rows[noodles])));
       await noSideways(d, d.name);
     }
     for (const d of [g, k]) {
@@ -276,9 +276,128 @@ const CHECKS = {
     }
   },
 
+  /** Staff are told when a price changes under an order: one dish, several, up and down, on an open order, without internet; and told nothing when nothing of theirs changed. */
+  async news() {
+    await deals(happy(10, ['masala-chai'], '13:00', '13:20'), happy(20, ['bhel'], '13:30', '14:00'), happy(25, ['vada-pav'], '13:00', '14:00'));
+    const wide = await Device.open('counter'), small = await Device.open('small', { who: 's', width: 360, height: 740 }), other = await Device.open('other', { who: 's' });
+    for (const d of [wide, small, other]) await d.go(COUNTER, 2_500);
+    const told = (d) => orderText(d).then((text) => /(The price changed|Prices changed)\.[^.]*(?:\.\d+[^.]*)*\./.exec(text)?.[0] ?? null);
+    for (const d of [wide, small]) { await d.dish('Masala chai'); await d.dish('Masala chai'); }
+    await other.dish('Samosa, 2 pieces');
+    same('nothing said before', await told(wide), null);
+    await later(16 * MINUTE);
+    await until(() => row(wide, 'Masala chai'), (text) => !/until/.test(text), NEXT_LOOK);
+    await until(() => row(small, 'Masala chai'), (text) => !/until/.test(text), NEXT_LOOK);
+    await small.shot('small-before-opening');
+    note(`the small counter's bar: ${(await small.text()).split('Check the order')[1]?.slice(0, 20)}`);
+    await small.tap(['Check the order']);
+    const one = 'The price changed. 2 × Masala chai went from ₹20 to ₹60.';
+    for (const d of [wide, small]) {
+      same(`${d.name}: one dish`, await told(d), one);
+      same(`${d.name}: the total`, await total(d), 60);
+      const where = await d.page.evaluate(() => {
+        const shown = (e) => e.getClientRects().length > 0;
+        const line = [...document.querySelectorAll('[role=status] p')].filter(shown).find((e) => /changed/.test(e.innerText)), total = [...document.querySelectorAll('dialog[open] *, aside *')].filter(shown).find((e) => e.childElementCount === 0 && e.innerText.trim() === 'Total');
+        const a = line.getBoundingClientRect(), b = total.getBoundingClientRect();
+        return { above: a.bottom <= b.top + 1, inView: a.top >= 0 && a.bottom <= innerHeight, wide: line.scrollWidth <= line.clientWidth + 1 };
+      });
+      same(`${d.name}: it is above the total, in view and not cut`, where, { above: true, inView: true, wide: true });
+      await d.shot('one-dish');
+    }
+    same('an order without that dish is told nothing', await told(other), null);
+    // It stays while more is tapped, and needs no extra tap.
+    await wide.dish('Bhel puri');
+    await wide.dish('Masala chai');
+    same('it stays as it was', await told(wide), one);
+    const count = recorded().orders.length;
+    await wide.tap(['Send to kitchen']);
+    await placed(count + 1);
+    same('one tap sends it, at the total shown', latest().totalPaise, 15_000);
+    await sleep(800);
+    await wide.dish('Masala chai');
+    same('the next order starts clean', await told(wide), null);
+    // Its dish is taken off: the line is about nothing now.
+    await small.tap(['Take off Masala chai', 'One less', 'Remove'], { ms: 900 }).catch(() => undefined);
+    await small.tap(['Clear this order'], { ms: 1_500 }).catch(() => undefined);
+    await sleep(500);
+    note(`cleared, the small one says: ${await told(small)}`);
+    // Two at once, and down as well as up: bhel's happy hour starts, and the owner makes chai dearer.
+    await wide.dish('Bhel puri');
+    await wide.dish('Vada pav');
+    same('chai, bhel puri and vada pav', await total(wide), 115);
+    await later(10 * MINUTE);
+    await until(() => told(wide), Boolean, NEXT_LOOK + 20_000);
+    same('down is told too', await told(wide), 'The price changed. 1 × Bhel puri went from ₹60 to ₹20.');
+    await wide.shot('down');
+    await later(32 * MINUTE);
+    await until(() => told(wide), (text) => /^Prices/.test(text ?? ''), NEXT_LOOK + 20_000);
+    same('several at once: the total', await told(wide), 'Prices changed. The total went from ₹75 to ₹135.');
+    await wide.shot('several');
+    // Taking the money: told first, and the amount is the new one.
+    await wide.tap(['Send and take payment']);
+    await sleep(2_500);
+    yes('the payment asks for ₹135', /To pay ₹135(?!\d)/.test(await wide.text()));
+    await wide.shot('payment');
+    same('errors', [...wide.errors, ...small.errors, ...other.errors], []);
+  },
+
+  /** The same on an order that is already with the kitchen, and in a cut. */
+  async newsopen() {
+    await deals(happy(10, ['masala-chai'], '13:00', '13:20'));
+    const c = await Device.open('counter'), s = await Device.open('small', { who: 's', width: 360, height: 740 });
+    await c.go(COUNTER, 2_500);
+    await c.dish('Bhel puri');
+    await c.dish('Masala chai');
+    await c.tap(['Send to kitchen']);
+    await placed(1);
+    await c.go(`${COUNTER}?order=${latest().id}`, 2_500);
+    await c.dish('Masala chai');
+    await c.shot('open-before');
+    note(`an open order, before: ${(await orderText(c)).slice(-200)}`);
+    await s.ready();
+    await line('cut');
+    await s.go('/studio/offline', 2_000);
+    await s.tap(['New order']);
+    await s.dish('Masala chai');
+    await later(16 * MINUTE);
+    await until(() => row(s, 'Masala chai'), (text) => !/until/.test(text), NEXT_LOOK + 20_000);
+    await s.tap(['Check the order']);
+    yes(`without internet it is told too (${(await orderText(s)).slice(-220)})`, (await orderText(s)).includes('The price changed. 1 × Masala chai went from ₹10 to ₹30.'));
+    same('and the total', await total(s), 30);
+    await s.shot('cut');
+    await line('up');
+    await c.go(`${COUNTER}?order=${latest().id}`, 2_500);
+    await c.dish('Masala chai');
+    note(`opened again after the end: ${(await orderText(c)).slice(-240)}`);
+  },
+
+  /** An open order with its page open at the end: only the new dish costs more. */
+  async newsadd() {
+    await deals(happy(10, ['masala-chai'], '13:00', '13:20'));
+    const c = await Device.open('counter');
+    await c.go(COUNTER, 2_500);
+    await c.dish('Bhel puri');
+    await c.dish('Masala chai');
+    await c.tap(['Send to kitchen']);
+    await placed(1);
+    const { id } = latest();
+    await c.go(`${COUNTER}?order=${id}`, 2_500);
+    await c.dish('Masala chai');
+    await later(16 * MINUTE);
+    await until(() => row(c, 'Masala chai'), (text) => !/until/.test(text), NEXT_LOOK + 20_000);
+    const text = await orderText(c);
+    yes(`it says what changed (${text.slice(-240)})`, text.includes('The price changed. 1 × Masala chai went from ₹10 to ₹30.'));
+    yes('the order would be ₹100: ₹70 as it was ordered, and ₹30', /₹100(?!\d)/.test(text));
+    await c.shot('open-after');
+    await c.tap(['Add to', 'Save', 'Send']);
+    await sleep(1_500);
+    same('recorded', latest().totalPaise, 10_000);
+    await c.shot('open-saved');
+  },
+
   /** The counter in a cut: the start, both prices, the end, a combo, and the order as it is recorded afterwards. */
   async cut() {
-    await deals(happy(10, ['masala-chai'], '13:15', '13:40'), happy(50, ['noodles', 'Half'], '13:00', '18:00'), combo(90, ['bhel'], ['vada-pav']), combo(59, ['samosa'], ['masala-chai']));
+    await deals(happy(10, ['masala-chai'], '13:15', '13:35'), happy(50, ['noodles', 'Half'], '13:00', '18:00'), combo(90, ['bhel'], ['vada-pav']), combo(59, ['samosa'], ['masala-chai']));
     const c = await Device.open('counter'), s = await Device.open('small', { who: 's', width: 360, height: 740 });
     for (const d of [c, s]) await d.ready();
     await line('cut');
@@ -289,7 +408,7 @@ const CHECKS = {
       await sleep(600);
       const chai = await row(d, 'Masala chai'), noodles = await row(d, await named(d, /noodles/i));
       yes(`${d.name}: before the start chai is ₹30, and its combo is named (${chai})`, /₹30/.test(chai) && !/until/.test(chai) && /₹59 with Samosa/.test(chai));
-      yes(`${d.name}: noodles (${noodles})`, /from ₹50/.test(noodles) && /Half ₹50 instead of ₹70 until 6 pm/.test(noodles));
+      yes(`${d.name}: noodles (${noodles})`, !/from/.test(noodles) && /Half ₹50 instead of ₹70 until 6 pm/.test(noodles));
       yes(`${d.name}: the combo is named (${await row(d, 'Bhel puri')})`, /₹90 with Vada pav/.test(await row(d, 'Bhel puri')));
       await d.shot('before-start');
     }
@@ -298,7 +417,7 @@ const CHECKS = {
     await later(12 * MINUTE);
     for (const d of [c, s]) {
       const text = await until(() => row(d, 'Masala chai'), (words) => /until/.test(words), 70_000);
-      yes(`${d.name}: it starts without internet (${text})`, /₹10 instead of ₹30 until 1:40 pm/.test(text) && !/with/.test(text));
+      yes(`${d.name}: it starts without internet (${text})`, /₹10 instead of ₹30 until 1:35 pm/.test(text) && !/with/.test(text));
       await d.shot('started');
     }
     await c.dish('Masala chai');
@@ -419,6 +538,7 @@ const CHECKS = {
       await deals(happy(rupees, ['noodles', size], '12:00', '18:00'));
       await special('noodles');
       const k = await kiosk(`kiosk-${size}`);
+      await sleep(4_000);
       await k.shot('start');
       const said = /Masala noodles.{0,50}/.exec(await k.text())?.[0] ?? '';
       yes(`${size} at ₹${rupees}: the slip shows it, beside the size it is for (${said})`, new RegExp(`${size}.{0,3}₹${rupees} instead of`).test(said));
@@ -468,9 +588,16 @@ const CHECKS = {
     await deals(happy(20, ['masala-chai'], '12:00', '18:00'));
     const g = await phone('guest'), c = await Device.open('counter');
     await c.go(COUNTER, 2_500);
-    const { nodes } = await (await g.page.createCDPSession()).send('Accessibility.getFullAXTree');
+    await sleep(1_000);
+    // The row's own part of what a screen reader gets: all of the page's comes without dishes that were never in view.
+    const row = await g.page.evaluateHandle(() => [...document.querySelectorAll('.od-dish')].find((e) => /Masala chai/.test(e.innerText)).querySelector('.od-dish-foot'));
+    await row.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await sleep(500);
+    const cdp = g.page._client();
+    const { node } = await cdp.send('DOM.describeNode', { objectId: row.remoteObject().objectId });
+    const { nodes } = await cdp.send('Accessibility.queryAXTree', { backendNodeId: node.backendNodeId });
     const said = nodes.filter((n) => !n.ignored && n.role?.value === 'StaticText').map((n) => n.name.value).join('|');
-    yes(`the phone says it in one breath (${/.{0,60}until 6 pm.{0,20}/.exec(said)?.[0] ?? said.slice(0, 200)})`, /₹20[\s|]+instead of[\s|]+₹30[\s|]+until 6 pm/.test(said));
+    yes(`the phone says it in one breath (${said.slice(0, 200)})`, /₹20[\s|]+instead of[\s|]+₹30[\s|]+until 6 pm/.test(said));
     const tile = (await c.page.accessibility.snapshot()).children.flatMap(function all(n) { return [n, ...(n.children ?? []).flatMap(all)]; }).find((n) => n.role === 'button' && /Masala chai/.test(n.name));
     yes(`the counter's tile (${tile?.name})`, /₹20 instead of ₹30 until 6 pm/.test(tile?.name ?? ''));
     const look = await g.page.evaluate(() => {
