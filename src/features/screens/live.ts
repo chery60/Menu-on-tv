@@ -9,7 +9,7 @@ import { localClock } from '@/lib/local-date';
 import { clientKey, type RateLimiter } from '@/lib/rate-limit';
 import { buildBundle, type ScreenBundle } from './bundle';
 import { getScreensRepository, type ResolvedScreen } from './repository';
-import { marked, REMOVED_WORDS } from './tv-answer';
+import { LINK_WORDS, marked, type LinkAnswer } from './tv-answer';
 
 /** Server helpers shared by the screen routes. */
 
@@ -17,14 +17,14 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export const LINK_GONE = 'This screen link no longer works. Open /pair on the TV to connect it again.';
 
-/**
- * The answer to a TV whose link isn't in use. When we know it was removed, `answer` gets the words for its body, and the
- * header says so too. Neither when this server has never had the link: it may be the one that is wrong, with another
- * build's data or none, so a TV that is playing goes on.
- */
-export async function sayIfRemoved(token: string, answer: (words: readonly string[]) => Response): Promise<Response> {
-  return isTokenShaped(token) && (await getScreensRepository().wasRemoved(token)) ? marked(answer([REMOVED_WORDS]), 'removed') : answer([]);
+/** The answer to a TV whose link isn't in use, saying whether we know that it was removed (tv-answer.ts). */
+export async function linkGone(token: string, answer: (why: LinkAnswer) => Response): Promise<Response> {
+  const why = isTokenShaped(token) && (await getScreensRepository().wasRemoved(token)) ? 'removed' : 'unknown';
+  return marked(answer(why), why);
 }
+
+/** `linkGone` for the routes that answer JSON. */
+export const linkGoneJson = (token: string): Promise<Response> => linkGone(token, (why) => fail(LINK_GONE, 404, [LINK_WORDS[why]]));
 
 export function isTokenShaped(token: string): boolean {
   return TOKEN_PATTERN.test(token);

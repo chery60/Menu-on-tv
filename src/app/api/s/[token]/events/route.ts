@@ -1,7 +1,7 @@
 import { fail } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
-import { LINK_GONE, loadLiveScreen, sayIfRemoved, turnedAway, type LiveScreen } from '@/features/screens/live';
+import { LINK_GONE, linkGoneJson, loadLiveScreen, turnedAway, type LiveScreen } from '@/features/screens/live';
 import { getScreensRepository } from '@/features/screens/repository';
 
 // Per TV link (streams reconnect about once a minute), plus a per-address ceiling.
@@ -29,7 +29,7 @@ export async function GET(request: Request, context: RouteContext<'/api/s/[token
     logger.error('screens.events_failed', error);
     return fail('We couldn’t start live updates. It will try again.', 503);
   }
-  if (!first) return sayIfRemoved(token, (words) => fail(LINK_GONE, 404, words));
+  if (!first) return linkGoneJson(token);
   const opening = first.bundle.version;
 
   const encoder = new TextEncoder();
