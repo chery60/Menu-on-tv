@@ -1445,14 +1445,14 @@
   font-size: 36cqmin;
 }
 
-/* Three sizes under two long names and a calorie line: smaller, so every price stays above the strip. */
+/* Three sizes under two long names and a calorie line: smaller, so the widest three (16-letter names, five digits) share one row above the strip. */
 .has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-long ~ .scr-sizes:has(> :nth-child(3)) {
   column-gap: 2.4cqmin;
-  font-size: 7.5cqmin;
+  font-size: 6.8cqmin;
 }
 
 .has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-long ~ .scr-sizes:has(> :nth-child(3)) .scr-size-label {
-  font-size: 2.6cqmin;
+  font-size: 2.4cqmin;
 }
 
 .has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-plate-lg {
