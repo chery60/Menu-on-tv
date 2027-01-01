@@ -10,6 +10,7 @@ const report = (restaurants: readonly FirstScreenRow[], counts: Partial<Record<s
   biggestDrop: 'tv',
   medianToFirstScreenMs: null,
   restaurants,
+  onAir: restaurants.filter(({ ms }) => ms !== null),
   weeks: [],
   channels: ['own'],
   tests: [],
@@ -28,6 +29,15 @@ describe('who to call today', () => {
     const late = report([row('Last night', { reachedAt: '2026-12-31T17:00:00.000Z' })]);
     expect(toCall(late, NOW)).toEqual([]);
     expect(stillAtIt(late, NOW).map(({ name }) => name)).toEqual(['Last night']);
+  });
+
+  it('puts a restaurant on air that went quiet first, though it signed up long before the period', () => {
+    const old = row('Old friend', { ms: 60_000, reached: 'on-air', lastUsed: '2026-11-01' });
+    const calls = toCall({ ...report([row('New', { reachedAt: '2026-12-30T04:00:00.000Z' })]), onAir: [old] }, NOW);
+    expect(calls.map(({ row: { name }, why }) => [name, why])).toEqual([
+      ['Old friend', 'On air, last used 61 days ago'],
+      ['New', 'Has a menu, no look or TV yet. Stopped 2 days ago'],
+    ]);
   });
 
   it('calls a restaurant on air that nobody has used for a week, and never one with no days recorded', () => {

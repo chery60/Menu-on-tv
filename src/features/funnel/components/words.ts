@@ -71,24 +71,22 @@ export interface ToCall {
   readonly why: string;
 }
 
-const isQuiet = ({ ms, lastUsed }: FirstScreenRow, now: Date): boolean => ms !== null && lastUsed !== null && daysSince(lastUsed, now) >= QUIET_DAYS;
+/** Yesterday's comes before last week's: they still remember. */
+const latestFirst = (rows: readonly (ToCall & { readonly day: string })[]): readonly ToCall[] => rows.toSorted((a, b) => b.day.localeCompare(a.day)).map(({ row, why }) => ({ row, why }));
 
 /**
- * Who to call, the latest to stop first: they still remember signing up. Stopped for a day before a screen was on air,
- * or on air and not used for a week. Nothing recorded isn't "not used": older restaurants have no days at all.
+ * Who to call. First, those on air that nobody has used for a week, whenever they signed up: we stand to lose them.
+ * Then the period's restaurants that stopped for a day before a screen was on air.
+ * Nothing recorded isn't "not used": older restaurants have no days at all.
  */
-export function toCall({ restaurants }: FunnelReport, now: Date): readonly ToCall[] {
-  return restaurants
-    .flatMap((row): readonly (ToCall & { readonly at: string })[] => {
-      if (row.ms === null) {
-        if (now.getTime() - Date.parse(row.reachedAt) < STOPPED_AFTER_MS) return [];
-        const day = localDate(new Date(row.reachedAt), FUNNEL_TIME_ZONE);
-        return [{ row, why: `${STOPPED[row.reached]}. Stopped ${agoText(day, now)}`, at: day }];
-      }
-      return isQuiet(row, now) && row.lastUsed ? [{ row, why: `On air, last used ${agoText(row.lastUsed, now)}`, at: row.lastUsed }] : [];
-    })
-    .toSorted((a, b) => b.at.localeCompare(a.at))
-    .map(({ row, why }) => ({ row, why }));
+export function toCall({ restaurants, onAir }: FunnelReport, now: Date): readonly ToCall[] {
+  const quiet = onAir.flatMap((row) => (row.lastUsed !== null && daysSince(row.lastUsed, now) >= QUIET_DAYS ? [{ row, why: `On air, last used ${agoText(row.lastUsed, now)}`, day: row.lastUsed }] : []));
+  const stopped = restaurants.flatMap((row) => {
+    if (row.ms !== null || now.getTime() - Date.parse(row.reachedAt) < STOPPED_AFTER_MS) return [];
+    const day = localDate(new Date(row.reachedAt), FUNNEL_TIME_ZONE);
+    return [{ row, why: `${STOPPED[row.reached]}. Stopped ${agoText(day, now)}`, day }];
+  });
+  return [...latestFirst(quiet), ...latestFirst(stopped)];
 }
 
 /** Not on air and not worth a call yet: they started less than a day ago. */

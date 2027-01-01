@@ -91,6 +91,16 @@ it('names every channel whatever is shown, and the last day each restaurant was 
   expect(report.restaurants.find(({ restaurantId }) => restaurantId === 'r1')?.lastUsed).toBe('2026-11-16');
 });
 
+it('lists every restaurant on air whatever the period, within the channel and never a test one', () => {
+  const onAir = (now: Date, options = {}) => funnelReport(sources, { now, days: 7, ...options }).onAir.map(({ restaurantId }) => restaurantId);
+  const later = new Date('2027-06-01T04:30:00.000Z');
+  expect(funnelReport(sources, { now: later, days: 7 }).restaurants).toEqual([]);
+  expect(onAir(later)).toEqual(['r1']);
+  expect(onAir(later, { channel: 'rep-1' })).toEqual([]);
+  const test = { ...sources, funnel: { ...funnel, restaurants: { ...funnel.restaurants, r1: { ...funnel.restaurants.r1, test: true } } } };
+  expect(funnelReport(test, { now: later, days: 7 }).onAir).toEqual([]);
+});
+
 describe('time to first screen', () => {
   it('lists restaurants not on air first, longest waiting first, then the slowest times, with the median', () => {
     const report = funnelReport(sources, { now: NOW, days: 90 });

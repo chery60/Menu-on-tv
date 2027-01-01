@@ -168,8 +168,8 @@ export function FunnelView({ report, days, channel, now }: FunnelViewProps) {
         {report.tests.length > 0 ? `${report.tests.length} of our own ${report.tests.length === 1 ? 'is' : 'are'} left out. See the end of the page.` : ''}
       </p>
 
-      {report.restaurants.length > 0 ? (
-        <Section id="call-title" title={`Call today: ${calls.length}`} about="Stopped for a day or more before a screen was on air, or on air and not used for a week. The latest to stop comes first.">
+      {report.restaurants.length > 0 || calls.length > 0 ? (
+        <Section id="call-title" title={`Call today: ${calls.length}`} about="First, those on air that nobody has used for a week, whenever they signed up. Then those who stopped for a day or more before a screen was on air.">
           {calls.length === 0 ? <p className="text-ink-dim">Nobody is stuck.</p> : <Rows>{calls.slice(0, SHOWN_CALLS)}</Rows>}
           {calls.length > SHOWN_CALLS ? (
             <details>

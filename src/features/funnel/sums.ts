@@ -75,6 +75,8 @@ export interface FunnelReport {
   readonly medianToFirstScreenMs: number | null;
   /** The period's restaurants, slowest first: those not on air yet (longest waiting first), then the slowest times. */
   readonly restaurants: readonly FirstScreenRow[];
+  /** Every restaurant on air, whenever it signed up: one that goes quiet after months still needs a call. */
+  readonly onAir: readonly FirstScreenRow[];
   /** The last ACTIVE_WEEKS weeks, oldest first; the last one is this week so far. */
   readonly weeks: readonly ActiveWeek[];
   /** Every channel a restaurant came from, whatever is shown now. */
@@ -219,6 +221,7 @@ export function funnelReport(sources: FunnelSources, { now, days, channel }: Fun
     biggestDrop: biggestDrop(steps),
     medianToFirstScreenMs: median(restaurants.flatMap((row) => (row.ms === null ? [] : [row.ms]))),
     restaurants,
+    onAir: firstScreens(counted).filter(({ ms }) => ms !== null),
     weeks: activeWeeks(counted, now),
     channels: [...new Set(all.filter((history) => !history.test).map((history) => history.channel))].sort(),
     tests: all.filter((history) => history.test).map(({ restaurantId, name }) => ({ restaurantId, name })),
