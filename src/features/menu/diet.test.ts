@@ -64,9 +64,9 @@ describe('the veg or non-veg mark a dish is read with', () => {
 
   it.each(list('Seekh kebab|Sheekh kabab|Shami kebab|Shammi kabab|Galouti kebab|Galawti kabab|Kakori kebab|Reshmi kebab|Boti kebab|Rogan josh|सीख कबाब|शामी कबाब|गलौटी कबाब|काकोरी कबाब|रेशमी कबाब|बोटी कबाब|रोगन जोश'))('guesses non-veg for a dish that is usually meat: %s', (name) => {
     expect(readDiet(null, name, null)).toEqual({ diet: 'nonveg', dietGuessed: true });
-    // The owner's own word comes first, whether it is a mark or a heading.
+    // The owner's own word comes first. A mark is surely meant for this dish; a heading may not be.
     expect(readDiet('veg', name, null)).toEqual({ diet: 'veg' });
-    expect(readDiet(null, name, headingDiet('Veg starters'))).toEqual({ diet: 'veg' });
+    expect(readDiet(null, name, headingDiet('Veg starters'))).toEqual({ diet: 'veg', dietGuessed: true });
     expect(readDiet(null, name, headingDiet('Non-veg starters'))).toEqual({ diet: 'nonveg' });
   });
 

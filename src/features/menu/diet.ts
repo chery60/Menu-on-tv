@@ -172,6 +172,7 @@ export function headingAfter(heading: DietReading | null, line: string, placed: 
 export function readDiet(marked: Diet | null, name: string, heading: DietReading | null): DietReading {
   const said = marked ?? wordDiet(name);
   if (said) return { diet: said };
+  if (heading?.diet === 'veg' && isOftenMeat(name)) return { diet: 'veg', dietGuessed: true };
   if (heading) return heading;
   if (isOftenMeat(name)) return { diet: 'nonveg', dietGuessed: true };
   const parts = partsOf(name);
