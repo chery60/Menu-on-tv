@@ -1,4 +1,4 @@
-import { TV_ANSWER } from '@/features/screens/tv-answer';
+import { saysRemoved } from '@/features/screens/tv-answer';
 import { fetchInTime } from './ask';
 
 /**
@@ -51,10 +51,10 @@ export function retryDelay(failures: number, retryAfterSeconds: number | null = 
 /** Asks the stream's address what it answers now, then hangs up: the status and Retry-After an EventSource hides. */
 export async function probeStream(url: string): Promise<ProbeResult> {
   try {
-    return await fetchInTime<ProbeResult>(url, {}, (response) => {
+    return await fetchInTime<ProbeResult>(url, {}, async (response) => {
       const seconds = Number(response.headers.get('Retry-After'));
       const isStream = response.ok && response.headers.get('Content-Type')?.includes('text/event-stream');
-      return { status: response.status, retryAfterSeconds: seconds > 0 ? seconds : null, is: response.headers.get(TV_ANSWER) === 'removed' ? 'removed' : isStream ? 'stream' : 'other' };
+      return { status: response.status, retryAfterSeconds: seconds > 0 ? seconds : null, is: (await saysRemoved(response)) ? 'removed' : isStream ? 'stream' : 'other' };
     });
   } catch {
     return { status: 0, retryAfterSeconds: null, is: 'other' };

@@ -25,7 +25,7 @@ export async function GET(request: Request, context: RouteContext<'/s/[token]'>)
   try {
     const [live, origin] = await Promise.all([loadLiveScreen(token), requestOrigin()]);
     const pairUrl = `${origin}/pair`;
-    return live ? marked(html(playerPage({ token, bundle: live.bundle, pairUrl }), 200), 'playing') : await sayIfRemoved(token, html(linkGonePage(pairUrl), 404));
+    return live ? marked(html(playerPage({ token, bundle: live.bundle, pairUrl }), 200), 'playing') : await sayIfRemoved(token, (words) => html(`${linkGonePage(pairUrl)}${words.map((said) => `<!-- ${said} -->`).join('')}`, 404));
   } catch (error) {
     logger.error('screens.page_failed', error);
     // The TV's service worker plays its last copy on a 5xx; without one, this page tries again by itself.

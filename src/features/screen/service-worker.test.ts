@@ -97,10 +97,13 @@ describe('a TV that loads its page while something else answers', () => {
     expect([...saved.keys()]).toEqual([PHOTO]);
   });
 
-  it('shows that the TV was removed when our server says so', async () => {
+  it.each([
+    ['in the header', 'no longer works', 'removed'],
+    ['in the page alone', 'no longer works<!-- menuontv: this screen was removed -->', undefined],
+  ])('shows that the TV was removed when our server says so, %s', async (_, text, mark) => {
     network = page('menu');
     await load(PAGE);
-    network = reply('no longer works', 'text/html', 'removed', 404);
-    expect(await load(PAGE)).toBe('no longer works');
+    network = reply(text, 'text/html', mark, 404);
+    expect(await load(PAGE)).toBe(text);
   });
 });

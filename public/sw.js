@@ -9,6 +9,7 @@
 const CACHE = 'menutelly-screen-v2';
 /** Our server's word that someone removed this TV (src/features/screens/tv-answer.ts). */
 const MARK = 'X-MenuOnTV-Screen';
+const REMOVED_WORDS = 'menuontv: this screen was removed';
 /** How long a page or bundle may take while there is a saved copy to play instead. */
 const PATIENCE_MS = 10_000;
 /** A request with no answer by then is hung up: a browser opens only a few connections to us, and each one holds one. */
@@ -59,6 +60,9 @@ async function isOurs(address, response) {
   return !/html|json/.test(response.headers.get('Content-Type') ?? '');
 }
 
+/** Whether our server says that this TV was removed, in the header or in the body. */
+const saysRemoved = async (response) => response.headers.get(MARK) === 'removed' || (response.status === 404 && (await response.clone().text()).includes(REMOVED_WORDS));
+
 /** Saves the answer if it is ours, and says whether it was. */
 async function keep(cache, address, response) {
   const ours = await isOurs(address, response);
@@ -78,7 +82,7 @@ async function networkFirst(request) {
   const answered = fetchInTime(request).then(async (response) => {
     const ours = await keep(cache, request.url, response);
     // A 304 means the TV already has this version.
-    return ours || response.status === 304 || response.headers.get(MARK) === 'removed' ? response : saved;
+    return ours || response.status === 304 || (await saysRemoved(response)) ? response : saved;
   });
   try {
     return await Promise.race([answered, new Promise((_, tooLate) => setTimeout(() => tooLate(new Error('No answer yet')), PATIENCE_MS))]);

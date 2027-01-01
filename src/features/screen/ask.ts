@@ -1,5 +1,5 @@
 import type { ScreenBundle } from '@/features/screens/bundle';
-import { TV_ANSWER } from '@/features/screens/tv-answer';
+import { saysRemoved } from '@/features/screens/tv-answer';
 
 /** No request a TV makes waits longer than this. Without a limit, ones that never get an answer fill the browser's connections to us, and everything else waits behind them. */
 export const ASK_LIMIT_MS = 15_000;
@@ -47,7 +47,7 @@ export async function fetchInTime<T>(url: string, init: RequestInit, read: (resp
 export async function ask<T>(url: string, isOurs: (data: Partial<T> | undefined) => data is T, init: RequestInit = {}): Promise<Asked<T>> {
   try {
     return await fetchInTime<Asked<T>>(url, init, async (response) => {
-      if (response.headers.get(TV_ANSWER) === 'removed') return { from: 'us-removed' };
+      if (await saysRemoved(response)) return { from: 'us-removed' };
       if (response.status === 304) return { from: 'us' };
       const { data } = (await response.json()) as { readonly data?: Partial<T> };
       return response.ok && isOurs(data) ? { from: 'us', data } : { from: 'nobody' };

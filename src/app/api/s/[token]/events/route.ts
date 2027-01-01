@@ -29,7 +29,7 @@ export async function GET(request: Request, context: RouteContext<'/api/s/[token
     logger.error('screens.events_failed', error);
     return fail('We couldn’t start live updates. It will try again.', 503);
   }
-  if (!first) return sayIfRemoved(token, fail(LINK_GONE, 404));
+  if (!first) return sayIfRemoved(token, (words) => fail(LINK_GONE, 404, words));
   const opening = first.bundle.version;
 
   const encoder = new TextEncoder();
