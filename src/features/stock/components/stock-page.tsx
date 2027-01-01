@@ -12,7 +12,9 @@ export function StockPage({ children }: { readonly children: ReactNode }) {
         <Suspense
           fallback={
             <>
-              <PageTop title="Stock." up={{ href: '/studio/menu', name: 'Menu' }} />
+              {/* The way up waits until we know who this is: not everyone can open Menu. */}
+              <div className="h-11" />
+              <PageTop title="Stock." up={null} />
               <Blocks heights={['h-12 max-w-md', 'h-[50vh]']} />
             </>
           }

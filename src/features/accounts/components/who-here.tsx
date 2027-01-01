@@ -84,7 +84,7 @@ export function WhoHere({ restaurant, people, orderKept, isOpening = false, onPi
           {orderKept ? 'An order is half taken. It’s kept. ' : ''}
           {cut && notNoted ? notNoted : cut ? (cut.only === null ? 'No internet, so no PIN. The record says you were picked.' : 'No internet, and this device can’t sell without it yet. Wait for it to come back.') : isOpening && !person ? 'Opening the page.' : orderKept ? '' : 'Tap your name.'}
         </p>
-        <ul ref={tags} className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+        <ul ref={tags} className="grid grid-cols-2 gap-2 xl:grid-cols-3">
           {people.map(({ userId: id, name, job, hasPin }) => (
             <li key={id} className="flex">
               <button

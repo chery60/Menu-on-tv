@@ -151,7 +151,7 @@ async function TvsContent({ searchParams }: TvsPageProps) {
           </div>
         </section>
       ) : (
-        <p className={`${card} text-night-soft`}>Only an owner can connect TVs or change screens. Ask the owner if a TV needs setting up.</p>
+        <p className={`${card} text-night-soft`}>{access.counterId ? 'An owner connects TVs and changes screens on their own phone.' : 'Only an owner can connect TVs or change screens. Ask the owner if a TV needs setting up.'}</p>
       )}
 
       <section aria-labelledby="screens-title" className="space-y-4">

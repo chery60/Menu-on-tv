@@ -48,7 +48,7 @@ export function BillSettings({ details, staffDiscounts, actions }: { readonly de
         <Feedback state={state} />
       </form>
       <ul className="mt-5 border-t border-hairline">
-        <Toggle name="Staff can give discounts" line="Off, only owners can." on={staffDiscounts} action={actions.setStaffDiscountsAction} />
+        <Toggle name="Staff can give discounts" line="Off, only owners and managers can." on={staffDiscounts} action={actions.setStaffDiscountsAction} />
       </ul>
     </section>
   );

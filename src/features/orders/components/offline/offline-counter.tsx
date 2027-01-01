@@ -13,7 +13,7 @@ import { usePlace } from './use-place';
 function Internet() {
   const online = useInternet();
   return (
-    <p role="status" className="ml-auto flex items-center gap-2 text-[0.95rem] font-bold">
+    <p role="status" className="ml-auto flex items-center gap-2 text-sm leading-tight font-bold sm:text-[0.95rem]">
       <Mark tone={online === null ? 'night' : online ? 'chutney' : 'chilli'} />
       {online === null ? 'Checking the internet' : online ? 'Internet is on' : 'No internet'}
     </p>
@@ -43,7 +43,7 @@ export function OfflineCounter() {
       <CounterKeeper />
       <header className="sticky top-0 z-30 border-b border-hairline bg-mist/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-[1100px] items-stretch border-x border-hairline sm:h-16">
-          <div className="flex min-w-0 flex-1 items-center gap-3 px-4 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-3 pr-3 pl-4 sm:px-6">
             <BrandLogo />
             <Internet />
           </div>
