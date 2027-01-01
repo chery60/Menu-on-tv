@@ -6,13 +6,13 @@ import { OwnerFrame } from '@/components/owner/owner-frame';
 import { card, kicker, primary } from '@/components/owner/ui';
 import { typedAddress } from '@/config/site';
 import { may } from '@/features/accounts/permissions';
-import type { Role } from '@/features/accounts/schema';
+import type { Role } from '@/features/accounts/roles';
 import { requirePermission } from '@/features/accounts/session';
 import { PausedPlaces } from '@/features/orders/components/studio/cancel-waiting';
 import { LiveOrders } from '@/features/orders/components/studio/live-orders';
 import { Checklist, OrderingOff, TurnOnOrdering } from '@/features/orders/components/studio/start';
 import { OrderingStatus } from '@/features/orders/components/studio/status';
-import { loadOrderingSetup, loadOrdersToday } from '@/features/orders/studio';
+import { loadOrderingSetup, ordersTodayFor } from '@/features/orders/studio';
 import { CallNumber } from '@/features/pickup/components/call-number';
 import { loadPickupDesk } from '@/features/pickup/desk';
 import { requestOrigin } from '@/lib/origin';
@@ -46,7 +46,9 @@ interface MorePagesProps {
 /** What is looked up or changed now and then, in one card so today's orders keep the page. */
 function MorePages({ role, hasSetup }: MorePagesProps) {
   const pages = [
-    { href: '/studio/bills', name: 'Bills and takings', about: 'Today’s cash, UPI and card.', shows: may(role, 'bills.see') },
+    may(role, 'bills.totals')
+      ? { href: '/studio/bills', name: 'Bills and takings', about: 'Today’s cash, UPI and card.', shows: may(role, 'bills.see') }
+      : { href: '/studio/bills', name: 'Bills', about: 'Today’s, to look one up or print it again.', shows: may(role, 'bills.see') },
     { href: '/studio/sales', name: 'Sales', about: 'How it went, and what sells.', shows: may(role, 'sales.see') },
     { href: '/studio/orders/past', name: 'Past orders', about: 'The last 30 days, to look one up.', shows: may(role, 'sales.see') },
     { href: '/studio/orders/setup', name: 'Change the setup', about: 'Tables, displays, kiosk and cooking times.', shows: may(role, 'orders.set-up') && hasSetup },
@@ -73,7 +75,8 @@ function MorePages({ role, hasSetup }: MorePagesProps) {
 async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
   const { pay } = await searchParams;
   const payFor = typeof pay === 'string' ? pay : null;
-  const { restaurant, role } = await requirePermission('/studio/orders', 'orders.see');
+  const access = await requirePermission('/studio/orders', 'orders.see');
+  const { restaurant, role } = access;
   const now = new Date();
   const [setup, origin, desk] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin(), loadPickupDesk(restaurant.id, now)]);
   const showsNumbers = desk.screens.some(({ readyNumbers }) => readyNumbers);
@@ -100,7 +103,7 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
     );
   }
 
-  const orders = await loadOrdersToday(restaurant, now);
+  const orders = await ordersTodayFor(access, now);
   // Guests' orders come before anything left to set up.
   const guestsWait = orders.open.some((order) => !order.test);
   const checklist = isOwner ? (
@@ -116,9 +119,11 @@ async function OrdersContent({ searchParams }: PageProps<'/studio/orders'>) {
     <>
       <Title>
         <div className="flex flex-wrap gap-2">
-          <Link href="/studio/orders/new" className={primary}>
-            New order
-          </Link>
+          {may(role, 'orders.take') ? (
+            <Link href="/studio/orders/new" className={primary}>
+              New order
+            </Link>
+          ) : null}
           {showsNumbers ? <CallNumber showing={desk.showing} owed={Object.fromEntries(orders.open.filter((order) => !order.paid).map(({ orderId, totalPaise }) => [orderId, totalPaise]))} now={now.getTime()} actions={callActions} /> : null}
         </div>
       </Title>

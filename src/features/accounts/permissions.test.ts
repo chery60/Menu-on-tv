@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { may, PERMISSIONS, type Permission } from './permissions';
+import { may, PERMISSIONS, refusalOf, type Permission } from './permissions';
+import { EVERY_ROLE, LETTERS, PRD_TABLE } from './prd-table';
 
 describe('who may do what (MT-118)', () => {
-  const names = Object.keys(PERMISSIONS) as Permission[];
-
-  it('lets an owner do everything, and staff all but what is an owner’s', () => {
-    expect(names.filter((name) => !may('owner', name))).toEqual([]);
-    expect(names.filter((name) => !may('staff', name)).sort()).toEqual(['bills.discount', 'bills.who', 'offline.sort-out', 'orders.set-up', 'promos.change', 'restaurant.change', 'sales.see', 'shifts.see-all', 'stock.set-up', 'tvs.change', 'tvs.plays']);
+  it('is the PRD’s table, for each of the five', () => {
+    const inCode = Object.fromEntries(Object.keys(PERMISSIONS).map((name) => [name, EVERY_ROLE.filter((role) => may(role, name as Permission)).map((role) => LETTERS[role]).join(' ')]));
+    expect(inCode).toEqual(PRD_TABLE);
   });
 
   it('refuses what has no line, also to an owner', () => {
     for (const name of ['sales.delete', '', 'constructor']) expect(may('owner', name as Permission)).toBe(false);
+  });
+
+  it('says who to ask', () => {
+    expect(refusalOf('restaurant.change')).toBe('Only an owner can do that. Ask the restaurant’s owner.');
+    expect(refusalOf('bills.give-back')).toBe('You can’t do that with your job. Ask an owner or a manager.');
   });
 });

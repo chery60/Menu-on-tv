@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const ROLE_NAMES = { owner: 'Owner', staff: 'Staff' } as const;
+const ROLE_NAMES = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', kitchen: 'Kitchen', staff: 'Staff' } as const;
 
 /** A link that opens the owner's own WhatsApp or email with the sign-in link written for them. They send it. */
 function inviteLink(channel: 'phone' | 'email', destination: string, restaurant: string, signInUrl: string): { readonly href: string; readonly label: string } {

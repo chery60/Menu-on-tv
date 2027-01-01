@@ -3,6 +3,7 @@ import { dataFilePath } from '@/lib/data-path';
 import { openDocumentStore, type DocumentStore } from '@/lib/document-store';
 import { generateToken, hashSecret, secretMatches } from '@/features/screens/tokens';
 import type { Identifier } from './identifier';
+import { roleOf, storedAs, type Role } from './roles';
 import {
   accountsFileSchema,
   DEFAULT_TIME_ZONE,
@@ -16,7 +17,6 @@ import {
   type Member,
   type Restaurant,
   type RestaurantInput,
-  type Role,
   type User,
 } from './schema';
 
@@ -58,12 +58,16 @@ export interface Access {
   readonly name: string | null;
 }
 
-export interface TeamMember extends Member {
+/** Someone with what they are, instead of how it is saved. */
+type WithRole<T extends Member | Invite> = Omit<T, 'role' | 'job'> & { readonly role: Role };
+
+export interface TeamMember extends WithRole<Member> {
   readonly phone: string | null;
   readonly email: string | null;
 }
 
 export type AddPersonResult = 'added' | 'invited' | 'already';
+export type ChangePersonResult = 'changed' | 'last-owner' | 'unknown';
 export type RemovePersonResult = 'removed' | 'last-owner' | 'unknown';
 
 function emptyFile(): AccountsFile {
@@ -96,10 +100,16 @@ function knownRestaurant(file: AccountsFile, restaurantId: string): Restaurant |
 /** What a newer version said about someone when it invited them, which goes along when they join. */
 const unknownIn = (invite: Invite): object => Object.fromEntries(Object.entries(invite).filter(([field]) => !(field in inviteSchema.shape)));
 
+function withRole<T extends Member | Invite>({ role, job, ...person }: T): WithRole<T> {
+  return { ...person, role: roleOf({ role, job }) };
+}
+
 /** The restaurant a person works at. shortcut: the first one they joined; add a switcher when people work at two. */
 function firstMembership(file: AccountsFile, userId: string): Member | null {
   return file.members.filter((member) => member.userId === userId).sort((a, b) => a.addedAt.localeCompare(b.addedAt))[0] ?? null;
 }
+
+const isLastOwner = (file: AccountsFile, { restaurantId, role }: Member): boolean => role === 'owner' && file.members.filter((member) => member.restaurantId === restaurantId && member.role === 'owner').length <= 1;
 
 export class FileAccountsRepository {
   private readonly store: DocumentStore<AccountsFile>;
@@ -173,7 +183,7 @@ export class FileAccountsRepository {
       const invites = file.invites.filter((invite) => invite.destination === identifier.value);
       const joined: Member[] = invites
         .filter((invite) => !file.members.some((member) => member.userId === user.id && member.restaurantId === invite.restaurantId))
-        .map((invite) => ({ ...unknownIn(invite), restaurantId: invite.restaurantId, userId: user.id, role: invite.role, name: invite.name, addedAt: now.toISOString() }));
+        .map((invite) => ({ ...unknownIn(invite), restaurantId: invite.restaurantId, userId: user.id, role: invite.role, job: invite.job, name: invite.name, addedAt: now.toISOString() }));
       const token = generateToken();
       const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
       const own = file.sessions.filter((session) => session.userId === user.id).slice(-(MAX_SESSIONS_PER_USER - 1));
@@ -203,7 +213,7 @@ export class FileAccountsRepository {
     if (!user) return null;
     const membership = firstMembership(file, user.id);
     const restaurant = membership ? knownRestaurant(file, membership.restaurantId) : null;
-    return { user: userSchema.parse(user), restaurant, role: restaurant ? (membership?.role ?? null) : null, name: restaurant ? (membership?.name ?? null) : null };
+    return { user: userSchema.parse(user), restaurant, role: restaurant && membership ? roleOf(membership) : null, name: restaurant ? (membership?.name ?? null) : null };
   }
 
   async endSession(token: string): Promise<void> {
@@ -275,15 +285,15 @@ export class FileAccountsRepository {
     return this.change(restaurantId, { specialNudgeAnswered: true }, now);
   }
 
-  async team(restaurantId: string): Promise<{ readonly members: readonly TeamMember[]; readonly invites: readonly Invite[] }> {
+  async team(restaurantId: string): Promise<{ readonly members: readonly TeamMember[]; readonly invites: readonly WithRole<Invite>[] }> {
     const file = await this.store.read();
     const members = file.members
       .filter((member) => member.restaurantId === restaurantId)
       .map((member) => {
         const user = file.users.find((entry) => entry.id === member.userId);
-        return { ...memberSchema.parse(member), phone: user?.phone ?? null, email: user?.email ?? null };
+        return { ...withRole(memberSchema.parse(member)), phone: user?.phone ?? null, email: user?.email ?? null };
       });
-    return { members, invites: file.invites.filter((invite) => invite.restaurantId === restaurantId).map((invite) => inviteSchema.parse(invite)) };
+    return { members, invites: file.invites.filter((invite) => invite.restaurantId === restaurantId).map((invite) => withRole(inviteSchema.parse(invite))) };
   }
 
   /** Adds someone by mobile or email. People who already have an account join now; others join when they first sign in. */
@@ -297,36 +307,47 @@ export class FileAccountsRepository {
       if (people >= MAX_PEOPLE) throw new AccountsLimitError(`A restaurant can have up to ${MAX_PEOPLE} people.`);
       if (user) {
         result = 'added';
-        return { ...file, members: [...file.members, { restaurantId, userId: user.id, role, name, addedAt: now.toISOString() }] };
+        return { ...file, members: [...file.members, { restaurantId, userId: user.id, ...storedAs(role), name, addedAt: now.toISOString() }] };
       }
       result = 'invited';
-      const invite: Invite = { id: randomUUID(), restaurantId, channel: identifier.channel, destination: identifier.value, role, name, createdAt: now.toISOString() };
+      const invite: Invite = { id: randomUUID(), restaurantId, channel: identifier.channel, destination: identifier.value, ...storedAs(role), name, createdAt: now.toISOString() };
       return { ...file, invites: [...file.invites, invite] };
     });
     return result;
   }
 
-  /** Changes what this restaurant calls someone: a member by their user id, or an invite by its own. False when they aren't there. */
-  async renamePerson(restaurantId: string, id: string, name: string): Promise<boolean> {
-    let renamed = false;
+  /**
+   * Changes what this restaurant calls someone, what they are, or both at once: a member by their user id, or an invite
+   * by its own. The last owner stays one, checked in the same write, so two owners can't each take the other's away.
+   */
+  async changePerson(restaurantId: string, id: string, { name, role }: { readonly name?: string; readonly role?: Role }): Promise<ChangePersonResult> {
+    let result: ChangePersonResult = 'unknown';
+    const change = { ...(name === undefined ? {} : { name }), ...(role === undefined ? {} : storedAs(role)) };
     await this.store.update((file) => {
       const isMember = (member: Member): boolean => member.restaurantId === restaurantId && member.userId === id;
       const isInvite = (invite: Invite): boolean => invite.restaurantId === restaurantId && invite.id === id;
-      renamed = file.members.some(isMember) || file.invites.some(isInvite);
-      if (!renamed) return file;
-      return { ...file, members: file.members.map((member) => (isMember(member) ? { ...member, name } : member)), invites: file.invites.map((invite) => (isInvite(invite) ? { ...invite, name } : invite)) };
+      const target = file.members.find(isMember);
+      if (!target && !file.invites.some(isInvite)) {
+        result = 'unknown';
+        return file;
+      }
+      if (role !== undefined && role !== 'owner' && target && isLastOwner(file, target)) {
+        result = 'last-owner';
+        return file;
+      }
+      result = 'changed';
+      return { ...file, members: file.members.map((member) => (isMember(member) ? { ...member, ...change } : member)), invites: file.invites.map((invite) => (isInvite(invite) ? { ...invite, ...change } : invite)) };
     });
-    return renamed;
+    return result;
   }
 
   /** Takes someone off the restaurant. The last owner can't be removed, so a restaurant is never left without one. */
   async removePerson(restaurantId: string, userId: string): Promise<RemovePersonResult> {
     let result: RemovePersonResult = 'unknown';
     await this.store.update((file) => {
-      const members = file.members.filter((member) => member.restaurantId === restaurantId);
-      const target = members.find((member) => member.userId === userId);
+      const target = file.members.find((member) => member.restaurantId === restaurantId && member.userId === userId);
       if (!target) return file;
-      if (target.role === 'owner' && members.filter((member) => member.role === 'owner').length <= 1) {
+      if (isLastOwner(file, target)) {
         result = 'last-owner';
         return file;
       }

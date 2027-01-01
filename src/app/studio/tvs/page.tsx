@@ -1,16 +1,20 @@
+import { ArrowRight } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Suspense } from 'react';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { OpenLater } from '@/components/owner/open-later';
 import { card, heading, kicker } from '@/components/owner/ui';
 import { newScreenLook } from '@/features/accounts/schema';
 import { may } from '@/features/accounts/permissions';
-import { requirePermission } from '@/features/accounts/session';
+import { requirePermission, type RestaurantAccess } from '@/features/accounts/session';
 import { screenProfile } from '@/features/menu/to-screen';
 import { MenuPreview } from '@/features/menu/components/menu-preview';
 import { getMenusRepository } from '@/features/menu/repository';
 import type { Menu } from '@/features/menu/schema';
 import type { PickerMenu } from '@/features/onboarding/components/look-picker';
+import { entryText } from '@/features/plays/components/words';
+import { countPlays } from '@/features/plays/plays-report';
 import { DEFAULT_TIMING } from '@/features/screen/loop';
 import { LAYOUTS, THEMES } from '@/features/screen/types';
 import { ConnectSteps } from '@/features/screens/components/connect-steps';
@@ -21,6 +25,7 @@ import { describeSlide, tvStatus } from '@/features/screens/status';
 import { ReadyNumbersSwitch } from '@/features/pickup/components/ready-switches';
 import { typedAddress } from '@/config/site';
 import { localClock } from '@/lib/local-date';
+import { logger } from '@/lib/logger';
 import { requestOrigin } from '@/lib/origin';
 import { setReadyNumbersAction } from '../pickup/actions';
 
@@ -99,10 +104,28 @@ function ScreenCard({ screen, isOwner, now, playing }: { readonly screen: Screen
   );
 }
 
+/** The way to the report (MT-31). A count that can't be read leaves its number off; it never stops the TVs tab. */
+async function PlayedRow({ access, now }: { readonly access: RestaurantAccess; readonly now: Date }) {
+  const plays = await countPlays(access, now).catch((error: unknown) => {
+    logger.error('plays.count_failed', error, { restaurantId: access.restaurant.id });
+    return null;
+  });
+  return (
+    <Link href="/studio/tvs/plays" className="flex min-h-16 items-center justify-between gap-4 border border-hairline bg-page px-5 py-3 hover:bg-telly-soft sm:px-7">
+      <span className="min-w-0">
+        <span className="block font-semibold">What your TVs played</span>
+        <span className="block text-sm text-night-soft">{entryText(plays)}</span>
+      </span>
+      <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+    </Link>
+  );
+}
+
 async function TvsContent({ searchParams }: TvsPageProps) {
   const query = await searchParams;
   const initialCode = typeof query.code === 'string' ? query.code.replace(/[^A-Za-z0-9]/g, '').slice(0, 8) : '';
-  const { restaurant, role } = await requirePermission(initialCode ? `/studio/tvs?code=${initialCode}` : '/studio/tvs', 'tvs.see');
+  const access = await requirePermission(initialCode ? `/studio/tvs?code=${initialCode}` : '/studio/tvs', 'tvs.see');
+  const { restaurant, role } = access;
   const now = new Date();
   const [screens, menu, origin] = await Promise.all([getScreensRepository().listScreens(restaurant.id), getMenusRepository().get(restaurant.id, now), requestOrigin()]);
   const isOwner = may(role, 'tvs.change');
@@ -145,6 +168,12 @@ async function TvsContent({ searchParams }: TvsPageProps) {
           </ul>
         )}
       </section>
+
+      {may(role, 'tvs.plays') ? (
+        <Suspense fallback={<div className="h-16 animate-pulse bg-page" />}>
+          <PlayedRow access={access} now={now} />
+        </Suspense>
+      ) : null}
 
       {isOwner ? (
         <OpenLater className={card} summary={<summary className="flex h-11 cursor-pointer items-center font-semibold underline underline-offset-4">Other ways to connect a TV</summary>}>

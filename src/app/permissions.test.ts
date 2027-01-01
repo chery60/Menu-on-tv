@@ -1,21 +1,26 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { createElement, type ComponentType } from 'react';
 import { renderToReadableStream } from 'react-dom/server';
 import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Permission } from '@/features/accounts/permissions';
-import { getAccountsRepository } from '@/features/accounts/repository';
+import { refusalOf, type Permission } from '@/features/accounts/permissions';
+import { byPrd, EVERY_ROLE } from '@/features/accounts/prd-table';
+import { FileAccountsRepository, getAccountsRepository } from '@/features/accounts/repository';
+import type { Role } from '@/features/accounts/roles';
 import { menuEditSchema } from '@/features/menu/schema';
 import { kitchenMoveSchema } from '@/features/orders/schema';
+import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
 import { boardOf, cart, changeOrdering, dishes, openCafe, placed, setClock, START, ticketOf, type Cafe } from '@/features/orders/verify-harness';
 import { closeStorage, openStorage } from '@/features/orders/verify-storage';
+import { JsonFileStore } from '@/lib/json-file-store';
 
 /**
  * Every action, page and route asks the permission table for its line (MT-118, ADR-017). They are found in the code,
  * not listed from memory: a new one fails here until it is under the permission it asks for, or under why it asks none.
- * Then each is run twice: by an owner while the table refuses everything, and by staff while it allows only that line.
+ * Then each is run with a made-up table, to see what it asks: by an owner while everything is refused, and by staff while
+ * only that line is allowed. And each is run with the real one by all five, to match the PRD's table (its check 1).
  */
 
 vi.mock('server-only', () => ({}));
@@ -35,17 +40,27 @@ vi.mock('next/headers', () => ({
   headers: async () => new Headers({ host: 'localhost:3000' }),
   cookies: async () => ({ get: (name: string) => (session.token && name === 'mt_session' ? { name, value: session.token } : undefined), set: () => undefined, delete: () => undefined }),
 }));
-const table = vi.hoisted(() => ({ asked: [] as string[], allows: [] as string[] }));
-vi.mock('@/features/accounts/permissions', async (original) => ({
-  ...(await original<typeof import('@/features/accounts/permissions')>()),
-  may: (_role: string, permission: string) => {
-    table.asked.push(permission);
-    return table.allows.includes(permission);
-  },
-}));
+/** `allows` null: the real table answers. */
+const table = vi.hoisted(() => ({ asked: [] as string[], allows: null as string[] | null }));
+vi.mock('@/features/accounts/permissions', async (original) => {
+  const real = await original<typeof import('@/features/accounts/permissions')>();
+  return {
+    ...real,
+    may: (role: Role, permission: Permission) => {
+      table.asked.push(permission);
+      return table.allows ? table.allows.includes(permission) : real.may(role, permission);
+    },
+  };
+});
+/** What every element of a page was made with: the browser is sent that, also where no text shows it. */
+const made = vi.hoisted(() => ({ props: [] as unknown[] }));
+vi.mock('react/jsx-dev-runtime', async (original) => {
+  const real = await original<{ readonly jsxDEV: (...args: unknown[]) => unknown }>();
+  return { ...real, jsxDEV: (...args: unknown[]) => (made.props.push(args[1]), real.jsxDEV(...args)) };
+});
 
 /** The first thing each asks, which lets it in or not. */
-const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.discount' | 'bills.who' | 'shifts.see-all' | 'offline.sort-out'>, readonly string[]>> = {
+const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.discount' | 'bills.who' | 'bills.past' | 'bills.totals' | 'shifts.see-all'>, readonly string[]>> = {
   'orders.see': ['page /studio', 'page /studio/orders'],
   'orders.cook': ['start', 'done', 'undo', 'unavailable', 'complete', 'reopen'].map((type) => `action moveOrderAction ${type}`),
   'orders.pause': ['action setOrderingModeAction', 'action pausePlaceAction'],
@@ -75,11 +90,12 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'stock.record': ['action recordStockAction', 'page /studio/stock', 'page /studio/stock/[ingredientId]'],
   'stock.set-up': ['action addIngredientAction', 'action changeIngredientAction', 'action stopTrackingAction', 'action saveUsesAction', 'action copyRecipeAction', 'page /studio/stock/add', 'page /studio/stock/dish/[itemId]'],
   'offline.sell': ['route GET /api/studio/offline', 'route POST /api/studio/offline'],
+  'offline.sort-out': ['route DELETE /api/studio/offline'],
   'tvs.see': ['page /studio/tvs'],
   'tvs.change': ['createScreen', 'updateScreen', 'connectTv', 'rotateLink', 'disconnectTv', 'removeScreen', 'keepLook', 'answerSpecialNudge', 'setReadyNumbers'].map((name) => `action ${name}Action`),
-  'tvs.plays': ['route GET /studio/tvs/plays/file'],
+  'tvs.plays': ['page /studio/tvs/plays', 'route GET /studio/tvs/plays/file'],
   'restaurant.see': ['page /studio/restaurant'],
-  'restaurant.change': ['updateRestaurant', 'addPerson', 'renamePerson', 'removePerson', 'setFssai', 'cancelInvite', 'newPin', 'pickMyPin'].map((name) => `action ${name}Action`),
+  'restaurant.change': ['updateRestaurant', 'addPerson', 'changePerson', 'removePerson', 'setFssai', 'cancelInvite', 'newPin', 'pickMyPin'].map((name) => `action ${name}Action`),
 };
 
 /** These ask for no permission, and why. */
@@ -139,11 +155,16 @@ const NOT_BY_ROLE: Readonly<Record<string, readonly string[]>> = {
     'route POST /api/waitlist',
     'route GET /index.md',
     'route GET /llms.txt',
+    ...['robots', 'sitemap', 'manifest', 'opengraph-image', 'not-found', 'global-error'].map((name) => `file ${name}`),
   ],
+  'the title of our own tracker’s pages, behind the same password': ['metadata /tracker/docs/[slug]'],
+  'sends someone without a cookie to sign in: the page and the action still ask': ['file proxy'],
+  'the clock, which nobody can call from outside': ['sweep-called-numbers', 'sweep-orders', 'sweep-plays'].map((name) => `function ${name}`),
 };
 
 const APP = import.meta.dirname;
 const SRC = dirname(APP);
+const FUNCTIONS = join(SRC, '../netlify/functions');
 const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 /** Actions that do several things are looked at one by one. */
 const PARTS: Readonly<Record<string, readonly string[]>> = {
@@ -152,7 +173,7 @@ const PARTS: Readonly<Record<string, readonly string[]>> = {
 };
 
 interface Found {
-  /** `action <name> <part>`, `page <path>` or `route <method> <path>`. */
+  /** `action <name> <part>`, `page <path>`, `metadata <path>`, `route <method> <path>`, `file <name>` or `function <name>`. */
   readonly entry: string;
   readonly file: string;
   readonly name: string;
@@ -185,11 +206,19 @@ async function findAll(): Promise<{ readonly found: readonly Found[]; readonly i
     // A folder in brackets isn't in the address, but two layouts can share one.
     return [{ file, kind, path: `/${kind === 'layout' ? folder : folder.split('/').filter((part) => !part.startsWith('(')).join('/')}` }];
   });
+  const special = files.flatMap((file) => {
+    const path = relative(APP, file);
+    const [, name] = /^(?:.*\/)?(robots|sitemap|manifest|(?:opengraph|twitter)-image|icon|apple-icon|not-found|error|global-error|loading|forbidden|unauthorized)\.[jt]sx?$/.exec(path) ?? [];
+    return name && !path.startsWith('..') ? [{ entry: `file ${name}`, file, name: 'default' }] : [];
+  });
+  const metadata = segments.map(async ({ file, path }): Promise<Found[]> => (/\bgenerateMetadata\b/.test(await readFile(file, 'utf8')) ? [{ entry: `metadata ${path}`, file, name: 'generateMetadata' }] : []));
+  const scheduled = (await readdir(FUNCTIONS)).map((file) => ({ entry: `function ${file.replace(/\.[^.]+$/, '')}`, file: join(FUNCTIONS, file), name: 'default' }));
+  const proxy = files.filter((file) => /^(proxy|middleware|instrumentation)\./.test(relative(SRC, file))).map((file) => ({ entry: `file ${relative(SRC, file).split('.')[0]}`, file, name: 'default' }));
   const routes = segments.map(async ({ file, kind, path }): Promise<Found[]> => {
     if (kind !== 'route') return [{ entry: `${kind} ${path}`, file, name: 'default' }];
     return Object.keys(await load(file)).filter((name) => METHODS.includes(name)).map((name) => ({ entry: `route ${name} ${path}`, file, name }));
   });
-  return { found: (await Promise.all([...actions, ...routes])).flat(), inside: kinds.filter(({ kind }) => kind === 'inside').map(({ file }) => relative(SRC, file)) };
+  return { found: [...(await Promise.all([...actions, ...routes, ...metadata])).flat(), ...special, ...scheduled, ...proxy], inside: kinds.filter(({ kind }) => kind === 'inside').map(({ file }) => relative(SRC, file)) };
 }
 
 const { found, inside } = await findAll();
@@ -229,34 +258,49 @@ const SENT: Readonly<Record<string, readonly unknown[]>> = {
 };
 const argsFor = ({ name, part }: Found): readonly unknown[] => (part ? [{ type: part, ...(name === 'editMenuAction' ? EDITS : MOVES)[part] }] : (SENT[name] ?? [IDLE, new FormData()]));
 
-const OWNERS_ONLY = 'Only an owner can do that. Ask the restaurant’s owner.';
+const REFUSALS = [refusalOf('restaurant.change'), refusalOf('menu.edit')];
 
 /** Runs one and says whether it turned them away: an action or a route in its words, a page by sending them elsewhere or saying so. */
-async function isTurnedAway(entry: Found): Promise<boolean> {
+async function isTurnedAway(entry: Found, args = argsFor(entry)): Promise<boolean> {
   const { [entry.name]: run } = await load(entry.file);
   if (entry.entry.startsWith('action')) {
-    const state = await (run as (...args: readonly unknown[]) => Promise<{ readonly message?: string }>)(...argsFor(entry));
+    const state = await (run as (...args: readonly unknown[]) => Promise<{ readonly message?: string }>)(...args);
     expect(String(state.message)).not.toMatch(/signed out/);
-    return state.message === OWNERS_ONLY;
+    return REFUSALS.includes(String(state.message));
   }
   if (entry.entry.startsWith('route')) {
     const request = new Request('http://localhost:3000/', { method: entry.name, headers: { origin: 'http://localhost:3000' }, ...(entry.name === 'POST' ? { body: '{}' } : {}) });
     const response = await (run as (request: Request) => Promise<Response>)(request);
     const says = await response.text();
     expect(says).not.toMatch(/signed out/);
-    return says.includes(OWNERS_ONLY);
+    return REFUSALS.some((refusal) => says.includes(refusal));
   }
+  return (await openPage(entry)).isRefused;
+}
+
+/** Draws a page for whoever is signed in: whether it turned them away, and all it sends them. */
+async function openPage({ name, file }: Found, change: object = {}): Promise<{ readonly isRefused: boolean; readonly sent: string }> {
+  const { [name]: run } = await load(file);
   const problems: string[] = [];
-  const props = { params: Promise.resolve({ billId: known.billId, ingredientId: known.ingredientId, itemId: 'dosa' }), searchParams: Promise.resolve({}) };
+  made.props = [];
+  const props = { params: Promise.resolve({ billId: known.billId, ingredientId: known.ingredientId, itemId: 'dosa' }), searchParams: Promise.resolve({}), ...change };
   const stream = await renderToReadableStream(createElement(run as ComponentType<typeof props>, props), { onError: (error) => void problems.push(error instanceof Error ? error.message : String(error)) });
   await stream.allReady;
   const html = await new Response(stream).text();
-  const sentAway = problems.filter((problem) => problem.startsWith('Sent to '));
+  // Not there, for this person: a page says that as if it never was.
+  const sentAway = problems.filter((problem) => problem.startsWith('Sent to ') || problem === 'NEXT_HTTP_ERROR_FALLBACK;404');
   expect(problems).toEqual(sentAway);
   // A page that let someone in, over data that didn't.
-  expect(html).not.toMatch(/We couldn’t (add up|read) your/);
-  return sentAway.length > 0 || /Only an owner can see (sales|past orders)/.test(html);
+  expect(html).not.toMatch(/We couldn’t (add up|read) (what )?your/);
+  // React's own marks between two pieces of text would hide a number.
+  return { isRefused: sentAway.length > 0 || /Only an owner can see (sales|past orders|what the TVs played)/.test(html), sent: `${html.replaceAll('<!-- -->', '')}\n${made.props.map(plain).join('\n')}` };
 }
+
+/** The data in what an element was made with. The elements inside it have their own turn. */
+const plain = (props: unknown): string => JSON.stringify(props, (_key, value: unknown) => (typeof value === 'object' && value !== null && '$$typeof' in value ? undefined : value)) ?? '';
+
+/** Every file that was read or written, by its name. */
+const stores: string[] = [];
 
 let cafe: Cafe;
 let known: { readonly billId: string; readonly ingredientId: string };
@@ -267,10 +311,12 @@ async function saved(): Promise<string> {
   return (await Promise.all((await readdir(folder, { recursive: true })).filter((name) => name.endsWith('.json')).sort().map((name) => readFile(join(folder, name), 'utf8')))).join('\n');
 }
 
-async function signInStaff(): Promise<void> {
+const PHONES: Readonly<Record<Role, string>> = { owner: '+919811111115', manager: '+919811111114', cashier: '+919811111113', kitchen: '+919811111112', staff: '+919811111111' };
+
+async function signInAs(role: Role): Promise<void> {
   const accounts = getAccountsRepository();
-  const phone = { channel: 'phone', value: '+919811111111' } as const;
-  await accounts.addPerson(cafe.id, phone, 'staff', new Date());
+  const phone = { channel: 'phone', value: PHONES[role] } as const;
+  await accounts.addPerson(cafe.id, phone, role, new Date(), `x-${role}`);
   const started = await accounts.startSignIn(phone, new Date());
   const verified = started.status === 'sent' && (await accounts.verifySignIn(started.challengeId, started.code, new Date()));
   if (!verified || verified.status !== 'signed-in') throw new Error('expected to sign in');
@@ -278,13 +324,13 @@ async function signInStaff(): Promise<void> {
 }
 
 const { addIngredientAction, saveUsesAction } = await import('./studio/stock/actions');
-const { moveOrderAction, takePaymentAction } = await import('./studio/orders/actions');
+const { billSlipAction, moveOrderAction, takePaymentAction } = await import('./studio/orders/actions');
 
 /** A dosa somebody pays for, and its order. */
 async function paidOrder(): Promise<{ readonly orderId: string; readonly billId: string }> {
   const { number } = await placed(cafe.reception, cart(dishes('dosa'), { service: 'takeaway', pickupName: 'Asha' }));
   const { orderId } = ticketOf((await boardOf(cafe.kitchen)).data, number);
-  const { bill, message } = await takePaymentAction({ key: `k${number}`, orderIds: [orderId], leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'cash', paise: 12_000 }] });
+  const { bill, message } = await takePaymentAction({ key: `k-${orderId}`, orderIds: [orderId], leftOutIds: [], seenTotalPaise: 12_000, discount: null, payments: [{ method: 'cash', paise: 12_000 }] });
   if (!bill) throw new Error(`Not paid: ${message}`);
   return { orderId, billId: bill.billId };
 }
@@ -305,6 +351,14 @@ beforeEach(async () => {
   known = { ingredientId, billId: (await paidOrder()).billId };
   table.asked = [];
   table.allows = [];
+  stores.length = 0;
+  for (const method of ['read', 'update'] as const) {
+    const real = JsonFileStore.prototype[method] as (this: unknown, ...args: unknown[]) => Promise<unknown>;
+    vi.spyOn(JsonFileStore.prototype, method).mockImplementation(function (this: unknown, ...args: unknown[]) {
+      stores.push(basename((this as { readonly filePath: string }).filePath));
+      return real.apply(this, args);
+    });
+  }
 });
 
 afterEach(async () => {
@@ -315,6 +369,13 @@ afterEach(async () => {
   await closeStorage();
 });
 
+const asking = Object.entries(ASKS).flatMap(([permission, entries]) => entries.map((entry) => [entry, permission] as const));
+const entryOf = (wanted: string): Found => {
+  const one = found.find(({ entry }) => entry === wanted);
+  if (!one) throw new Error(`There is no ${wanted}.`);
+  return one;
+};
+
 describe('the permission table and the app', () => {
   it('has every action, page and route, once, and nothing that is gone', () => {
     const listed = [...Object.values(ASKS), ...Object.values(NOT_BY_ROLE)].flat();
@@ -324,24 +385,31 @@ describe('the permission table and the app', () => {
     expect(Object.entries(ASKS).filter(([, entries]) => entries.length === 0)).toEqual([]);
   });
 
-  const asking = Object.entries(ASKS).flatMap(([permission, entries]) => entries.map((entry) => [entry, permission] as const));
-  const entryOf = (wanted: string): Found => {
-    const one = found.find(({ entry }) => entry === wanted);
-    if (!one) throw new Error(`There is no ${wanted}.`);
-    return one;
-  };
-
   it.each(asking)('%s turns an owner away without %s, and saves nothing', async (entry, permission) => {
     const before = await saved();
     expect(await isTurnedAway(entryOf(entry))).toBe(true);
     expect(table.asked[0]).toBe(permission);
+    // Nothing but who they are was even looked at.
+    expect(stores.filter((name) => name !== 'accounts.json')).toEqual([]);
     expect(await saved()).toBe(before);
   });
 
   it.each(asking)('%s lets staff in with only %s', async (entry, permission) => {
-    await signInStaff();
+    await signInAs('staff');
     table.allows = [permission];
     expect(await isTurnedAway(entryOf(entry))).toBe(false);
+  });
+
+  it.each(EVERY_ROLE)('match the PRD’s table for a real %s', async (role) => {
+    table.allows = null;
+    await signInAs(role);
+    const isOpen = [];
+    for (const [entry, permission] of asking) {
+      isOpen.push([entry, !(await isTurnedAway(entryOf(entry)))]);
+      expect([entry, table.asked[0]]).toEqual([entry, permission]);
+      table.asked = [];
+    }
+    expect(isOpen).toEqual(asking.map(([entry, permission]) => [entry, byPrd(role, permission as Permission)]));
   });
 
   const actionNames = [...new Set(asking.filter(([entry]) => entry.startsWith('action')).map(([entry]) => entry.split(' ')[1]))];
@@ -365,40 +433,135 @@ describe('the permission table and the app', () => {
 describe('what an action asks once someone is in', () => {
   const orderNow = async (orderId: string) => (await getOrdersRepository().byIds(cafe.id, [orderId], new Date()))[0];
 
-  it('asks again for an order that is paid, when it is cancelled', async () => {
-    table.allows = ['bills.take-payment'];
+  const payFor = async (orderId: string, discount: object | null = null) =>
+    takePaymentAction({ key: `pay-${orderId}`, orderIds: [orderId], leftOutIds: [], seenTotalPaise: 12_000, discount: discount as never, payments: [{ method: 'cash', paise: discount ? 6_000 : 12_000 }] });
+  const newOrder = async (): Promise<string> => {
+    const { number } = await placed(cafe.reception, cart(dishes('dosa'), { service: 'takeaway', pickupName: 'Asha' }));
+    return ticketOf((await boardOf(cafe.kitchen)).data, number).orderId;
+  };
+  const HALF = { kind: 'percent', value: 50, reason: 'Regular' };
+
+  beforeEach(() => {
+    table.allows = null;
+  });
+
+  it.each(EVERY_ROLE)('is the PRD’s table for a paid order a %s cancels, and the money for it', async (role) => {
     const { orderId } = await paidOrder();
-    table.allows = ['orders.cancel'];
-    expect(await moveOrderAction({ type: 'cancel', orderId, reason: 'Closed' })).toEqual({ status: 'error', message: 'This order is paid, so an owner has to cancel it.' });
-    expect((await orderNow(orderId)).state).toBe('placed');
-    table.allows = ['orders.cancel', 'orders.cancel-paid'];
-    expect(await moveOrderAction({ type: 'cancel', orderId, reason: 'Closed' })).toEqual({ status: 'ok' });
-    expect((await orderNow(orderId)).state).toBe('cancelled');
+    await signInAs(role);
+    const cancelled = await moveOrderAction({ type: 'cancel', orderId, reason: 'Closed' });
+    const may = byPrd(role, 'orders.cancel-paid');
+    expect(cancelled.status).toBe(may ? 'ok' : 'error');
+    expect((await orderNow(orderId)).state).toBe(may ? 'cancelled' : 'placed');
+    if (role === 'cashier') expect(cancelled.message).toBe('This order is paid, so you can’t cancel it. Ask an owner or a manager.');
+    if (may) expect((await moveOrderAction({ type: 'refunded', orderId, amountPaise: 12_000, method: 'cash', key: 'back' })).status).toBe('ok');
   });
 
-  it('asks for a discount, unless the owner lets staff give one', async () => {
-    const pay = async () => {
-      const { number } = await placed(cafe.reception, cart(dishes('dosa'), { service: 'takeaway', pickupName: 'Asha' }));
-      const { orderId } = ticketOf((await boardOf(cafe.kitchen)).data, number);
-      return takePaymentAction({ key: `half-${number}`, orderIds: [orderId], leftOutIds: [], seenTotalPaise: 12_000, discount: { kind: 'percent', value: 50, reason: 'Regular' }, payments: [{ method: 'cash', paise: 6_000 }] });
-    };
-    table.allows = ['bills.take-payment'];
-    expect(await pay()).toEqual({ status: 'error', message: 'Only an owner can give a discount here. An owner can let staff do it in the setup.' });
-    table.allows = ['bills.take-payment', 'bills.discount'];
-    expect(await pay()).toMatchObject({ status: 'ok' });
-    table.allows = ['bills.take-payment'];
+  it.each(EVERY_ROLE)('is the PRD’s table for a discount a %s gives, before and after the owner lets cashiers and staff', async (role) => {
+    const [first, second] = [await newOrder(), await newOrder()];
+    await signInAs(role);
+    const before = await payFor(first, HALF);
+    expect(before.status).toBe(byPrd(role, 'bills.discount') ? 'ok' : 'error');
+    if (role === 'cashier') expect(before.message).toBe('Only an owner or a manager can give a discount here. An owner can let cashiers and staff do it in the setup.');
     await changeOrdering(cafe, { staffDiscounts: true });
-    expect(await pay()).toMatchObject({ status: 'ok' });
+    expect((await payFor(second, HALF)).status).toBe(byPrd(role, 'bills.take-payment') ? 'ok' : 'error');
   });
 
-  it('asks who may sort out a sale, for the device’s copy', async () => {
-    const copy = async (): Promise<{ readonly isOwner: boolean; readonly canDiscount: boolean }> => {
-      const { GET } = await import('./api/studio/offline/route');
-      return ((await (await GET(new Request('http://localhost:3000/'))).json()) as { readonly data: { readonly isOwner: boolean; readonly canDiscount: boolean } }).data;
+  it.each(EVERY_ROLE)('is the PRD’s table for the bills a %s opens: another day’s, the day’s takings, and who did it', async (role) => {
+    const pages = Object.fromEntries(['/studio', '/studio/bills', '/studio/bills/[billId]', '/studio/orders'].map((path) => [path, found.find(({ entry }) => entry === `page ${path}`) as Found]));
+    // Yesterday, one bill of ₹120, by the owner before this. Today, two of ₹120 and a finished order of them.
+    const yesterday = known.billId;
+    setClock(START + 24 * 60 * 60_000);
+    await boardOf(cafe.kitchen);
+    await getAccountsRepository().changePerson(cafe.id, (await getAccountsRepository().team(cafe.id)).members[0].userId, { name: 'x-founder' });
+    const [first, second] = [await paidOrder(), await paidOrder()];
+    for (const { orderId } of [first, second]) {
+      const lineIds = (await orderNow(orderId)).lines.map(({ id }) => id);
+      for (const move of [{ type: 'done', lineIds }, { type: 'complete', orderId }] as const) expect(await moveOrderAction(move)).toEqual({ status: 'ok' });
+    }
+    await signInAs(role);
+    const team = vi.spyOn(FileAccountsRepository.prototype, 'team');
+
+    const mayTotal = byPrd(role, 'bills.totals');
+    const TOTAL = /24[,_]?000|₹240\b/;
+    const today = await openPage(pages['/studio']);
+    const bills = await openPage(pages['/studio/bills']);
+    const orders = await openPage(pages['/studio/orders']);
+    expect([today, orders].map(({ isRefused }) => isRefused)).toEqual([false, false]);
+    expect([today, orders, bills].map(({ sent }) => TOTAL.test(sent))).toEqual([mayTotal, mayTotal, mayTotal]);
+
+    const maySeePast = byPrd(role, 'bills.past');
+    const day = '2026-12-29';
+    const past = await openPage(pages['/studio/bills'], { searchParams: Promise.resolve({ day }) });
+    expect(past.sent.includes(yesterday)).toBe(maySeePast);
+    const opened = async (billId: string) => (await openPage(pages['/studio/bills/[billId]'], { params: Promise.resolve({ billId }) })).sent;
+    const [theirs, old] = [await opened(first.billId), await opened(yesterday)];
+    expect(theirs.includes('Masala dosa')).toBe(byPrd(role, 'bills.see'));
+    expect(old.includes('Masala dosa')).toBe(maySeePast);
+    expect(Boolean((await billSlipAction(first.billId)).slip)).toBe(byPrd(role, 'bills.take-payment'));
+    expect(Boolean((await billSlipAction(yesterday)).slip)).toBe(maySeePast);
+
+    // The list of people isn't even read for someone who may see no names.
+    const seesNames = byPrd(role, 'bills.who');
+    expect(team.mock.calls.length > 0).toBe(seesNames);
+    expect(theirs.includes('x-founder')).toBe(seesNames);
+    for (const { sent } of [today, bills, orders, past]) if (!seesNames) expect(sent).not.toContain('x-founder');
+  });
+
+  it.each(EVERY_ROLE)('sends a %s no page with someone else’s number or name, unless they may see it', async (role) => {
+    await signInAs(role);
+    const mine = session.token;
+    for (const other of EVERY_ROLE.filter((one) => one !== role)) await signInAs(other);
+    session.token = mine;
+    const team = vi.spyOn(FileAccountsRepository.prototype, 'team');
+    for (const page of found.filter(({ entry }) => entry.startsWith('page /studio') && entry !== 'page /studio/setup')) {
+      const { sent } = await openPage(page);
+      const others = EVERY_ROLE.filter((one) => one !== role && (sent.includes(PHONES[one].slice(3)) || sent.includes(`x-${one}`)));
+      if (!(byPrd(role, 'restaurant.change') && page.entry === 'page /studio/restaurant')) expect([page.entry, others]).toEqual([page.entry, []]);
+    }
+    if (!byPrd(role, 'bills.who')) expect(team).not.toHaveBeenCalled();
+  });
+
+  it.each(EVERY_ROLE.filter((role) => role !== 'owner'))('leaves all an owner sets as it was, whatever a %s adds to any action', async (role) => {
+    await signInAs(role);
+      // Everyone may pause.
+    const settings = async () => {
+      const [{ mode: _mode, ...ordering }, accounts] = [(await getOrderingRepository().get(cafe.id)) as unknown as Record<string, unknown>, JSON.parse(await readFile(process.env.ACCOUNTS_DATA_FILE ?? '', 'utf8')) as object];
+      const others = await Promise.all(['SCREENS', 'PROMOS'].map((name) => readFile(process.env[`${name}_DATA_FILE`] ?? '', 'utf8').catch(() => '')));
+      return JSON.stringify([ordering, accounts, others]).replace(/"paused":(true|false)/g, '');
     };
-    table.allows = ['offline.sell'];
-    expect(await copy()).toMatchObject({ isOwner: false, canDiscount: false });
-    table.allows = ['offline.sell', 'offline.sort-out'];
-    expect(await copy()).toMatchObject({ isOwner: true, canDiscount: true });
+    const before = await settings();
+    const { orderId } = await paidOrder().catch(() => ({ orderId: NO_ORDER }));
+    const ON = { staffDiscounts: true, isOwner: true, mayDiscount: true, role: 'owner' };
+    for (const entry of found.filter((one) => asking.some(([name]) => name === one.entry && name.startsWith('action')))) {
+      const { [entry.name]: run } = await load(entry.file);
+      for (const first of [argsFor(entry)[0], cafe.reception, cafe.tables[0].id, orderId, cafe.id]) {
+        for (const more of [[true, true, true], [ON, ON], ['owner', 'owner']]) await (run as (...args: readonly unknown[]) => Promise<unknown>)(first, ...more).catch(() => undefined);
+      }
+    }
+    expect(await settings()).toBe(before);
+  });
+
+  it('is only handed what this person may see: no page or action loads the money past that', async () => {
+    const files = (await readdir(APP, { recursive: true })).filter((file) => /\.tsx?$/.test(file) && !file.endsWith('.test.ts'));
+    const texts = await Promise.all(files.map(async (file) => [file, await readFile(join(APP, file), 'utf8')] as const));
+    expect(texts.filter(([, text]) => /\b(loadBills|loadBill|loadOrdersToday|loadOfflineSnapshot)\b/.test(text)).map(([file]) => file)).toEqual([]);
+  });
+
+  it('tells a device apart a job that may not sell and a sale of another restaurant', async () => {
+    const { GET, POST } = await import('./api/studio/offline/route');
+    const sent = { version: 1, sentAt: new Date().toISOString(), sale: { kind: 'order', secret: 'a'.repeat(43), ref: 'KTP-1', at: new Date().toISOString(), service: 'takeaway', table: null, pickupName: '', lines: [{ itemId: 'dosa', categoryId: 'mains', name: 'Masala dosa', nameHi: '', diet: 'veg', size: '', quantity: 1, note: '', paise: 12_000 }], totalPaise: 12_000, told: true } };
+    const request = (method: string, restaurantId = 'another') => new Request('http://localhost:3000/', { method, headers: { origin: 'http://localhost:3000', 'content-type': 'application/json' }, body: method === 'POST' ? JSON.stringify({ ...sent, restaurantId }) : undefined });
+    table.allows = [];
+    for (const response of [await GET(request('GET')), await POST(request('POST'))]) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ success: false, code: 'not-allowed' });
+    }
+    // Which kind of sale it is counts too.
+    table.allows = ['offline.sell', 'bills.take-payment'];
+    expect(await (await POST(request('POST', cafe.id))).json()).toMatchObject({ code: 'not-allowed' });
+    table.allows = ['offline.sell', 'orders.take'];
+    const response = await POST(request('POST'));
+    expect(response.status).toBe(403);
+    expect(await response.json()).not.toHaveProperty('code');
   });
 });

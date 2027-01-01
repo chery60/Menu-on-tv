@@ -104,7 +104,9 @@ describe.each(STORES)('fields this version doesn’t know, on %s', (store) => {
       await repo().setFssai('r1', true, NOW),
     ];
     expect(given).toMatchObject([{ role: 'owner', restaurant: { name: 'Chai Point' } }, { name: 'Chai Point' }, { members: [{ userId: 'u1', phone: owner.value }, {}], invites: [{ id: 'i1' }] }, {}, { fssai: true }]);
-    expect(JSON.stringify(given)).not.toMatch(/x-|cashier|"job"|"kitchen"/);
+    // A job is what they are here, never a field of its own beside the role an older version reads.
+    expect(given[2]).toMatchObject({ members: [{ role: 'owner' }, { role: 'kitchen' }], invites: [{ role: 'cashier' }] });
+    expect(JSON.stringify(given)).not.toMatch(/x-|"job"/);
   });
 
   it('are kept without letting a wrong known field through', async () => {

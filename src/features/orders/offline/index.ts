@@ -4,22 +4,25 @@
  *   <CounterKeeper />                        once on every owner page. Draws nothing: keeps the menu and the page for a cut
  *                                            ready, and sends what is waiting. Without it nothing is sent.
  *   const online = useInternet();            false: no internet. null: not known yet, for the first seconds.
- *   const snapshot = useSnapshot();          null: this device hasn't got the menu. Else `savedAt`, `tables`, `canDiscount`, `isOwner`.
+ *   const snapshot = useSnapshot();          null: this device hasn't got the menu. Else `savedAt`, `tables`, `canDiscount`, `canSortOut`.
  *                                            Once we said nobody is signed in, the menu and tables stay, `unpaid` is empty and
- *                                            `canDiscount` and `isOwner` are false, until someone signs in with internet.
+ *                                            `canDiscount`, `canSortOut` and `isOwner` are false, until someone signs in with internet.
+ *                                            Ask `canSortOut ?? isOwner`: a copy from before 2027 has only the second.
  *   const menu = useCounterMenu();           what is served at this minute, for `DishPicker` and `priceCart`.
  *   const { waiting, needsLook, elsewhere, unreadable, all } = useSales();
  *       kept.sale.ref, kept.sale.told        "KTP-2"; false: ask about the kitchen (not for a cancelled one).
  *       kept.takenBy                         'owner' or 'staff', never a name. Undefined for a sale kept before we noted it.
  *       kept.madeById, kept.cancelledById    user ids, for us to put on the record. Undefined when nobody was signed in who sells.
- *       kept.state.kind === 'look'           then `state.message` and `state.refusal`. With `refusal.kind` 'discount', `takenBy` 'staff'
- *                                            and `snapshot.isOwner`, staff gave the discount and this owner allows it with "Try again".
+ *       kept.state.kind === 'look'           then `state.message` and `state.refusal`. With `refusal.kind` 'discount' and
+ *                                            `canSortOut`, someone gave a discount they may not and this person allows it with "Try again".
  *       kept.state.kind === 'sent'           `state.untold` are order numbers to check on; `seenUntold(kept.id)` puts it away.
  *   const { paying, recorded } = useSales();  payments a live page of this browser sent: without an answer yet, and answered but newer than
  *                                            the orders here. Neither has a slip. Their orders aren't to pay ("Being paid here"), and
  *                                            `paying` counts among what isn't sent. A refused one is gone at once.
- *   const { isSending, total, arrived, isSignedOut, isNotAllowed, unkept } = useSending();
+ *   const { isSending, total, arrived, isSignedOut, isNotAllowed, notAllowed, unkept } = useSending();
  *                                            "Sending {total} sales", "{arrived.length} sales sent", "Sign in to send {waiting.length} sales".
+ *                                            `isNotAllowed`: this person's job doesn't sell. `notAllowed`: it does, but not these kinds of sale
+ *                                            ('order', 'payment'), so those wait for someone else. Both go on by themselves.
  *                                            `unkept`: the ids in `paying` whose page is gone and that there is no room to keep as a sale.
  *                                            Someone has to write them down. They are sent from their note, and one we
  *                                            refuse is in `needsLook` like any other.
@@ -70,10 +73,12 @@
  *
  * Printing: `billRows(amountSlip(snapshot, tab.orders, counterNow()))`, `paidSlip(snapshot, all, payment)`, and
  *   `ticketsOf(snapshot, all, kept).map(({ ticket, lines }) => ticketRows(ticket, lines))`.
- * Afterwards: `markTold(id)`, `cancelSale(id)`, `trySaleAgain(id)`, `sortOutSale(id)` (owners only; ask twice first).
+ * Afterwards: `markTold(id)`, `cancelSale(id)`, `trySaleAgain(id)`, `sortOutSale(id)` (with `canSortOut`; ask twice first. We are asked
+ *   whether this person may, so it needs internet: false without).
  * The order being typed: `saveDraft(draft)` on each change, `readDraft()` once the page is there, `clearDraft()`.
  *   A change to an order we have: the same three with its `orderId`, and `sendChange` around the action. Each order has its own.
- * "Try again" allows a discount only when an owner taps it, and only for that try. Until then an owner's sign-in doesn't send it.
+ * "Try again" allows a discount only when someone with `canSortOut` taps it, and only for that try. Until then their sign-in doesn't
+ *   send it. It goes while they are the one signed in, else it is refused again.
  * Signing out: `forgetSnapshot()` just before, and only with internet: without the menu this device can't sell in a cut. The
  *   half-taken order goes too, in every tab; unsent sales stay. A page that needs only this imports `offline/forget`, which is small.
  *

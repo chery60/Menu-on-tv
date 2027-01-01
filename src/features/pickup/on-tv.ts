@@ -11,6 +11,9 @@ export interface Pickup {
 
 export const NO_PICKUP: Pickup = { numbers: [], waitMinutes: null, heardAt: 0 };
 
+/** A message can be this late and still be about the same call. */
+const SAME_CALL_MS = 5_000;
+
 const isNumber = (value: unknown): value is number => typeof value === 'number' && isFinite(value);
 
 /** Null for a message it can't read: what is on the screen stays, and leaves by the clock. */
@@ -24,6 +27,12 @@ export function readPickup(data: string, heardAt: number): Pickup | null {
     return null;
   }
 }
+
+/** Each message works a number's time out again and lands a little off: a number already up keeps the time it had. Called again, it's new again. */
+export const keepTimes = (next: Pickup, before: Pickup): Pickup => ({
+  ...next,
+  numbers: next.numbers.map((entry) => before.numbers.find(({ number, readyAt }) => number === entry.number && Math.abs(readyAt - entry.readyAt) < SAME_CALL_MS) ?? entry),
+});
 
 /** What is still true at `now`. */
 export const pickupAt = (pickup: Pickup, now: number): Pickup => ({

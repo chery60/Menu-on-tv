@@ -16,8 +16,8 @@ const salesOf = (all: readonly KeptSale[], more: Partial<Sales> = {}): Sales => 
 const arrived = { id: 'x', kind: 'order', ref: 'KTP-1', number: 47 } as const;
 
 describe('the one line on every owner page', () => {
-  const facts = (more: Partial<BannerFacts>): BannerFacts => ({ online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: false, isNotAllowed: false, unkept: [] }, sales: salesOf([]), hasMenu: true, arrivedSeen: false, ...more });
-  const sending = { isSending: true, total: 3, arrived: [arrived], isSignedOut: false, isNotAllowed: false, unkept: [] };
+  const facts = (more: Partial<BannerFacts>): BannerFacts => ({ online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: false, isNotAllowed: false, notAllowed: [], unkept: [] }, sales: salesOf([]), hasMenu: true, arrivedSeen: false, ...more });
+  const sending = { isSending: true, total: 3, arrived: [arrived], isSignedOut: false, isNotAllowed: false, notAllowed: [], unkept: [] };
   const untold = kept(order('b'), { state: { kind: 'sent', number: 47, untold: [47], sentAt: '' } });
 
   it('puts what stops the counter first, and says nothing when there is nothing', () => {
@@ -191,7 +191,7 @@ describe('a payment without an answer that this device can’t keep', () => {
   });
 
   it('is among the sales someone has to sign in for', () => {
-    const facts: BannerFacts = { online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: true, isNotAllowed: false, unkept: ['p2'] }, sales: salesOf([], { paying: [entry] }), hasMenu: true, arrivedSeen: false };
+    const facts: BannerFacts = { online: true, sending: { isSending: false, total: 0, arrived: [], isSignedOut: true, isNotAllowed: false, notAllowed: [], unkept: ['p2'] }, sales: salesOf([], { paying: [entry] }), hasMenu: true, arrivedSeen: false };
     expect(bannerOf(facts)).toEqual({ kind: 'sign-in', text: 'Sign in to send 1 sale.' });
     expect(bannerOf({ ...facts, sending: { ...facts.sending, isSignedOut: false } })).toEqual({ kind: 'look', text: '1 sale needs a look.' });
   });

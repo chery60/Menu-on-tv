@@ -97,7 +97,7 @@ describe.each(STORES)('the shared counter, on %s', (store) => {
     jar.clear();
     jar.set('mt_session', { value: cafe.token });
     you = (await getAccountsRepository().team(cafe.id)).members[0].userId;
-    await getAccountsRepository().renamePerson(cafe.id, you, 'Meera');
+    await getAccountsRepository().changePerson(cafe.id, you, { name: 'Meera' });
     // The owner's phone is another browser with a session of its own.
     const owner = (await getAccountsRepository().team(cafe.id)).members[0];
     const started = await getAccountsRepository().startSignIn(owner.phone ? { channel: 'phone', value: owner.phone } : { channel: 'email', value: owner.email ?? '' }, new Date(START + 2 * MINUTE));

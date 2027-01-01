@@ -1,13 +1,13 @@
 'use server';
 
 import { z } from 'zod';
-import { may, MOVE_NEEDS } from '@/features/accounts/permissions';
+import { may, MOVE_NEEDS, refusalOf } from '@/features/accounts/permissions';
 import { anyoneCanSignIn } from '@/features/accounts/send-code';
 import { revokeSession, sessionHash, type RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
 import { MENU_LIMITS } from '@/features/menu/schema';
 import { billDetailsSchema, type BillDetails } from '@/features/orders/bill';
-import { loadBill, takePayment } from '@/features/orders/billing';
+import { billFor, takePayment } from '@/features/orders/billing';
 import type { BillSlipState, PaymentState } from '@/features/orders/billing-contract';
 import { personOf } from '@/features/orders/done-by';
 import { billSlip } from '@/features/orders/print/slip';
@@ -27,7 +27,7 @@ import { getScreensRepository, type ClaimResult } from '@/features/screens/repos
 import { isPairingCode } from '@/features/screens/tokens';
 import { requestOrigin } from '@/lib/origin';
 import type { ActionState } from '../action-state';
-import { failed, guarded, OWNERS_ONLY } from '../guard';
+import { failed, guarded } from '../guard';
 
 /** Ordering's changes (MT-110). The types say what a page sends; a browser can send anything, so each action reads its own input. */
 
@@ -87,7 +87,7 @@ export async function setOrderingModeAction(mode: OrderingMode): Promise<ActionS
       allowed = changed !== null;
       return changed ?? ordering;
     });
-    return allowed ? done(MODE_MESSAGES[parsed.data]) : failed(OWNERS_ONLY);
+    return allowed ? done(MODE_MESSAGES[parsed.data]) : failed(refusalOf('orders.set-up'));
   });
 }
 
@@ -262,9 +262,9 @@ export async function takePaymentAction(request: PayRequest): Promise<PaymentSta
 }
 
 export async function billSlipAction(billId: string): Promise<BillSlipState> {
-  return guarded('bills.take-payment', 'bills.slip_failed', async ({ restaurant }): Promise<BillSlipState> => {
+  return guarded('bills.take-payment', 'bills.slip_failed', async (access): Promise<BillSlipState> => {
     const parsed = z.string().min(1).max(64).safeParse(billId);
-    const found = parsed.success ? await loadBill(restaurant, parsed.data) : null;
+    const found = parsed.success ? await billFor(access, parsed.data, new Date()) : null;
     if (!found) return { status: 'error', message: 'That bill isn’t here.' };
     return { status: 'ok', slip: billSlip(found) };
   });

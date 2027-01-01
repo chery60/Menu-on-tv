@@ -7,7 +7,8 @@ import { hashSecret } from '@/features/screens/tokens';
 import { SESSION_COOKIE } from './cookie';
 import { getAccountsRepository, type Access } from './repository';
 import { may, type Permission } from './permissions';
-import type { Restaurant, Role } from './schema';
+import type { Role } from './roles';
+import type { Restaurant } from './schema';
 
 /** The owner app's session: a random token in an HttpOnly cookie, stored on our side only as a hash. */
 

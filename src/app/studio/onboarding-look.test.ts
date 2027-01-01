@@ -30,7 +30,8 @@ vi.mock('next/headers', () => ({
 }));
 
 const { answerSpecialNudgeAction, connectTvAction, keepLookAction, updateScreenAction } = await import('./actions');
-const { OWNERS_ONLY, SIGN_IN_AGAIN } = await import('./guard');
+const { SIGN_IN_AGAIN } = await import('./guard');
+const OWNERS_ONLY = 'Only an owner can do that. Ask the restaurant’s owner.';
 const { POST: START } = await import('../api/pairing/start/route');
 const { POST: COLLECT } = await import('../api/pairing/[code]/route');
 const { GET: BUNDLE } = await import('../api/s/[token]/bundle/route');

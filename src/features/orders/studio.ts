@@ -1,8 +1,10 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
+import { may } from '@/features/accounts/permissions';
 import type { Restaurant } from '@/features/accounts/schema';
 import { anyoneCanSignIn } from '@/features/accounts/send-code';
+import type { RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
 import { generateToken, hashSecret } from '@/features/screens/tokens';
 import { tvStatus } from '@/features/screens/status';
@@ -109,8 +111,14 @@ function toRow(order: Order, since: Date, show: ShowWho | null): OrderRow {
   };
 }
 
-/** `seesWho`: this person may see who took the money, cancelled and so on (`bills.who`). */
-export async function loadOrdersToday(restaurant: Restaurant, now: Date, seesWho = false): Promise<OrdersToday> {
+/** Today's orders, as this person may see them. */
+export async function ordersTodayFor({ restaurant, role }: RestaurantAccess, now: Date): Promise<OrdersToday> {
+  const { completedPaise, ...today } = await loadOrdersToday(restaurant, now, may(role, 'bills.who'));
+  return may(role, 'bills.totals') ? { ...today, completedPaise } : today;
+}
+
+/** Today's orders, whoever asks: a page asks `ordersTodayFor`. `seesWho`: with who took the money, cancelled and so on (`bills.who`). */
+export async function loadOrdersToday(restaurant: Restaurant, now: Date, seesWho = false): Promise<OrdersToday & Required<Pick<OrdersToday, 'completedPaise'>>> {
   const { timeZone } = restaurant.outlets[0];
   const since = dayStart(now, timeZone);
   const orders = getOrdersRepository();

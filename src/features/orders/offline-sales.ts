@@ -1,7 +1,10 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { getAccountsRepository } from '@/features/accounts/repository';
+import { may } from '@/features/accounts/permissions';
+import type { Role } from '@/features/accounts/roles';
 import type { Restaurant } from '@/features/accounts/schema';
+import type { RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
 import { getPromosRepository } from '@/features/promos/repository';
 import { scheduleState } from '@/features/promos/schedule';
@@ -34,7 +37,11 @@ const CANCELLED = 'Cancelled at the counter.';
 const ORDER_FIRST = 'The order this payment is for hasn’t been sent yet. Send the order first.';
 const NOT_YOURS = 'This order can’t be recorded here.';
 
-export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boolean, now: Date, personId?: string): Promise<OfflineSnapshot> {
+/** For whoever is signed in on the device: with what they may do, which it shows them. What it sends is asked again. */
+export const offlineSnapshotFor = ({ restaurant, role, user }: RestaurantAccess, now: Date): Promise<OfflineSnapshot> =>
+  loadOfflineSnapshot(restaurant, role === 'owner', now, user.id, { canDiscount: may(role, 'bills.discount'), canSortOut: may(role, 'offline.sort-out') });
+
+export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boolean, now: Date, personId?: string, { canDiscount, canSortOut } = { canDiscount: isOwner, canSortOut: isOwner }): Promise<OfflineSnapshot> {
   const [ordering, menu, promos, unpaid] = await Promise.all([getOrderingRepository().get(restaurant.id), getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id), unpaidOrders(restaurant, now)]);
   const hashes = await getOrdersRepository().secretHashes(restaurant.id, unpaid.map(({ id }) => id));
   const content = {
@@ -61,8 +68,9 @@ export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boole
       })),
     bill: ordering.bill,
     ...(ordering.upi ? { upi: ordering.upi } : {}),
-    canDiscount: isOwner || ordering.staffDiscounts,
+    canDiscount: canDiscount || ordering.staffDiscounts,
     isOwner,
+    canSortOut,
     ...(personId ? { personId } : {}),
   };
   return { version: versionOf(content), savedAt: now.toISOString(), ...content };
@@ -83,11 +91,17 @@ function saleTime(at: string, sentAt: string, now: Date): Date {
   return new Date(now.getTime() - Math.min(Math.max(age, 0), OLDEST_SALE_MS));
 }
 
-/** Records a sale once: the same one again gives back what the first one made. An `OrderingError` is for staff to sort out. */
-export async function recordSale(restaurant: Restaurant, { sale, sentAt, discountByStaff, madeById, cancelledById }: Pick<OfflineSend, 'sale' | 'sentAt' | 'discountByStaff' | 'madeById' | 'cancelledById'>, isOwner: boolean, now: Date): Promise<SentSale> {
+/**
+ * Records a sale once: the same one again gives back what the first one made. An `OrderingError` is for staff to sort out.
+ * `mayDiscount`: whoever sends it may give one. `allowedById` is only ever whoever sends it: the caller checks that.
+ */
+export async function recordSale(restaurant: Restaurant, { sale, sentAt, ...said }: Pick<OfflineSend, 'sale' | 'sentAt' | 'discountByStaff' | 'madeById' | 'cancelledById' | 'allowedById'>, mayDiscount: boolean, now: Date): Promise<SentSale> {
   const soldAt = saleTime(sale.at, sentAt, now);
-  const [madeBy, cancelledBy] = await personsBehind(restaurant, [madeById, cancelledById]);
-  return sale.kind === 'order' ? recordOrder(restaurant, sale, { madeBy, cancelledBy }, soldAt, now) : recordPayment(restaurant, sale, madeBy, isOwner && !discountByStaff, soldAt, now);
+  const [madeBy, cancelledBy, allowedBy] = await peopleBehind(restaurant, [said.madeById, said.cancelledById, said.allowedById]);
+  if (sale.kind === 'order') return recordOrder(restaurant, sale, { madeBy: madeBy?.by, cancelledBy: cancelledBy?.by }, soldAt, now);
+  // Judged by our own list, not by what the device calls them. A sale that names nobody is from a device of before that.
+  const hasRight = said.madeById === undefined ? !said.discountByStaff : madeBy !== undefined && may(madeBy.role, 'bills.discount');
+  return recordPayment(restaurant, sale, { by: madeBy?.by, mayDiscount: mayDiscount && (hasRight || allowedBy !== undefined), allowedBy: hasRight ? undefined : allowedBy?.by }, soldAt, now);
 }
 
 interface SoldBy {
@@ -95,14 +109,14 @@ interface SoldBy {
   readonly cancelledBy: DoneBy | undefined;
 }
 
-/** Only the restaurant's own people, by the name we have for them: a device can say anything. */
-async function personsBehind(restaurant: Restaurant, ids: readonly (string | undefined)[]): Promise<readonly (DoneBy | undefined)[]> {
+/** Only the restaurant's own people, by the name and the job we have for them: a device can say anything. */
+async function peopleBehind(restaurant: Restaurant, ids: readonly (string | undefined)[]): Promise<readonly ({ readonly by: DoneBy; readonly role: Role } | undefined)[]> {
   if (ids.every((id) => id === undefined)) return [];
   const { members } = await getAccountsRepository().team(restaurant.id);
   return ids.map((id) => {
     const member = members.find(({ userId }) => userId === id);
     if (id && !member) logger.warn('orders.offline_person_unknown');
-    return member && personOf({ user: { id: member.userId }, name: member.name ?? null });
+    return member && { by: personOf({ user: { id: member.userId }, name: member.name ?? null }), role: member.role };
   });
 }
 
@@ -187,10 +201,16 @@ function endOf(restaurant: Restaurant, soldAt: Date, now: Date): string {
 
 const served = <O extends Omit<Order, 'number'>>(restaurant: Restaurant, order: O, soldAt: Date, now: Date): O => ({ ...asServed(order, soldAt.toISOString()), endedAt: endOf(restaurant, soldAt, now) });
 
-async function recordPayment(restaurant: Restaurant, sale: OfflinePayment, by: DoneBy | undefined, isOwner: boolean, takenAt: Date, now: Date): Promise<SentPayment> {
+interface PaidBy {
+  readonly by: DoneBy | undefined;
+  readonly mayDiscount: boolean;
+  readonly allowedBy: DoneBy | undefined;
+}
+
+async function recordPayment(restaurant: Restaurant, sale: OfflinePayment, { by, mayDiscount, allowedBy }: PaidBy, takenAt: Date, now: Date): Promise<SentPayment> {
   const { key, ref, seenTotalPaise, discount, payments, told } = sale;
   const orderIds = [...new Set(await Promise.all(sale.orders.map((order) => ('orderId' in order ? order.orderId : orderIdBySecret(restaurant, order.secret, now)))))];
-  const bill = await takePayment(restaurant, { key, orderIds, leftOutIds: [], seenTotalPaise, discount, payments }, isOwner, now, by, { at: takenAt, slip: ref, told }).catch((error: unknown) => refusedPayment(restaurant, error));
+  const bill = await takePayment(restaurant, { key, orderIds, leftOutIds: [], seenTotalPaise, discount, payments }, mayDiscount, now, by, { at: takenAt, slip: ref, told, allowedBy }).catch((error: unknown) => refusedPayment(restaurant, error));
   // The live page may have taken this payment already, and sent the order to the kitchen: staff told them by hand since, so it isn't cooked twice.
   const isCookedAlready = (order: Order): boolean => told && order.payFirst && order.state === 'placed' && order.payment?.billId === bill.id;
   const asPaid = (order: Order): Order => withReference(isCookedAlready(order) ? asServed(order, bill.createdAt) : order, bill, ref);

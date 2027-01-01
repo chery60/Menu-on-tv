@@ -135,6 +135,24 @@ describe('restaurants and people', () => {
     expect(await repo.access(helperSession.token, NOW)).toMatchObject({ role: 'owner' });
   });
 
+  it('carry the name an owner gave them, from the invite to the person who joins, and only that restaurant can change it', async () => {
+    const { userId } = await signIn(owner);
+    const mine = await repo.createRestaurant(userId, cafe, NOW);
+    const theirs = await repo.createRestaurant((await signIn({ channel: 'phone', value: '+919000000002' })).userId, cafe, NOW);
+    await repo.addPerson(mine.id, helper, 'staff', NOW, 'Zarina');
+    const [invite] = (await repo.team(mine.id)).invites;
+    expect(invite.name).toBe('Zarina');
+    expect(await repo.changePerson(theirs.id, invite.id, { name: 'Nobody' })).toBe('unknown');
+    expect(await repo.changePerson(mine.id, invite.id, { name: 'Zarina K' })).toBe('changed');
+
+    const staff = await signIn(helper);
+    expect(await repo.access(staff.token, NOW)).toMatchObject({ role: 'staff', name: 'Zarina K' });
+    expect(await repo.changePerson(theirs.id, staff.userId, { name: 'Nobody' })).toBe('unknown');
+    expect(await repo.changePerson(mine.id, 'gone', { name: 'Nobody' })).toBe('unknown');
+    expect(await repo.changePerson(mine.id, staff.userId, { name: 'Zed' })).toBe('changed');
+    expect((await repo.team(mine.id)).members.map(({ userId: id, name }) => [id, name])).toEqual([[userId, undefined], [staff.userId, 'Zed']]);
+  });
+
   it('never remove the last owner, and remove access the moment someone is taken off', async () => {
     const { userId } = await signIn(owner);
     const restaurant = await repo.createRestaurant(userId, cafe, NOW);
