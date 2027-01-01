@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPromosRepository } from '@/features/promos/repository';
 import { promoInputSchema } from '@/features/promos/schema';
+import { withoutLines } from './amend';
 import { changeCounterOrder, loadCounter, loadCounterOrder, placeCounterOrder } from './counter';
 import { getOrdersRepository } from './orders-store';
 import { placeOrderSchema } from './schema';
@@ -136,5 +137,18 @@ describe.each(STORES)('orders staff take, on %s', (store) => {
     expect((await statusOf(own.secret)).data.lines.map((line) => line.deal)).toEqual(['Morning combo', undefined, 'Morning combo']);
     await sellOut(cafe, 'chai');
     expect((await menuAt(cafe.tables[0].link)).data.deals).toEqual([]);
+  });
+
+  it('charge the happy-hour price of when it was placed once a combo is broken, though the happy hour is over', async () => {
+    const promos = getPromosRepository();
+    await promos.create(cafe.id, promoInputSchema.parse({ template: 'combo', dishes: [{ itemId: 'dosa', size: '' }, { itemId: 'chai', size: '' }], dealPaise: 13_000, headline: 'Morning combo' }), now());
+    const happy = await promos.create(cafe.id, promoInputSchema.parse({ template: 'happy-hour', dishes: [{ itemId: 'dosa', size: '' }], dealPaise: 10_500, headline: 'Dosa hour', daypart: { from: 0, to: 23 * 60 + 59, days: [0, 1, 2, 3, 4, 5, 6] } }), now());
+    const order = await take(dishes('dosa', 'chai'), { service: 'takeaway', seenTotalPaise: 13_000 });
+    await promos.setPaused(cafe.id, happy.id, true, now());
+    const chai = order.lines.find(({ itemId }) => itemId === 'chai')?.id ?? '';
+    const shown = withoutLines((await loadCounterOrder(cafe.restaurant, order.id, now()))?.lines ?? [], [chai]);
+    expect(shown.map(({ paise }) => paise)).toEqual([10_500]);
+    const changed = await changeCounterOrder(cafe.restaurant, { orderId: order.id, key: 'k', add: [], remove: [chai], seenTotalPaise: 10_500 }, now());
+    expect(changed).toMatchObject({ totalPaise: 10_500, lines: [{ paise: 10_500, deal: { id: happy.id, name: 'Dosa hour', menuPaise: 12_000 } }] });
   });
 });

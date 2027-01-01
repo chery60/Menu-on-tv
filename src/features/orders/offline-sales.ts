@@ -19,7 +19,7 @@ import type { OfflineOrder, OfflinePayment, OfflineSend, OfflineSnapshot, SentOr
 import { getOrderingRepository } from './ordering-repository';
 import type { PlaceRequest } from './orders-repository';
 import { getOrdersRepository } from './orders-store';
-import { pricesDiffer } from './pricing';
+import { pricesDiffer, withAlone } from './pricing';
 import { placedAs, sameOrder } from './same-order';
 import type { Order } from './schema';
 import { billLines } from './settle';
@@ -116,9 +116,10 @@ function asSentAgain(restaurant: Restaurant, order: Order, sale: OfflineOrder, s
 
 async function placeSold(restaurant: Restaurant, sale: OfflineOrder, soldAt: Date, now: Date): Promise<Order> {
   const [ordering, menu, promos] = await Promise.all([getOrderingRepository().get(restaurant.id), getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id)]);
-  const differs = pricesDiffer(sale.lines, menu, promos.filter((promo) => wasOn(promo, soldAt, timeZoneOf(restaurant))));
+  const wereOn = promos.filter((promo) => wasOn(promo, soldAt, timeZoneOf(restaurant)));
+  const differs = pricesDiffer(sale.lines, menu, wereOn);
   const categoryNames = new Map(menu.categories.map(({ id, name }) => [id, name]));
-  const lines = sale.lines.map((line) => ({ ...line, categoryName: line.categoryName ?? categoryNames.get(line.categoryId) }));
+  const lines = withAlone(sale.lines, menu, wereOn).map((line) => ({ ...line, categoryName: line.categoryName ?? categoryNames.get(line.categoryId) }));
   const order = soldOrder(restaurant, { ...sale, lines }, differs, soldAt, now);
   const outcome = await getOrdersRepository().place({ order, secretHash: hashSecret(sale.secret), startNumber: ordering.startNumber, maxWaiting: null }, now);
   if (!outcome.ok) throw new OrderingError(outcome.refusal.message);
