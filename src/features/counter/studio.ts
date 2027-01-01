@@ -18,6 +18,14 @@ import { troubleText } from './words';
 const toTags = (members: readonly TeamMember[], book: Book): readonly NameTag[] =>
   members.flatMap(({ userId, name, role, addedAt }) => (name ? [{ userId, name, job: role, hasPin: pinOf(book, userId, addedAt) !== null }] : []));
 
+const tagsOf = async (restaurantId: string): Promise<readonly NameTag[]> => {
+  const [{ members }, book] = await Promise.all([getAccountsRepository().team(restaurantId), getCounterRepository().book(restaurantId)]);
+  return toTags(members, book);
+};
+
+/** Who works at a counter, for a device to take along for a cut: no PIN, and nothing made from one. */
+export const loadWithPin = async (restaurantId: string): Promise<readonly NameTag[]> => (await tagsOf(restaurantId)).filter(({ hasPin }) => hasPin);
+
 /** For the lock on every page. Null when this browser isn't a counter. */
 export async function loadCounter(): Promise<CounterPage | null> {
   const token = (await cookies()).get(COUNTER_COOKIE)?.value;
@@ -34,9 +42,7 @@ export async function loadCounter(): Promise<CounterPage | null> {
 
 /** Who could use a counter, for the owner who sets one up. */
 export async function loadNameTags({ restaurant, role }: RestaurantAccess): Promise<readonly NameTag[]> {
-  if (!may(role, 'orders.set-up')) return [];
-  const [{ members }, book] = await Promise.all([getAccountsRepository().team(restaurant.id), getCounterRepository().book(restaurant.id)]);
-  return toTags(members, book);
+  return may(role, 'orders.set-up') ? tagsOf(restaurant.id) : [];
 }
 
 /** For People. Null for someone who doesn't change them. */

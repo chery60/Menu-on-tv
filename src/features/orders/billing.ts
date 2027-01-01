@@ -33,6 +33,8 @@ export interface TakenOffline {
   readonly told: boolean;
   /** Who allowed its discount, when whoever gave it may not. */
   readonly allowedBy?: DoneBy;
+  /** Why it isn't taken unless it was before. */
+  readonly refusal?: OrderingError;
 }
 
 /** Makes one bill for these orders, or takes nothing. Without `mayDiscount`, a discount needs the owner's switch. */
@@ -47,6 +49,7 @@ export async function takePayment(restaurant: Restaurant, request: PayRequest, m
       since: payableSince(now, zoneOf(restaurant)),
       settle: (held) => {
         // Asked only for a new payment: one that is already in gives back its bill, whoever sends it again.
+        if (offline?.refusal) throw offline.refusal;
         if (request.discount && !mayDiscount && !staffDiscounts) throw new OrderingError(NO_DISCOUNT, { kind: 'discount' });
         const isPaidFor = (order: Order): boolean => request.orderIds.includes(order.id);
         // A payment is never dated before its orders were placed, whatever the device says.

@@ -2,14 +2,13 @@
 
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { CounterMenu } from '../counter-contract';
-import type { OfflineSnapshot } from '../offline-contract';
-import { SNAPSHOT_KEY } from './forget';
+import { PICKED_KEY, SNAPSHOT_KEY } from './forget';
 import { checkInternet, followInternet, hasInternet } from './internet';
 import { keepOfflinePage } from './page-cache';
 import { SEND_SOON, salesFrom, salesText, type Sales } from './sales';
 import { menuAt } from './selling';
 import { catchUp, followSending, nextIn, NOTHING_SENT, readSending, type Sending } from './sending';
-import { CLOCK_KEY, counterNow, snapshotFrom } from './snapshot';
+import { CLOCK_KEY, counterNow, snapshotFrom, type SnapshotHere } from './snapshot';
 import { follow, read } from './storage';
 
 const REFRESH_MS = 20_000;
@@ -25,10 +24,11 @@ const onServer = (): null => null;
 export const useInternet = (): boolean | null => useSyncExternalStore(followInternet, hasInternet, onServer);
 
 /** The menu, tables, unpaid orders and bill details on this device, with the time they are from in `savedAt`. Null when it has none. */
-export function useSnapshot(): OfflineSnapshot | null {
+export function useSnapshot(): SnapshotHere | null {
   const text = useSyncExternalStore(follow, () => read(SNAPSHOT_KEY), onServer);
   const clock = useSyncExternalStore(follow, () => read(CLOCK_KEY), onServer);
-  return useMemo(() => snapshotFrom(text, clock), [text, clock]);
+  const picked = useSyncExternalStore(follow, () => read(PICKED_KEY), onServer);
+  return useMemo(() => snapshotFrom(text, clock, picked), [text, clock, picked]);
 }
 
 /** The sales on this device, in step across tabs. */

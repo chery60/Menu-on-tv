@@ -5,6 +5,8 @@ import { may } from '@/features/accounts/permissions';
 import type { Role } from '@/features/accounts/roles';
 import type { Restaurant } from '@/features/accounts/schema';
 import type { RestaurantAccess } from '@/features/accounts/session';
+import { loadWithPin } from '@/features/counter/studio';
+import type { NameTag } from '@/features/counter/contract';
 import { getMenusRepository } from '@/features/menu/repository';
 import { getPromosRepository } from '@/features/promos/repository';
 import { scheduleState } from '@/features/promos/schedule';
@@ -36,13 +38,16 @@ const OLDEST_SALE_MS = 7 * 24 * 60 * 60_000;
 const CANCELLED = 'Cancelled at the counter.';
 const ORDER_FIRST = 'The order this payment is for hasn’t been sent yet. Send the order first.';
 const NOT_YOURS = 'This order can’t be recorded here.';
+const STOPPED = 'This was made at a counter that has been stopped. An owner or a manager can check it and tap Try again.';
 
 /** For whoever is signed in on the device: with what they may do, which it shows them. What it sends is asked again. */
-export const offlineSnapshotFor = ({ restaurant, role, user }: RestaurantAccess, now: Date): Promise<OfflineSnapshot> =>
-  loadOfflineSnapshot(restaurant, role === 'owner', now, user.id, { canDiscount: may(role, 'bills.discount'), canSortOut: may(role, 'offline.sort-out') });
+export const offlineSnapshotFor = ({ restaurant, role, user, counterId }: RestaurantAccess, now: Date): Promise<OfflineSnapshot> =>
+  loadOfflineSnapshot(restaurant, role === 'owner', now, user.id, rightsOf(role), counterId);
 
-export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boolean, now: Date, personId?: string, { canDiscount, canSortOut } = { canDiscount: isOwner, canSortOut: isOwner }): Promise<OfflineSnapshot> {
-  const [ordering, menu, promos, unpaid] = await Promise.all([getOrderingRepository().get(restaurant.id), getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id), unpaidOrders(restaurant, now)]);
+const rightsOf = (role: Role): { readonly canDiscount: boolean; readonly canSortOut: boolean } => ({ canDiscount: may(role, 'bills.discount'), canSortOut: may(role, 'offline.sort-out') });
+
+export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boolean, now: Date, personId?: string, { canDiscount, canSortOut } = { canDiscount: isOwner, canSortOut: isOwner }, counterId?: string): Promise<OfflineSnapshot> {
+  const [people, ordering, menu, promos, unpaid] = await Promise.all([counterId ? loadWithPin(restaurant.id) : [], getOrderingRepository().get(restaurant.id), getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id), unpaidOrders(restaurant, now)]);
   const hashes = await getOrdersRepository().secretHashes(restaurant.id, unpaid.map(({ id }) => id));
   const content = {
     restaurantId: restaurant.id,
@@ -72,9 +77,16 @@ export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boole
     isOwner,
     canSortOut,
     ...(personId ? { personId } : {}),
+    ...(counterId ? { counter: { id: counterId, people: people.filter(({ job }) => may(job, 'offline.sell')).map((person) => personAtCounter(person, ordering.staffDiscounts)) } } : {}),
   };
   return { version: versionOf(content), savedAt: now.toISOString(), ...content };
 }
+
+/** At a counter an owner has a manager's rights. That is no difference in these two. */
+const personAtCounter = ({ userId, name, job }: NameTag, staffDiscounts: boolean): NonNullable<OfflineSnapshot['counter']>['people'][number] => {
+  const { canDiscount, canSortOut } = rightsOf(job);
+  return { id: userId, name, job, canDiscount: canDiscount || staffDiscounts, canSortOut };
+};
 
 /** Without it a device could show the order twice, so rather no answer: it keeps the copy it has. */
 function hashOf({ id }: Order, hashes: ReadonlyMap<string, string>): string {
@@ -95,23 +107,38 @@ function saleTime(at: string, sentAt: string, now: Date): Date {
  * Records a sale once: the same one again gives back what the first one made. An `OrderingError` is for staff to sort out.
  * `mayDiscount`: whoever sends it may give one. `allowedById` is only ever whoever sends it: the caller checks that.
  */
-export async function recordSale(restaurant: Restaurant, { sale, sentAt, ...said }: Pick<OfflineSend, 'sale' | 'sentAt' | 'discountByStaff' | 'madeById' | 'cancelledById' | 'allowedById'>, mayDiscount: boolean, now: Date): Promise<SentSale> {
+export async function recordSale(restaurant: Restaurant, { sale, sentAt, pickedAfter, ...said }: Omit<OfflineSend, 'version' | 'restaurantId'>, mayDiscount: boolean, now: Date): Promise<SentSale> {
   const soldAt = saleTime(sale.at, sentAt, now);
-  const [madeBy, cancelledBy, allowedBy] = await peopleBehind(restaurant, [said.madeById, said.cancelledById, said.allowedById]);
-  if (sale.kind === 'order') return recordOrder(restaurant, sale, { madeBy: madeBy?.by, cancelledBy: cancelledBy?.by }, soldAt, now);
+  const [madeBy, cancelledBy, allowedBy, ...before] = await peopleBehind(restaurant, [said.madeById, said.cancelledById, said.allowedById, ...(pickedAfter ?? [])]);
+  const refusal = (await isFromStopped(restaurant, said.counterId)) && !(allowedBy && may(allowedBy.role, 'offline.sort-out')) ? new OrderingError(STOPPED, { kind: 'stopped-counter' }) : undefined;
+  const maker = pickedAfter ? picked(madeBy?.by) : madeBy?.by;
+  if (sale.kind === 'order') return recordOrder(restaurant, sale, { madeBy: maker, cancelledBy: said.isCancelPicked ? picked(cancelledBy?.by) : cancelledBy?.by, refusal }, soldAt, now);
   // Judged by our own list, not by what the device calls them. A sale that names nobody is from a device of before that.
-  const hasRight = said.madeById === undefined ? !said.discountByStaff : madeBy !== undefined && may(madeBy.role, 'bills.discount');
-  return recordPayment(restaurant, sale, { by: madeBy?.by, mayDiscount: mayDiscount && (hasRight || allowedBy !== undefined), allowedBy: hasRight ? undefined : allowedBy?.by }, soldAt, now);
+  const mayGive = (person: Behind): boolean => person !== undefined && may(person.role, 'bills.discount');
+  const hasRight = said.madeById === undefined && !pickedAfter ? !said.discountByStaff : [madeBy, ...before].every(mayGive);
+  return recordPayment(restaurant, sale, { refusal, by: maker, mayDiscount: mayDiscount && (hasRight || allowedBy !== undefined), allowedBy: hasRight ? undefined : allowedBy?.by }, soldAt, now);
+}
+
+/** Nobody showed it was them. */
+const picked = (by: DoneBy | undefined): DoneBy | undefined => (by?.kind === 'person' ? { ...by, isPicked: true } : by);
+
+/** Everything a stopped counter still had, whenever it was made: when that was, only the tablet could say. */
+async function isFromStopped(restaurant: Restaurant, counterId: string | undefined): Promise<boolean> {
+  return counterId !== undefined && !(await getOrderingRepository().get(restaurant.id)).counters.some(({ id }) => id === counterId);
 }
 
 interface SoldBy {
   readonly madeBy: DoneBy | undefined;
   readonly cancelledBy: DoneBy | undefined;
+  /** Why it isn't recorded, unless we have it already. */
+  readonly refusal: OrderingError | undefined;
 }
 
+type Behind = { readonly by: DoneBy; readonly role: Role } | undefined;
+
 /** Only the restaurant's own people, by the name and the job we have for them: a device can say anything. */
-async function peopleBehind(restaurant: Restaurant, ids: readonly (string | undefined)[]): Promise<readonly ({ readonly by: DoneBy; readonly role: Role } | undefined)[]> {
-  if (ids.every((id) => id === undefined)) return [];
+async function peopleBehind(restaurant: Restaurant, ids: readonly (string | null | undefined)[]): Promise<readonly Behind[]> {
+  if (ids.every((id) => !id)) return ids.map(() => undefined);
   const { members } = await getAccountsRepository().team(restaurant.id);
   return ids.map((id) => {
     const member = members.find(({ userId }) => userId === id);
@@ -149,6 +176,7 @@ function asSentAgain(restaurant: Restaurant, order: Order, sale: OfflineOrder, s
 }
 
 async function placeSold(restaurant: Restaurant, sale: OfflineOrder, by: SoldBy, soldAt: Date, now: Date): Promise<Order> {
+  if (by.refusal) throw by.refusal;
   const [ordering, menu, promos] = await Promise.all([getOrderingRepository().get(restaurant.id), getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id)]);
   const differs = pricesDiffer(sale.lines, menu, promos.filter((promo) => wasOn(promo, soldAt, timeZoneOf(restaurant))));
   const categoryNames = new Map(menu.categories.map(({ id, name }) => [id, name]));
@@ -205,12 +233,13 @@ interface PaidBy {
   readonly by: DoneBy | undefined;
   readonly mayDiscount: boolean;
   readonly allowedBy: DoneBy | undefined;
+  readonly refusal: OrderingError | undefined;
 }
 
-async function recordPayment(restaurant: Restaurant, sale: OfflinePayment, { by, mayDiscount, allowedBy }: PaidBy, takenAt: Date, now: Date): Promise<SentPayment> {
+async function recordPayment(restaurant: Restaurant, sale: OfflinePayment, { by, mayDiscount, allowedBy, refusal }: PaidBy, takenAt: Date, now: Date): Promise<SentPayment> {
   const { key, ref, seenTotalPaise, discount, payments, told } = sale;
   const orderIds = [...new Set(await Promise.all(sale.orders.map((order) => ('orderId' in order ? order.orderId : orderIdBySecret(restaurant, order.secret, now)))))];
-  const bill = await takePayment(restaurant, { key, orderIds, leftOutIds: [], seenTotalPaise, discount, payments }, mayDiscount, now, by, { at: takenAt, slip: ref, told, allowedBy }).catch((error: unknown) => refusedPayment(restaurant, error));
+  const bill = await takePayment(restaurant, { key, orderIds, leftOutIds: [], seenTotalPaise, discount, payments }, mayDiscount, now, by, { at: takenAt, slip: ref, told, allowedBy, refusal }).catch((error: unknown) => refusedPayment(restaurant, error));
   // The live page may have taken this payment already, and sent the order to the kitchen: staff told them by hand since, so it isn't cooked twice.
   const isCookedAlready = (order: Order): boolean => told && order.payFirst && order.state === 'placed' && order.payment?.billId === bill.id;
   const asPaid = (order: Order): Order => withReference(isCookedAlready(order) ? asServed(order, bill.createdAt) : order, bill, ref);

@@ -1,6 +1,7 @@
 import { gate } from '@/app/studio/guard';
+import { isSharedCounter } from '@/features/accounts/session';
 import { may, refusalOf, SALE_NEEDS } from '@/features/accounts/permissions';
-import { NOT_ALLOWED, offlineSendSchema, SERVER_TIME_HEADER } from '@/features/orders/offline-contract';
+import { NOBODY_IN, NOT_ALLOWED, offlineSendSchema, SERVER_TIME_HEADER } from '@/features/orders/offline-contract';
 import { offlineSnapshotFor, recordSale } from '@/features/orders/offline-sales';
 import { failure, versioned } from '@/features/orders/order-api';
 import { rateLimited } from '@/features/screens/live';
@@ -14,10 +15,10 @@ import { RateLimiter } from '@/lib/rate-limit';
 /** A day's sales can come from several devices at once, one after another. */
 const sales = new RateLimiter(1200, 60_000);
 
-/** Nobody is signed in, or it isn't part of their job: the device must never take one for the other. */
-function turnedAway({ message, status }: { readonly message: string; readonly status: number }): Response {
-  if (status !== 403) return fail(message, status);
-  const body: ApiResponse<never> & { readonly code: string } = { success: false, error: message, code: NOT_ALLOWED };
+/** Nobody is signed in, nobody is in at the counter, or it isn't part of their job: the device must never take one for another. */
+async function turnedAway({ message, status }: { readonly message: string; readonly status: 401 | 403 }): Promise<Response> {
+  if (status === 401 && !(await isSharedCounter())) return fail(message, status);
+  const body: ApiResponse<never> & { readonly code: string } = { success: false, error: message, code: status === 401 ? NOBODY_IN : NOT_ALLOWED };
   return Response.json(body, { status });
 }
 
