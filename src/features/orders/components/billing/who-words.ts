@@ -42,9 +42,11 @@ export function billDone({ bill, payments, timeZone, who }: BillPage): readonly 
 }
 
 /** What isn't there didn't happen. */
-export function orderDone({ placedBy, paidBy, dishesOff, cancelledBy, refundedBy }: OrderWho): readonly Done[] {
+export function orderDone({ placedBy, allowed, paidBy, dishesOff, cancelledBy, refundedBy }: OrderWho): readonly Done[] {
   const steps: readonly (readonly [string, DoneBy | null | undefined])[] = [
     ['Took the order', placedBy],
+    // From a counter that had been stopped: someone who may said yes.
+    ['Allowed it', allowed],
     ...dishesOff.map(({ text, by }) => [`Took off ${text}`, by] as const),
     ['Took the payment', paidBy],
     [cancelledBy?.kind === 'clock' ? 'Not finished in 6 hours' : 'Cancelled it', cancelledBy],

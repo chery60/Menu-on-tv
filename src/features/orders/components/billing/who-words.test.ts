@@ -18,6 +18,6 @@ describe('who did it, in words', () => {
 
   it('leaves out what didn’t happen to an order', () => {
     expect(orderDone({ dishesOff: [] })).toEqual([]);
-    expect(orderDone({ placedBy: ravi, paidBy: null, dishesOff: [{ text: '1 × Idli', by: { kind: 'display', name: 'Main' } }], cancelledBy: { kind: 'clock' } }).map(({ what }) => what)).toEqual(['Took the order', 'Took off 1 × Idli', 'Took the payment', 'Not finished in 6 hours']);
+    expect(orderDone({ placedBy: ravi, allowed: ravi, paidBy: null, dishesOff: [{ text: '1 × Idli', by: { kind: 'display', name: 'Main' } }], cancelledBy: { kind: 'clock' } }).map(({ what }) => what)).toEqual(['Took the order', 'Allowed it', 'Took off 1 × Idli', 'Took the payment', 'Not finished in 6 hours']);
   });
 });

@@ -85,6 +85,8 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **One page for the drawer** (`drawer-desk.tsx`): start, cash in and out, count and end take turns in one place that stays, so "someone else counted it" isn't lost when the page is read again.
 - **Who did it is quiet** (`who-did-it.tsx`): under or beside the bill in small ink, never in the rows a printer or a guest gets.
 - **What the keyboard reaches is never under a bar.** Every owner page has `data-owner`, and the page scrolls clear of the top bar and the tabs (`globals.css`).
+- **The way out is on the device** (`/sign-in?counter=stop`): a small link under the names, for an owner with their number and a code. Orders setup lists the counters in use and stops a lost one. They have no names; the two times tell them apart.
+- **A page someone can't open says who can** (`cant-open.tsx`, `/studio/closed`), in one sentence with one way on. Tabs they can't use aren't there, and nothing leads to them.
 
 ## What TVs played (MT-31)
 

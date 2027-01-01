@@ -606,7 +606,9 @@ describe('what an action asks once someone is in', () => {
     const team = vi.spyOn(FileAccountsRepository.prototype, 'team');
     for (const page of found.filter(({ entry }) => entry.startsWith('page /studio') && entry !== 'page /studio/setup')) {
       const { sent } = await openPage(page);
-      const others = EVERY_ROLE.filter((one) => one !== role && (sent.includes(PHONES[one].slice(3)) || sent.includes(`x-${one}`)));
+      // Setting up the shared counter lists who has a PIN: names for an owner, never a number.
+      const seesNames = byPrd(role, 'orders.set-up') && page.entry === 'page /studio/orders/setup';
+      const others = EVERY_ROLE.filter((one) => one !== role && (sent.includes(PHONES[one].slice(3)) || (!seesNames && sent.includes(`x-${one}`))));
       if (!(byPrd(role, 'restaurant.change') && page.entry === 'page /studio/restaurant')) expect([page.entry, others]).toEqual([page.entry, []]);
     }
     if (!byPrd(role, 'bills.who')) expect(team).not.toHaveBeenCalled();

@@ -34,7 +34,7 @@ async function SetupContent({ searchParams }: PageProps<'/studio/orders/setup'>)
   const access = await requirePermission(code ? `/studio/orders/setup?kind=${kind}&code=${code}` : '/studio/orders/setup', 'orders.set-up');
   const { restaurant, user } = access;
   const now = new Date();
-  const [setup, origin, desk, people, counters] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin(), loadPickupDesk(restaurant.id, now), loadNameTags(access), loadCounters(access)]);
+  const [setup, origin, desk, people, counters] = await Promise.all([loadOrderingSetup(restaurant, now), requestOrigin(), loadPickupDesk(restaurant.id, now), loadNameTags(access), loadCounters(access, now)]);
   return (
     <div className="space-y-6 sm:space-y-8">
       <Devices

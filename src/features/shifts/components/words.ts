@@ -123,12 +123,11 @@ export interface PassedOverWords extends Pick<ShiftWords, 'title' | 'says' | 're
   readonly next: string;
 }
 
-export function passedOverWords({ timeZone, startedAt, passedOver, record }: PassedOverPage): PassedOverWords {
+export function passedOverWords({ timeZone, startedAt, startedBy, passedOver, record }: PassedOverPage): PassedOverWords {
   const start = at(startedAt);
   return {
     title: `${dayText(startedAt, timeZone)}.`,
-    // Without its record we don't have who it was: the list may still say, so never "Someone".
-    says: record ? `${nameOf(record.startedBy) ?? 'Someone'} started it at ${timeText(startedAt, timeZone)}.` : `It started at ${timeText(startedAt, timeZone)}.`,
+    says: `${nameOf(startedBy) ?? 'Someone'} started it at ${timeText(startedAt, timeZone)}.`,
     next: `${nameOf(passedOver.by) ?? 'Someone'} started the next one at ${momentText(passedOver.at, start, timeZone)}.`,
     record: record ? recordWords(record, start, timeZone) : null,
   };

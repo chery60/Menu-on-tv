@@ -120,9 +120,15 @@ Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of e
 
 **Your own first PIN** (`pick-pin.tsx`) is on the same pad: "Pick four digits only you know.", then "Type it once more." A refusal is a sentence: "1234 is too easy to guess."
 
-**Setting up the counter** (`set-up-counter.tsx`, in Orders setup) asks for the owner's own PIN first, so the device never locks with nobody able to open it, and lists who still needs one.
+**Setting up the counter** (`set-up-counter.tsx`, in Orders setup, "The shared counter.") asks for the owner's name if we don't have one, then their own PIN, so the device never locks with nobody able to open it. Then it says "This signs you out here.", lists who has a PIN, and the chilli button is "Make this the counter".
 
-**Tabs** someone can't use aren't there. Cashier and kitchen have Today, Orders, Stock and Restaurant: Stock takes Menu's place, since they record stock and can't edit the menu, and is there under the same rule as the link beside Menu's title. Its link back goes too. Four tabs share the phone's bar equally.
+**The counters in use** (`counters.tsx`) are under it, a row each: "Last used at 1:20 pm" over "Set up at 9:05 am on 3 Jan". After too many wrong PINs the row says when, and until when it is locked. "Stop this counter" asks first, in the words above.
+
+**Stopping it on the device** is a small link at the foot of "Who's here?": "Stop using this as the counter". It leads to sign-in with its own heading and words: an owner signs in, and then this is an ordinary browser. Sales it hasn't sent are counted there, and "Keep it as the counter" leads back. In a cut the link is a sentence: "To stop using this as the counter, wait for the internet."
+
+**The page for a cut** (`who-sells.tsx`, on `/studio/offline`) has the same Switch and the same names. Once the internet is back it asks for a PIN, over the order or payment that is open. With nothing open it goes to the full list of names, because the one on the device has only the people who sell.
+
+**Tabs** someone can't use aren't there. Cashier and kitchen have Today, Orders, Stock and Restaurant: Stock takes Menu's place, since they record stock and can't edit the menu, and is there under the same rule as the link beside Menu's title. Stock's link back to Menu goes too. Four tabs share the phone's bar equally.
 
 **People** (`people-list.tsx`, `add-person.tsx`, in `restaurant/`)
 - **A row a person:** name, then "Cashier, at the counter only" or "Manager, 98765 43210". It opens their sheet: name, job, a new PIN, remove. Wrong PINs are a sentence in the row: "5 wrong PINs at 4:10 pm. Locked until 4:15 pm." Someone without a name shows their number and "Add a name".
@@ -136,7 +142,7 @@ Payroll, hours worked and attendance. Custom roles. Two drawers, or a count of e
 - **"With a PIN at the counter"** comes before "On their own phone", because most new cashiers share the tablet.
 - **The first PIN** is shown once, large, with "Tell Ravi now. You won't see it again. Ravi picks a new one the first time." It is never in a WhatsApp or email link.
 
-**A page someone can't open** (`cant-open.tsx`) keeps the tabs and says one sentence, "Only an owner can open Sales.", with "Go to Orders". Pages a manager can open say "Ask a manager or an owner.", and on a counter also have "Switch". An owner who came in by PIN reads: "Sales opens on your own phone, where you sign in with your number."
+**A page someone can't open** (`cant-open.tsx`) keeps the tabs and says one sentence, "Only an owner can open Sales.", with "Go to Orders". Under it: "If you need something from it, ask them." It is one page, `/studio/closed`, for every page we have. An owner who came in by PIN reads "You can't open Sales with a PIN." and "Open it on your own phone, where you sign in with your number or email."
 
 **During a shift** (`start-shift.tsx`, `open-shift.tsx`, `cash-sheet.tsx`), from Bills
 - **Start:** "How much cash is in the drawer?" with "₹500, it's still there" as one tap. If cash was taken since the last shift the page says so, not how much, and the one tap goes: it has to be counted.

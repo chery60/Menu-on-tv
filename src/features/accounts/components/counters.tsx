@@ -6,7 +6,7 @@ import type { ActionState } from '@/app/studio/action-state';
 import type { CounterRow } from '@/features/counter/contract';
 
 export interface CountersProps {
-  readonly counters: readonly (CounterRow & { /** "20 wrong PINs at 4:10 pm. Locked until 4:25 pm." */ readonly trouble?: string })[];
+  readonly counters: readonly CounterRow[];
   readonly timeZone: string;
   /** The server's clock, so both sides write the same. */
   readonly now: string;
