@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { cache } from 'react';
 import { COUNTER_COOKIE } from '@/features/counter/cookie';
-import { goOut } from '@/features/counter/run';
+import { goOut, stopCounter } from '@/features/counter/run';
 import { lockedHere, whoIsIn, type AtCounter } from '@/features/counter/who-is-in';
 import { hashSecret } from '@/features/screens/tokens';
 import { SESSION_COOKIE } from './cookie';
@@ -79,7 +79,25 @@ export async function requirePermission(nextPath: string, permission: Permission
   return access;
 }
 
-export async function startSession(token: string, expiresAt: string): Promise<void> {
+/**
+ * Signs someone in on this browser, once their code was right. A shared counter stops being one by it, so only an owner of
+ * its restaurant can: for anyone else the session ends at once and it stays the counter. False then.
+ */
+export async function signInHere(access: Access | null, token: string, expiresAt: string): Promise<boolean> {
+  const counter = await counterHere();
+  if (counter) {
+    if (!hasRestaurant(access) || access.restaurant.id !== counter.restaurantId || !may(access.role, 'orders.set-up')) {
+      await getAccountsRepository().endSession(token);
+      return false;
+    }
+    await stopCounter(counter.restaurantId, counter.counterId);
+    (await cookies()).delete(COUNTER_COOKIE);
+  }
+  await startSession(token, expiresAt);
+  return true;
+}
+
+async function startSession(token: string, expiresAt: string): Promise<void> {
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
