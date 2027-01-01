@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { cache } from 'react';
 import { COUNTER_COOKIE } from '@/features/counter/cookie';
+import { endCounter } from '@/features/counter/counter-cookie';
 import { goOut, stopCounter } from '@/features/counter/run';
 import { lockedHere, whoIsIn, type AtCounter } from '@/features/counter/who-is-in';
 import { hashSecret } from '@/features/screens/tokens';
@@ -91,8 +92,8 @@ export async function signInHere(access: Access | null, token: string, expiresAt
       return false;
     }
     await stopCounter(counter.restaurantId, counter.counterId);
-    (await cookies()).delete(COUNTER_COOKIE);
   }
+  await endCounter();
   await startSession(token, expiresAt);
   return true;
 }

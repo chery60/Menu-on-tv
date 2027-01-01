@@ -111,7 +111,7 @@ describe('once there is internet', () => {
     expect(posts).toMatchObject([{ madeById: 'ravi', pickedAfter: ['asha'], counterId: 'c1' }]);
   });
 
-  it('first says which discounts were given in the cut, once, and never by whom or when', async () => {
+  it('first says which payments were taken in the cut, those with a discount first, once, and never by whom or when', async () => {
     keepSnapshot(MANAGER_IN);
     const tenth = { discount: { kind: 'percent' as const, value: 10, reason: 'Friend' }, payments: [{ method: 'cash' as const, paise: 10_800 }] };
     await tab.saveSale(payment('k', [{ orderId: 'o47' }], tenth));
@@ -121,8 +121,7 @@ describe('once there is internet', () => {
     tab.pickByName('ravi');
     await tab.catchUp();
     await tab.catchUp();
-    expect(visits).toEqual([{ what: 'back', discounts: expect.arrayContaining([{ key: 'k', offPaise: 1_200 }, { key: 'noted', offPaise: 1_200 }]) }, { what: 'leave' }]);
-    expect((visits[0] as { discounts: unknown[] }).discounts).toHaveLength(2);
+    expect(visits).toEqual([{ what: 'back', discounts: [expect.objectContaining({ offPaise: 1_200 }), expect.objectContaining({ offPaise: 1_200 }), { key: 'plain', offPaise: 0 }] }, { what: 'leave' }]);
     expect(asked.slice(0, 3)).toEqual(['POST /api/studio/counter/visit', 'POST /api/studio/counter/visit', 'GET /api/studio/offline']);
   });
 

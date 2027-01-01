@@ -127,8 +127,9 @@ describe.each(STORES)('what a device may send and ask, on %s', (store) => {
     // Theirs to give, but sent by someone who may not: anyone could name an owner.
     ['owner', 'cashier', null, false],
     ['owner', 'cashier', 'owner', false],
-    // Kept before we noted who, by a device that says it wasn't staff's.
-    [null, 'owner', null, true],
+    // Nobody's: one from before we kept names, or a name that was left out.
+    [null, 'owner', null, false],
+    [null, 'owner', 'owner', true],
     [null, 'cashier', null, false],
   ];
   it.each(CASES)('a discount %s gave, sent by %s and allowed by %s: %s', async (maker, sender, allower, isTaken) => {
@@ -140,7 +141,9 @@ describe.each(STORES)('what a device may send and ask, on %s', (store) => {
     if (!isTaken) return expect(await storedBills(cafe.id)).toEqual([]);
     const named = (role: Role) => ({ kind: 'person', id: people[role].id, name: `The ${role}` });
     const page = await loadBill(cafe.restaurant, data.billId, true);
-    expect(page?.who?.discount).toEqual(maker ? named(maker) : null);
+    // Sent from someone else's sign-in, our record doesn't show that it was them.
+    const { id, name } = named(sender);
+    expect(page?.who?.discount).toEqual(maker ? { ...named(maker), ...(maker === sender ? {} : { sentBy: { id, name } }) } : null);
     expect(page?.who?.allowed).toEqual(allower ? named(allower) : undefined);
     // Paper and whoever may not see names get none.
     expect(JSON.stringify([page?.bill, await loadBill(cafe.restaurant, data.billId)])).not.toMatch(/The (owner|manager|cashier)/);
@@ -188,9 +191,12 @@ describe.each(STORES)('what a device may send and ask, on %s', (store) => {
     expect(status).toBe(200);
     expect((await loadBill(cafe.restaurant, data.billId, true))?.who).toMatchObject({ discount: { name: 'The cashier' } });
     // Someone without the right of their own allowed nothing, whatever the device says: the owner's switch did.
-    const other = await send(await tenthOff(), { allowedById: people.cashier.id });
+    const other = await send(await tenthOff(), { madeById: people.cashier.id, allowedById: people.cashier.id });
     expect(other.status).toBe(200);
     expect((await loadBill(cafe.restaurant, other.data.billId, true))?.who).not.toHaveProperty('allowed');
+    // Nobody's stays nobody's, someone we don't know is nobody, and the kitchen never gives one.
+    session.token = people.owner.token;
+    for (const beside of [{}, { madeById: 'made-up' }, { madeById: people.kitchen.id }]) expect(await send(await tenthOff(), beside)).toMatchObject({ status: 409, refusal: { kind: 'discount' } });
   });
 
   it('knows nobody of another restaurant', async () => {

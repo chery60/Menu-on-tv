@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import type { Role } from '@/features/accounts/roles';
+import { signInHere } from '@/features/accounts/session';
 import { enter, goOut, setOwnPin, stopCounter, type At } from '@/features/counter/run';
 import { loadBill } from '@/features/orders/billing';
 import { offlinePaymentSchema, offlineSnapshotSchema, offPaise, type OfflineSnapshot } from '@/features/orders/offline-contract';
@@ -17,9 +18,17 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/document-store', async (original) => (await import('@/features/orders/verify-storage')).switchable(await original<typeof import('@/lib/document-store')>()));
 vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), connection: async () => undefined, after: () => undefined }));
 const jar = vi.hoisted(() => new Map<string, string>());
+const keptFor = vi.hoisted(() => new Map<string, number | undefined>());
 vi.mock('next/headers', () => ({
   headers: async () => new Headers({ host: 'localhost:3000' }),
-  cookies: async () => ({ get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined) }),
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined),
+    set: (name: string, value: string, { maxAge }: { readonly maxAge?: number }) => {
+      jar.set(name, value);
+      keptFor.set(name, maxAge);
+    },
+    delete: (name: string) => jar.delete(name),
+  }),
 }));
 const { GET, POST } = await import('./route');
 const { POST: VISIT } = await import('../counter/visit/route');
@@ -78,6 +87,7 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     const token = await getOrderingRepository().addCounter(cafe.id, now());
     at = (await getOrderingRepository().findCounter(token)) as At;
     jar.clear();
+    keptFor.clear();
     jar.set('mt_counter', token);
   }, 120_000);
 
@@ -116,8 +126,8 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
   });
 
   /** The first the tablet says after a cut. */
-  const back = async (...payments: readonly ReturnType<typeof tenthOff>[]): Promise<void> => {
-    const discounts = payments.map((payment) => ({ key: payment.key, offPaise: offPaise(offlinePaymentSchema.parse(payment)) }));
+  const back = async (...payments: readonly object[]): Promise<void> => {
+    const discounts = payments.map((sent) => offlinePaymentSchema.parse(sent)).map((payment) => ({ key: payment.key, offPaise: offPaise(payment) }));
     const request = new Request('http://localhost:3000/api/studio/counter/visit', { method: 'POST', headers: { origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', cookie: `mt_counter=${jar.get('mt_counter')}` }, body: JSON.stringify({ what: 'back', discounts }) });
     expect((await VISIT(request)).status).toBe(200);
   };
@@ -234,6 +244,49 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     expect(await send(payment, { madeById: people.manager.id, allowedById: people.manager.id })).toEqual([200, undefined]);
   });
 
+  describe('the name on a payment', () => {
+    const named = (who: Name) => ({ kind: 'person', id: people[who].id, name: `The ${who}` });
+    const sender = (who: Name) => ({ id: people[who].id, name: `The ${who}` });
+    const tookLast = async () => (await loadBill(cafe.restaurant, String((await storedBills(cafe.id)).at(-1)?.id), true))?.who?.payments;
+
+    it('isn’t confirmed when our record doesn’t show it, and keeps who sent it', async () => {
+      await comeIn('cashier');
+      const order = sold();
+      await send(order, { madeById: people.cashier.id });
+      const payment = paidFor(order);
+      // Telling us of it doesn't help: it was the cashier who was in.
+      await back(payment);
+      expect(await send(payment, { madeById: people.manager.id })).toEqual([200, undefined]);
+      expect(await tookLast()).toEqual([{ ...named('manager'), sentBy: sender('cashier') }]);
+      // Nor does leaving out the counter.
+      const other = sold();
+      await send(other);
+      expect(await send(paidFor(other), { madeById: people.manager.id, counterId: undefined })).toEqual([200, undefined]);
+      expect(await tookLast()).toEqual([{ ...named('manager'), sentBy: sender('cashier') }]);
+    });
+
+    it('is confirmed for whoever was in when the internet dropped, and for whoever sends it', async () => {
+      await comeIn('cashier');
+      const [order, own] = [sold(), sold()];
+      const payment = paidFor(order);
+      pass(LONG_CUT);
+      await back(payment);
+      await comeIn('manager');
+      for (const one of [order, own]) await send(one);
+      await send(payment, { madeById: people.cashier.id });
+      expect(await tookLast()).toEqual([named('cashier')]);
+      await send(paidFor(own), { madeById: people.manager.id });
+      expect(await tookLast()).toEqual([named('manager')]);
+    });
+
+    it('isn’t confirmed on a cancellation that someone else sends', async () => {
+      await comeIn('cashier');
+      for (const who of ['manager', 'cashier'] as const) await send({ ...sold(), cancelled: true }, { madeById: people.cashier.id, cancelledById: people[who].id });
+      const { done } = await loadOrdersToday(cafe.restaurant, now(), true);
+      expect(done.map(({ who }) => who?.cancelledBy)).toEqual(expect.arrayContaining([{ ...named('manager'), sentBy: sender('cashier') }, named('cashier')]));
+    });
+  });
+
   it('records that someone was picked without a PIN, on the order and on the bill', async () => {
     await comeIn('manager');
     const order = sold();
@@ -242,13 +295,13 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     await send(paidFor(order), beside);
     const by = { kind: 'person', id: people.cashier.id, name: 'The cashier', isPicked: true };
     const tookLast = async () => (await loadBill(cafe.restaurant, String((await storedBills(cafe.id)).at(-1)?.id), true))?.who?.payments;
-    expect(await tookLast()).toEqual([by]);
+    expect(await tookLast()).toEqual([{ ...by, sentBy: { id: people.manager.id, name: 'The manager' } }]);
     expect((await getOrdersRepository().bySecret(hashSecret(order.secret), now()))?.placedBy).toEqual(by);
     await send({ ...sold(), cancelled: true }, { madeById: people.cashier.id, cancelledById: people.manager.id, isCancelPicked: true });
     const plain = sold();
     await send(plain, { madeById: people.cashier.id });
-    await send(paidFor(plain), { madeById: people.cashier.id });
-    expect(await tookLast()).toEqual([{ kind: 'person', id: people.cashier.id, name: 'The cashier' }]);
+    await send(paidFor(plain), { madeById: people.manager.id });
+    expect(await tookLast()).toEqual([{ kind: 'person', id: people.manager.id, name: 'The manager' }]);
   });
 
   it('takes nothing new from a counter that was stopped until an owner or a manager allows it, and loses nothing', async () => {
@@ -282,6 +335,56 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     // There was no discount on it, and the bill keeps who said yes all the same.
     const bills = await storedBills(cafe.id);
     expect(bills.map(({ allowedBy, discount }) => [(allowedBy as { id: string } | undefined)?.id, discount])).toEqual([[undefined, null], [people.manager.id, null]]);
+  });
+
+  describe('whatever a sale from a browser whose counter was stopped says of itself', () => {
+    const STOPPED = [409, 'stopped-counter'];
+    const signIn = async (who: Name): Promise<void> => {
+      const { session } = people[who];
+      const access = await getAccountsRepository().access(session, now());
+      expect(await signInHere(access, session, '2027-01-31T00:00:00.000Z')).toBe(true);
+    };
+    const setUpAgain = async (): Promise<void> => {
+      const token = await getOrderingRepository().addCounter(cafe.id, now());
+      at = (await getOrderingRepository().findCounter(token)) as At;
+      jar.set('mt_counter', token);
+    };
+    /** Without the counter it was made at, and without who made it or in the owner's name. */
+    const tampered = (): readonly object[] => [{ counterId: undefined }, { counterId: undefined, madeById: people.owner.id }];
+
+    it.each(['on itself', 'elsewhere'] as const)('needs a yes, when it was stopped %s', async (where) => {
+      await comeIn('cashier');
+      if (where === 'elsewhere') await stopCounter(cafe.id, at.counterId);
+      await signIn('owner');
+      const order = sold();
+      const free = { ...paidFor(order), discount: { kind: 'percent', value: 100, reason: 'Friend' }, payments: [] };
+      const yes = { ...tampered()[1], allowedById: people.owner.id };
+      for (const beside of tampered()) expect(await send(order, beside)).toEqual(STOPPED);
+      expect(await send(order, yes)).toEqual([200, undefined]);
+      for (const beside of tampered()) for (const sale of [free, paidFor(order)]) expect(await send(sale, beside)).toEqual(STOPPED);
+      expect(await storedBills(cafe.id)).toEqual([]);
+      expect(await send(free, yes)).toEqual([200, undefined]);
+      expect(await storedBills(cafe.id)).toMatchObject([{ allowedBy: { id: people.owner.id } }]);
+      // After a lost reply it says the same again, without another yes.
+      expect([await send(order, tampered()[0]), await send(free, tampered()[0])]).toEqual([[200, undefined], [200, undefined]]);
+      expect(await storedBills(cafe.id)).toHaveLength(1);
+    });
+
+    it('needs one for the old sales also once the browser is a counter again, and not for its new ones', async () => {
+      await comeIn('cashier');
+      await signIn('owner');
+      // No sale can be later than that.
+      expect([...jar.keys()].map((name) => keptFor.get(name))).toContain(7 * 24 * 60 * 60);
+      await setUpAgain();
+      await comeIn('manager');
+      for (const beside of tampered()) expect(await send(sold(), beside)).toEqual(STOPPED);
+      expect(await send(sold())).toEqual([200, undefined]);
+    });
+
+    it('needs none where nothing was stopped: what waited from before it was a counter goes in', async () => {
+      await comeIn('cashier');
+      expect(await send(sold(), { counterId: undefined })).toEqual([200, undefined]);
+    });
   });
 
   it('also when the same tablet was set up again, or another café’s counter is named', async () => {

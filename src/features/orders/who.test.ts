@@ -12,7 +12,7 @@ import { loadPastDay } from './past-orders';
 import { salesFile } from './sales-file';
 import type { OrderingActions } from './setup-contract';
 import { loadOrdersToday } from './studio';
-import { boardOf, cancelOf, cart, changeOrdering, dishes, linesOf, openCafe, pass, placed, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
+import { boardOf, cancelOf, cart, changeOrdering, dishes, linesOf, openCafe, pass, placed, START, userOf, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
 import { closeStorage, openStorage, putBill, rewriteOrders, startPostgres, stopPostgres, storedOrders, STORES } from './verify-storage';
 
 /** Who did what on orders, bills and payments (MT-118, ADR-017), through the real actions, on both kinds of storage. */
@@ -165,7 +165,7 @@ describe.each(STORES)('who did it, on %s', (store) => {
       return ((await response.json()) as { data: { orderId: string; billId: string } }).data;
     };
 
-    it('is under whoever made it, whoever sends it, and stays so when it is sent again', async () => {
+    it('is under whoever made it, with who sent it beside the money, and stays so when it is sent again', async () => {
       // Theirs to give, or the owner who sends it would have to allow it.
       await getAccountsRepository().changePerson(cafe.id, staffId, { role: 'manager' });
       const { data } = (await (await GET(new Request('http://localhost:3000/api/studio/offline'))).json()) as { data: { personId: string } };
@@ -177,8 +177,10 @@ describe.each(STORES)('who did it, on %s', (store) => {
       const { billId } = await send(payment, { madeById: data.personId });
       await send(order);
       expect(await send(payment, { madeById: generateToken() })).toMatchObject({ billId });
-      expect((await rowOf(orderId))?.who).toEqual({ placedBy: zarina(), paidBy: zarina(), dishesOff: [] });
-      expect((await loadBill(cafe.restaurant, billId, true))?.who).toEqual({ payments: [zarina()], discount: zarina() });
+      // The owner has no name yet, so it shows as People shows them.
+      const sent = { ...zarina(), sentBy: { id: await userOf(cafe.token), name: expect.stringContaining(cafe.phone.slice(-4)) } };
+      expect((await rowOf(orderId))?.who).toEqual({ placedBy: zarina(), paidBy: sent, dishesOff: [] });
+      expect((await loadBill(cafe.restaurant, billId, true))?.who).toEqual({ payments: [sent], discount: sent });
     });
 
     it('says who cancelled it on the device, who may be someone else', async () => {
