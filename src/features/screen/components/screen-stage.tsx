@@ -5,8 +5,9 @@ import { inHindi, itemInHindi, languageAt, promoInHindi, rowWeightFor } from '..
 import { DEFAULT_TIMING, mainSlides, menuFrame, paginateMenu, sideLoop, sideLoopStart, slideLabel, type LoopTiming, type Slide, type SlideAt, type SpecialShowing } from '../loop';
 import { themeStyle } from '../themes';
 import type { LayoutId, MenuCategory, MenuItem, Restaurant, ScreenLanguage, ThemeId } from '../types';
-import { AdCard, BadgePill, Facts, FactsFooter, LONG_NAME_CHARS, MenuColumns, Plate, Price, PromoCard, Sizes, TickerBand } from './parts';
+import { AdCard, BadgePill, Facts, FactsFooter, LONG_NAME_CHARS, MenuColumns, Plate, Price, PromoCard, Sizes } from './parts';
 import { ClockOffsetContext } from './promo-countdown';
+import { Ticker } from './ticker';
 import { useLoopPositions } from './use-loop-positions';
 
 export interface ScreenStageProps {
@@ -218,7 +219,7 @@ export function ScreenStage({
         <div className="scr-lbar">
           {menuWithHeader}
           {zone(side, 'side', 'scr-zone-side', slideLabel(side.slide))}
-          <TickerBand lines={restaurant.ticker} />
+          <Ticker restaurant={restaurant} />
         </div>
       );
       break;
@@ -226,7 +227,7 @@ export function ScreenStage({
       body = (
         <div className="scr-tickerlayout">
           {menuWithHeader}
-          <TickerBand lines={restaurant.ticker} />
+          <Ticker restaurant={restaurant} />
         </div>
       );
       break;
