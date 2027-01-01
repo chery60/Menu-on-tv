@@ -103,6 +103,9 @@ export const offlinePaymentSchema = z.object({
 });
 export type OfflinePayment = z.infer<typeof offlinePaymentSchema>;
 
+/** What a discount took off a payment. The server and the device say the same. */
+export const offPaise = ({ seenTotalPaise, payments }: Pick<OfflinePayment, 'seenTotalPaise' | 'payments'>): number => seenTotalPaise - payments.reduce((sum, payment) => sum + payment.paise, 0);
+
 export const offlineSaleSchema = z.discriminatedUnion('kind', [offlineOrderSchema, offlinePaymentSchema]);
 export type OfflineSale = z.infer<typeof offlineSaleSchema>;
 

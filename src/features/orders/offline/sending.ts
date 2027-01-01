@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { VisitRequest } from '@/features/counter/contract';
-import { NOT_ALLOWED, saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
+import { MOST_CUT_DISCOUNTS, type VisitRequest } from '@/features/counter/contract';
+import { NOT_ALLOWED, offPaise, saleRefusalSchema, sentOrderSchema, sentPaymentSchema, SERVER_TIME_HEADER, type OfflineSend } from '../offline-contract';
 import { checkInternet, hasInternet, pause, setInternet } from './internet';
 import { keepLostPayments, noteRecorded } from './noted';
 import { changeSale, forgetSent, isStuck, markSent, NOTE_PREFIX, readSales, rememberNoted, saleFromNote, type KeptSale, type SaleDraft, type Sales } from './sales';
@@ -270,20 +270,41 @@ const sendInTurn = async (): Promise<boolean> =>
     return false;
   });
 
+/** False when we weren't reached: a café's Wi-Fi page says 200 as well. A 401 is ours too: an owner stopped this counter. */
+async function visitCounter(asked: VisitRequest): Promise<boolean> {
+  try {
+    const response = await fetch('/api/studio/counter/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked), redirect: 'error', signal: AbortSignal.timeout(POST_MS) });
+    return response.status === 401 || envelopeSchema.safeParse(await response.json()).data?.success === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The discounts the server knows of. After a reload it is told again, which changes nothing. */
+const told = new Set<string>();
+
+/**
+ * At a shared counter, before anyone comes in or goes out and before anything is asked or sent: the discounts given in the
+ * cut, and those of a live payment whose answer was lost. The server notes who was in, and only that counts for them.
+ */
+export async function tellCut(): Promise<void> {
+  const counterId = readSnapshot()?.counter?.id;
+  if (!counterId) return;
+  const { waiting, needsLook, paying } = readSales();
+  const discounts = [...waiting, ...needsLook, ...paying]
+    .flatMap(({ sale, counterId: madeAt }) => (madeAt === counterId && sale.kind === 'payment' && sale.discount && !told.has(sale.key) ? [{ key: sale.key, offPaise: offPaise(sale) }] : []))
+    .slice(0, MOST_CUT_DISCOUNTS);
+  if (discounts.length > 0 && (await visitCounter({ what: 'back', discounts }))) discounts.forEach(({ key }) => told.add(key));
+}
+
 /** Whoever was picked by name in a cut has to come in with their PIN now. Until then nobody is in, also not the one who was before. */
 async function endPick(): Promise<void> {
-  if (!isPicked()) return;
-  try {
-    const response = await fetch('/api/studio/counter/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what: 'leave' } satisfies VisitRequest), redirect: 'error', signal: AbortSignal.timeout(POST_MS) });
-    // Stopped, or ours: a café's Wi-Fi page says 200 as well.
-    if (response.status === 401 || envelopeSchema.safeParse(await response.json()).data?.success) forgetPerson();
-  } catch {
-    // Not reached. They stay picked.
-  }
+  if (isPicked() && (await visitCounter({ what: 'leave' }))) forgetPerson();
 }
 
 /** False when we weren't reached. */
 async function refresh(): Promise<boolean> {
+  await tellCut();
   await endPick();
   const slow = setTimeout(checkInternet, SLOW_MS);
   const answer = await refreshSnapshot().finally(() => clearTimeout(slow));

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { sendSoon } from '@/features/orders/offline/sales';
+import { tellCut } from '@/features/orders/offline/sending';
 import { forgetPerson } from '@/features/orders/offline/snapshot';
 import { pinAnswerSchema, type PinAnswer, type VisitRequest } from './contract';
 
@@ -27,19 +28,22 @@ function cameIn(): void {
 }
 
 export async function enter(userId: string, pin: string): Promise<PinAnswer> {
+  await tellCut();
   const answer = await visit({ what: 'enter', userId, pin }, pinAnswerSchema);
   if (answer.status === 'in') cameIn();
   return answer;
 }
 /** Null when it was taken and they are in; otherwise why not, in words. */
 export async function pickOwn(userId: string, pin: string): Promise<string | null> {
+  await tellCut();
   const { why } = await visit({ what: 'pick-own', userId, pin }, z.object({ why: z.string().nullable() }));
   if (why === null) cameIn();
   return why;
 }
-export function leave(): Promise<unknown> {
+export async function leave(): Promise<unknown> {
   // First, so a cut in the middle of it leaves nobody's rights behind.
   forgetPerson();
+  await tellCut();
   return visit({ what: 'leave' }, z.unknown());
 }
 

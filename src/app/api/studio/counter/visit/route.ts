@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { visitRequestSchema, type VisitRequest } from '@/features/counter/contract';
 import { COUNTER_COOKIE } from '@/features/counter/cookie';
 import { keepCounter } from '@/features/counter/counter-cookie';
-import { choosePin, enter, goOut, stay, type At } from '@/features/counter/run';
+import { choosePin, comeBack, enter, goOut, stay, type At } from '@/features/counter/run';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { fail, ok, readJson } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
@@ -10,7 +10,8 @@ import { isSameOrigin } from '@/lib/origin';
 
 /** Coming in at a shared counter and going out (MT-118): see `contract.ts`. Only a browser with a counter's key gets as far as a PIN. */
 
-const MOST_BYTES = 1_000;
+/** With `MOST_CUT_DISCOUNTS` of the longest. */
+const MOST_BYTES = 12_000;
 
 export async function POST(request: Request): Promise<Response> {
   if (!(await isSameOrigin(request))) return fail('Send this from MenuOnTV itself.', 403);
@@ -38,5 +39,7 @@ async function answer(at: At, asked: VisitRequest, now: Date): Promise<unknown> 
       return goOut(at);
     case 'tapped':
       return stay(at, now);
+    case 'back':
+      return comeBack(at, asked.discounts, now);
   }
 }

@@ -5,8 +5,8 @@ import type { Restaurant } from '@/features/accounts/schema';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { removeCounter } from '@/features/orders/settings';
 import { logger } from '@/lib/logger';
-import { admit, claim, forgetCounter, givePin, leave, pickingAt, pickOwn, tap, type Claim } from './book';
-import type { PinAnswer } from './contract';
+import { admit, claim, forgetCounter, givePin, leave, noteCut, pickingAt, pickOwn, tap, type Claim } from './book';
+import type { CutDiscount, PinAnswer } from './contract';
 import { isRight, makePin, randomPin, whyNot } from './pin';
 import { getCounterRepository } from './repository';
 import { clockText } from './words';
@@ -57,6 +57,8 @@ export async function choosePin({ restaurantId, counterId }: At, userId: string,
 export const goOut = ({ restaurantId, counterId }: At): Promise<null> => getCounterRepository().update(restaurantId, (book) => [leave(book, counterId), null]);
 
 export const stay = ({ restaurantId, counterId }: At, now: Date): Promise<null> => getCounterRepository().update(restaurantId, (book) => [tap(book, counterId, now), null]);
+
+export const comeBack = ({ restaurantId, counterId }: At, discounts: readonly CutDiscount[], now: Date): Promise<null> => getCounterRepository().update(restaurantId, (book) => [noteCut(book, counterId, discounts, now), null]);
 
 async function savePin(restaurantId: string, userId: string, pin: string, isFirst: boolean): Promise<void> {
   const team = await teamOf(restaurantId);

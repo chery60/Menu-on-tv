@@ -1,4 +1,4 @@
-import { LOCK_AFTER_MS } from './contract';
+import { LOCK_AFTER_MS, type CutDiscount } from './contract';
 import type { Book, Counter, Lock, Pin } from './schema';
 
 /**
@@ -20,9 +20,13 @@ export const DEVICE_TRIES = 20;
 const DEVICE_LOCK_MS = 15 * MINUTE_MS;
 /** How long an owner can see that there were wrong PINs. */
 const TROUBLE_MS = 7 * DAY_MS;
+/** How late a sale made without internet can be. */
+const CUT_MS = 7 * DAY_MS;
+/** More than a counter gives in a week. Once it is full, what is noted stays and the rest needs a look. */
+export const MOST_CUT = 500;
 
 export const EMPTY_BOOK: Book = { pins: {}, counters: {} };
-const NEW_COUNTER: Counter = { visit: null, tappedAt: null, tries: [], lock: null };
+const NEW_COUNTER: Counter = { visit: null, tappedAt: null, tries: [], lock: null, cut: [] };
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 const ago = (now: Date, ms: number): string => iso(now.getTime() - ms);
@@ -120,6 +124,31 @@ export function pickingAt(book: Book, counterId: string, userId: string, now: Da
 export const tap = (book: Book, counterId: string, now: Date): Book => (whoIsAt(book, counterId, now) ? withCounter(book, counterId, { tappedAt: now.toISOString() }) : book);
 
 export const leave = (book: Book, counterId: string): Book => (counterIn(book, counterId).visit ? withCounter(book, counterId, { visit: null }) : book);
+
+/** The counter locked while we could hear it, so whoever was in isn't any more, also for a cut that comes later. */
+export const lockOver = (book: Book, counterId: string, now: Date): Book => (visitAt(book, counterId, now) ? book : leave(book, counterId));
+
+/** Whose visit it is, also once it went without a tap for too long: in a cut we can't hear any, and the page doesn't lock. */
+function lastIn(book: Book, counterId: string): string | null {
+  const { visit } = counterIn(book, counterId);
+  return visit && !visit.isPicking && book.pins[visit.userId]?.id === visit.pinId ? visit.userId : null;
+}
+
+/**
+ * The first we hear from a counter after a cut: the discounts given in it, before anyone comes in or goes out. Each is
+ * put to whoever was last in with a PIN. What is noted stays, so it can't be given to anyone who comes in later.
+ */
+export function noteCut(book: Book, counterId: string, discounts: readonly CutDiscount[], now: Date): Book {
+  const { cut } = counterIn(book, counterId);
+  const fresh = [...new Map(discounts.map((one) => [one.key, one])).values()].filter(({ key }) => !cut.some((one) => one.key === key));
+  if (fresh.length === 0) return book;
+  const userId = lastIn(book, counterId);
+  const kept = cut.filter(({ at }) => at > ago(now, CUT_MS));
+  return withCounter(book, counterId, { cut: [...kept, ...fresh.map(({ key, offPaise }) => ({ key, offPaise, userId, at: now.toISOString() }))].slice(0, MOST_CUT) });
+}
+
+/** Who was last in with a PIN when the internet dropped, for this discount. Null when nobody was, or it isn't one we noted. */
+export const giverOf = (book: Book, counterId: string, { key, offPaise }: CutDiscount): string | null => counterIn(book, counterId).cut.find((one) => one.key === key && one.offPaise === offPaise)?.userId ?? null;
 
 export type MadePin = Pick<Pin, 'id' | 'salt' | 'hash'>;
 

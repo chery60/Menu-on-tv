@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { admit, claim, EMPTY_BOOK, givePin, leave, pickingAt, pickOwn, tap, troubleOf, whoIsAt } from './book';
+import { admit, claim, EMPTY_BOOK, giverOf, givePin, leave, lockOver, MOST_CUT, noteCut, pickingAt, pickOwn, tap, troubleOf, whoIsAt } from './book';
 import type { Book } from './schema';
 
 /** Counting tries and who is in, as pure functions (MT-118, checks 6 and 8). */
@@ -151,5 +151,53 @@ describe('who is in', () => {
     expect(picked).toBe(true);
     expect(own.pins.ravi).toMatchObject({ id: 'o1', isFirst: false, since: JOINED });
     expect(whoIsAt(own, 'till', at(15.9))).toEqual({ userId: 'ravi', since: JOINED });
+  });
+});
+
+describe('a discount from a cut', () => {
+  const off = (key: string, offPaise = 1_200) => ({ key, offPaise });
+  const ashaIn = right(both, 'asha', 0).book;
+
+  it('is given by whoever was last in with a PIN, however long the cut was and whoever comes in after', () => {
+    const noted = noteCut(ashaIn, 'till', [off('k')], at(180));
+    expect(giverOf(noted, 'till', off('k'))).toBe('asha');
+    const later = right(leave(noted, 'till'), 'ravi', 181).book;
+    expect(giverOf(later, 'till', off('k'))).toBe('asha');
+    // What was noted stays, also when it is told again.
+    expect(noteCut(later, 'till', [off('k')], at(182))).toBe(later);
+    // Another one is another one's.
+    expect(giverOf(noteCut(later, 'till', [off('k'), off('l')], at(182)), 'till', off('l'))).toBe('ravi');
+  });
+
+  it('is nobody’s when nobody was in, and stays so for a manager who comes in then', () => {
+    for (const book of [both, leave(ashaIn, 'till'), lockOver(ashaIn, 'till', at(16)), givePin(ashaIn, 'asha', made('a2'), false, TEAM)]) {
+      const noted = noteCut(book, 'till', [off('k')], at(20));
+      expect(giverOf(noted, 'till', off('k'))).toBeNull();
+      expect(giverOf(noteCut(right(noted, 'ravi', 21).book, 'till', [off('k')], at(22)), 'till', off('k'))).toBeNull();
+    }
+    // Someone who still had to pick a PIN wasn't in.
+    const first = givePin(EMPTY_BOOK, 'ravi', made('r1'), true, TEAM);
+    expect(giverOf(noteCut(right(first, 'ravi', 0).book, 'till', [off('k')], at(1)), 'till', off('k'))).toBeNull();
+  });
+
+  it('is unknown at another counter, for another amount, and when we never heard of it', () => {
+    const noted = noteCut(ashaIn, 'till', [off('k')], at(1));
+    expect([giverOf(noted, 'another', off('k')), giverOf(noted, 'till', off('k', 5_000)), giverOf(noted, 'till', off('l'))]).toEqual([null, null, null]);
+  });
+
+  it('is kept for a week, and no more of them than a counter can need', () => {
+    const noted = noteCut(ashaIn, 'till', [off('k')], at(1));
+    const week = 7 * 24 * 60;
+    expect(giverOf(noteCut(noted, 'till', [off('l')], at(week)), 'till', off('k'))).toBe('asha');
+    expect(giverOf(noteCut(noted, 'till', [off('l')], at(week + 2)), 'till', off('k'))).toBeNull();
+    const full = noteCut(noted, 'till', Array.from({ length: MOST_CUT + 50 }, (_, index) => off(`n${index}`)), at(2));
+    expect(full.counters.till.cut).toHaveLength(MOST_CUT);
+    expect(giverOf(full, 'till', off('k'))).toBe('asha');
+  });
+
+  it('can’t be put to someone whose visit locked while we could hear the counter', () => {
+    expect(lockOver(ashaIn, 'till', at(14))).toBe(ashaIn);
+    expect(lockOver(both, 'till', at(14))).toBe(both);
+    expect(lockOver(ashaIn, 'till', at(15)).counters.till.visit).toBeNull();
   });
 });

@@ -33,6 +33,8 @@ const counterSchema = z.looseObject({
   /** Every try of the last hour that wasn't right. */
   tries: z.array(z.looseObject({ id: z.string(), at: z.string() })),
   lock: lockSchema.nullable(),
+  /** Discounts from a cut, each with who was in by our own record when we first heard of it: null for nobody. Kept for as long as a sale may be late. */
+  cut: z.array(z.looseObject({ key: z.string(), offPaise: z.number().int(), userId: z.string().nullable(), at: z.string() })).default([]),
 });
 
 const bookSchema = z.looseObject({ pins: z.record(z.string(), pinSchema), counters: z.record(z.string(), counterSchema) });

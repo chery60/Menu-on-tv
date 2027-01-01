@@ -5,9 +5,9 @@ import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { MINUTE, openCafe, pass, setClock, START, type Cafe } from '@/features/orders/verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, STORES } from '@/features/orders/verify-storage';
 import { generateToken } from '@/features/screens/tokens';
-import type { PinAnswer, VisitRequest } from './contract';
+import { MOST_CUT_DISCOUNTS, type PinAnswer, type VisitRequest } from './contract';
 import { getCounterRepository } from './repository';
-import { tapped, whoIsIn } from './who-is-in';
+import { lastInWhenCut, lockedHere, tapped, whoIsIn } from './who-is-in';
 
 /** The shared counter through its real routes and actions, on both kinds of storage (MT-118, checks 6, 8 and 20). */
 
@@ -234,6 +234,29 @@ describe.each(STORES)('the shared counter, on %s', (store) => {
       await ask({ what: 'tapped' });
       if (at) await tapped(at, now());
       expect(await here()).toBeNull();
+    });
+
+    it('remembers who was in when the internet dropped, also after the next one came in', async () => {
+      await ownPin(ravi, '9072');
+      await enter(you, '4826');
+      const at = await whoIsIn(key(), now());
+      if (!at) throw new Error('expected a counter');
+      const giver = (discount: string, offPaise = 1_200): Promise<string | null> => lastInWhenCut(at, discount, offPaise);
+      const back = (...keys: readonly string[]) => send({ what: 'back', discounts: keys.map((one) => ({ key: one, offPaise: 1_200 })) });
+      pass(3 * 60);
+      expect((await back('cut')).status).toBe(200);
+      await enter(ravi, '9072');
+      await back('cut', 'later');
+      expect([await giver('cut'), await giver('later'), await giver('cut', 9_900), await giver('unheard')]).toEqual([you, ravi, null, null]);
+      // The counter stays online and locks: nobody is the last one in for what comes after.
+      await lockedHere(at, now());
+      expect(await here()).toBe(ravi);
+      pass(15);
+      await lockedHere(at, now());
+      await back('made up');
+      expect(await giver('made up')).toBeNull();
+      expect((await back(...Array.from({ length: MOST_CUT_DISCOUNTS + 1 }, (_, index) => `k${index}`))).status).toBe(422);
+      expect((await back(...Array.from({ length: MOST_CUT_DISCOUNTS }, (_, index) => `${index}`.padStart(64, 'k')))).status).toBe(200);
     });
 
     it('is nothing to a browser without its key, and stops when an owner stops it', async () => {

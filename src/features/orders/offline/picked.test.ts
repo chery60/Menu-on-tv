@@ -22,6 +22,7 @@ const unpaid = [{ orderId: 'o47', secretHash: 'a'.repeat(64), number: 47, servic
 let tab: Tab;
 let asked: string[];
 let posts: OfflineSend[];
+let visits: unknown[];
 let menu: () => Reply | Promise<Reply>;
 let visit: () => Reply | Promise<Reply>;
 let sale: () => Reply;
@@ -37,6 +38,7 @@ beforeEach(async () => {
   fakeLocks();
   asked = [];
   posts = [];
+  visits = [];
   menu = () => nobodyIn;
   visit = () => ({ status: 200, body: { success: true, data: null } });
   sale = () => ({ status: 200, body: { success: true, data: { orderId: 'o1', number: 1, servedUntold: false } } });
@@ -45,6 +47,7 @@ beforeEach(async () => {
     asked.push(`${init.method ?? 'GET'} ${url}`);
     const isSale = init.method === 'POST' && url.endsWith('/offline');
     if (isSale) posts.push(JSON.parse(String(init.body)) as OfflineSend);
+    if (url.endsWith('/visit')) visits.push(JSON.parse(String(init.body)));
     const { status, body, headers } = await (url.endsWith('/visit') ? visit() : isSale ? sale() : menu());
     return new Response(JSON.stringify(body ?? null), { status, headers });
   });
@@ -106,6 +109,21 @@ describe('once there is internet', () => {
     menu = () => fresh(MANAGER_IN);
     await tab.catchUp();
     expect(posts).toMatchObject([{ madeById: 'ravi', pickedAfter: ['asha'], counterId: 'c1' }]);
+  });
+
+  it('first says which discounts were given in the cut, once, and never by whom or when', async () => {
+    keepSnapshot(MANAGER_IN);
+    const tenth = { discount: { kind: 'percent' as const, value: 10, reason: 'Friend' }, payments: [{ method: 'cash' as const, paise: 10_800 }] };
+    await tab.saveSale(payment('k', [{ orderId: 'o47' }], tenth));
+    await tab.saveSale(payment('plain', [{ orderId: 'o48' }]));
+    // A live page's payment whose answer was lost.
+    localStorage.setItem('menuontv.paying.noted', JSON.stringify({ restaurantId: 'r1', takenBy: 'staff', madeById: 'asha', counterId: 'c1', sale: payment('noted', [{ orderId: 'o49' }], tenth) }));
+    tab.pickByName('ravi');
+    await tab.catchUp();
+    await tab.catchUp();
+    expect(visits).toEqual([{ what: 'back', discounts: expect.arrayContaining([{ key: 'k', offPaise: 1_200 }, { key: 'noted', offPaise: 1_200 }]) }, { what: 'leave' }]);
+    expect((visits[0] as { discounts: unknown[] }).discounts).toHaveLength(2);
+    expect(asked.slice(0, 3)).toEqual(['POST /api/studio/counter/visit', 'POST /api/studio/counter/visit', 'GET /api/studio/offline']);
   });
 
   it.each([
