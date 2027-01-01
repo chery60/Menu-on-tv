@@ -30,13 +30,23 @@ describe('the veg or non-veg mark a dish is read with', () => {
     expect(readDiet(null, name, headingDiet('Non-veg starters'))).toEqual({ diet: 'nonveg' });
   });
 
-  it.each(list('Paneer seekh kebab|Soya boti|Hara bhara seekh|Rajma galouti|Corn seekh kebab|Mushroom galouti|Dahi ke shami|Kathal shami kebab|पनीर सीख कबाब|सोया बोटी|राजमा गलौटी'))('guesses veg when such a name says what it is made of: %s', (name) => expect(readDiet(null, name, null)).toEqual({ diet: 'veg', dietGuessed: true }));
+  it.each(list('Paneer seekh kebab|Soya boti|Hara bhara seekh|Rajma galouti|Corn seekh kebab|Mushroom galouti|Kathal shami kebab|Paneer tikka|Kesar lassi|Masala chai|Filter coffee|Aloo paratha|Dal makhani|Chole bhature|Masala dosa|Butter naan|Jeera rice|Gulab jamun|Mango shake|पनीर सीख कबाब|सोया बोटी|पनीर टिक्का|मसाला चाय|आलू पराठा|छोले भटूरे|खीर'))('knows plain veg food, so the guesses left are the ones to look at: %s', (name) => {
+    expect(readDiet(null, name, null)).toEqual({ diet: 'veg' });
+    // Under a heading that names meat, or says non-veg, the heading still speaks first.
+    expect(readDiet(null, name, headingDiet('CHICKEN'))).toEqual({ diet: 'nonveg', dietGuessed: true });
+    expect(readDiet(null, name, headingDiet('Non-veg starters'))).toEqual({ diet: 'nonveg' });
+  });
+
+  it('doesn’t take veg food as proof when the dish may still hold meat or egg', () => {
+    for (const name of ['Dal gosht', 'Aloo keema', 'Paneer chicken roll', 'Anda chole', 'दाल गोश्त']) expect(readDiet(null, name, null), name).toEqual({ diet: 'nonveg' });
+    for (const name of ['Coffee cake', 'Beetroot brownie', 'Kari dosa', 'Corn dog', 'Soy garlic wings', 'Chaap']) expect(readDiet(null, name, null), name).toEqual({ diet: 'veg', dietGuessed: true });
+  });
 
   it('is sure of a veg or meat word, and of nothing else', () => {
     expect(readDiet(null, 'Veg seekh kebab', headingDiet('CHICKEN'))).toEqual({ diet: 'veg' });
     expect(readDiet(null, 'Chicken paneer seekh', null)).toEqual({ diet: 'nonveg' });
     expect(readDiet(null, 'Butter naan', headingDiet('CHICKEN'))).toEqual({ diet: 'nonveg', dietGuessed: true });
-    expect(readDiet(null, 'Butter naan', null)).toEqual({ diet: 'veg', dietGuessed: true });
+    expect(readDiet(null, 'House special', null)).toEqual({ diet: 'veg', dietGuessed: true });
   });
 
   it('reads the sheet’s own column by what its heading asks', () => {

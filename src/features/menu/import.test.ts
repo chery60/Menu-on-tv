@@ -196,7 +196,7 @@ describe('pasted text', () => {
 
   it('says which marks are only a guess', () => {
     const guessed = (text: string) => parseMenuText(text).filter((item) => item.dietGuessed).map((item) => item.name);
-    expect(guessed('Shami kebab 320\nகோழி குழம்பு 220\nMasala dosa 90')).toEqual(['Shami kebab', 'கோழி குழம்பு', 'Masala dosa']);
+    expect(guessed('Shami kebab 320\nகோழி குழம்பு 220\nMysore bonda 90')).toEqual(['Shami kebab', 'கோழி குழம்பு', 'Mysore bonda']);
     // A mark, or the word, on the line itself.
     expect(guessed('🟢 Kofta 180\nKofta (veg) 180\nVeg burger 90\nवेज पुलाव 120\nFish fry 240')).toEqual([]);
     // A column for it, except where its cell is empty.

@@ -45,7 +45,17 @@ const WITHOUT = any(
 
 /** Usually meat, though some kitchens make them without, and say what with. */
 const OFTEN_MEAT = any('see?kh?|shee?kh?|shamm?i|gal(?:ou|au|aw|av)a?ti|kakori|reshmi|boti|kalmi|chapli|sha[wv]arma|rog(?:h)?an\\s+josh|सीख|शामी|गलौटी|गलावटी|काकोरी|रेशमी|बोटी|शवरमा|रोगन\\s+जोश');
-const MADE_OF_VEG = any('paneer|soy[ab]?|tofu|chaap|hara|harabhara|rajma|corn|makk?ai|dahi|dal|mushroom|aloo|kathal|jackfruit|gobi|matar|palak|beetroot|nutri|su?bz|sabzi|पनीर|सोया|चाप|हरा|राजमा|कॉर्न|मक्का|मकई|दही|दाल|मशरूम|आलू|कटहल|गोभी|मटर|पालक|सब्ज|सब्जी');
+/** Food and drink that is veg whatever it is cooked with, short of a meat word. "Kari dosa" and "chaap" can be meat, so they aren't here. */
+const VEG_FOOD = any(
+  [
+    'paneer|soya|tofu|hara\\s*bhara|rajma|chole|chana|corn(?!\\s+dogs?)|makk?ai|dahi|dal|mushrooms?|aloo|kathal|jackfruit|gobi|matar|palak|bhindi|baingan|beetroot|su?bz|sabzi|idlis?|upma|poha|dhokla',
+    '(?:masala|plain|rava|ghee|paper|set|onion)\\s+dosas?|(?:butter|plain|garlic|tandoori|rumali|missi)\\s+(?:naan|roti|kulcha|paratha)|(?:jeera|plain|steamed|curd|lemon)\\s+rice',
+    'lassi|chai|tea|coffee|juice|(?:milk)?shakes?|soda|sharbat|nimbu\\s+pani|rooh\\s+afza|kheer|halwa|kulfi|gulab\\s+jamuns?|jalebi|barfi|lad+[ou]o?s?',
+    'पनीर|सोया|हरा\\s*भरा|राजमा|छोले|चना|कॉर्न|मक्का|दही|दाल|मशरूम|आलू|कटहल|गोभी|मटर|पालक|भिंडी|बैंगन|सब्जी|इडली|पोहा|मसाला\\s+डोसा|लस्सी|चाय|कॉफी|जूस|शेक|शरबत|खीर|हलवा|कुल्फी|गुलाब\\s+जामुन|जलेबी|बर्फी|लड्डू',
+  ].join('|'),
+);
+/** Baking often has egg in it, whatever the flavour. */
+const OFTEN_EGG = any('(?:cup|pan)?cakes?|pastr(?:y|ies)|brownies?|muffins?|cookies?|biscuits?|pies?|tiramisu|mousse|puddings?|waffles?|केक|पेस्ट्री');
 
 /** One way to write what menus write in many: "क़ीमा" and "कीमा", "अण्डा" and "अंडा", "ChickenRoll" and "Chicken Roll". */
 function plain(text: string): string {
@@ -73,7 +83,8 @@ export function writtenMark(text: string): Diet | null {
   return null;
 }
 
-const isOftenMeat = (text: string): boolean => OFTEN_MEAT.test(plain(text)) && !MADE_OF_VEG.test(plain(text));
+const isVegFood = (text: string): boolean => VEG_FOOD.test(plain(text)) && !OFTEN_EGG.test(plain(text));
+const isOftenMeat = (text: string): boolean => OFTEN_MEAT.test(plain(text)) && !isVegFood(text);
 
 /**
  * What a heading says of the dishes under it. "Non-veg starters" is the owner's word; "CHICKEN" is a guess, as a
@@ -90,13 +101,14 @@ export function headingDiet(heading: string): DietReading | null {
 }
 
 /**
- * A dish's mark: what is said first, then what is likely. No list knows every dish, so the rest are veg, as a guess.
+ * A dish's mark: what is said first, then what is likely. No list knows every dish, so the rest is a guess.
  * A wrong non-veg mark loses a sale; a wrong veg mark feeds someone meat. So a doubt about meat goes to non-veg.
  */
 export function readDiet(marked: Diet | null, name: string, heading: DietReading | null): DietReading {
   const said = marked ?? wordDiet(name);
   if (said) return { diet: said };
   if (heading) return heading;
+  if (isVegFood(name)) return { diet: 'veg' };
   return { diet: isOftenMeat(name) ? 'nonveg' : 'veg', dietGuessed: true };
 }
 

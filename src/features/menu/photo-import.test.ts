@@ -29,7 +29,7 @@ describe('a photo reading becomes dishes to check', () => {
   it('shows the veg mark as a guess when nothing on the photo says it', () => {
     const marks = (...dishes: ReadDish[]) => toImportedItems(reading(...dishes)).map(({ diet, dietGuessed, unsure, flag }) => ({ diet, dietGuessed: dietGuessed === true, unsure, flag }));
     const calm = { unsure: [], flag: null };
-    expect(marks(dish({ diet: 'unknown' }), dish({ diet: 'unknown', unsure: ['diet'] }))).toEqual([{ diet: 'veg', dietGuessed: true, ...calm }, { diet: 'veg', dietGuessed: true, ...calm }]);
+    expect(marks(dish({ name: 'House special', diet: 'unknown' }), dish({ name: 'House special', diet: 'unknown', unsure: ['diet'] }))).toEqual([{ diet: 'veg', dietGuessed: true, ...calm }, { diet: 'veg', dietGuessed: true, ...calm }]);
     expect(marks(dish({ name: 'Shami kebab', diet: 'unknown' }), dish({ name: 'House special', nameHi: 'मटन थाली', diet: 'unknown' }), dish({ name: 'Tikka', category: 'Non-veg starters', diet: 'unknown' }))).toEqual([{ diet: 'nonveg', dietGuessed: true, ...calm }, { diet: 'nonveg', dietGuessed: false, ...calm }, { diet: 'nonveg', dietGuessed: false, ...calm }]);
     // A mark it did see, but not clearly, is still one to check.
     expect(marks(dish({ diet: 'nonveg', unsure: ['diet'] }))).toEqual([{ diet: 'nonveg', dietGuessed: false, unsure: ['diet'], flag: 'Check the veg or non-veg mark against your menu.' }]);
