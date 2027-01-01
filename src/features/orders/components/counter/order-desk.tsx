@@ -85,7 +85,7 @@ interface OrderDeskProps {
 export function OrderDesk({ menu, cart, priced, onCart, busy, order = null, removed = [], onRemove = () => undefined, destination, onDestination, totalPaise, lock = null, isTotalTold = false, title, bar, barClass, panel, clear, children }: OrderDeskProps) {
   const [reviewing, setReviewing] = useState(false);
   const aside = useFitPanel();
-  const news = usePriceNews(menu, cart, priced, totalPaise);
+  const news = usePriceNews(menu, cart, priced, totalPaise ?? priced.totalPaise);
   const contents = (
     <OrderPanel menu={menu} cart={cart} priced={priced} onCart={onCart} busy={busy} order={order} removed={removed} onRemove={onRemove} destination={destination} onDestination={onDestination} totalPaise={totalPaise} news={lock || isTotalTold ? null : news} lock={lock} clear={clear}>
       {children}

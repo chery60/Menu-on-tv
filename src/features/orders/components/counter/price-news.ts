@@ -15,10 +15,14 @@ export function priceNews(before: PricedCart, now: PricedCart, totalPaise: numbe
   return `The price changed. ${dishText(only.line)} went from ${rupees(only.wasPaise)} to ${rupees(only.line.totalPaise)}.`;
 }
 
-/** Since its first dish: it stays until the order is sent or cleared, so it can't go by unseen while more dishes are tapped. */
-export function usePriceNews(menu: CounterMenu, cart: Cart, now: PricedCart, totalPaise: number | null): string | null {
-  const [first, setFirst] = useState<CounterMenu | null>(null);
-  const isStarted = cart.length > 0;
-  if (isStarted !== (first !== null)) setFirst(isStarted ? menu : null);
-  return first && totalPaise !== null ? priceNews(priceCart(cart, first), now, totalPaise) : null;
+/** Told as it was when the price changed. It stays until the order is sent or cleared, so it can't go by unseen while more dishes are tapped. */
+export function usePriceNews(menu: Pick<CounterMenu, 'categories' | 'deals'>, cart: Cart, priced: PricedCart, totalPaise: number): string | null {
+  const [seen, setSeen] = useState<{ readonly cart: Cart; readonly priced: PricedCart; readonly news: string | null }>({ cart, priced, news: null });
+  if (seen.cart !== cart || seen.priced.totalPaise !== priced.totalPaise) {
+    // The dishes from before at today's prices, so a dish tapped as they change neither hides it nor counts in it.
+    const then = seen.cart === cart ? priced : priceCart(seen.cart, menu);
+    const news = priceNews(seen.priced, then, totalPaise - priced.totalPaise + then.totalPaise);
+    setSeen({ cart, priced, news: cart.length === 0 ? null : (news ?? seen.news) });
+  }
+  return seen.news;
 }
