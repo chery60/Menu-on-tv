@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ALLERGENS } from '@/features/menu/allergens';
-import { BILINGUAL_ROW_WEIGHT, fitsColumns, menuFrame, paginateMenu, planColumns } from './loop';
+import { BILINGUAL_ROW_WEIGHT, fitsColumns, itemRows, loopLength, mainSlides, menuFrame, paginateMenu, planColumns } from './loop';
 import { inHindi } from './language';
-import { fitNames, nameWidth } from './name-fit';
+import { fitNames, fitWideRows, nameWidth } from './name-fit';
 import { LAYOUT_IDS, type MenuCategory, type MenuItem, type RowFit } from './types';
 
 const split = menuFrame('split');
@@ -107,6 +107,45 @@ describe('how a dish’s name fits its row', () => {
     for (const [name, ems] of [['Party snack platter', 9.01], ['Masala chai', 5.59], ['Mutton rogan josh', 8.56]] as const) {
       expect(nameWidth(name) / 3.4, name).toBeGreaterThanOrEqual(ems);
       expect(nameWidth(name) / 3.4, name).toBeLessThan(ems * 1.15);
+    }
+  });
+});
+
+describe('a dish in Portrait’s wide column', () => {
+  const portrait = menuFrame('portrait', true, true);
+  const wide = (item: MenuItem, frame = portrait, bilingual = true): MenuItem => fitWideRows(menu([item]), frame, bilingual)[0].items[0];
+  const halfFull = [{ label: 'Half', price: 90 }, { label: 'Full', price: 160 }];
+
+  it('has its Hindi name and its sizes beside what they would stand under, for one line', () => {
+    const item = wide(dish('Ginger chai', { nameHi: 'अदरक चाय', sizes: halfFull, kcal: 90 }));
+    expect(item.wide).toEqual({ hindi: 'beside', sizesBeside: true });
+    expect(itemRows(item, BILINGUAL_ROW_WEIGHT)).toBe(1.5);
+  });
+
+  it('takes a second line for names that don’t fit beside each other, counting "Sold out" even while it is for sale', () => {
+    const long = dish('Masala dosa with sambar', { nameHi: 'पुदीने की चटनी के साथ मसाला डोसा' });
+    expect(wide(long).wide?.hindi).toBe('below');
+    expect(itemRows(wide(long), BILINGUAL_ROW_WEIGHT)).toBe(BILINGUAL_ROW_WEIGHT);
+    for (const nameHi of ['मसाला चाय', 'मसाला डोसा सांभर', 'सांभर के साथ मसाला डोसा']) expect(wide(dish('Masala dosa', { nameHi })).wide, nameHi).toEqual(wide(dish('Masala dosa', { nameHi, soldOut: true })).wide);
+  });
+
+  it('counts one line for a dish with no Hindi name, and stacks sizes too wide for half the row', () => {
+    expect(itemRows(wide(dish('Filter coffee')), BILINGUAL_ROW_WEIGHT)).toBe(1);
+    expect(wide(dish('Thali', { sizes: [...halfFull, { label: 'Family', price: 12500 }, { label: 'Party', price: 18500 }] })).wide?.sizesBeside).toBe(false);
+  });
+
+  it('changes nothing in the narrower columns of a landscape TV', () => {
+    const item = dish('Ginger chai', { nameHi: 'अदरक चाय', sizes: halfFull });
+    for (const layout of LAYOUT_IDS.filter((id) => id !== 'portrait')) expect(wide(item, menuFrame(layout)), layout).toEqual(item);
+  });
+
+  it('shows 28 dishes five to a page in about a minute, with calories and ready numbers on, in one language or two', () => {
+    const names = [['Masala chai', 'मसाला चाय'], ['Paneer tikka sandwich', 'पनीर टिक्का सैंडविच'], ['Filter coffee', undefined], ['Samosa', 'समोसा'], ['Chocolate brownie', 'चॉकलेट ब्राउनी']] as const;
+    const items = Array.from({ length: 28 }, (_, n) => dish(names[n % 5][0], { id: `d${n}`, nameHi: names[n % 5][1], kcal: 1240, serving: '1 plate, 2 rotis, salad', allergens: ALLERGENS.slice(0, n % 10), ...(n % 4 ? {} : { sizes: halfFull }) }));
+    const categories = [items.slice(0, 10), items.slice(10, 19), items.slice(19)].map((some, c) => ({ id: `c${c}`, name: `Category ${c}`, items: some }));
+    for (const weight of [1, BILINGUAL_ROW_WEIGHT]) {
+      expect(paginateMenu(categories, portrait, weight).map((page) => page.reduce((count, category) => count + category.items.length, 0))).toEqual([5, 5, 5, 4, 5, 4]);
+      expect(loopLength(mainSlides('portrait', { name: '', tagline: '', ticker: [], ads: [], promos: [], categories, fssai: true }, weight, undefined, true))).toBe(78_000);
     }
   });
 });

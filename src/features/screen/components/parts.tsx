@@ -61,7 +61,7 @@ export function Sizes({ sizes, className = '' }: { readonly sizes: readonly { re
 }
 
 /** Calories, serving and allergen marks: one quiet line under a dish, while the restaurant shows them (MT-29). Nothing to say, nothing drawn. */
-export function Facts({ item }: { readonly item: Pick<MenuItem, 'kcal' | 'serving' | 'allergens'> }) {
+export function Facts({ item }: { readonly item: Pick<MenuItem, 'kcal' | 'serving' | 'allergens' | 'wide'> }) {
   const lines = factsLines(item);
   if (lines === 0) return null;
   const calories = caloriesText(item);
@@ -106,12 +106,18 @@ export const LONG_NAME_CHARS = 24;
 function ItemRow({ item, bilingual, startsColumn }: { readonly item: MenuItem; readonly bilingual: boolean; readonly startsColumn: boolean }) {
   const { fit } = item;
   const badge = fit?.badge === 'none' || item.soldOut ? undefined : item.badges?.[0];
-  const price = item.sizes ? <Sizes sizes={item.sizes} /> : item.unpriced ? null : <Price amount={item.price} />;
+  const price = item.sizes ? <Sizes sizes={item.sizes} className={item.wide?.sizesBeside ? 'is-beside' : ''} /> : item.unpriced ? null : <Price amount={item.price} />;
   const facts = factsLines(item);
-  const hindi = bilingual && item.nameHi;
+  const isHindiBeside = item.wide?.hindi === 'beside';
+  const hindi =
+    bilingual && item.nameHi ? (
+      <span className={`scr-hi${fit?.hindiTwoLines ? ' is-wrap' : ''}`} lang="hi">
+        {item.nameHi}
+      </span>
+    ) : null;
   // The row keeps its height when the dish sells out, so a name that runs into the wider tag can have its badge's line.
   const isWrapped = fit?.twoLines || (item.soldOut && fit?.badge === 'below' && !isHindi(item.name));
-  const lines = [fit?.twoLines ? 'has-two-lines' : '', fit?.badge === 'below' ? 'has-badge-line' : '', hindi ? (fit?.hindiTwoLines ? 'has-two-hindi' : 'has-hindi') : ''];
+  const lines = [fit?.twoLines ? 'has-two-lines' : '', fit?.badge === 'below' ? 'has-badge-line' : '', hindi && !isHindiBeside ? (fit?.hindiTwoLines ? 'has-two-hindi' : 'has-hindi') : ''];
   const labelClass = ['scr-row-label', fit?.narrow ? 'is-long' : '', isWrapped ? 'is-wrap' : ''].filter(Boolean).join(' ');
   return (
     <li className={['scr-row', item.soldOut ? 'is-sold-out' : '', facts === 0 ? '' : `has-facts-${facts}`, ...lines, startsColumn ? 'starts-column' : ''].filter(Boolean).join(' ')}>
@@ -119,13 +125,10 @@ function ItemRow({ item, bilingual, startsColumn }: { readonly item: MenuItem; r
       <span className="scr-row-name">
         <span className={`scr-row-title${fit?.badge === 'below' ? '' : ' is-beside'}`}>
           <span className={labelClass}>{item.name}</span>
+          {isHindiBeside ? hindi : null}
           {badge ? <BadgePill badge={badge} /> : null}
         </span>
-        {hindi ? (
-          <span className={`scr-hi${fit?.hindiTwoLines ? ' is-wrap' : ''}`} lang="hi">
-            {item.nameHi}
-          </span>
-        ) : null}
+        {isHindiBeside ? null : hindi}
       </span>
       <span className="scr-leader" aria-hidden="true" />
       {item.soldOut ? (

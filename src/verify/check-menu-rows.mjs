@@ -2,7 +2,8 @@
 // Usage: node src/verify/check-menu-rows.mjs
 // A menu row as the TV draws it, measured in headless Chrome from the source (no build): the calories and the dotted
 // line sit right under the dish's last line, the longest serving stays in its column, a badge leaves air over Hindi vowel
-// marks, and a dish that sells out moves no other. Chrome comes from CHROME_PATH, or the default macOS install.
+// marks, a dish that sells out moves no other, and on Portrait's wide column the
+// Hindi and the sizes beside a name are whole. Chrome comes from CHROME_PATH, or the default macOS install.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -29,6 +30,9 @@ const NAMES = [
   ['Hyderabadi vegetable dum biryani with raita', 'हैदराबादी सब्ज़ी दम बिरयानी और रायता'],
   ['Chilli chicken', 'चिली चिकन'],
   ['Kulfi', 'कुल्फ़ी'],
+  ['Paneer tikka roll', 'पनीर टिक्का रोल'],
+  ['Masala dosa with sambar', 'सांभर के साथ मसाला डोसा'],
+  ['MUTTON ROGAN JOSH', 'मटन रोगन जोश'],
   ['Cold coffee with ice cream', undefined],
 ];
 const BADGES = [undefined, 'bestseller', 'new', 'chef', 'spicy', 'jain'];
@@ -63,6 +67,7 @@ await site.listen();
 const { createElement } = createRequire(import.meta.url)('react');
 const { renderToStaticMarkup } = createRequire(import.meta.url)('react-dom/server');
 const { MenuColumns } = await site.ssrLoadModule('/src/features/screen/components/parts.tsx');
+const { fitWideRows } = await site.ssrLoadModule('/src/features/screen/name-fit.ts');
 
 const profile = mkdtempSync(join(tmpdir(), 'mtv-rows-chrome-'));
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', '--window-size=1920,1080', 'about:blank'], { stdio: 'ignore' });
@@ -114,12 +119,16 @@ async function measure(html) {
     const [label, badge, hindi, facts, leader, sizes] = ['.scr-row-label', '.scr-badge', '.scr-hi', '.scr-facts', '.scr-leader', '.scr-sizes'].map((name) => row.querySelector(name));
     const last = Math.max(...[label, badge, hindi].filter(Boolean).map((one) => box(one).bottom - Number.parseFloat(getComputedStyle(one).paddingBottom)));
     const isUnder = badge && hindi && box(hindi).left < box(badge).right && box(hindi).right > box(badge).left && box(badge).bottom <= box(hindi).bottom;
-    return { height: box(row).height, facts: facts && !sizes ? box(facts).top - last : null, past: facts ? Math.max(...[...facts.children].map((one) => box(one).right)) - box(row).right : null, leader: sizes ? null : box(leader).bottom - last, air: isUnder ? inkTop(hindi) - box(badge).bottom : null };
+    const prices = [...row.querySelectorAll('.scr-price, .scr-size-label, .scr-sold-out')].filter((one) => getComputedStyle(one).visibility !== 'hidden');
+    const isBeside = row.querySelector('.scr-row-title > .scr-hi') !== null;
+    const isWhole = !isBeside || ([label, hindi].every((one) => one.scrollWidth <= one.clientWidth + 1) && Math.max(...[...label.parentElement.children].map((one) => box(one).right)) <= Math.min(...prices.map((one) => box(one).left)));
+    return { isBeside, isWhole, height: box(row).height, facts: facts && !sizes ? box(facts).top - last : null, past: facts ? Math.max(...[...facts.children].map((one) => box(one).right)) - box(row).right : null, leader: sizes ? null : box(leader).bottom - last, air: isUnder ? inkTop(hindi) - box(badge).bottom : null };
   });
 }
 
-const found = { gap: [], past: [], leader: [], air: [], moved: [] };
+const found = { cut: [], gap: [], past: [], leader: [], air: [], moved: [] };
 let rows = 0;
+let beside = 0;
 try {
   for (let i = 0; i < 100 && !(await evaluate('!!document.querySelector("#x") && document.styleSheets.length > 0')); i += 1) await new Promise((done) => setTimeout(done, 100));
   for (const [language, bilingual] of [['en', false], ['en-hi', true], ['hi', false]])
@@ -128,7 +137,8 @@ try {
         const dishes = language === 'hi' ? DISHES.map((dish) => ({ ...dish, name: dish.nameHi ?? dish.name, nameHi: undefined })) : DISHES;
         const draw = async (soldOut) => {
           const pages = Array.from({ length: Math.ceil(dishes.length / PAGE) }, (_, page) => dishes.slice(page * PAGE, (page + 1) * PAGE).map((dish) => ({ ...dish, soldOut })));
-          const columns = pages.map((items) => `<div style="width:${width}cqmin">${renderToStaticMarkup(createElement(MenuColumns, { categories: [{ id: 'c', name: 'Mains', items }], frame: { columns: 1, rows: height, ...(width > 58 ? { width } : {}) }, bilingual, rowWeight: bilingual ? 1.9 : 1 }))}</div>`);
+          const frame = { columns: 1, rows: height, ...(width > 58 ? { width } : {}) };
+          const columns = pages.map((items) => `<div style="width:${width}cqmin">${renderToStaticMarkup(createElement(MenuColumns, { categories: fitWideRows([{ id: 'c', name: 'Mains', items }], frame, bilingual), frame, bilingual, rowWeight: bilingual ? 1.9 : 1 }))}</div>`);
           return evaluate(`(${measure})(${JSON.stringify(`<div class="scr"${language === 'hi' ? ' lang="hi"' : ''} style="width:1920px;height:1080px;overflow:visible"><div>${columns.join('')}</div></div>`)})`);
         };
         const [before, after] = [await draw(false), await draw(true)];
@@ -136,7 +146,9 @@ try {
           const { name, badges } = dishes[i];
           const at = `${language} ${width} ${room} "${name}" ${badges?.[0] ?? 'no badge'}`;
           rows += 1;
-          for (const [state, { facts, past, leader, air }] of [['for sale', row], ['sold out', after[i]]]) {
+          if (row.isBeside) beside += 1;
+          for (const [state, { isWhole, facts, past, leader, air }] of [['for sale', row], ['sold out', after[i]]]) {
+            if (!isWhole) found.cut.push(`${at} ${state}`);
             if (facts !== null && facts > MAX_GAP * CQMIN) found.gap.push(`${at} ${state} ${(facts / CQMIN).toFixed(2)}`);
             if (past !== null && past > PX) found.past.push(`${at} ${past.toFixed(1)}px`);
             if (leader !== null && leader > PX) found.leader.push(`${at} ${state} ${(leader / CQMIN).toFixed(2)}`);
@@ -145,11 +157,12 @@ try {
           if (Math.abs(row.height - after[i].height) > PX) found.moved.push(`${at} ${(after[i].height - row.height).toFixed(1)}px`);
         });
       }
-  console.log(`${rows} rows, for sale and sold out`);
+  console.log(`${rows} rows, for sale and sold out; ${beside} with the Hindi beside the name`);
   check(found.gap, 'calories sit right under the last line of the dish');
   check(found.past, 'calories and the longest serving stay in the column');
   check(found.leader, 'the dotted line sits no lower than the last line of the dish');
   check(found.air, 'a badge leaves air over the vowel marks of the Hindi under it');
+  check(found.cut, 'a name and the Hindi beside it are whole, clear of the price and "Sold out"');
   check(found.moved, 'a row is as tall sold out as for sale');
 } finally {
   socket.close();

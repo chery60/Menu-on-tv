@@ -32,6 +32,15 @@
   padding: 5cqh 4.5cqw;
 }
 
+/* A tall TV's 5% is a lot of blank wall. Only the card's edge and the strip's stand inside it; the words on them are still about 5% in. */
+.scr-layout-portrait .scr-canvas {
+  padding-top: 3.5cqh;
+}
+
+.scr-layout-portrait .scr-canvas.has-ready {
+  padding-bottom: 4.2cqh;
+}
+
 .scr-burn-in .scr-canvas {
   animation: scr-shift 240s steps(1, end) infinite;
 }
@@ -455,6 +464,13 @@
   gap: 0.5cqmin;
 }
 
+/* In Portrait's wide column they fit on the name's line. */
+.scr-row .scr-sizes.is-beside {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 2.4cqmin;
+}
+
 .scr-size {
   display: inline-flex;
   align-items: baseline;
@@ -502,6 +518,15 @@
   text-decoration: line-through;
   text-decoration-thickness: 0.08em;
   opacity: 0.55;
+}
+
+/* Beside the English in Portrait's wide column, always whole. The title's line runs through both. */
+.scr-row .scr-row-title > .scr-hi {
+  flex: none;
+  margin-left: 0.4cqmin;
+  line-height: 1.15;
+  text-decoration: none;
+  opacity: 1;
 }
 
 /* The Hindi pass ("English, then Hindi"): Hindi names take the English names' place and size, in Mukta. */
@@ -1635,11 +1660,6 @@
   font-size: 34cqmin;
 }
 
-/* On Portrait the promo keeps the height it has without the strip (14.8cqmin with its gap): the menu gives all of it. */
-.has-ready .scr-portrait {
-  grid-template-rows: calc((100% + 11.8cqmin) * 3 / 7) minmax(0, 1fr);
-}
-
 @keyframes scr-ready-in {
   from {
     opacity: 0;
@@ -1677,7 +1697,8 @@
 .scr-portrait {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 0.75fr) minmax(0, 1fr);
+  /* The card is as tall with ready numbers on: the menu gives all they take. */
+  grid-template-rows: 67.3cqmin minmax(0, 1fr);
   gap: 3cqmin;
   height: 100%;
 }

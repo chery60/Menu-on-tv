@@ -32,6 +32,15 @@ export interface MenuItem {
   readonly photo?: string;
   /** Only on a menu page being drawn: how the name fits its row there (name-fit.ts). */
   readonly fit?: RowFit;
+  /** Only on a page of a wide column, Portrait's: what goes side by side there (name-fit.ts). */
+  readonly wide?: WideRow;
+}
+
+/** How a dish uses a wide column: each thing side by side saves the line it would take. */
+export interface WideRow {
+  /** `none` when the page shows no Hindi name for it. */
+  readonly hindi: 'beside' | 'below' | 'none';
+  readonly sizesBeside: boolean;
 }
 
 /** How a dish's name fits its row on one page, and the extra rows that takes. */

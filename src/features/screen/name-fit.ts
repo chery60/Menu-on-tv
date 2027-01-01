@@ -1,7 +1,7 @@
 import { factsLines } from './fssai';
 import { COLUMN_WIDTH, fitsColumns, formatRupees, type MenuFrame } from './loop';
 import { DEVANAGARI, textWidth } from './text-width';
-import type { Badge, MenuCategory, MenuItem, RowFit } from './types';
+import type { Badge, MenuCategory, MenuItem, RowFit, WideRow } from './types';
 
 /**
  * How each dish's name fits its row. A guest must be able to read it, so a name goes narrow before it is ever cut,
@@ -24,6 +24,11 @@ const ROW_TEXT = 3.4;
 const ROW_FURNITURE = 2.3 + 1.4 + 1.4 + 2;
 const GAP = 1.4;
 const BADGE_GAP = 1.2;
+const SIZES_GAP = 2.4;
+/** Side by side, sizes may take this much of a wide row; more of them stack, so the name keeps its place. */
+const MAX_SIZES_WIDTH = 44;
+/** Between a name and the Hindi beside it. */
+const HINDI_GAP = 1.6;
 /** Archivo at --scr-narrow against Geist, for the same words. */
 const NARROW = 0.75;
 /** Two lines rarely break into equal halves. */
@@ -45,9 +50,16 @@ const badgeWidth = (badge: Badge): number => ROW_TEXT * (0.65 + 0.312 * BADGE_LA
 
 const priceWidth = (price: number): number => ROW_TEXT * (0.45 + [...formatRupees(price)].reduce((width, digit) => width + (digit === ',' ? 0.27 : 0.54), 0));
 
+const SOLD_OUT_TAG = ROW_TEXT * 3.6 + GAP;
+
+type Sizes = NonNullable<MenuItem['sizes']>;
+const sizeWidth = ({ label, price }: Sizes[number]): number => ROW_TEXT * 0.336 * label.length + 0.6 + priceWidth(price);
+/** Sizes side by side (.scr-sizes.is-beside), with the gap between them. */
+const sizesWidth = (sizes: Sizes): number => sizes.reduce((width, size) => width + sizeWidth(size) + SIZES_GAP, -SIZES_GAP);
+
 function priceSlot(item: MenuItem): number {
-  const tag = item.soldOut ? ROW_TEXT * 3.6 + GAP : 0;
-  if (item.sizes) return Math.max(tag, ...item.sizes.map((size) => ROW_TEXT * 0.336 * size.label.length + 0.6 + priceWidth(size.price) + GAP));
+  const tag = item.soldOut ? SOLD_OUT_TAG : 0;
+  if (item.sizes) return Math.max(tag, (item.wide?.sizesBeside ? sizesWidth(item.sizes) : Math.max(...item.sizes.map(sizeWidth))) + GAP);
   return item.unpriced ? tag : Math.max(tag, priceWidth(item.price) + GAP);
 }
 
@@ -67,7 +79,25 @@ interface Measured {
   readonly wishes: readonly Wish['line'][];
 }
 
+/** Whether both names, the badge and the price, or "Sold out" in its place, go on one line with no name narrowed. */
+function fitsBeside(item: MenuItem, hindi: string, width: number): boolean {
+  const badge = item.badges?.[0] ? BADGE_GAP + badgeWidth(item.badges[0]) : 0;
+  return nameWidth(item.name) + HINDI_GAP + nameWidth(hindi) + badge <= width - ROW_FURNITURE - Math.max(SOLD_OUT_TAG, priceSlot(item));
+}
+
+/** The menu with each dish set for a wide column: its sizes, and its Hindi name, go beside what they'd stand under where they fit. As it was for any other. */
+export function fitWideRows(categories: readonly MenuCategory[], { width }: MenuFrame, bilingual: boolean): readonly MenuCategory[] {
+  if (width === undefined) return categories;
+  const wideRow = (item: MenuItem): WideRow => {
+    const sizesBeside = item.sizes !== undefined && sizesWidth(item.sizes) <= MAX_SIZES_WIDTH;
+    if (!bilingual || !item.nameHi) return { hindi: 'none', sizesBeside };
+    return { hindi: fitsBeside({ ...item, wide: { hindi: 'beside', sizesBeside } }, item.nameHi, width) ? 'beside' : 'below', sizesBeside };
+  };
+  return categories.map((category) => ({ ...category, items: category.items.map((item) => ({ ...item, wide: wideRow(item) })) }));
+}
+
 function measure(item: MenuItem, width: number, bilingual: boolean): Measured {
+  if (item.wide?.hindi === 'beside') return { narrow: false, wishes: [] };
   const room = width - ROW_FURNITURE - priceSlot(item);
   const full = nameWidth(item.name);
   const badge = !item.soldOut && item.badges?.[0] ? BADGE_GAP + badgeWidth(item.badges[0]) : 0;

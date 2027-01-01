@@ -36,7 +36,7 @@ describe('category headings on the TV', () => {
 
   it('add no page to our own menu in both languages', () => {
     const pages = (layout: LayoutId) => paginateMenu(DEMO_RESTAURANT.categories, MENU_FRAMES[layout], BILINGUAL_ROW_WEIGHT).length;
-    expect((['board', 'split', 'lbar', 'ticker', 'portrait'] as const).map(pages)).toEqual([2, 3, 4, 3, 5]);
+    expect((['board', 'split', 'lbar', 'ticker', 'portrait'] as const).map(pages)).toEqual([2, 3, 4, 3, 3]);
   });
 
   it('cost a dish none of its badges on our own menu', () => {
