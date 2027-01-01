@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MOST_CUT_DISCOUNTS } from '@/features/counter/contract';
 import type { OfflineSend, OfflineSnapshot } from '../offline-contract';
 import { fakeLocks, keepSnapshot, newTab, order, OUR_NOON, payment, secret, snapshot } from './fixtures';
 
@@ -162,6 +163,23 @@ describe('once there is internet', () => {
     await expect(enter('ravi', '9072')).rejects.toThrow();
     await expect(pickOwn('ravi', '9072')).rejects.toThrow();
     expect(visits.every((one) => (one as { what: string }).what === 'back')).toBe(true);
+  });
+
+  it('says all of it before the next one comes in, also when it is more than goes in one report and the second one fails', async () => {
+    keepSnapshot(MANAGER_IN);
+    await tab.saveSale(payment('off0', [{ orderId: 'o47' }], { discount: { kind: 'percent', value: 10, reason: 'Friend' }, payments: [{ method: 'cash', paise: 10_800 }] }));
+    const where = Object.keys(localStorage).find((key) => key.endsWith('off0')) ?? '';
+    for (let index = 1; index < MOST_CUT_DISCOUNTS; index += 1) localStorage.setItem(where.replace('off0', `off${index}`), (localStorage.getItem(where) ?? '').replace('"off0"', `"off${index}"`));
+    await tab.saveSale(payment('cash', [{ orderId: 'o48' }]));
+    const { enter } = await import('@/features/counter/client');
+    let isDown = true;
+    visit = () => (visits.length === 2 && isDown ? Promise.reject(new TypeError('Failed to fetch')) : { status: 200, body: { success: true, data: { status: 'in' } } });
+    await expect(enter('ravi', '9072')).rejects.toThrow();
+    isDown = false;
+    await enter('ravi', '9072');
+    const cash = { what: 'back', discounts: [{ key: 'cash', offPaise: 0 }] };
+    expect(visits.slice(1)).toEqual([cash, cash, { what: 'enter', userId: 'ravi', pin: '9072' }]);
+    expect((visits[0] as { discounts: object[] }).discounts).toHaveLength(MOST_CUT_DISCOUNTS);
   });
 
   it('tells us of what was taken while it was sending, before it sends that too', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { admit, claim, EMPTY_BOOK, giverOf, givePin, leave, lockOver, MOST_CUT, noteCut, pickingAt, pickOwn, tap, troubleOf, whoIsAt } from './book';
+import { admit, claim, EMPTY_BOOK, giverOf, givePin, leave, lockOver, MOST_CUT, MOST_PLAIN, noteCut, pickingAt, pickOwn, tap, troubleOf, whoIsAt } from './book';
 import type { Book } from './schema';
 
 /** Counting tries and who is in, as pure functions (MT-118, checks 6 and 8). */
@@ -202,8 +202,8 @@ describe('a discount from a cut', () => {
     const full = noteCut(noted, 'till', Array.from({ length: MOST_CUT + 50 }, (_, index) => off(`n${index}`)), at(2));
     expect(full.counters.till.cut).toHaveLength(MOST_CUT);
     // Payments without a discount never push one out. Only when there is no room do those older than a day make some.
-    const both = noteCut(full, 'till', Array.from({ length: MOST_CUT + 50 }, (_, index) => off(`p${index}`, 0)), at(3));
-    expect(both.counters.till.cut).toHaveLength(2 * MOST_CUT);
+    const both = noteCut(full, 'till', Array.from({ length: MOST_PLAIN + 50 }, (_, index) => off(`p${index}`, 0)), at(3));
+    expect(both.counters.till.cut).toHaveLength(MOST_CUT + MOST_PLAIN);
     expect(giverOf(noteCut(both, 'till', [off('new', 0)], at(5)), 'till', off('new', 0), at(6))).toBeNull();
     expect(noteCut(both, 'till', [off('new', 0)], at(24 * 60 + 4)).counters.till.cut).toHaveLength(MOST_CUT + 1);
     expect(giverOf(full, 'till', off('k'), at(200))).toBe('asha');
