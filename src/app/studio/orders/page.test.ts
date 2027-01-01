@@ -11,12 +11,12 @@ vi.mock('server-only', () => ({}));
 vi.mock('./actions', () => Object.fromEntries(['billSlip', 'cancelWaiting', 'moveOrder', 'moveToTable', 'pairDevice', 'sendTestOrder', 'setOrderingMode', 'takePayment', 'turnOnOrdering', 'useThisDevice'].map((name) => [`${name}Action`, vi.fn()])));
 vi.mock('../pickup/actions', () => ({ callNumberAction: vi.fn(), collectNumberAction: vi.fn() }));
 vi.mock('@/lib/origin', () => ({ requestOrigin: async () => 'https://example.test' }));
-vi.mock('@/features/accounts/session', () => ({ requireRestaurant: async () => ({ restaurant: { id: 'r1', outlets: [{ timeZone: 'Asia/Kolkata' }] }, role: state.role }) }));
+vi.mock('@/features/accounts/session', () => ({ requirePermission: async () => ({ restaurant: { id: 'r1', outlets: [{ timeZone: 'Asia/Kolkata' }] }, role: state.role }) }));
 vi.mock('@/features/screens/repository', () => ({ getScreensRepository: () => ({ listScreens: async () => [{ readyNumbers: true, links: [{ lastSeenAt: new Date().toISOString() }] }] }) }));
 vi.mock('@/features/pickup/desk', () => ({ loadPickupDesk: async () => ({ screens: [], showing: [{ number: 12, readyAt: 0, orderId: 'o12' }] }) }));
 vi.mock('@/features/orders/studio', () => ({
   loadOrderingSetup: async () => ({ mode: state.mode, tables: [], devices: [], reception: { paused: false }, hasMenu: true }),
-  loadOrdersToday: async () => ({ open: state.open, done: state.done }),
+  ordersTodayFor: async () => ({ open: state.open, done: state.done }),
 }));
 
 /** The first element of `type` in a tree the server has not drawn yet. */
