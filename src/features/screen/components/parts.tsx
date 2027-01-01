@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react';
 import type { Badge, Diet, LocalAd, MenuCategory, MenuItem, Promo } from '../types';
 import { formatRupees, menuRowSpacing, type MenuFrame } from '../loop';
+import { MenuFit } from './menu-fit';
 import { PromoCountdown } from './promo-countdown';
+import { PromoLine } from './promo-line';
 
 /** Building blocks of every layout. Sizes live in globals.css (.scr-*), in container units. */
 
@@ -94,7 +96,7 @@ export function MenuColumns({
   readonly rowWeight?: number;
 }) {
   return (
-    <div className="scr-columns" style={{ columnCount: frame.columns, '--air': menuRowSpacing(categories, frame, rowWeight) } as CSSProperties}>
+    <MenuFit style={{ columnCount: frame.columns, '--air': menuRowSpacing(categories, frame, rowWeight) } as CSSProperties}>
       {categories.map((category) => (
         <section key={category.id} className="scr-category">
           <h3 className="scr-cat-title">
@@ -112,7 +114,7 @@ export function MenuColumns({
           </ul>
         </section>
       ))}
-    </div>
+    </MenuFit>
   );
 }
 
@@ -125,6 +127,8 @@ export function Plate({ emoji, photo, size = 'md' }: { readonly emoji: string; r
     </span>
   );
 }
+
+const DEVANAGARI = /[\u0900-\u097F]/;
 
 export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readonly promo: Promo; readonly qrSvg?: string; readonly variant: 'takeover' | 'side' | 'hero'; readonly bilingual?: boolean }) {
   // MT-28: with both names on, a dish promo shows its Hindi name under the headline at the same size.
@@ -145,13 +149,13 @@ export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readon
       </div>
       <div className="scr-promo-copy">
         {label ? <span className="scr-promo-label">{label}</span> : null}
-        <h2 className="scr-promo-headline">{promo.headline}</h2>
+        <h2 className="scr-promo-headline" lang={DEVANAGARI.test(promo.headline) ? 'hi' : undefined}>{promo.headline}</h2>
         {hindi ? (
           <p className="scr-promo-hi" lang="hi">
             {hindi}
           </p>
         ) : null}
-        {promo.line ? <p className="scr-promo-line">{promo.line}</p> : null}
+        <PromoLine text={promo.line} />
         {promo.price ? <Price amount={promo.price} was={promo.wasPrice} className="scr-promo-price" /> : null}
         {promo.countdown && promo.endsAt !== undefined ? <PromoCountdown endsAt={promo.endsAt} /> : null}
       </div>
@@ -168,7 +172,7 @@ export function AdCard({ ad, variant }: { readonly ad: LocalAd; readonly variant
       <div className="scr-promo-copy">
         <span className="scr-ad-label">Ad by {ad.advertiser}</span>
         <h2 className="scr-promo-headline">{ad.headline}</h2>
-        <p className="scr-promo-line">{ad.line}</p>
+        <PromoLine text={ad.line} />
       </div>
     </article>
   );

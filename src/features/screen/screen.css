@@ -166,6 +166,24 @@
   column-rule: var(--scr-hair) solid var(--scr-line);
 }
 
+/* A page that would put dishes past the edge of the TV (menu-fit.tsx). */
+.scr-columns.is-close {
+  --air: 1 !important;
+}
+
+.scr-columns.is-filled {
+  column-fill: auto;
+}
+
+/* The padding keeps the vowel marks above and below the letters whole. */
+.scr-row .scr-hi.is-one-line {
+  overflow: hidden;
+  margin-block: -0.15em;
+  padding-block: 0.15em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .scr-category {
   break-inside: avoid;
   margin-bottom: calc(2.6cqmin * var(--air, 1));
@@ -177,6 +195,7 @@
   align-items: baseline;
   gap: 1.6cqmin;
   padding-bottom: 0.6cqmin;
+  break-after: avoid;
   border-bottom: var(--scr-hair) solid var(--scr-line);
   font-family: var(--scr-display);
   font-stretch: var(--scr-narrow);
@@ -208,6 +227,7 @@
 }
 
 .scr-row {
+  break-inside: avoid;
   display: flex;
   align-items: center;
   gap: 1.4cqmin;
@@ -312,10 +332,11 @@
   opacity: 0.55;
 }
 
-/* The Hindi pass ("English, then Hindi"): Hindi names take the English names' place and size, in Mukta. */
+/* The Hindi pass ("English, then Hindi"): Hindi names take the English names' place and size, in Mukta. A promo's
+   headline goes by its own words on both passes: a typed one stays as it is, and is measured once (word-fit.ts). */
 .scr[lang='hi'] .scr-row-label,
 .scr[lang='hi'] .scr-spotlight-name,
-.scr[lang='hi'] .scr-promo-headline {
+.scr-promo-headline[lang='hi'] {
   font-family: var(--font-mukta), var(--font-geist), ui-sans-serif, sans-serif;
   font-weight: 600;
   letter-spacing: 0;
@@ -556,6 +577,12 @@
   line-height: 1.2;
 }
 
+/* Words stay whole: a long one goes narrow, then smaller (word-fit.ts), and breaks only when nothing else helps. */
+.scr-promo-copy {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
 .scr-promo-label {
   background: var(--scr-accent);
   color: var(--scr-on-accent);
@@ -573,6 +600,14 @@
   line-height: 0.95;
   letter-spacing: -0.03em;
   text-wrap: balance;
+}
+
+.scr-promo-headline.is-narrow {
+  font-stretch: var(--scr-narrow);
+}
+
+.scr-promo-headline.is-narrow:not([lang='hi']) {
+  letter-spacing: -0.015em;
 }
 
 .scr-promo-line {
@@ -638,7 +673,7 @@
 }
 
 .scr-promo-takeover {
-  grid-template-columns: 1fr 1.15fr;
+  grid-template-columns: 1fr minmax(0, 1.15fr);
   gap: 5cqmin;
 }
 
@@ -671,6 +706,7 @@
 
 /* Side and hero promos are framed cells with the accent along the top, the one action on the screen. */
 .scr-promo-side {
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto;
   align-content: center;
   justify-items: center;
@@ -679,6 +715,10 @@
   border-top: 1cqmin solid var(--scr-accent);
   background: var(--scr-panel);
   text-align: center;
+}
+
+.scr-promo-side .scr-promo-copy {
+  width: 100%;
 }
 
 .scr-promo-side .scr-promo-headline {
@@ -705,7 +745,7 @@
 }
 
 .scr-promo-hero {
-  grid-template-columns: 0.9fr 1.1fr;
+  grid-template-columns: 0.9fr minmax(0, 1.1fr);
   gap: 4cqmin;
   padding: 3cqmin;
   border: var(--scr-hair) solid var(--scr-line);
@@ -817,6 +857,23 @@
 .scr-pair-name {
   flex: 1;
   font-weight: 600;
+}
+
+/* Half, full and family: each name over its price, and a second row before any price leaves the TV. */
+.scr-spotlight-price.scr-sizes {
+  flex-wrap: wrap;
+  gap: 1cqmin 3.6cqmin;
+  font-size: 10cqmin;
+}
+
+.scr-spotlight-price .scr-size {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.scr-spotlight-price .scr-size-label {
+  font-size: 3.2cqmin;
+  line-height: 1.2;
 }
 
 /* Ticker band */

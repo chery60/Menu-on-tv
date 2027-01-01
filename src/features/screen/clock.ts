@@ -22,10 +22,10 @@ export function estimateClockOffset({ sentAt, serverNow, receivedAt }: ClockSamp
   return serverNow - (sentAt + receivedAt) / 2;
 }
 
-/** The offset to use next: unchanged for slow or tiny samples, otherwise the new estimate. */
+/** The offset to use next: the new estimate, unless the sample is too slow, or the offset in use could be right by it: the server's time was read anywhere in the trip. */
 export function nextClockOffset(current: number, sample: ClockSample): number {
   const roundTrip = sample.receivedAt - sample.sentAt;
   if (roundTrip < 0 || roundTrip > MAX_TRUSTED_ROUND_TRIP_MS) return current;
   const estimate = Math.round(estimateClockOffset(sample));
-  return Math.abs(estimate - current) < CLOCK_TOLERANCE_MS ? current : estimate;
+  return Math.abs(estimate - current) <= Math.max(CLOCK_TOLERANCE_MS - 1, roundTrip / 2) ? current : estimate;
 }

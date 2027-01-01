@@ -71,11 +71,14 @@ describe('pageReachable', () => {
     vi.unstubAllGlobals();
   });
 
-  it('asks with HEAD and reads only whether the page answered', async () => {
-    const fetcher = vi.fn(async () => new Response(null, { status: 200 }));
+  it('believes only a page with a screen in it, whatever its headers', async () => {
+    const fetcher = vi.fn(async () => new Response('<script id="screen-data">{}</script>'));
     vi.stubGlobal('fetch', fetcher);
     expect(await pageReachable('https://menuontv.in/s/abc')).toBe(true);
-    expect(fetcher).toHaveBeenCalledWith('https://menuontv.in/s/abc', { method: 'HEAD', cache: 'no-store' });
+    expect(fetcher).toHaveBeenCalledWith('https://menuontv.in/s/abc', expect.objectContaining({ cache: 'no-store' }));
+    // A router's sign-in page: reloading would put it on the TV.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<h1>Sign in to the Wi-Fi</h1>')));
+    expect(await pageReachable('https://menuontv.in/s/abc')).toBe(false);
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
     expect(await pageReachable('https://menuontv.in/s/abc')).toBe(false);
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('offline'))));

@@ -74,6 +74,8 @@ export interface Restaurant {
   readonly tagline: string;
   readonly categories: readonly MenuCategory[];
   readonly promos: readonly Promo[];
+  /** The dishes that take over when every promo has ended, while each of them can: a TV without internet has nothing else to go to. */
+  readonly featured?: readonly Promo[];
   readonly ads: readonly LocalAd[];
   readonly ticker: readonly string[];
   /** Today's special while it plays (in stock, its daypart on). It is the first promo and the first Spotlight dish. */

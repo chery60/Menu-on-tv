@@ -1,3 +1,5 @@
+import { fetchInTime } from './ask';
+
 /**
  * A TV reloads itself once a day in the small hours, to clear memory on weak TV browsers (MT-21). It reloads only
  * when the page can come back: an offline reload would leave a browser error on the TV, so it tries again later.
@@ -15,10 +17,10 @@ export function msUntilNextReload(now: Date): number {
   return target.getTime() - now.getTime();
 }
 
-/** Whether the TV's page answers now. HEAD, so nothing is downloaded; the service worker leaves HEAD to the network. */
+/** Whether our server has the TV's page now, by what is in it. The service worker leaves this to the network: it answers only for a page that is being opened. */
 export async function pageReachable(url: string): Promise<boolean> {
   try {
-    return (await fetch(url, { method: 'HEAD', cache: 'no-store' })).ok;
+    return await fetchInTime(url, {}, async (response) => response.ok && (await response.text()).includes('id="screen-data"'));
   } catch {
     return false;
   }

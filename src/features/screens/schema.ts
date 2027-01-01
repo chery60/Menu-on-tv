@@ -70,10 +70,14 @@ export const pairingSchema = z.object({
   device: pairedDeviceSchema.optional(),
 });
 
+/** A TV link that was removed or replaced, so its TV can be told so for certain. Only the hash, as for a link in use. */
+const removedLinkSchema = z.object({ tokenHash: z.string(), at: z.string() });
+
 const currentFileSchema = z.object({
   version: z.literal(2),
   screens: z.array(screenSchema),
   pairings: z.array(pairingSchema),
+  removed: z.array(removedLinkSchema).optional(),
 });
 
 /**

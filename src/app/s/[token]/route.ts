@@ -1,5 +1,6 @@
 import { linkGonePage, playerPage } from '@/features/screens/player-page';
-import { loadLiveScreen, rateLimited } from '@/features/screens/live';
+import { linkGone, loadLiveScreen, rateLimited } from '@/features/screens/live';
+import { marked } from '@/features/screens/tv-answer';
 import { logger } from '@/lib/logger';
 import { requestOrigin } from '@/lib/origin';
 import { RateLimiter } from '@/lib/rate-limit';
@@ -24,7 +25,7 @@ export async function GET(request: Request, context: RouteContext<'/s/[token]'>)
   try {
     const [live, origin] = await Promise.all([loadLiveScreen(token), requestOrigin()]);
     const pairUrl = `${origin}/pair`;
-    return live ? html(playerPage({ token, bundle: live.bundle, pairUrl }), 200) : html(linkGonePage(pairUrl), 404);
+    return live ? marked(html(playerPage({ token, bundle: live.bundle, pairUrl }), 200), 'playing') : await linkGone(token, (why) => html(linkGonePage(pairUrl, why), 404));
   } catch (error) {
     logger.error('screens.page_failed', error);
     // The TV's service worker plays its last copy on a 5xx; without one, this page tries again by itself.

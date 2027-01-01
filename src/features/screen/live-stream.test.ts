@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openLiveStream, probeStream, RETRY_MAX_MS, retryDelay, type ProbeResult, type StreamSource } from './live-stream';
+import { openLiveStream, probeStream, RETRY_MAX_MS, retryDelay, SILENT_LIMIT_MS, type ProbeResult, type StreamSource } from './live-stream';
 
 /** A stand-in EventSource the test drives: it can announce versions, be revoked, and fail like a browser does. */
 class FakeSource implements StreamSource {
@@ -40,7 +40,7 @@ function harness(answers: ProbeResult[] = []) {
   let pending: (() => void) | null = null;
   const versions: string[] = [];
   const gone = vi.fn();
-  const probe = vi.fn(async (): Promise<ProbeResult> => answers.shift() ?? { status: 200, retryAfterSeconds: null });
+  const probe = vi.fn(async (): Promise<ProbeResult> => answers.shift() ?? { status: 200, retryAfterSeconds: null, is: 'stream' });
   const stop = openLiveStream({
     url: '/api/s/token/events',
     onVersion: (version) => versions.push(version),
@@ -105,7 +105,7 @@ describe('openLiveStream', () => {
   });
 
   it('waits as long as the server’s Retry-After asks after a 429, then goes back to live', async () => {
-    const tv = harness([{ status: 429, retryAfterSeconds: 40 }]);
+    const tv = harness([{ status: 429, retryAfterSeconds: 40, is: 'other' }]);
     tv.current().givesUp();
     await tv.elapse();
     expect(tv.waits).toEqual([2_000, 40_000]);
@@ -115,7 +115,7 @@ describe('openLiveStream', () => {
   });
 
   it('backs off longer each time the server keeps failing, up to a minute, and starts over once a stream opens', async () => {
-    const failing = Array.from({ length: 7 }, () => ({ status: 502, retryAfterSeconds: null }));
+    const failing = Array.from({ length: 7 }, () => ({ status: 502, retryAfterSeconds: null, is: 'other' as const }));
     const tv = harness(failing);
     tv.current().givesUp();
     for (let i = 0; i < 7; i += 1) await tv.elapse();
@@ -127,7 +127,7 @@ describe('openLiveStream', () => {
   });
 
   it('tries again when there is no network, and gives up for good only when the link no longer works', async () => {
-    const tv = harness([{ status: 0, retryAfterSeconds: null }, { status: 404, retryAfterSeconds: null }]);
+    const tv = harness([{ status: 0, retryAfterSeconds: null, is: 'other' }, { status: 404, retryAfterSeconds: null, is: 'removed' }]);
     tv.current().givesUp();
     await tv.elapse();
     expect(tv.gone).not.toHaveBeenCalled();
@@ -135,6 +135,36 @@ describe('openLiveStream', () => {
     expect(tv.gone).toHaveBeenCalledOnce();
     expect(tv.waiting()).toBe(false);
     expect(tv.sources).toHaveLength(1);
+  });
+
+  it('keeps trying through answers that aren’t ours, whatever they say', async () => {
+    const answers = [404, 410, 200].map((status): ProbeResult => ({ status, retryAfterSeconds: null, is: 'other' }));
+    const tv = harness([...answers]);
+    tv.current().givesUp();
+    for (let n = 0; n < 3; n += 1) await tv.elapse();
+    expect(tv.gone).not.toHaveBeenCalled();
+    expect(tv.sources).toHaveLength(1);
+    await tv.elapse();
+    expect(tv.sources).toHaveLength(2);
+  });
+
+  it('opens a new stream when the one it has goes silent', async () => {
+    vi.useFakeTimers();
+    try {
+      const tv = harness();
+      tv.current().opened();
+      vi.advanceTimersByTime(SILENT_LIMIT_MS - 1);
+      tv.current().emit('version', 'v1');
+      vi.advanceTimersByTime(SILENT_LIMIT_MS - 1);
+      expect(tv.current().closed).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(tv.current().closed).toBe(true);
+      await tv.elapse();
+      expect(tv.sources).toHaveLength(2);
+      tv.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stops trying once the player closes it', async () => {
@@ -169,12 +199,29 @@ describe('probeStream', () => {
         return new Response('Too many requests', { status: 429, headers: { 'Retry-After': '37' } });
       }),
     );
-    expect(await probeStream('/api/s/token/events')).toEqual({ status: 429, retryAfterSeconds: 37 });
+    expect(await probeStream('/api/s/token/events')).toEqual({ status: 429, retryAfterSeconds: 37, is: 'other' });
     expect(signal?.aborted).toBe(true);
+  });
+
+  it('tells our stream and a removed TV from everything else', async () => {
+    const what = async (status: number, headers: Record<string, string>, body = '') => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status, headers })));
+      return (await probeStream('/api/s/token/events')).is;
+    };
+    expect(await what(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })).toBe('stream');
+    expect(await what(404, { 'X-MenuOnTV-Screen': 'removed' })).toBe('removed');
+    expect(await what(404, {}, '{"details":["menuontv: this screen was removed"]}')).toBe('removed');
+    for (const status of [200, 404, 410]) expect(await what(status, { 'Content-Type': 'text/html' })).toBe('other');
+  });
+
+  it('works in an old TV browser that can’t cancel a request', async () => {
+    vi.stubGlobal('AbortController', undefined);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { headers: { 'Content-Type': 'text/event-stream' } })));
+    expect((await probeStream('/api/s/token/events')).is).toBe('stream');
   });
 
   it('answers 0 when there is no network', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
-    expect(await probeStream('/api/s/token/events')).toEqual({ status: 0, retryAfterSeconds: null });
+    expect(await probeStream('/api/s/token/events')).toEqual({ status: 0, retryAfterSeconds: null, is: 'other' });
   });
 });

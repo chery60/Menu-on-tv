@@ -1,7 +1,7 @@
 import { describeIssues, fail, ok, readJson } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
 import { RateLimiter } from '@/lib/rate-limit';
-import { LINK_GONE, loadLiveScreen, turnedAway } from '@/features/screens/live';
+import { LINK_GONE, linkGoneJson, loadLiveScreen, turnedAway } from '@/features/screens/live';
 import { getScreensRepository } from '@/features/screens/repository';
 import { beatInputSchema } from '@/features/screens/schema';
 
@@ -18,7 +18,7 @@ export async function POST(request: Request, context: RouteContext<'/api/s/[toke
   if (!parsed.success) return fail('Send the heartbeat as JSON with version, slide and sentAt.', 422, describeIssues(parsed.error));
   try {
     const live = await loadLiveScreen(token);
-    if (!live) return fail(LINK_GONE, 404);
+    if (!live) return await linkGoneJson(token);
     await getScreensRepository().recordBeat(token, { version: parsed.data.version, slide: parsed.data.slide }, new Date());
     return ok({ version: live.bundle.version, serverNow: Date.now() });
   } catch (error) {

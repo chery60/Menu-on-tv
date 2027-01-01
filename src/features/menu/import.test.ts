@@ -122,6 +122,84 @@ describe('pasted text', () => {
     expect(one('CHICKEN TIKKA MASALA 280').name).toBe('Chicken tikka masala');
   });
 
+  it.each(['चिकन 65 ₹180', 'मटन करी 260', 'अंडा भुर्जी 60', 'अण्डा करी 90', 'मछली फ्राई 240', 'मुर्ग मुसल्लम 420', 'कीमा पाव 120', 'झींगा करी 340', 'Special thali चिकन 250'])('marks a dish with meat, fish or egg in its Hindi name as non-veg: %s', (text) => {
+    expect(one(text).diet).toBe('nonveg');
+  });
+
+  it('leaves other Hindi dishes veg', () => {
+    for (const text of ['पनीर टिक्का 220', 'आलू पराठा 60', 'एगलेस केक 90']) expect(one(text).diet, text).toBe('veg');
+  });
+
+  it('says which marks are only a guess', () => {
+    const guessed = (text: string) => parseMenuText(text).filter((item) => item.dietGuessed).map((item) => item.name);
+    expect(guessed('Shami kebab 320\nகோழி குழம்பு 220\nHouse special 90')).toEqual(['Shami kebab', 'கோழி குழம்பு', 'House special']);
+    // A mark, or the word, on the line itself.
+    expect(guessed('🟢 Kofta 180\nKofta (veg) 180\nVeg burger 90\nवेज पुलाव 120\nFish fry 240')).toEqual([]);
+    // A column for it, except where its cell is empty.
+    for (const head of ['Veg/Non-veg', 'Type']) expect(guessed(`Item,Price,${head}\nKofta,180,Veg\nTikka,220,Non-veg\nPulao,120,`), head).toEqual(['Pulao']);
+    expect(parseMenuText('Item,Price,Type\nBrownie,120,Eggless\nBhurji,90,Egg').map((item) => item.diet)).toEqual(['veg', 'nonveg']);
+  });
+
+  it('keeps a Hindi word whole when it is typed with a joiner', () => {
+    expect(one('गोश्\u200dत बिरयानी 320')).toMatchObject({ name: 'गोश्\u200dत बिरयानी', diet: 'nonveg' });
+  });
+
+  it('reads a Hindi name column, and keeps the name', () => {
+    const [thali, tikka] = parseMenuText('Name,Name (Hindi),Price\nHouse special,मटन थाली,220\n,पनीर टिक्का,180');
+    expect(thali).toMatchObject({ name: 'House special', nameHi: 'मटन थाली', diet: 'nonveg' });
+    expect(tikka).toMatchObject({ name: 'पनीर टिक्का', nameHi: '', diet: 'veg' });
+  });
+
+  it('believes the sheet’s veg column over the name', () => {
+    const marks = (text: string) => parseMenuText(text).map((item) => item.diet);
+    expect(marks('Item,Price,Veg?\nHouse special,220,No\nChicken curry,180,Yes')).toEqual(['nonveg', 'veg']);
+    expect(marks('Item,Price,वेज/नॉन वेज\nHouse special,220,N\nKofta,180,वेज')).toEqual(['nonveg', 'veg']);
+    expect(marks('Item,Price,Type,Veg/Non-veg\nHouse special,220,Starter,N')).toEqual(['nonveg']);
+    expect(marks('Item,Price,Egg\nMasala dosa,90,Yes\nIdli,40,No')).toEqual(['nonveg', 'veg']);
+    expect(marks('Item,Price,Veg,Non-veg\nHouse special,220,,Yes\nKofta,180,Yes,')).toEqual(['nonveg', 'veg']);
+    expect(marks('Item,Price,Veg?\nDal special,220,Nope\nDal fry,180,Non-vegeterian')).toEqual(['nonveg', 'nonveg']);
+    // "Both" says something, but not which, so even a plain veg name is a guess.
+    expect(parseMenuText('Item,Price,Veg/Non-veg\nPaneer tikka,220,Both\nDal fry,120,')).toMatchObject([{ diet: 'veg', dietGuessed: true }, { diet: 'veg' }]);
+  });
+
+  it('takes the mark from a heading that says it, unless the dish says otherwise', () => {
+    const marks = (text: string) => parseMenuText(text).map((item) => `${item.name}: ${item.diet}${item.dietGuessed ? ', guessed' : ''}`);
+    expect(marks('Non-veg starters\nTandoori platter 420\nVeg platter 300\n\nVeg starters\nHara bhara 180\nEgg roll 90')).toEqual(['Tandoori platter: nonveg', 'Veg platter: veg', 'Hara bhara: veg', 'Egg roll: nonveg']);
+    expect(marks('CHICKEN\nChicken lollipop 220\nButter naan 30\n\nनॉन वेज\nटिक्का 250')).toEqual(['Chicken lollipop: nonveg', 'Butter naan: nonveg, guessed', 'टिक्का: nonveg']);
+    expect(marks('🍗 House special 220\n🐟 Platter 300')).toEqual(['House special: nonveg, guessed', 'Platter: nonveg, guessed']);
+    expect(marks('Item,Price,Category\nLollipop,220,Chicken\nPlatter,420,Non-veg starters')).toEqual(['Lollipop: nonveg, guessed', 'Platter: nonveg']);
+    expect(marks('Veg / non-veg\nManchurian 180\n\nEgg and paneer rolls\nKathi roll 90')).toEqual(['Manchurian: veg, guessed', 'Kathi roll: veg, guessed']);
+  });
+
+  it.each(['Non veg', 'Non–veg', 'Non  Veg', 'Non veg rolls', '2. Non veg', 'Chicken rolls', 'Seafood', 'नॉन वेज', 'Nonn vej', 'Kosha specials', 'Samudri (8 pcs)', 'Samudri 2026 wale specials', 'Call 98765 43210', '-----'])('never lets "Veg" speak for the dishes after a line like “%s”', (line) => {
+    const [first, ...others] = parseMenuText(`Veg\nPaneer roll 80\n${line}\nHouse roll 120\nKolkata roll 130`);
+    const rest = others.filter((item) => item.prices.length > 0);
+    for (const unplaced of others.filter((item) => item.prices.length === 0)) expect(unplaced.diet === 'nonveg' || unplaced.dietGuessed).toBe(true);
+    expect(first).toMatchObject({ name: 'Paneer roll', diet: 'veg' });
+    expect(rest).toHaveLength(2);
+    for (const dish of rest) expect(dish.diet === 'nonveg' || dish.dietGuessed, dish.name).toBe(true);
+  });
+
+  it('ends "Veg" at a dish that isn’t, and at a row of a sheet it can’t place', () => {
+    const silent = (text: string) => parseMenuText(text).filter((item) => item.diet === 'veg' && !item.dietGuessed && item.prices.length > 0).map((item) => item.name);
+    expect(silent('Veg\nHouse roll 80\nChicken roll 120\nKolkata roll 130')).toEqual(['House roll']);
+    expect(silent('Veg\nHouse roll 80\n\nTawa roll 90')).toEqual(['House roll', 'Tawa roll']);
+    for (const row of ['Non–veg,', 'Samudri,', 'Samudri,Price', 'Samudri,-']) expect(silent(`Item,Price\nVeg,\nHouse roll,80\n${row}\nKolkata roll,130`), row).toEqual(['House roll']);
+    expect(silent('Item,Note,Price\nVeg,,\nHouse roll,,80\n,Samudri,\nKolkata roll,,130')).toEqual(['House roll']);
+  });
+
+  it('never lets "Non veg" speak for sure after a heading it can’t place', () => {
+    for (const line of ['Pure veg', 'Veg items', 'Veg momos', 'Kosha specials']) expect(parseMenuText(`Non veg\nChicken roll 120\n${line}\nHouse roll 80`).at(-1)?.dietGuessed, line).toBe(true);
+  });
+
+  it('reads isVeg, and lets the sheet’s other columns only cast doubt', () => {
+    const marks = (text: string) => parseMenuText(text).map((item) => `${item.diet}${item.dietGuessed ? ', guessed' : ''}`);
+    for (const head of ['isVeg', 'is_veg', 'IsVeg', 'isveg', 'Veg?', 'Veg']) expect(marks(`Item,Price,${head}\nMasala dosa,90,0\nHouse special,90,1\nDal fry,90,maybe`), head).toEqual(['nonveg', 'veg', 'veg, guessed']);
+    expect(marks('Item,Price,Type\nMasala dosa,90,Eggetarian\nDal fry,90,Red\nDal tadka,90,Starters')).toEqual(['nonveg', 'veg, guessed', 'veg']);
+    for (const [head, value] of [['Description', 'Slow cooked with mutton'], ['Ingredients', '"Rice, lentil, chicken"'], ['Contains', 'Egg'], ['Attribute', 'Non-veg']]) expect(marks(`Item,Price,${head}\nMasala dosa,90,${value}`), head).toEqual(['nonveg, guessed']);
+    expect(marks('Item,Price,Description\nHouse special,90,Pure veg')).toEqual(['veg, guessed']);
+  });
+
   it('flags prices it can’t read, a name it can’t find, long names and prices that look too high', () => {
     expect(one('Thali ₹1,50,000').flag).toMatch(/Check the price/);
     expect(one('Thali 180320').flag).toBe('Check the price “180320”.');

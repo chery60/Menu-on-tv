@@ -62,6 +62,47 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
+describe('whether a TV was removed', () => {
+  const answers = async (token: string, n: number) => [
+    await SCREEN_PAGE(new Request('http://localhost/s/x', { headers: ip(n) }), params({ token })),
+    await SCREEN_HEAD(new Request('http://localhost/s/x', { headers: ip(n) }), params({ token })),
+    await BUNDLE(new Request('http://localhost', { headers: ip(n) }), params({ token })),
+    await BEAT(post({ version: null, slide: null, sentAt: 1 }, ip(n)), params({ token })),
+    await EVENTS(new Request('http://localhost', { headers: ip(n), signal: AbortSignal.timeout(50) }), params({ token })),
+  ];
+  /** Said in the body too, for a TV behind something that drops our header. HEAD has no body. */
+  const words = (responses: readonly Response[]) => Promise.all(responses.map(async (response) => (await response.text()).match(/menuontv: this screen [a-z ]*[a-z]/)?.[0]));
+  const marks = (responses: readonly Response[]) => responses.map((response) => response.headers.get('X-MenuOnTV-Screen'));
+
+  it('is said on every answer, only when it was: by its link, by its screen, or for a new link', async () => {
+    const screens = getScreensRepository();
+    const [byLink, byScreen, byNewLink, kept] = [await newScreen(), await newScreen(), await newScreen(), await newScreen()];
+    await screens.removeLink(restaurantId, byLink.screen.id, byLink.link.id, new Date());
+    await screens.removeScreen(restaurantId, byScreen.screen.id);
+    const replaced = await screens.rotateLink(restaurantId, byNewLink.screen.id, byNewLink.link.id, new Date());
+    for (const [n, { token }] of [byLink, byScreen, byNewLink].entries()) {
+      const gone = await answers(token, 62 + n);
+      expect(gone.map(({ status }) => status)).toEqual(Array(5).fill(404));
+      expect(marks(gone)).toEqual(Array(5).fill('removed'));
+      const said = 'menuontv: this screen was removed';
+      expect(await words(gone)).toEqual([said, undefined, said, said, said]);
+    }
+    for (const token of [kept.token, replaced!.token]) expect(marks(await answers(token, 70))).toEqual(['playing', 'playing', null, null, null]);
+    // Never the link itself.
+    expect(JSON.stringify(await screens.read())).not.toContain(byLink.token);
+  });
+
+  it('is never said by a server that has never had this TV, or lost its data: that one says it doesn’t know it', async () => {
+    const { token } = await newScreen();
+    vi.stubEnv('SCREENS_DATA_FILE', join(directory, 'another-server.json'));
+    const unknown = await answers(token, 80);
+    expect(unknown.map(({ status }) => status)).toEqual(Array(5).fill(404));
+    expect(marks(unknown)).toEqual(Array(5).fill('unknown'));
+    const said = 'menuontv: this screen is not known here';
+    expect(await words(unknown)).toEqual([said, undefined, said, said, said]);
+  });
+});
+
 describe('GET /s/[token], the page a TV opens', () => {
   it('loads the standalone player with this screen, and never the Next.js runtime', async () => {
     const { token } = await newScreen();
