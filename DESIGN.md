@@ -61,15 +61,6 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **Calories and allergens (MT-29)**: a card on Restaurant with one 44px switch (`role="switch"`, the sold-out switch's look: ink when on, a hairline box when off), "Show calories and allergens on your TVs (FSSAI)". Turning it on with dishes missing calories first opens a `Sheet` that names them (ten, then "and 4 more"), with "Turn on anyway" as the chilli action and "Add calories first" as a quiet link. Staff read On or Off. "Add calories first" opens the Menu tab with the same dishes marked and a link back to the switch. While it is on, the Menu tab counts the dishes left in Geist Mono over the list (masala, or leaf at "Every dish has calories.") and marks each one "No calories" in mono masala under its name; tapping that dish opens its sheet on the calories field. Hidden dishes are left out of both.
 - **Pairing screen** (`pair-screen.tsx`, `.scr-message` in screen.css): night ground, Archivo title, the code in Geist Mono in glow. It connects a TV, a kitchen display or a kiosk, so it says "this screen" and names the tab for each. `/pair/connect` asks which one it is when the owner arrives by QR code. It shows the code large and says to connect only a screen in front of you that shows the same one, because anyone can send a link.
 
-## The first screen (MT-34)
-
-- **One step open at a time** (`src/features/onboarding`, on Today): a numbered ink square, one chilli action, and the steps to come named in dim ink. A done step folds to a leaf check, its result ("10 dishes") and "Change". When a step is done, focus and the page move to the next one's heading.
-- **It leaves a working place alone.** A new restaurant sees only the path. One that takes orders and has no TV gets one closed row at the foot of Today. Once a TV has played the menu the path is gone.
-- **Picking a look is seeing it.** One large TV plays the owner's own menu in the picked look and stays under the header on a phone. The six layout cards and two colour cards are radio cards: hairline, then a 2px ink edge and an ink check when picked. The small TVs hold still (`still` on `ScreenStage`) and are drawn at four times their size and shrunk, or their letters lose their tops to rounding. A TV on its side stands in a paper box.
-- **A choice stays put after a save.** React resets a form once its action is done; `look-picker.tsx` keeps the radios at what was picked, so saving twice never undoes the look.
-- **Good news comes to the owner.** "Your menu is on your TV." appears above the step where the TV was connected, so the page moves to it, unless a field is in use. It asks once about today's special; "Not now" ends it for good.
-- **Hindi names have room.** A restaurant's name sits at 1.15 line height on Today, and has space above and below its line on the TV, or the vowel signs are cut off.
-
 ## Sales and stock
 
 - **Where they are.** No seventh tab. Orders ends in one card of plain rows (Bills, Sales, Past orders, Setup), so today's orders keep the page. Owner-only pages say so in one sentence to staff who open the address.
@@ -104,6 +95,15 @@ The owner app (`/studio`), sign-in, setup and the TV's pairing screen wear the s
 - **Zeros** are a dim "0", and the foot of the page says what a zero means. A removed promo or dish stays, dimmed, so the total still adds up.
 - **A row** is one target, edge to edge. It opens a sheet with each TV's total and its hours in the order of the day. The hour with the most plays is filled with ink and named in words; when hours tie, none is.
 - **Empty** says why: nothing has played yet, or nothing in these 7 days, when the file still has the month.
+
+## The first screen (MT-34)
+
+- **One step open at a time** (`src/features/onboarding`, on Today): a numbered ink square, one chilli action, and the steps to come named in dim ink. A done step folds to a leaf check, its result ("10 dishes") and "Change". When a step is done, focus and the page move to the next one's heading.
+- **It leaves a working place alone.** A new restaurant sees only the path. One that takes orders and has no TV gets one closed row at the foot of Today. Once a TV has played the menu the path is gone.
+- **Picking a look is seeing it.** One large TV plays the owner's own menu in the picked look and stays under the header on a phone. The six layout cards and two colour cards are radio cards: hairline, then a 2px ink edge and an ink check when picked. The small TVs hold still (`still` on `ScreenStage`) and are drawn at four times their size and shrunk, or their letters lose their tops to rounding. A TV on its side stands in a paper box.
+- **A choice stays put after a save.** React resets a form once its action is done; `look-picker.tsx` keeps the radios at what was picked, so saving twice never undoes the look.
+- **Good news comes to the owner.** "Your menu is on your TV." appears above the step where the TV was connected, so the page moves to it, unless a field is in use. It asks once about today's special; "Not now" ends it for good.
+- **Hindi names have room.** A restaurant's name sits at 1.15 line height on Today, and has space above and below its line on the TV, or the vowel signs are cut off.
 
 ## Kitchen display
 

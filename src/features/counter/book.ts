@@ -26,7 +26,7 @@ const CUT_MS = 7 * DAY_MS;
 export const MOST_CUT = 500;
 
 export const EMPTY_BOOK: Book = { pins: {}, counters: {} };
-const NEW_COUNTER: Counter = { visit: null, tappedAt: null, tries: [], lock: null, cut: [] };
+const NEW_COUNTER: Counter = { visit: null, tappedAt: null, tries: [], locks: [], cut: [] };
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 const ago = (now: Date, ms: number): string => iso(now.getTime() - ms);
@@ -40,9 +40,9 @@ export const pinOf = (book: Book, userId: string, since: string | undefined): Pi
 
 const isOn = (lock: Lock | null | undefined, now: Date): lock is Lock => Boolean(lock && lock.until > now.toISOString());
 
-/** The last time there were too many wrong ones, for the owner. */
-export function troubleOf(pin: Pin, now: Date): { readonly at: string; readonly lockedUntil: string | null } | null {
-  const last = pin.locks.at(-1);
+/** The last time there were too many wrong ones, for one person or at one counter, for the owner. */
+export function troubleOf({ locks }: Pick<Pin | Counter, 'locks'>, now: Date): { readonly at: string; readonly lockedUntil: string | null } | null {
+  const last = locks.at(-1);
   if (!last || last.at <= ago(now, TROUBLE_MS)) return null;
   return { at: last.at, lockedUntil: isOn(last, now) ? last.until : null };
 }
@@ -61,7 +61,8 @@ export type Claim =
 /** Counts a try before it is checked. Someone who isn't there or has no PIN counts for the counter alone, and hears the same as after a wrong one. */
 export function claim(book: Book, { id, counterId, userId }: Try, since: string | undefined, now: Date): readonly [Book, Claim] {
   const counter = counterIn(book, counterId);
-  if (isOn(counter.lock, now)) return [book, { kind: 'device-locked', until: counter.lock.until }];
+  const lastHere = counter.locks.at(-1);
+  if (isOn(lastHere, now)) return [book, { kind: 'device-locked', until: lastHere.until }];
   const pin = pinOf(book, userId, since);
   const last = pin?.locks.at(-1);
   if (isOn(last, now)) return [book, { kind: 'locked', until: last.until }];
@@ -69,16 +70,17 @@ export function claim(book: Book, { id, counterId, userId }: Try, since: string 
   const at = now.toISOString();
   const tries = [...counter.tries.filter((one) => one.at > ago(now, HOUR_MS)), { id, at }];
   const deviceLock = tries.length >= DEVICE_TRIES ? { by: id, at, until: iso(now.getTime() + DEVICE_LOCK_MS) } : null;
-  const counted = withCounter(book, counterId, { tries, lock: deviceLock });
+  const counted = withCounter(book, counterId, { tries, locks: keptLocks(counter, deviceLock, now) });
   if (!pin) return [counted, { kind: 'check', pin, ifWrong: deviceLock ? { kind: 'device-locked', until: deviceLock.until } : { kind: 'wrong', oneLeft: false } }];
 
   const wrong = pin.wrong + 1;
   const lock = wrong >= PERSON_TRIES ? nextLock(pin, id, now) : null;
-  const locks = pin.locks.filter((one) => one.at > ago(now, TROUBLE_MS));
-  const after = withPin(counted, userId, { ...pin, wrong: lock ? 0 : wrong, locks: lock ? [...locks, lock] : locks });
+  const after = withPin(counted, userId, { ...pin, wrong: lock ? 0 : wrong, locks: keptLocks(pin, lock, now) });
   if (deviceLock) return [after, { kind: 'check', pin, ifWrong: { kind: 'device-locked', until: deviceLock.until } }];
   return [after, { kind: 'check', pin, ifWrong: lock ? { kind: 'locked', until: lock.until } : { kind: 'wrong', oneLeft: wrong === PERSON_TRIES - 1 } }];
 }
+
+const keptLocks = ({ locks }: Pick<Pin | Counter, 'locks'>, fresh: Lock | null, now: Date): Lock[] => [...locks.filter((one) => one.at > ago(now, TROUBLE_MS)), ...(fresh ? [fresh] : [])];
 
 function nextLock({ locks }: Pin, by: string, now: Date): Lock {
   const lately = locks.filter((one) => one.at > ago(now, DAY_MS)).length;
@@ -90,13 +92,13 @@ function nextLock({ locks }: Pin, by: string, now: Date): Lock {
 export function admit(book: Book, { id, counterId, userId }: Try, pinId: string, now: Date): readonly [Book, 'in' | 'pick-own' | null] {
   const pin = book.pins[userId];
   if (pin?.id !== pinId) return [book, null];
-  const { tries, lock } = counterIn(book, counterId);
+  const { tries, locks } = counterIn(book, counterId);
   const free = withPin(book, userId, { ...pin, wrong: 0, locks: pin.locks.filter(({ by }) => by !== id) });
   const after = withCounter(free, counterId, {
     visit: { userId, pinId, isPicking: pin.isFirst },
     tappedAt: now.toISOString(),
     tries: tries.filter((one) => one.id !== id),
-    lock: lock?.by === id ? null : lock,
+    locks: locks.filter(({ by }) => by !== id),
   });
   return [after, pin.isFirst ? 'pick-own' : 'in'];
 }

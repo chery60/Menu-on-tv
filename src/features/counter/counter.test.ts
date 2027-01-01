@@ -217,7 +217,13 @@ describe.each(STORES)('the shared counter, on %s', (store) => {
       expect(await enter(you, '4826')).toEqual({ status: 'device-locked', until: '1:15 pm' });
       expect(Object.keys((await getCounterRepository().book(cafe.id)).pins)).toEqual([you]);
       expect((await asOwner(() => newPinAction(theirs))).message).toBe('That person isn’t here any more.');
+      const trouble = () => asOwner(async () => {
+        const access = await currentAccess();
+        return hasRestaurant(access) ? (await loadCounters(access, now()))?.map((row) => row.trouble) : null;
+      });
+      expect(await trouble()).toEqual(['20 wrong PINs at 1:00 pm. Locked until 1:15 pm.']);
       pass(15);
+      expect(await trouble()).toEqual(['20 wrong PINs at 1:00 pm.']);
       expect(await enter(you, '4826')).toEqual({ status: 'in' });
     });
 
@@ -263,7 +269,7 @@ describe.each(STORES)('the shared counter, on %s', (store) => {
       await enter(you, '4826');
       const [counter] = (await asOwner(async () => {
         const access = await currentAccess();
-        return hasRestaurant(access) ? loadCounters(access) : null;
+        return hasRestaurant(access) ? loadCounters(access, now()) : null;
       })) ?? [];
       expect(counter).toEqual({ counterId: expect.any(String), createdAt: now().toISOString(), usedAt: now().toISOString() });
       const token = key();

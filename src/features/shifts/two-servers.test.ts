@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Restaurant } from '@/features/accounts/schema';
 import { openRealDatabase, REAL_POSTGRES } from '@/features/orders/verify-two-servers';
-import type { DocumentPool, DocumentStoreOptions } from '@/lib/document-store';
 import { countsOf } from './shift';
 
 /** Two servers and one drawer, on real Postgres; and selling while a shift is stuck (MT-118, checks 13 and 18). */
@@ -21,21 +20,16 @@ describe.skipIf(!REAL_POSTGRES)('two servers with one drawer', { timeout: 60_000
   beforeAll(async () => {
     database = await openRealDatabase();
     for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => undefined);
-    a = await server(database.pools[0]);
-    b = await server(database.pools[1]);
+    a = await server();
+    b = await server();
   }, 60_000);
   afterAll(async () => {
     vi.restoreAllMocks();
     await database.drop();
   });
 
-  /** Each has its own copy of the code and its own ten connections, so nothing but the database keeps them apart. */
-  const server = async (pool: DocumentPool) => {
-    vi.resetModules();
-    vi.doMock('@/lib/document-store', async (original) => {
-      const real = await original<typeof import('@/lib/document-store')>();
-      return { ...real, databasePool: () => pool, openDocumentStore: <T>(options: DocumentStoreOptions<T>) => real.openDocumentStore(options, pool) };
-    });
+  const server = async () => {
+    await database.startServer();
     const [run, { getShiftsRepository }, { getOrdersRepository }, { placeCounterOrder }, { takePayment }, { moveOrders }, { openCafe, cart, dishes }] = await Promise.all([
       import('./run'),
       import('./store'),

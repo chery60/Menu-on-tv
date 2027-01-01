@@ -122,6 +122,8 @@ export interface OrderRow {
 export interface OrderWho {
   /** For an order staff took at the counter. */
   readonly placedBy?: DoneBy | null;
+  /** Set when someone had to say yes to it: it came from a shared counter that had been stopped. */
+  readonly allowed?: DoneBy | null;
   readonly paidBy?: DoneBy | null;
   /** The last one who gave money back. The bill has each. */
   readonly refundedBy?: DoneBy | null;

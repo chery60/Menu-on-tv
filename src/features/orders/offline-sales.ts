@@ -107,8 +107,9 @@ export async function recordSale(restaurant: Restaurant, { sale, sentAt, pickedA
   const [madeBy, cancelledBy, allowedBy] = await peopleBehind(restaurant, [said.madeById, said.cancelledById, said.allowedById]);
   const isStopped = await isFromStopped(restaurant, said.counterId);
   const stopped = isStopped && !allows(allowedBy, 'offline.sort-out') ? new OrderingError(STOPPED, { kind: 'stopped-counter' }) : undefined;
+  const saidYes = isStopped ? allowedBy?.by : undefined;
   const maker = pickedAfter ? picked(madeBy?.by) : madeBy?.by;
-  if (sale.kind === 'order') return recordOrder(restaurant, sale, { madeBy: maker, cancelledBy: said.isCancelPicked ? picked(cancelledBy?.by) : cancelledBy?.by, refusal: stopped }, soldAt, now);
+  if (sale.kind === 'order') return recordOrder(restaurant, sale, { madeBy: maker, cancelledBy: said.isCancelPicked ? picked(cancelledBy?.by) : cancelledBy?.by, allowedBy: saidYes, refusal: stopped }, soldAt, now);
 
   const isFromCounter = atCounter !== undefined || said.counterId !== undefined;
   // Judged by our own list, not by what the device calls them. A sale that names nobody is from a device of before that.
@@ -119,7 +120,7 @@ export async function recordSale(restaurant: Restaurant, { sale, sentAt, pickedA
   const isAllowed = sale.discount !== null && !hasRight && allows(allowedBy, 'bills.discount');
   // At a counter our record has to show whose it is, also while the owner lets cashiers and staff give them: a tablet could leave out that nobody was in.
   const noDiscount = sale.discount && isFromCounter && !isShown && !isAllowed ? new OrderingError(NO_DISCOUNT, { kind: 'discount' }) : undefined;
-  return recordPayment(restaurant, sale, { refusal: stopped ?? noDiscount, by: maker, mayDiscount: hasRight || isAllowed, allowedBy: isStopped || isAllowed ? allowedBy?.by : undefined }, soldAt, now);
+  return recordPayment(restaurant, sale, { refusal: stopped ?? noDiscount, by: maker, mayDiscount: hasRight || isAllowed, allowedBy: isAllowed ? allowedBy?.by : saidYes }, soldAt, now);
 }
 
 const allows = (person: Behind | undefined, permission: Permission): boolean => person !== undefined && may(person.role, permission);
@@ -141,6 +142,8 @@ async function isFromStopped(restaurant: Restaurant, counterId: string | undefin
 interface SoldBy {
   readonly madeBy: DoneBy | undefined;
   readonly cancelledBy: DoneBy | undefined;
+  /** Who said yes to it, when its counter had been stopped. */
+  readonly allowedBy: DoneBy | undefined;
   /** Why it isn't recorded, unless we have it already. */
   readonly refusal: OrderingError | undefined;
 }
@@ -213,7 +216,7 @@ function wasOn(promo: Promo, soldAt: Date, timeZone: string): boolean {
 }
 
 /** The order with its prices as they were sold: never refused for what is sold out, hidden or changed since. */
-function soldOrder(restaurant: Restaurant, sale: OfflineOrder, { madeBy, cancelledBy }: SoldBy, differs: boolean, soldAt: Date, now: Date): PlaceRequest['order'] {
+function soldOrder(restaurant: Restaurant, sale: OfflineOrder, { madeBy, cancelledBy, allowedBy }: SoldBy, differs: boolean, soldAt: Date, now: Date): PlaceRequest['order'] {
   const id = randomUUID();
   // Too old to keep a guest's words: they are never saved, rather than saved and cleared.
   const keepsWords = now.getTime() - soldAt.getTime() < FORGET_MS;
@@ -222,6 +225,7 @@ function soldOrder(restaurant: Restaurant, sale: OfflineOrder, { madeBy, cancell
   const draft = {
     ...draftOrder(id, restaurant, { source: 'counter', sourceId: 'counter', service, table, pickupName: keepsWords ? sale.pickupName : '', lines, totalPaise, payFirst: false, test: false, placedAs: placedAs(sale.secret, sale.lines) }, soldAt),
     placedBy: madeBy,
+    allowedBy,
     offline: { ref: sale.ref, pricesDiffer: differs, receivedAt: now.toISOString(), ...(sale.cancelled ? { told: sale.told } : {}) },
   };
   if (sale.cancelled) return { ...draft, state: 'cancelled', reason: CANCELLED, cancelledBy, endedAt: endOf(restaurant, soldAt, now) };
