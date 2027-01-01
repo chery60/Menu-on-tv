@@ -1,3 +1,4 @@
+import { cellDiet, headingDiet, wordDiet, writtenMark, type Diet } from './diet';
 import { formatPaise, parseRupees } from './money';
 import { itemInputSchema, MENU_LIMITS, type ItemInput, type MenuItemData } from './schema';
 
@@ -32,7 +33,6 @@ export interface ImportedItem {
 }
 
 export type Cells = readonly string[];
-type Diet = MenuItemData['diet'];
 
 /** One dish above this is more likely a phone number or a year than a price. */
 const HIGH_PAISE = 10_000 * 100;
@@ -65,13 +65,9 @@ const UNITS = 'ml|ltrs?|lit(?:re|er)s?|kgs?|gms?|grams?|pcs?|pieces?|inch(?:es)?
 const UNIT = new RegExp(`^\\d+(?:\\.\\d+)?\\s?(?:${UNITS})$`, 'i');
 /** Between words, but not inside a pack size like "2 pieces": that is read, and kept, as one word. */
 const WORD_BREAK = new RegExp(`\\s+(?!(?<=(?:^|[\\s(])\\d+(?:\\.\\d+)?\\s+)(?:${UNITS})(?![\\p{L}\\p{M}]))`, 'iu');
-const NONVEG = /\b(?:chicken|chikan|murgh?|mutton|lamb|goat|gosht|keema|kheema|fish|machli|machhi|prawns?|shrimps?|crabs?|lobster|eggs?|anda|omelett?e|beef|pork|bacon|ham|salami|pepperoni|sausages?|tuna|salmon|sea\s?food|meat|non[\s-]?veg)\b/i;
-/** The same in Hindi, as whole words, so "एगलेस" (eggless) stays veg. */
-const NONVEG_HINDI = /(?<![\p{L}\p{M}])(?:चिकन|मुर्ग[ाी]?|मटन|गोश्त|कीमा|मछली|फिश|झींग[ाे]|प्रॉन|अंड[ाे]|अण्ड[ाे]|एग|[आऑ]मलेट|नॉन[\s-]?वेज)(?![\p{L}\p{M}])/u;
-const VEG = /\bveg(?:gies?|etables?|etarian)?\b|(?<![\p{L}\p{M}])(?:वेज|शाकाहारी)(?![\p{L}\p{M}])/iu;
 const DEVANAGARI = /[ऀ-ॿ]/;
 /** Where "Samosa(समोसा)" or "Samosa/समोसा" goes from one script to the other with no space. */
-const SCRIPT_CHANGE = /(?<=[^\s\d([ऀ-ॿ])(?=[([]?[ऀ-ॿ])|(?<=[ऀ-ॿ][)\]]?)(?=[a-z])/gi;
+const SCRIPT_CHANGE = /(?<=[^\s\d([ऀ-ॿ\u200b-\u200d])(?=[([]?[ऀ-ॿ])|(?<=[ऀ-ॿ][)\]]?)(?=[a-z])/gi;
 /** Phone numbers and links: footers like "Call 98765 43210 to order", never dishes. */
 const SKIP = /https?:\/\/|www\.|(?:\+?91[\s-]?)?\b[6-9]\d{4}[\s-]?\d{5}\b/i;
 /** "[19/10/26, 10:15 am] Ramesh: " in front of messages copied from a WhatsApp chat. */
@@ -95,7 +91,9 @@ const NAME_HEAD = /^(?:item|items|item name|name|dish|dishes|dish name|product|p
 const PRICE_HEAD = /\b(?:price|rate|mrp|amount|cost|rs)\b/;
 const CATEGORY_HEAD = /\b(?:category|group|section|course)\b/;
 const SIZE_HEAD = /\b(?:size|variant|variation|portion)\b/;
-const DIET_HEAD = /\bveg\b|\bdiet|food type|^type$/;
+const DIET_HEAD = /\bveg\b|\bvegetarian\b|\bdiet|वेज|शाकाहारी/;
+const TYPE_HEAD = /\btype$/;
+const HINDI_HEAD = /\bhindi\b|हिंदी|हिन्दी/;
 
 type SizeToken = { readonly kind: 'size'; readonly raw: string; readonly label: string; readonly unit: boolean };
 type Token = { readonly kind: 'price'; readonly raw: string; readonly paise: number | null; readonly marked: boolean } | SizeToken | { readonly kind: 'word'; readonly raw: string };
@@ -145,38 +143,16 @@ function names(text: string): { readonly name: string; readonly nameHi: string }
   return { name: named(false), nameHi: named(true).replace(/^\(([^()]*)\)$/, '$1') };
 }
 
-function dietMark(text: string): Diet | null {
-  if (/🔴|🟥|🟤|🔺|\(\s*(?:nv|non[\s-]?veg)\s*\)/iu.test(text)) return 'nonveg';
-  if (/🟢|🟩|\(\s*(?:v|veg)\s*\)/iu.test(text)) return 'veg';
-  return null;
-}
-
-function dietCell(text: string): Diet | null {
-  if (/non|nv|egg(?!less)|meat/i.test(text)) return 'nonveg';
-  return /veg|^v$/i.test(text.trim()) ? 'veg' : null;
-}
-
-function dietWord(text: string): Diet | null {
-  if (NONVEG.test(text) || NONVEG_HINDI.test(text)) return 'nonveg';
-  return VEG.test(text) ? 'veg' : null;
-}
-
-/** "Non-veg starters" and "Mutton and chicken" speak for their dishes; "Veg / non-veg" and "Egg and paneer" don't. */
-function headingDiet(heading: string): Diet | null {
-  const [first, ...others] = heading.split(/[&/,+]|\band\b|\sऔर\s/i).map(dietWord);
-  return others.every((word) => word === first) ? first : null;
-}
-
 /** No list knows every dish, so one that nothing speaks for is veg, and says that it is a guess. */
-function readDiet(marked: Diet | null, name: string, heading: string): Pick<ImportedItem, 'diet' | 'dietGuessed'> {
-  const said = marked ?? dietWord(name) ?? headingDiet(heading);
+function readDiet(marked: Diet | null, name: string, heading: Diet | null): Pick<ImportedItem, 'diet' | 'dietGuessed'> {
+  const said = marked ?? wordDiet(name) ?? heading;
   return said ? { diet: said } : { diet: 'veg', dietGuessed: true };
 }
 
 /** Puts every way of writing rupees ("Rs. 80", "80/-", "₹ 1,200") as "₹80" and drops the decoration around a line. */
 function normalize(text: string): string {
   return text
-    .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}️‍⃣"*_~]/gu, ' ')
+    .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}️⃣"*_~]|(?<![\u0900-\u0dff])\u200d/gu, ' ')
     .replace(/\(\s*(?:non[\s-]?veg|nv|veg|v)\s*\)/gi, ' ')
     .replace(/^\s*(?:[-•·▪◦➤►>+]+|\d{1,3}[.)])\s+/, '')
     .replace(/(?:(?:₹|\brs\.?|\binr)\s*)+(?=\d)/gi, '₹')
@@ -273,6 +249,7 @@ function readDishes(line: string): readonly Read[] {
 function readLines(rows: readonly Cells[]): ImportedItem[] {
   const items: ImportedItem[] = [];
   let category = '';
+  let categorySays: Diet | null = null;
   let blank = true;
   // A line that read as a heading only because it is section words ("Special thali"), until a dish comes under it.
   let unsure: ImportedItem | null = null;
@@ -289,13 +266,14 @@ function readLines(rows: readonly Cells[]): ImportedItem[] {
     }
     const looksLikeHeading = startsBlock || HEADING_MARK.test(raw) || isShouting(withoutNote(raw));
     if (!first.priced && !first.numbers && first.name.length <= MENU_LIMITS.categoryName && (looksLikeHeading || isSectionName(withoutNote(first.name)))) {
-      unsure = looksLikeHeading ? null : { line: index + 1, category, name: first.name, nameHi: first.nameHi, prices: [], ...readDiet(dietMark(raw), `${first.name} ${first.nameHi}`, category), flag: null };
+      unsure = looksLikeHeading ? null : { line: index + 1, category, name: first.name, nameHi: first.nameHi, prices: [], ...readDiet(writtenMark(raw), `${first.name} ${first.nameHi}`, categorySays), flag: null };
       category = first.name;
+      categorySays = headingDiet(raw);
       return;
     }
     unsure = null;
-    const diet = dietMark(raw);
-    items.push(...reads.map((read) => ({ line: index + 1, category, name: read.name, nameHi: read.nameHi, prices: read.prices, ...readDiet(diet, `${read.name} ${read.nameHi}`, category), flag: read.flag })));
+    const diet = writtenMark(raw);
+    items.push(...reads.map((read) => ({ line: index + 1, category, name: read.name, nameHi: read.nameHi, prices: read.prices, ...readDiet(diet, `${read.name} ${read.nameHi}`, categorySays), flag: read.flag })));
   });
   // Nothing came under it, so it was an unpriced dish: keep it, flagged for a price, rather than drop it unseen.
   return unsure ? [...items, unsure] : items;
@@ -303,20 +281,24 @@ function readLines(rows: readonly Cells[]): ImportedItem[] {
 
 interface Columns {
   readonly name: number;
+  readonly nameHi: number;
   readonly price: number;
   readonly category: number;
   readonly size: number;
   readonly diet: number;
+  /** What that column's heading says, as "No" under "Veg" is non-veg. */
+  readonly dietHead: string;
   /** Columns headed by a size, like "Half" and "Full", holding that size's price. */
   readonly sizes: readonly { readonly index: number; readonly label: string }[];
 }
 
 function findHeader(rows: readonly Cells[]): { readonly at: number; readonly columns: Columns } | null {
   for (let at = 0; at < Math.min(rows.length, HEADER_ROWS); at += 1) {
-    const heads = rows[at].map((cell) => cell.toLowerCase().replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim());
+    const heads = rows[at].map((cell) => cell.toLowerCase().replace(/[^\p{L}\p{M}\s]/gu, ' ').replace(/\s+/g, ' ').trim());
     const find = (pattern: RegExp, not?: RegExp) => heads.findIndex((head) => pattern.test(head) && !not?.test(head));
     const sizes = heads.flatMap((head, index) => (head.length > 1 && SIZE_WORDS[head] ? [{ index, label: SIZE_WORDS[head] }] : []));
-    const columns = { name: find(NAME_HEAD), price: find(PRICE_HEAD), category: find(CATEGORY_HEAD), size: find(SIZE_HEAD, PRICE_HEAD), diet: find(DIET_HEAD), sizes };
+    const diet = [find(DIET_HEAD), find(TYPE_HEAD)].find((index) => index >= 0) ?? -1;
+    const columns = { name: find(NAME_HEAD), nameHi: find(HINDI_HEAD), price: find(PRICE_HEAD), category: find(CATEGORY_HEAD), size: find(SIZE_HEAD, PRICE_HEAD), diet, dietHead: heads[diet] ?? '', sizes };
     if (columns.name >= 0 && (columns.price >= 0 || sizes.length > 0)) return { at, columns };
   }
   return null;
@@ -333,7 +315,9 @@ function readTable(rows: readonly Cells[], { at, columns }: { readonly at: numbe
       ...(columns.price >= 0 ? [{ label: SIZE_WORDS[size.toLowerCase()] ?? tidy(size).slice(0, MENU_LIMITS.sizeLabel), text: cell(columns.price) }] : []),
       ...columns.sizes.map((column) => ({ label: column.label, text: cell(column.index) })),
     ].filter((price) => price.text);
-    const named = names(cell(columns.name));
+    const both = names(cell(columns.name));
+    const hindi = tidy(cell(columns.nameHi));
+    const named = both.name ? { name: both.name, nameHi: both.nameHi || hindi } : { name: hindi, nameHi: '' };
     if (!named.name && priceCells.length === 0) return;
     if (priceCells.length === 0 && columns.category < 0 && row.filter((value) => value.trim()).length === 1) {
       category = named.name;
@@ -352,7 +336,7 @@ function readTable(rows: readonly Cells[], { at, columns }: { readonly at: numbe
         const paise = parseRupees(price.text);
         return paise === null ? [] : [{ label: price.label, paise }];
       }),
-      ...readDiet(dietCell(cell(columns.diet)), `${name} ${named.nameHi}`, heading),
+      ...readDiet(cellDiet(cell(columns.diet), columns.dietHead), `${name} ${named.nameHi}`, headingDiet(heading)),
       flag: unreadable ? `Check the price “${unreadable.text}”.` : null,
     });
   });

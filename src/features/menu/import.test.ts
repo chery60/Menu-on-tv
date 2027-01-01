@@ -196,12 +196,29 @@ describe('pasted text', () => {
 
   it('says which dishes are veg only because nothing said otherwise', () => {
     const guessed = (text: string) => parseMenuText(text).filter((item) => item.dietGuessed).map((item) => item.name);
-    expect(guessed('Kosha mangsho 320\nகோழி குழம்பு 220\nMasala dosa 90')).toEqual(['Kosha mangsho', 'கோழி குழம்பு', 'Masala dosa']);
+    expect(guessed('Shami kebab 320\nகோழி குழம்பு 220\nMasala dosa 90')).toEqual(['Shami kebab', 'கோழி குழம்பு', 'Masala dosa']);
     // A mark, or the word, on the line itself.
     expect(guessed('🟢 Kofta 180\nKofta (veg) 180\nVeg burger 90\nवेज पुलाव 120\nFish fry 240')).toEqual([]);
     // A column for it, except where its cell is empty.
     for (const head of ['Veg/Non-veg', 'Type']) expect(guessed(`Item,Price,${head}\nKofta,180,Veg\nTikka,220,Non-veg\nPulao,120,`), head).toEqual(['Pulao']);
     expect(parseMenuText('Item,Price,Type\nBrownie,120,Eggless\nBhurji,90,Egg').map((item) => item.diet)).toEqual(['veg', 'nonveg']);
+  });
+
+  it('keeps a Hindi word whole when it is typed with a joiner', () => {
+    expect(one('गोश्\u200dत बिरयानी 320')).toMatchObject({ name: 'गोश्\u200dत बिरयानी', diet: 'nonveg' });
+  });
+
+  it('reads a Hindi name column, and keeps the name', () => {
+    const [thali, tikka] = parseMenuText('Name,Name (Hindi),Price\nHouse special,मटन थाली,220\n,पनीर टिक्का,180');
+    expect(thali).toMatchObject({ name: 'House special', nameHi: 'मटन थाली', diet: 'nonveg' });
+    expect(tikka).toMatchObject({ name: 'पनीर टिक्का', nameHi: '', diet: 'veg' });
+  });
+
+  it('believes the sheet’s veg column over the name', () => {
+    const marks = (text: string) => parseMenuText(text).map((item) => item.diet);
+    expect(marks('Item,Price,Veg?\nHouse special,220,No\nChicken curry,180,Yes')).toEqual(['nonveg', 'veg']);
+    expect(marks('Item,Price,वेज/नॉन वेज\nHouse special,220,N\nKofta,180,वेज')).toEqual(['nonveg', 'veg']);
+    expect(marks('Item,Price,Type,Veg/Non-veg\nHouse special,220,Starter,N')).toEqual(['nonveg']);
   });
 
   it('takes the mark from a heading that says it, unless the dish says otherwise', () => {
