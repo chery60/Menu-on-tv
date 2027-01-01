@@ -1244,6 +1244,23 @@
   font-weight: 600;
 }
 
+/* Half, full and family: each name over its price, and a second row before any price leaves the TV. */
+.scr-spotlight-price.scr-sizes {
+  flex-wrap: wrap;
+  gap: 1cqmin 3.6cqmin;
+  font-size: 10cqmin;
+}
+
+.scr-spotlight-price .scr-size {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.scr-spotlight-price .scr-size-label {
+  font-size: 3.2cqmin;
+  line-height: 1.2;
+}
+
 /* Ticker band */
 .scr-ticker {
   overflow: hidden;

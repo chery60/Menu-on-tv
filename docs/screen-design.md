@@ -21,6 +21,7 @@ These are not suggestions. Layouts compute sizes from the screen's height, so an
 | Item names and prices | At least 3.2% of screen height (about 35 px on a 1080p TV) | Roughly one inch of letter height per 10 feet of viewing distance |
 | Category headings | About 1.6x item size, in the display face | Guests scan by category first |
 | Promo price | 12 to 18% of screen height | The single biggest thing on a promo slide |
+| Sizes on Spotlight | Half, full and family side by side at 10%, each name over its price at 3.2%. What doesn't fit takes a second row | At the single price's 15% the second price ran off the TV, and "Full ₹320" read as "Full ₹3" |
 | Items per menu column | 10 at most; overflow becomes a second menu slide | Long lists turn into wallpaper |
 | A long category | Runs over as many pages as it needs, in even parts, with its heading on each | A dish the owner typed is never missing from the TV |
 | Spare room | Rows spread apart (up to 1.6x their height); text size never changes | Menu columns run out of width before height, so bigger text would collide with prices |
