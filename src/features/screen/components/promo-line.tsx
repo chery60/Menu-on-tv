@@ -14,12 +14,13 @@ export function PromoLine({ text }: { readonly text: string }) {
     // Measured again only when the card says something else, never at each tick of the TV's clock.
     const changed = new MutationObserver(fit);
     changed.observe(card, { childList: true, characterData: true, subtree: true });
-    // The TV's fonts can come after the first drawing.
-    void document.fonts?.ready.then(fit);
+    // The TV's fonts can come after the first drawing, and its Hindi font only with the first Hindi words.
+    document.fonts?.addEventListener('loadingdone', fit);
     const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     resized?.observe(card);
     return () => {
       changed.disconnect();
+      document.fonts?.removeEventListener('loadingdone', fit);
       resized?.disconnect();
     };
   }, []);

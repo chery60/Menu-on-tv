@@ -312,10 +312,11 @@
   opacity: 0.55;
 }
 
-/* The Hindi pass ("English, then Hindi"): Hindi names take the English names' place and size, in Mukta. */
+/* The Hindi pass ("English, then Hindi"): Hindi names take the English names' place and size, in Mukta. A promo's
+   headline goes by its own words on both passes: a typed one stays as it is, and is measured once (word-fit.ts). */
 .scr[lang='hi'] .scr-row-label,
 .scr[lang='hi'] .scr-spotlight-name,
-.scr[lang='hi'] .scr-promo-headline {
+.scr-promo-headline[lang='hi'] {
   font-family: var(--font-mukta), var(--font-geist), ui-sans-serif, sans-serif;
   font-weight: 600;
   letter-spacing: 0;
@@ -585,7 +586,7 @@
   font-stretch: var(--scr-narrow);
 }
 
-.scr:not([lang='hi']) .scr-promo-headline.is-narrow {
+.scr-promo-headline.is-narrow:not([lang='hi']) {
   letter-spacing: -0.015em;
 }
 

@@ -127,6 +127,8 @@ export function Plate({ emoji, photo, size = 'md' }: { readonly emoji: string; r
   );
 }
 
+const DEVANAGARI = /[\u0900-\u097F]/;
+
 export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readonly promo: Promo; readonly qrSvg?: string; readonly variant: 'takeover' | 'side' | 'hero'; readonly bilingual?: boolean }) {
   // MT-28: with both names on, a dish promo shows its Hindi name under the headline at the same size.
   const hindi = bilingual && promo.headlineHi ? promo.headlineHi : null;
@@ -146,7 +148,7 @@ export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readon
       </div>
       <div className="scr-promo-copy">
         {label ? <span className="scr-promo-label">{label}</span> : null}
-        <h2 className="scr-promo-headline">{promo.headline}</h2>
+        <h2 className="scr-promo-headline" lang={DEVANAGARI.test(promo.headline) ? 'hi' : undefined}>{promo.headline}</h2>
         {hindi ? (
           <p className="scr-promo-hi" lang="hi">
             {hindi}
