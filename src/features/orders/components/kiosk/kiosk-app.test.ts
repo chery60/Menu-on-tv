@@ -8,7 +8,7 @@ import { KioskApp } from './kiosk-app';
 const dosa = dish({ id: 'dosa', name: 'Dosa', prices: [{ size: 'Half', paise: 8_000 }, { size: 'Full', paise: 14_000 }] });
 const samosa = dish({ id: 'samosa', name: 'Samosa', prices: [{ size: '', paise: 3_000 }] });
 const ended = menu([dosa, samosa], { source: 'kiosk', services: ['takeaway'] });
-const onOffer = { ...ended, deals: [{ id: 'h', name: 'Half hour', dishes: [{ itemId: 'dosa', size: 'Half' }], dealPaise: 6_000, until: '12:30 pm' }] };
+const onOffer: typeof ended = { ...ended, deals: [{ id: 'h', name: 'Half hour', dishes: [{ itemId: 'dosa', size: 'Half' }], dealPaise: 6_000, until: '12:30 pm' }] };
 const sent = vi.fn<(order: unknown) => void>();
 let served = onOffer;
 
