@@ -8,12 +8,14 @@ import { refusalOf, type Permission } from '@/features/accounts/permissions';
 import { byPrd, EVERY_ROLE } from '@/features/accounts/prd-table';
 import { FileAccountsRepository, getAccountsRepository } from '@/features/accounts/repository';
 import type { Role } from '@/features/accounts/roles';
+import { currentAccess, hasRestaurant } from '@/features/accounts/session';
 import { menuEditSchema } from '@/features/menu/schema';
 import { kitchenMoveSchema } from '@/features/orders/schema';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
 import { boardOf, cart, changeOrdering, dishes, openCafe, placed, setClock, START, ticketOf, type Cafe } from '@/features/orders/verify-harness';
 import { closeStorage, openStorage } from '@/features/orders/verify-storage';
+import { loadDrawer, loadPassedOver, loadShift, loadShifts } from '@/features/shifts/studio';
 import { JsonFileStore } from '@/lib/json-file-store';
 
 /**
@@ -505,6 +507,42 @@ describe('what an action asks once someone is in', () => {
     for (const { sent } of [today, bills, orders, past]) if (!seesNames) expect(sent).not.toContain('x-founder');
   });
 
+  it.each(EVERY_ROLE)('is the PRD’s table for what a drawer nobody counted should have held, with a %s starting the next shift', async (role) => {
+    const { startShiftAction } = await import('./studio/bills/shifts/actions');
+    const start = (key: string, over?: string) => startShiftAction({ key, cashPaise: 700_000, ...(over ? { over } : {}) });
+    const access = async () => {
+      const found = await currentAccess();
+      if (!hasRestaurant(found)) throw new Error('Nobody is signed in.');
+      return found;
+    };
+    expect(await start('00000000-0000-4000-8000-000000000001')).toEqual({ status: 'ok' });
+    setClock(START + 60_000);
+    await paidOrder();
+    const { drawer } = await loadDrawer(await access(), new Date());
+    if (drawer.status !== 'open') throw new Error('The shift isn’t open.');
+    setClock(START + 24 * 60 * 60_000);
+    await signInAs(role);
+    const answer = await start('00000000-0000-4000-8000-000000000002', drawer.shiftId);
+    expect(answer.status).toBe(byPrd(role, 'shifts.run') ? 'ok' : 'error');
+    if (answer.status === 'error') {
+      const mine = session.token;
+      session.token = cafe.token;
+      expect(await start('00000000-0000-4000-8000-000000000003', drawer.shiftId)).toEqual({ status: 'ok' });
+      session.token = mine;
+    }
+
+    // ₹7,000 and a dosa. Its row in the list, its own page and its address, and what the next shift's own page says.
+    const [who, should] = [await access(), /712[,_]?000|7,120\b/];
+    const loaded = [await loadShifts(who, null), await loadPassedOver(who, drawer.shiftId), await loadShift(who, drawer.shiftId), await loadDrawer(who, new Date())].map((data) => JSON.stringify(data));
+    const seesAll = byPrd(role, 'shifts.see-all');
+    expect(loaded.map((data) => should.test(data))).toEqual([seesAll, seesAll, false, false]);
+    expect(JSON.stringify(answer)).not.toMatch(should);
+    for (const page of found.filter(({ entry }) => entry.startsWith('page /studio/bills/shifts'))) {
+      const { sent } = await openPage(page, { params: Promise.resolve({ shiftId: drawer.shiftId }) });
+      expect([page.entry, should.test(sent)]).toEqual([page.entry, seesAll]);
+    }
+  });
+
   it.each(EVERY_ROLE)('sends a %s no page with someone else’s number or name, unless they may see it', async (role) => {
     await signInAs(role);
     const mine = session.token;
@@ -521,7 +559,7 @@ describe('what an action asks once someone is in', () => {
 
   it.each(EVERY_ROLE.filter((role) => role !== 'owner'))('leaves all an owner sets as it was, whatever a %s adds to any action', async (role) => {
     await signInAs(role);
-      // Everyone may pause.
+    // Everyone may pause.
     const settings = async () => {
       const [{ mode: _mode, ...ordering }, accounts] = [(await getOrderingRepository().get(cafe.id)) as unknown as Record<string, unknown>, JSON.parse(await readFile(process.env.ACCOUNTS_DATA_FILE ?? '', 'utf8')) as object];
       const others = await Promise.all(['SCREENS', 'PROMOS'].map((name) => readFile(process.env[`${name}_DATA_FILE`] ?? '', 'utf8').catch(() => '')));
