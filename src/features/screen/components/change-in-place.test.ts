@@ -39,7 +39,7 @@ let served: ScreenBundle;
 let announce: (version: string) => void;
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ now: START });
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (!url.endsWith('/bundle')) return Response.json({ success: true, data: { version: served.version, serverNow: Date.now() } });
     const has = (init?.headers as Record<string, string>)['If-None-Match'];
