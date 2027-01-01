@@ -77,6 +77,13 @@ function checkRow(row: Row): Check {
 }
 
 const problemOf = (row: Row, check: Check): string | null => row.flag ?? ('error' in check ? check.error : null);
+/** The price to type when that's all a dish lacks, or else its name. */
+function focusProblem(row: Row): void {
+  const fields = document.getElementById(`import-row-${row.key}`);
+  const unpriced = row.name.trim() ? row.sizes.findIndex((size) => parseRupees(size.text) === null) : -1;
+  const field = unpriced < 0 ? fields?.querySelector('input') : fields?.querySelectorAll<HTMLInputElement>('input[inputmode="decimal"]')[unpriced];
+  field?.focus();
+}
 const iconButton = 'grid size-11 shrink-0 place-items-center rounded-control hover:bg-mist';
 /** A field the photo reader was unsure of: an outline in deep chilli, until the owner changes the dish. */
 const doubtful = 'outline-2 outline-offset-1 outline-masala';
@@ -342,7 +349,7 @@ function Preview({ initial, menu, onImport, onBack }: PreviewProps) {
     event.preventDefault();
     if (problems.length > 0 || unnamed) {
       setError(unnamed ? 'Give each category a name.' : 'Fix or remove the dishes marked in red first.');
-      if (problems[0]) document.getElementById(`import-row-${problems[0].key}`)?.querySelector('input')?.focus();
+      if (problems[0]) focusProblem(problems[0]);
       return;
     }
     const groups = usedGroups.map((index) => ({
