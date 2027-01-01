@@ -189,14 +189,14 @@ describe.each(STORES)('a TV and its counts, in %s', (store) => {
     const [ending, ...others] = bundle.restaurant.promos;
     open({ ...bundle, restaurant: { ...bundle.restaurant, promos: [{ ...ending, endsAt: end }, ...others] } });
     const seen: Record<string, [plays: number, seconds: number]> = {};
-    let side: { label: string; since: number } | null = null;
+    let side = null as { label: string; since: number } | null;
     let isFirst = true;
     while (Date.now() < end + 3 * 60_000) {
       await act(() => vi.advanceTimersByTimeAsync(STEP_MS));
       if (pending.length > 0) await act(async () => void (await Promise.allSettled(pending.splice(0))));
       const label = document.querySelector<HTMLElement>('[data-side]')!.dataset.side!;
       if (label === side?.label) continue;
-      const before = side as { label: string; since: number } | null;
+      const before = side;
       side = { label, since: Date.now() };
       if (!before) continue;
       // The first slide was up before the page opened, so the TV may leave it out.
