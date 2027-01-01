@@ -26,3 +26,16 @@ it('opens the page again once it has a screen in it, and through nothing else', 
   await vi.advanceTimersByTimeAsync(60_000);
   expect(reload).toHaveBeenCalledOnce();
 });
+
+it('has the card saved over an old menu as soon as a newer service worker takes over', async () => {
+  const postMessage = vi.fn();
+  const worker = Object.assign(new EventTarget(), { register: async () => undefined, ready: Promise.resolve({ active: { postMessage } }) });
+  vi.stubGlobal('navigator', { serviceWorker: worker });
+  vi.stubGlobal('fetch', async () => new Response('card', { status: 404 }));
+  waitForLink(() => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  postMessage.mockClear();
+  worker.dispatchEvent(new Event('controllerchange'));
+  await vi.advanceTimersByTimeAsync(10);
+  expect(postMessage).toHaveBeenCalledWith({ type: 'cache', urls: expect.arrayContaining([window.location.pathname]) });
+});
