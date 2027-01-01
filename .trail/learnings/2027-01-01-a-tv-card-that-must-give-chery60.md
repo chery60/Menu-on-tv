@@ -18,7 +18,7 @@ touches:
 ---
 
 ## Decided
-- On a special's card the price never gives way. The description loses rows first, then goes, then the picture shrinks (HQ, 1 January 2027). `promo-line.tsx` measures the card; CSS alone can't put the description before the picture.
+- On a special's card the price never gives way. The description loses rows first, then goes, then the picture shrinks (HQ, 1 January 2027). If that isn't enough the card takes `is-tight`, then `is-bare` (no picture); a QR code always stays. `promo-line.tsx` measures the card; CSS alone can't put the description before the picture.
 - It measures on mount, when the card's text changes (MutationObserver) and when its size changes (ResizeObserver).
 
 ## Tried and ruled out
@@ -26,4 +26,5 @@ touches:
 
 ## Watch out
 - jsdom has no layout and `getComputedStyle` is slow there. Return early when the card's height is 0, or `never-stops.test.ts` times out.
+- Combine what one promo can carry: a happy hour has hours, an old price and "Ends in" together, and a festival has two names with sizes. Measured one at a time they all fitted.
 - Test cards that can occur: a typed headline has at most 30 letters and no Hindi, and a QR promo has no price.

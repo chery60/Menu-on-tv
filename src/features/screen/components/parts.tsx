@@ -222,7 +222,7 @@ export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readon
             {hindi}
           </p>
         ) : null}
-        {promo.line ? <PromoLine text={promo.line} /> : null}
+        <PromoLine text={promo.line} />
         {promo.price ? <Price amount={promo.price} was={promo.wasPrice} className={`scr-promo-price${(promo.wasPrice ?? 0) >= OLD_PRICE_ABOVE_FROM[variant] ? ' has-was-above' : ''}`} /> : null}
         {promo.dishPrices ? (
           <ul className="scr-promo-dishes">

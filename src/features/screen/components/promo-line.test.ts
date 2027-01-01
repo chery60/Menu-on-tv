@@ -22,7 +22,7 @@ function layOut(words: number, rows: number): void {
     const card = this.closest('.scr-promo');
     if (!card || card === this) return box(0, CARD);
     const copy = words + shown(card) * ROW;
-    const art = Math.max(0, Math.min(PICTURE, CARD - copy));
+    const art = card.classList.contains('is-bare') ? 0 : Math.max(0, Math.min(PICTURE, CARD - copy));
     const top = (CARD - art - copy) / 2;
     return this.classList.contains('scr-promo-art') ? box(top, art) : box(top + art, copy);
   });
@@ -71,5 +71,15 @@ describe('the description on a promo’s card', () => {
   it('goes before the picture gets smaller, and when the words alone fill the card', () => {
     expect(lineOn(390, 5)).toBe('none');
     expect(lineOn(590, 1)).toBe('none');
+  });
+
+  it('is followed by the dishes’ room and then the picture, but never by a QR code', () => {
+    const card = (words: number, shown: Promo, qrSvg?: string): string => {
+      layOut(words, 1);
+      return render(createElement(PromoCard, { promo: shown, variant: 'side', qrSvg })).container.querySelector('.scr-promo')?.className ?? '';
+    };
+    expect(card(500, { ...promo, line: '' })).not.toMatch(/is-tight|is-bare/);
+    expect(card(590, { ...promo, line: '' })).toMatch(/is-tight is-bare/);
+    expect(card(590, promo, '<svg></svg>')).toMatch(/is-tight$/);
   });
 });
