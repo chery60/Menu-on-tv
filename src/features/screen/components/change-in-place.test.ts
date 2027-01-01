@@ -279,7 +279,8 @@ describe('a change in the middle of a slide', () => {
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => quick(url, url.endsWith('/bundle') ? { ...init, headers: { 'If-None-Match': '' } } : init));
     const change = bundle({ price: 35 });
     await hear(change);
-    await until(3);
+    // Not at 3 s, when the heartbeat asks: two answers never leave the server at the same millisecond.
+    await until(3.5);
     await act(async () => announce(before.version));
     await hear(change);
     await until(8);
