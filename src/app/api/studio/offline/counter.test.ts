@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { getAccountsRepository } from '@/features/accounts/repository';
 import type { Role } from '@/features/accounts/roles';
 import { signInHere } from '@/features/accounts/session';
+import { getCounterRepository } from '@/features/counter/repository';
 import { enter, goOut, setOwnPin, stopCounter, type At } from '@/features/counter/run';
 import { loadBill } from '@/features/orders/billing';
 import { offlineSaleSchema, offlineSnapshotSchema, offPaise, type OfflineSnapshot } from '@/features/orders/offline-contract';
@@ -30,7 +31,7 @@ vi.mock('next/headers', () => ({
     delete: (name: string) => jar.delete(name),
   }),
 }));
-const { GET, POST } = await import('./route');
+const { GET, HEAD, POST } = await import('./route');
 const { POST: VISIT } = await import('../counter/visit/route');
 
 beforeAll(startPostgres, 60_000);
@@ -123,6 +124,22 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     await stopCounter(cafe.id, at.counterId);
     const after = await ask('GET');
     expect([after.status, after.code]).toEqual([401, undefined]);
+  });
+
+  it('is asked whether our server works without a tap for whoever is in, and without putting anyone out', async () => {
+    const book = () => getCounterRepository().book(cafe.id);
+    await comeIn('cashier');
+    const cameIn = await book();
+    pass(10);
+    expect((await HEAD()).status).toBe(200);
+    expect(await book()).toEqual(cameIn);
+    // 15 minutes after the last tap nobody is in any more: the 10 minutes above didn't count as one.
+    pass(6);
+    expect((await HEAD()).status).toBe(401);
+    expect(await book()).toEqual(cameIn);
+    // Asking for the menu does note it.
+    await ask('GET');
+    expect(await book()).not.toEqual(cameIn);
   });
 
   /** The first the tablet says after a cut: its payments, and the orders cancelled in it. */

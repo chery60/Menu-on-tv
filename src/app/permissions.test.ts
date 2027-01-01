@@ -101,7 +101,7 @@ const ASKS: Readonly<Record<Exclude<Permission, 'orders.cancel-paid' | 'bills.di
   'promos.change': ['action savePromoAction', 'action setPromoPausedAction', 'action removePromoAction'],
   'stock.record': ['action recordStockAction', 'page /studio/stock', 'page /studio/stock/[ingredientId]'],
   'stock.set-up': ['action addIngredientAction', 'action changeIngredientAction', 'action stopTrackingAction', 'action saveUsesAction', 'action copyRecipeAction', 'page /studio/stock/add', 'page /studio/stock/dish/[itemId]'],
-  'offline.sell': ['route GET /api/studio/offline', 'route POST /api/studio/offline'],
+  'offline.sell': ['route GET /api/studio/offline', 'route HEAD /api/studio/offline', 'route POST /api/studio/offline'],
   'offline.sort-out': ['route DELETE /api/studio/offline'],
   'tvs.see': ['page /studio/tvs'],
   'tvs.change': ['createScreen', 'updateScreen', 'connectTv', 'rotateLink', 'disconnectTv', 'removeScreen', 'keepLook', 'setReadyNumbers'].map((name) => `action ${name}Action`),
