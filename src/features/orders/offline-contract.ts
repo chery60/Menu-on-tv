@@ -194,8 +194,8 @@ export const unpaidOrderSchema = z.object({
 });
 export type UnpaidOrder = z.infer<typeof unpaidOrderSchema>;
 
-/** Someone with a PIN who sells. The rights are theirs alone: see `pickByName`. */
-const counterPersonSchema = z.object({ id, name: z.string(), job: z.enum(['owner', 'manager', 'cashier', 'kitchen', 'staff']).catch('staff'), canDiscount: z.boolean(), canSortOut: z.boolean() });
+/** Someone with a PIN who sells. The right is theirs alone: see `pickByName`. Picked by name, nobody gives a discount. */
+const counterPersonSchema = z.object({ id, name: z.string(), job: z.enum(['owner', 'manager', 'cashier', 'kitchen', 'staff']).catch('staff'), canSortOut: z.boolean() });
 
 /**
  * What a device needs to sell without internet. No guest's name, and a note only where `unpaidOrderSchema` says. Read it

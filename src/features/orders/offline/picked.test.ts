@@ -12,7 +12,7 @@ interface Reply {
   readonly headers?: Record<string, string>;
 }
 
-const person = (id: string, mayAll: boolean) => ({ id, name: id, job: mayAll ? ('manager' as const) : ('cashier' as const), canDiscount: mayAll, canSortOut: mayAll });
+const person = (id: string, mayAll: boolean) => ({ id, name: id, job: mayAll ? ('manager' as const) : ('cashier' as const), canSortOut: mayAll });
 const counter: OfflineSnapshot['counter'] = { id: 'c1', people: [person('asha', true), person('meera', true), person('ravi', false)] };
 const MANAGER_IN: Partial<OfflineSnapshot> = { isOwner: false, canDiscount: true, canSortOut: true, personId: 'asha', counter };
 const CASHIER_IN: Partial<OfflineSnapshot> = { ...MANAGER_IN, canDiscount: false, canSortOut: false, personId: 'ravi' };
@@ -64,11 +64,11 @@ const rights = (): readonly unknown[] => {
 };
 
 describe('picking a name in a cut', () => {
-  it('gives no more than everyone since the last PIN may do', () => {
+  it('gives no discount, and no more than everyone since the last PIN may do', () => {
     keepSnapshot(MANAGER_IN);
     expect(rights()).toEqual(['asha', true, true, false, undefined]);
     tab.pickByName('meera');
-    expect(rights()).toEqual(['meera', true, true, false, ['asha']]);
+    expect(rights()).toEqual(['meera', false, true, false, ['asha']]);
     tab.pickByName('ravi');
     expect(rights()).toEqual(['ravi', false, false, false, ['asha', 'meera']]);
     // A cashier is at it now: a manager's name opens nothing.

@@ -92,9 +92,9 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     const { counter, personId, isOwner } = offlineSnapshotSchema.parse(data);
     expect([personId, isOwner, counter?.id]).toEqual([people.cashier.id, false, at.counterId]);
     expect(counter?.people).toEqual([
-      { id: people.owner.id, name: 'The owner', job: 'owner', canDiscount: false, canSortOut: true },
-      { id: people.manager.id, name: 'The manager', job: 'manager', canDiscount: false, canSortOut: true },
-      { id: people.cashier.id, name: 'The cashier', job: 'cashier', canDiscount: false, canSortOut: false },
+      { id: people.owner.id, name: 'The owner', job: 'owner', canSortOut: true },
+      { id: people.manager.id, name: 'The manager', job: 'manager', canSortOut: true },
+      { id: people.cashier.id, name: 'The cashier', job: 'cashier', canSortOut: false },
     ]);
     const text = JSON.stringify(data);
     for (const secret of ['"salt"', '"hash"', '"pin', '+91']) expect(text).not.toContain(secret);
@@ -204,18 +204,19 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     expect(await send(payment, { madeById: people.manager.id })).toEqual(REFUSED);
   });
 
-  it('gives no discount when nobody is in, also while cashiers may give them', async () => {
+  it('gives no discount to a name without a PIN, also while cashiers may give them and the tablet leaves out that they were picked', async () => {
     await changeOrdering(cafe, { staffDiscounts: true });
     const [order, other] = [sold(), sold()];
-    const [payment, nobodys] = [tenthOff(order), tenthOff(other)];
+    const [nobodys, cashiers] = [tenthOff(order), tenthOff(other)];
     pass(LONG_CUT);
-    await back(payment, nobodys);
+    await back(nobodys);
     await comeIn('cashier');
     for (const one of [order, other]) await send(one);
-    expect(await send(payment, { madeById: people.cashier.id, pickedAfter: [null] })).toEqual(REFUSED);
-    expect(await send(nobodys)).toEqual(REFUSED);
-    // A cashier who is in may, and so may one picked after someone who was.
-    expect(await send(payment, { madeById: people.cashier.id, pickedAfter: [people.manager.id] })).toEqual([200, undefined]);
+    for (const beside of [{}, { madeById: people.cashier.id }, { madeById: people.cashier.id, pickedAfter: [null] }, { madeById: people.cashier.id, pickedAfter: [people.manager.id] }]) expect(await send(nobodys, beside)).toEqual(REFUSED);
+    // A cashier who was in with a PIN may, unless they were picked again later.
+    await back(cashiers);
+    expect(await send(cashiers, { madeById: people.cashier.id, pickedAfter: [people.manager.id] })).toEqual(REFUSED);
+    expect(await send(cashiers, { madeById: people.cashier.id })).toEqual([200, undefined]);
   });
 
   it('needs a look at a discount from a counter that someone sends from their own sign-in', async () => {

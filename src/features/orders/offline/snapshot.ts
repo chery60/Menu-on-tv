@@ -28,7 +28,7 @@ export type SnapshotHere = OfflineSnapshot & Pick<OfflineSend, 'pickedAfter'>;
 
 const pickedSchema = z.array(z.string()).min(1);
 
-/** With the one picked last, who may only do what everyone since the last PIN may: else a cashier could pick a manager's name. A discount only counts for the last one in with a PIN, so `people` say they may give one only while everyone may. */
+/** With the one picked last, who may only do what everyone since the last PIN may: else a cashier could pick a manager's name. They give no discount: that only counts for the last one in with a PIN. */
 function asPicked(snapshot: OfflineSnapshot, picked: readonly string[] | null): SnapshotHere {
   if (!picked || !snapshot.counter) return snapshot;
   const { people } = snapshot.counter;
@@ -38,7 +38,7 @@ function asPicked(snapshot: OfflineSnapshot, picked: readonly string[] | null): 
     personId: picked.at(-1),
     pickedAfter: [snapshot.personId ?? null, ...picked.slice(0, -1)],
     isOwner: false,
-    canDiscount: snapshot.canDiscount && all.every((person) => person?.canDiscount),
+    canDiscount: false,
     canSortOut: snapshot.canSortOut === true && all.every((person) => person?.canSortOut),
   };
 }

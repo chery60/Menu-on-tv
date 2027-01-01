@@ -11,7 +11,7 @@
  *   At a shared counter (MT-118), once `useInternet()` is false:
  *       snapshot.counter?.people             who can be picked: `id`, `name`, `job`. Undefined on any other device.
  *       snapshot.personId                    who is at it: the last one in with a PIN, until someone is picked. Undefined: nobody was in.
- *       snapshot.pickedAfter                 set: they were picked, so say "picked without a PIN".
+ *       snapshot.pickedAfter                 set: they were picked, so say "picked without a PIN". `canDiscount` is false.
  *       pickByName(userId)                   this person is at it from now on. It throws when the storage is full. The rights above and
  *                                            every sale follow by themselves. Once we are reached again, whoever was picked is out, and so
  *                                            is the one before: show the lock. `enter` and `leave` in `counter/client.ts` do the rest.

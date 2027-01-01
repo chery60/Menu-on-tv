@@ -304,10 +304,11 @@ async function endPick(): Promise<void> {
 
 /** False when we weren't reached. */
 async function refresh(): Promise<boolean> {
-  await tellCut();
-  await endPick();
   const slow = setTimeout(checkInternet, SLOW_MS);
-  const answer = await refreshSnapshot().finally(() => clearTimeout(slow));
+  const answer = await tellCut()
+    .then(endPick)
+    .then(refreshSnapshot)
+    .finally(() => clearTimeout(slow));
   if (answer === 'no-answer') {
     wait(FIRST_WAIT_MS);
     await checkInternet();

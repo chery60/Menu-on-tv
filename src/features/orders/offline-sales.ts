@@ -6,7 +6,6 @@ import type { Role } from '@/features/accounts/roles';
 import type { Restaurant } from '@/features/accounts/schema';
 import type { RestaurantAccess } from '@/features/accounts/session';
 import { loadWithPin } from '@/features/counter/studio';
-import type { NameTag } from '@/features/counter/contract';
 import { lastInWhenCut } from '@/features/counter/who-is-in';
 import { getMenusRepository } from '@/features/menu/repository';
 import { getPromosRepository } from '@/features/promos/repository';
@@ -78,13 +77,10 @@ export async function loadOfflineSnapshot(restaurant: Restaurant, isOwner: boole
     isOwner,
     canSortOut,
     ...(personId ? { personId } : {}),
-    ...(counterId ? { counter: { id: counterId, people: people.filter(({ job }) => may(job, 'offline.sell')).map((person) => personAtCounter(person, ordering.staffDiscounts)) } } : {}),
+    ...(counterId ? { counter: { id: counterId, people: people.filter(({ job }) => may(job, 'offline.sell')).map(({ userId, name, job }) => ({ id: userId, name, job, canSortOut: rightsOf(job).canSortOut })) } } : {}),
   };
   return { version: versionOf(content), savedAt: now.toISOString(), ...content };
 }
-
-/** What a name picked without a PIN gives. A discount only counts for the last one in with a PIN, unless the owner lets everyone give one. */
-const personAtCounter = ({ userId, name, job }: NameTag, staffDiscounts: boolean): NonNullable<OfflineSnapshot['counter']>['people'][number] => ({ id: userId, name, job, canDiscount: staffDiscounts, canSortOut: rightsOf(job).canSortOut });
 
 /** Without it a device could show the order twice, so rather no answer: it keeps the copy it has. */
 function hashOf({ id }: Order, hashes: ReadonlyMap<string, string>): string {
@@ -118,11 +114,11 @@ export async function recordSale(restaurant: Restaurant, { sale, sentAt, pickedA
   // Judged by our own list, not by what the device calls them. A sale that names nobody is from a device of before that.
   const makerMay = said.madeById === undefined ? !said.discountByStaff : allows(madeBy, 'bills.discount');
   const isTheirs = async (): Promise<boolean> => (isFromCounter ? !pickedAfter && said.counterId === atCounter && (await wasLastIn(restaurant, atCounter, said.madeById, sale)) : mayDiscount);
-  const hasRight = sale.discount !== null && makerMay && (await isTheirs());
+  const isShown = sale.discount !== null && (await isTheirs());
+  const hasRight = isShown && makerMay;
   const isAllowed = sale.discount !== null && !hasRight && allows(allowedBy, 'bills.discount');
-  // With nobody in at a counter there is no discount, also while the owner lets cashiers and staff give them.
-  const isNobodys = isFromCounter && (said.madeById === undefined || pickedAfter?.includes(null) === true);
-  const noDiscount = sale.discount && isNobodys && !isAllowed ? new OrderingError(NO_DISCOUNT, { kind: 'discount' }) : undefined;
+  // At a counter our record has to show whose it is, also while the owner lets cashiers and staff give them: a tablet could leave out that nobody was in.
+  const noDiscount = sale.discount && isFromCounter && !isShown && !isAllowed ? new OrderingError(NO_DISCOUNT, { kind: 'discount' }) : undefined;
   return recordPayment(restaurant, sale, { refusal: stopped ?? noDiscount, by: maker, mayDiscount: hasRight || isAllowed, allowedBy: isStopped || isAllowed ? allowedBy?.by : undefined }, soldAt, now);
 }
 
