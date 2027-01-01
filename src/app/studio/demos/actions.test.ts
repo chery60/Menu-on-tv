@@ -8,6 +8,7 @@ import { keepCounts } from '@/features/plays/keep-counts';
 import { getPlaysRepository } from '@/features/plays/plays-store';
 import { loadLiveScreen } from '@/features/screens/live';
 import { getScreensRepository } from '@/features/screens/repository';
+import { setReadyNumbersAction } from '../pickup/actions';
 import { deleteDemoAction, handOverAction, openDemoAction, pairDemoTvAction, renameDemoAction, startDemoAction } from './actions';
 
 /** A rep's demos and the team's list of reps (MT-35), as a browser would call them. */
@@ -106,6 +107,22 @@ describe('a rep’s demos', () => {
     expect(await give('owner@cafe.in')).toMatchObject({ status: 'error', message: expect.stringContaining('already used') });
     expect(await give('98765 43210')).toEqual({ status: 'ok', message: 'Handed over. Ask them to sign in with that number.' });
     expect(await give('98765 43211')).toMatchObject({ message: 'That demo isn’t yours to open any more.' });
+  });
+
+  it('show ready numbers on their TVs while the demo is the rep’s, and never once it is handed over', async () => {
+    const rep = await beRep('ravi@team.in');
+    const { id } = await getRepsRepository().start(rep, 'Sharma Sweets', new Date());
+    const { screen } = await getScreensRepository().createScreen(id, { name: 'Counter TV', layout: 'split', theme: 'paper' }, new Date());
+    const areOn = async () => (await getScreensRepository().listScreens(id))[0].readyNumbers === true;
+    expect(await setReadyNumbersAction(screen.id, true)).toMatchObject({ status: 'ok' });
+    expect(await areOn()).toBe(true);
+
+    await handOverAction(IDLE, formOf({ draftId: id, identifier: 'owner@cafe.in' }));
+    for (const [demo, message] of [['none', 'That demo isn’t open any more. Open it again from Demos.'], ['another', 'This screen was removed.']]) {
+      if (demo === 'another') await getRepsRepository().start(rep, 'Anna Tiffin', new Date());
+      expect(await setReadyNumbersAction(screen.id, false)).toEqual({ status: 'error', message });
+    }
+    expect(await areOn()).toBe(true);
   });
 
   it('are deleted with their menu', async () => {
