@@ -85,4 +85,6 @@ export interface CounterRow {
   readonly createdAt: string;
   /** The last tap we know of, or null. */
   readonly usedAt: string | null;
+  /** "20 wrong PINs at 4:10 pm. Locked until 4:25 pm.", for a week. */
+  readonly trouble?: string;
 }

@@ -127,6 +127,8 @@ export const orderSchema = z.object({
       told: z.boolean().optional(),
     })
     .optional(),
+  /** Who said it may be recorded: it came from a shared counter that had been stopped (MT-118). */
+  allowedBy: recordedBySchema,
   /** Sold or paid for without internet too long ago for the kitchen to start on it, and nobody said the kitchen was told. */
   servedUntold: z.boolean().optional(),
 });
@@ -151,6 +153,7 @@ export const storedOrderSchema = orderSchema.loose().extend({
   cancelledBy: storedBySchema,
   refundedBy: storedBySchema,
   placedBy: storedBySchema,
+  allowedBy: storedBySchema,
 });
 
 export const isOver = (state: OrderState): boolean => state === 'completed' || state === 'cancelled' || state === 'closed';

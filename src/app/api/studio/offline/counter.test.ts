@@ -6,6 +6,7 @@ import { loadBill } from '@/features/orders/billing';
 import { offlinePaymentSchema, offlineSnapshotSchema, offPaise, type OfflineSnapshot } from '@/features/orders/offline-contract';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { getOrdersRepository } from '@/features/orders/orders-store';
+import { loadOrdersToday } from '@/features/orders/studio';
 import { changeOrdering, openCafe, pass, setClock, START, type Cafe } from '@/features/orders/verify-harness';
 import { closeStorage, openStorage, startPostgres, stopPostgres, storedBills, STORES } from '@/features/orders/verify-storage';
 import { generateToken, hashSecret } from '@/features/screens/tokens';
@@ -272,6 +273,9 @@ describe.each(STORES)('a shared counter in a cut, on %s', (store) => {
     jar.set('mt_session', people.manager.session);
     expect(await send(order)).toEqual([409, 'stopped-counter']);
     expect(await send(order, { allowedById: people.manager.id })).toEqual([200, undefined]);
+    // The order keeps who said yes as well: it can be paid anywhere.
+    const saidYes = async () => (await loadOrdersToday(cafe.restaurant, now(), true)).done.map(({ who }) => (who?.allowed?.kind === 'person' ? who.allowed.id : null));
+    expect((await saidYes()).sort()).toEqual([null, people.manager.id].sort());
     expect(await send(payment)).toEqual([409, 'stopped-counter']);
     expect(await storedBills(cafe.id)).toHaveLength(1);
     expect(await send(payment, { madeById: people.cashier.id, allowedById: people.manager.id })).toEqual([200, undefined]);

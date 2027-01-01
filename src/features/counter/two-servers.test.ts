@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type * as PinModule from './pin';
 import { openRealDatabase, REAL_POSTGRES } from '@/features/orders/verify-two-servers';
-import type { DocumentPool, DocumentStoreOptions } from '@/lib/document-store';
 import type { PinAnswer } from './contract';
 
 /** Two servers trying PINs at once get no more tries than one, on real Postgres (MT-118, check 8). */
@@ -19,21 +18,16 @@ describe.skipIf(!REAL_POSTGRES)('two servers at one counter', { timeout: 120_000
   beforeAll(async () => {
     database = await openRealDatabase();
     for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => undefined);
-    a = await server(database.pools[0]);
-    b = await server(database.pools[1]);
+    a = await server();
+    b = await server();
   }, 60_000);
   afterAll(async () => {
     vi.restoreAllMocks();
     await database.drop();
   });
 
-  /** Each has its own copy of the code and its own ten connections, so nothing but the database keeps them apart. */
-  const server = async (pool: DocumentPool) => {
-    vi.resetModules();
-    vi.doMock('@/lib/document-store', async (original) => {
-      const real = await original<typeof import('@/lib/document-store')>();
-      return { ...real, databasePool: () => pool, openDocumentStore: <T>(options: DocumentStoreOptions<T>) => real.openDocumentStore(options, pool) };
-    });
+  const server = async () => {
+    await database.startServer();
     vi.doMock('./pin', async (original) => {
       const real = await original<typeof PinModule>();
       return {
@@ -104,7 +98,7 @@ describe.skipIf(!REAL_POSTGRES)('two servers at one counter', { timeout: 120_000
   it('never lock a counter where everyone types the right one', async () => {
     const { at, ids } = await open(5);
     for (let index = 0; index < 25; index += 1) expect(await (index % 2 ? a : b).enter(at, ids[index % 5], '9072', new Date())).toEqual({ status: 'in' });
-    expect((await a.books.book(at.restaurantId)).counters[at.counterId]).toMatchObject({ tries: [], lock: null });
+    expect((await a.books.book(at.restaurantId)).counters[at.counterId]).toMatchObject({ tries: [], locks: [] });
   });
 
   it('let nobody in with a PIN an owner replaced meanwhile', async () => {
