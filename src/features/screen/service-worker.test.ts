@@ -11,7 +11,7 @@ const PLAYER = `${ORIGIN}/player/player.js`;
 const PHOTO = `${ORIGIN}/api/photos/chai`;
 
 let saved: Map<string, Response>;
-let network: (url: string) => Promise<Response>;
+let network: (url: string, signal?: AbortSignal) => Promise<Response>;
 let listeners: Map<string, (event: unknown) => void>;
 
 const reply = (body: string, type: string, mark?: string, status = 200) => async (): Promise<Response> => new Response(status === 304 ? null : body, { status, headers: { 'Content-Type': type, ...(mark ? { 'X-MenuOnTV-Screen': mark } : {}) } });
@@ -35,7 +35,9 @@ beforeEach(() => {
   runInNewContext(readFileSync('public/sw.js', 'utf8'), {
     self: { addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener), location: { origin: ORIGIN }, skipWaiting: () => undefined },
     caches: { open: async () => cache },
-    fetch: (request: string | { readonly url: string }) => network(typeof request === 'string' ? request : request.url),
+    fetch: (request: string | { readonly url: string }, init?: RequestInit) => network(typeof request === 'string' ? request : request.url, init?.signal ?? undefined),
+    AbortController,
+    clearTimeout,
     URL,
     setTimeout,
     Promise,
@@ -64,6 +66,23 @@ describe('a TV that loads its page while something else answers', () => {
     for (const [url, text] of [[PAGE, 'menu'], [BUNDLE, MENU], [PLAYER, 'player']]) expect(await load(url)).toContain(text);
     network = (url) => (url === PAGE ? page('new menu')() : good[url]());
     expect(await load(PAGE)).toContain('new menu');
+  });
+
+  it('hangs up on every request that gets no answer, as each holds one of the browser’s six connections', async () => {
+    network = page('menu');
+    await load(PAGE);
+    let open = 0;
+    network = (_url, signal) => {
+      open += 1;
+      return new Promise((_, drop) => signal?.addEventListener('abort', () => drop(new Error(`${(open -= 1)} left`))));
+    };
+    await load(PAGE);
+    listeners.get('fetch')!({ request: { url: PHOTO, method: 'GET', mode: 'no-cors' }, respondWith: (response: Promise<Response>) => response.catch(() => undefined) });
+    listeners.get('message')!({ data: { type: 'cache', urls: [PAGE, BUNDLE, PLAYER] }, waitUntil: () => undefined });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(open).toBe(5);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(open).toBe(0);
   });
 
   it('never saves a wrong answer, from the page’s list or for a photo', async () => {

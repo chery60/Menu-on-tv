@@ -11,6 +11,8 @@ const CACHE = 'menutelly-screen-v2';
 const MARK = 'X-MenuOnTV-Screen';
 /** How long a page or bundle may take while there is a saved copy to play instead. */
 const PATIENCE_MS = 10_000;
+/** A request with no answer by then is hung up: a browser opens only a few connections to us, and each one holds one. */
+const LIMIT_MS = 15_000;
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -28,11 +30,25 @@ self.addEventListener('message', (event) => {
   const data = event.data;
   if (!data || data.type !== 'cache' || !Array.isArray(data.urls)) return;
   const urls = data.urls.filter((url) => typeof url === 'string' && new URL(url, self.location.origin).origin === self.location.origin);
-  event.waitUntil(caches.open(CACHE).then((cache) => Promise.all(urls.map((url) => fetch(url).then((response) => keep(cache, url, response)).catch(() => undefined)))));
+  event.waitUntil(caches.open(CACHE).then((cache) => Promise.all(urls.map((url) => fetchInTime(url).then((response) => keep(cache, url, response)).catch(() => undefined)))));
 });
 
 const isStatic = (url) => ['/_next/static/', '/api/photos/', '/fonts/'].some((prefix) => url.pathname.startsWith(prefix));
 const isFresh = (url) => url.pathname.startsWith('/player/') || (url.pathname.startsWith('/api/s/') && url.pathname.endsWith('/bundle'));
+
+/** `fetch`, hung up when no answer starts within LIMIT_MS. Old TV browsers can't hang up, so there it waits. */
+async function fetchInTime(request) {
+  if (typeof AbortController === 'undefined') return fetch(request);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LIMIT_MS);
+  const { signal } = controller;
+  try {
+    // Some browsers refuse options on a page's own request, so that one goes by its address.
+    return await (request.mode === 'navigate' ? fetch(request.url, { redirect: 'manual', signal }) : fetch(request, { signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Whether this is what was asked for: a page with a screen in it, a bundle, or a file that is no page or message. */
 async function isOurs(address, response) {
@@ -53,14 +69,13 @@ async function keep(cache, address, response) {
 async function networkFirst(request) {
   const cache = await caches.open(CACHE);
   const saved = await cache.match(request.url);
-  const network = fetch(request);
   if (!saved) {
-    const response = await network;
+    const response = await fetch(request);
     await keep(cache, request.url, response);
     return response;
   }
   // An answer that comes too late is still saved, for the next time.
-  const answered = network.then(async (response) => {
+  const answered = fetchInTime(request).then(async (response) => {
     const ours = await keep(cache, request.url, response);
     // A 304 means the TV already has this version.
     return ours || response.status === 304 || response.headers.get(MARK) === 'removed' ? response : saved;
@@ -77,7 +92,7 @@ async function cacheFirst(request) {
   const cache = await caches.open(CACHE);
   const cached = await cache.match(request.url);
   if (cached) return cached;
-  const response = await fetch(request);
+  const response = await fetchInTime(request);
   await keep(cache, request.url, response);
   return response;
 }
