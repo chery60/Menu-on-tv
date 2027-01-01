@@ -152,6 +152,7 @@ Rules and reasons are in [docs/screen-design.md](docs/screen-design.md). The imp
 - **Marks:** FSSAI veg (green circle in a green square) and non-veg (brown triangle in a brown square), always on white.
 - **Dishes:** a framed square cell (hairline, panel fill) holds the owner's photo, or the dish emoji in the demo. No glows or circles.
 - **The 3D demo's TV** (`src/components/demo/cafe/tv-canvas.ts`) draws the same Split screen on a canvas from the same sizes in cqmin as `/screen/demo?layout=split`. Change both together. Its side card plays only the chai and samosa combo, with a photo, so a sold-out dish visibly takes the combo down.
+- **A rep's demo TV between demos (MT-35, `components/standby-card.tsx`):** the night ground, the mark at 24cqmin, "MenuOnTV" at 15 and "Your menu, on your TV." at 5, and nothing else: no shop, no price, no dot. It may stand in a shop in front of guests, so it must never look like an error.
 - **Motion:** each new slide enters once (fade and rise); the hero dish bobs gently; the ticker scrolls. Reduced-motion settings stop all of it.
 
 ## Tracker

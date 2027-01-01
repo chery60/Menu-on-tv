@@ -1658,6 +1658,35 @@
   color: #ffb35c;
 }
 
+/* A rep's demo TV between two demos (MT-35): our name, as on the pairing screen, big enough to read from the door. */
+.scr-standby {
+  container-type: size;
+}
+
+.scr-standby-card {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+
+.scr-standby-mark {
+  width: 24cqmin;
+  height: 24cqmin;
+}
+
+.scr-standby .scr-message-title {
+  margin-block: 2cqmin 3.5cqmin;
+  font-size: 15cqmin;
+}
+
+.scr-standby .scr-message-title span {
+  color: #e2582a;
+}
+
+.scr-standby .scr-message-body {
+  font-size: 5cqmin;
+}
+
 /* /tv-check (MT-12): a verdict in big type a few steps from the TV, one line per finding. */
 .scr-check {
   justify-items: start;

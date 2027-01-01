@@ -13,6 +13,7 @@ import { keepForOffline } from '../offline-copy';
 import type { Shown } from '../play-count';
 import { usePlayCount } from '../use-play-count';
 import { ScreenPlayer } from './screen-player';
+import { StandbyCard } from './standby-card';
 
 /** Heartbeat interval: marks the TV online, checks the version, corrects the clock. */
 const BEAT_MS = 60_000;
@@ -222,14 +223,7 @@ export function LivePlayer({ token, initialBundle, pairUrl }: LivePlayerProps) {
     );
   }
 
-  if (bundle.standby) {
-    return (
-      <div className="scr-message" data-version={bundle.version}>
-        <p className="scr-message-title">MenuOnTV</p>
-        <p className="scr-message-body">Your menu, on your TV.</p>
-      </div>
-    );
-  }
+  if (bundle.standby) return <StandbyCard version={bundle.version} />;
 
   return (
     // The version a TV is playing and the numbers it has up, for support and checks.
