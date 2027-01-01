@@ -74,6 +74,8 @@ function lostChoice(menu: GuestMenu, visit: Visit, table: GuestTable | null): st
   return visit.service === 'dine-in' && visit.tableId && !table ? 'That table isn’t taking orders any more. Pick yours again.' : null;
 }
 
+const DEARER: Problem = { kind: 'total', message: 'Prices changed while you were choosing. Check the new total, then order.' };
+
 /** One guest's order, from an empty cart to a number: shared by the phone and the kiosk. */
 export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Options): Ordering {
   const [visit, setVisit] = useState(start);
@@ -92,13 +94,10 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
   }
 
   const priced = useMemo(() => priceCart(visit.cart, menu), [visit.cart, menu]);
-  const [seen, setSeen] = useState({ cart: visit.cart, priced });
-  if (seen.priced !== priced) {
-    setSeen({ cart: visit.cart, priced });
-    // The same dishes cost more: a happy hour ended or a price went up. Nobody pays that without being told.
-    const isDearer = seen.cart === visit.cart && priced.totalPaise > seen.priced.totalPaise && !seen.priced.blocked;
-    if (isDearer && !problem && !sending) setProblem({ kind: 'total', message: 'Prices changed while you were choosing. Check the new total, then order.' });
-  }
+  const { chosenPaise } = visit;
+  // A happy hour ended or a price went up. Nobody pays that without being told.
+  const isDearer = !sending && chosenPaise !== undefined && priced.totalPaise > chosenPaise;
+  const shown = problem ?? (isDearer ? DEARER : null);
   const service = chosenService(menu, visit);
   const table = menu.table ?? menu.tables.find((candidate) => candidate.id === visit.tableId) ?? null;
   const totalPaise = problem?.totalPaise ?? priced.totalPaise;
@@ -113,15 +112,22 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
   );
 
   const changeCart = (cart: Cart, note: (after: PricedCart) => string): void => {
-    change({ cart });
-    setProblem(null);
     const after = priceCart(cart, menu);
+    // What was added or taken off counts at today's prices, so only the dishes from before can have gone up.
+    change({ cart, chosenPaise: cart.length === 0 ? undefined : (chosenPaise ?? priced.totalPaise) + after.totalPaise - priced.totalPaise });
+    setProblem(null);
     setSaid(`${note(after)} ${plural(after.dishes, 'dish', 'dishes')}, ${rupees(after.totalPaise)}.`);
   };
 
+  // Seen at a lower price since, so that is the one to hold it to. Without a sold-out dish it costs less, but not for long.
+  const isCheaper = visit.cart.length > 0 && !priced.blocked && priced.totalPaise < (chosenPaise ?? Infinity);
+  useEffect(() => {
+    if (isCheaper) change({ chosenPaise: priced.totalPaise });
+  }, [change, isCheaper, priced.totalPaise]);
+
   const finish = useCallback(
     (placed: Placed): void => {
-      change({ cart: [], attempt: null });
+      change({ cart: [], attempt: null, chosenPaise: undefined });
       setProblem(null);
       onPlaced(placed);
     },
@@ -155,7 +161,7 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
     const retry = latest.current.attempt !== null;
     const secret = latest.current.attempt ?? newOrderSecret();
     // Saved before it is sent, so a lost reply or a reload can't turn into a second order.
-    change({ attempt: secret });
+    change({ attempt: secret, chosenPaise: totalPaise });
     const order = toOrder(visit.cart, {
       secret,
       service,
@@ -183,7 +189,7 @@ export function useOrdering({ base, menu, refresh, start, keep, onPlaced }: Opti
     service,
     table,
     pickupName: visit.pickupName,
-    problem,
+    problem: shown,
     lost: lostChoice(menu, visit, table),
     sending,
     said,

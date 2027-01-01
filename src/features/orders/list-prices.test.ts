@@ -60,6 +60,9 @@ describe('a dish on the list', () => {
     const counter = text(createElement(DishPicker, { menu: serving(happy, halves), cart: [], onAdd: () => undefined }));
     expect(counter).toContain('₹20 instead of ₹35 until 6 pm');
     expect(counter).toContain('Half ₹60 instead of ₹80 until 12:30 pm');
+    // A screen reader drops a space inside the struck price, or one React keeps as a piece of its own.
+    const html = renderToStaticMarkup(createElement(DishPicker, { menu: serving(halves), cart: [], onAdd: () => undefined }));
+    expect(html).toMatch(/>Half <span.*?> instead of <\/span><s/);
     // The lowest price is said once, and never left out when another size is the one on offer.
     expect(counter).not.toContain('from ₹60');
     const fuller = { ...halves, dishes: halves.dishes.map((entry) => ({ ...entry, size: 'Full' })), dealPaise: 12_000 };
