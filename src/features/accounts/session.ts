@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { cache } from 'react';
-import { COUNTER_COOKIE } from '@/features/counter/cookie';
+import { COUNTER_COOKIE, LOCKED_COOKIE } from '@/features/counter/cookie';
 import { endCounter } from '@/features/counter/counter-cookie';
 import { goOut, stopCounter } from '@/features/counter/run';
 import { lockedHere, whoIsIn, type AtCounter } from '@/features/counter/who-is-in';
@@ -25,11 +25,12 @@ export interface RestaurantAccess extends Access {
 
 /** The shared counter this browser is, and who is in there (MT-118). Null for any other browser. */
 const counterHere = cache(async (): Promise<AtCounter | null> => {
-  const token = (await cookies()).get(COUNTER_COOKIE)?.value;
+  const jar = await cookies();
+  const token = jar.get(COUNTER_COOKIE)?.value;
   if (!token || !TOKEN_SHAPE.test(token)) return null;
   // Who is in goes by the clock.
   await connection();
-  return whoIsIn(token, new Date());
+  return whoIsIn(token, new Date(), jar.get(LOCKED_COOKIE) !== undefined);
 });
 
 export const isSharedCounter = async (): Promise<boolean> => (await counterHere()) !== null;

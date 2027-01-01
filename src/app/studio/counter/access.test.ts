@@ -34,11 +34,14 @@ vi.mock('next/headers', () => ({
 const { currentAccess, requirePermission } = await import('@/features/accounts/session');
 const { signOutAction, verifySignInAction } = await import('@/app/sign-in/actions');
 const { default: SignInPage } = await import('@/app/sign-in/page');
-const { editMenuAction } = await import('@/app/studio/menu/actions');
+const { editMenuAction, setSoldOutAction } = await import('@/app/studio/menu/actions');
 const { setOrderingModeAction, saveBillDetailsAction } = await import('@/app/studio/orders/actions');
 const { pickMyPinAction } = await import('@/app/studio/counter/actions');
 const { addAtCounterAction, changePersonAction } = await import('@/app/studio/restaurant/actions');
 const { GET: OFFLINE } = await import('@/app/api/studio/offline/route');
+const { POST: VISIT } = await import('@/app/api/studio/counter/visit/route');
+const { loadCounter } = await import('@/features/counter/studio');
+const { lastInWhenCut } = await import('@/features/counter/who-is-in');
 const { proxy } = await import('@/proxy');
 
 const IDLE = { status: 'idle' } as const;
@@ -188,6 +191,77 @@ describe.each(STORES)('someone at the shared counter, on %s', (store) => {
     pass(1);
     expect(await currentAccess()).toBeNull();
     expect(await pause()).toEqual({ status: 'error', message: NOBODY });
+  });
+
+  describe('while its screen is locked in the browser', () => {
+    const visit = async (what: object): Promise<number> => {
+      const headers = { origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', cookie: `mt_counter=${jar.get('mt_counter')}; mt_counter_locked=1` };
+      return (await VISIT(new Request('http://localhost:3000/api/studio/counter/visit', { method: 'POST', headers, body: JSON.stringify(what) }))).status;
+    };
+    const offline = async (): Promise<number> => (await OFFLINE(new Request('http://localhost:3000/api/studio/offline'))).status;
+
+    it('is nobody to every page, action, plain form and the offline copy, and the same person again once it isn’t', async () => {
+      await comeIn(owner);
+      jar.set('mt_counter_locked', '1');
+      expect(await currentAccess()).toBeNull();
+      expect(await loadCounter()).toMatchObject({ here: null, people: [{ name: 'Meera' }] });
+      await expect(requirePermission('/studio/orders', 'orders.see')).rejects.toThrow('Sent to /studio/counter?next=%2Fstudio%2Forders');
+      expect(await pause()).toEqual({ status: 'error', message: NOBODY });
+      // "Sold out" under Today is a plain form, so it works before any script has run.
+      const menuNow = async () => (await getMenusRepository().get(cafe.id, now())).categories;
+      const before = await menuNow();
+      expect(await setSoldOutAction(IDLE, form({ itemId: 'dosa', soldOut: 'true' }))).toEqual({ status: 'error', message: NOBODY });
+      expect(await menuNow()).toEqual(before);
+      expect(await offline()).toBe(401);
+      jar.delete('mt_counter_locked');
+      expect(await currentAccess()).toMatchObject({ user: { id: owner }, role: 'manager' });
+      expect(await loadCounter()).toMatchObject({ here: { userId: owner } });
+      expect([await offline(), (await pause()).status]).toEqual([200, 'ok']);
+      expect(await setSoldOutAction(IDLE, form({ itemId: 'dosa', soldOut: 'true' }))).toMatchObject({ status: 'ok' });
+      expect(await menuNow()).not.toEqual(before);
+    });
+
+    it('still notes who was in when the internet dropped, and puts them out', async () => {
+      await comeIn(owner);
+      pass(40);
+      jar.set('mt_counter_locked', '1');
+      expect(await visit({ what: 'back', discounts: [{ key: 'k', offPaise: 500 }] })).toBe(200);
+      expect(await lastInWhenCut(at, 'k', 500, now())).toBe(owner);
+      expect(await visit({ what: 'leave' })).toBe(200);
+      // A browser that lost the mark doesn't open as whoever was in before either.
+      jar.delete('mt_counter_locked');
+      expect(await currentAccess()).toBeNull();
+      await expect(requirePermission('/studio/orders', 'orders.see')).rejects.toThrow('Sent to /studio/counter');
+    });
+
+    it('opens with a right PIN and with nothing else', async () => {
+      await comeIn(owner);
+      const ravi = await add('Ravi', 'cashier');
+      const first = await makeFirstPin(cafe.id, ravi.userId);
+      jar.set('mt_counter_locked', '1');
+      for (const what of [{ what: 'enter', userId: owner, pin: '4827' }, { what: 'enter', userId: ravi.userId, pin: first }, { what: 'pick-own', userId: ravi.userId, pin: first }, { what: 'tapped' }, { what: 'back', discounts: [] }]) {
+        expect(await visit(what)).toBe(200);
+        expect([what.what, await currentAccess()]).toEqual([what.what, null]);
+      }
+      expect(await visit({ what: 'pick-own', userId: ravi.userId, pin: '7391' })).toBe(200);
+      expect(await currentAccess()).toMatchObject({ user: { id: ravi.userId } });
+      jar.set('mt_counter_locked', '1');
+      expect(await visit({ what: 'enter', userId: owner, pin: '4826' })).toBe(200);
+      expect(await currentAccess()).toMatchObject({ user: { id: owner } });
+    });
+
+    it('puts nobody out in the book, and means nothing to a browser that isn’t a counter', async () => {
+      const ravi = await add('Ravi', 'cashier');
+      await comeIn(ravi.userId);
+      pass(10);
+      jar.set('mt_counter_locked', '1');
+      expect(await offline()).toBe(401);
+      expect(await visit({ what: 'back', discounts: [{ key: 'k', offPaise: 0 }] })).toBe(200);
+      expect(await lastInWhenCut(at, 'k', 0, now())).toBe(ravi.userId);
+      jar.delete('mt_counter');
+      jar.set('mt_session', ravi.session);
+      expect(await currentAccess()).toMatchObject({ user: { id: ravi.userId } });
+    });
   });
 
   it('saves what they did when noting the tap fails', async () => {

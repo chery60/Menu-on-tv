@@ -7,7 +7,7 @@ import type { RestaurantAccess } from '@/features/accounts/session';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { DEVICE_TRIES, PERSON_TRIES, pinOf, troubleOf } from './book';
 import type { CounterPage, CounterRow, NameTag, PinsPage } from './contract';
-import { COUNTER_COOKIE } from './cookie';
+import { COUNTER_COOKIE, LOCKED_COOKIE } from './cookie';
 import { getCounterRepository } from './repository';
 import type { Book } from './schema';
 import { whoIsIn } from './who-is-in';
@@ -28,11 +28,12 @@ export const loadWithPin = async (restaurantId: string): Promise<readonly NameTa
 
 /** For the lock on every page. Null when this browser isn't a counter. */
 export async function loadCounter(): Promise<CounterPage | null> {
-  const token = (await cookies()).get(COUNTER_COOKIE)?.value;
+  const jar = await cookies();
+  const token = jar.get(COUNTER_COOKIE)?.value;
   if (!token) return null;
   // Who is in goes by the clock.
   await connection();
-  const at = await whoIsIn(token, new Date());
+  const at = await whoIsIn(token, new Date(), jar.get(LOCKED_COOKIE) !== undefined);
   const restaurant = at && (await getAccountsRepository().restaurant(at.restaurantId));
   if (!at || !restaurant) return null;
   const [{ members }, book] = await Promise.all([getAccountsRepository().team(restaurant.id), getCounterRepository().book(restaurant.id)]);
