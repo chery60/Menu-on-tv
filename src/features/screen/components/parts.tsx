@@ -3,7 +3,7 @@ import type { Badge, Diet, LocalAd, MenuCategory, MenuItem, Promo } from '../typ
 import { ALLERGEN_LABELS } from '@/features/menu/allergens';
 import { allergenKey, ALLERGEN_MARKS, caloriesText, factsLines, REFERENCE_LINE } from '../fssai';
 import { formatRupees, menuRowSpacing, planColumns, type MenuFrame } from '../loop';
-import { BADGE_LABEL, fitNames } from '../name-fit';
+import { BADGE_LABEL, fitNames, isHindi } from '../name-fit';
 import { PromoCountdown } from './promo-countdown';
 
 /** Building blocks of every layout. Sizes live in globals.css (.scr-*), in container units. */
@@ -93,16 +93,18 @@ export const LONG_NAME_CHARS = 24;
 
 function ItemRow({ item, bilingual, startsColumn }: { readonly item: MenuItem; readonly bilingual: boolean; readonly startsColumn: boolean }) {
   const { fit } = item;
-  // A badge under the name keeps its line when the dish sells out, unseen, so nothing below moves.
-  const badge = fit?.badge === 'none' || (item.soldOut && fit?.badge !== 'below') ? undefined : item.badges?.[0];
+  const badge = fit?.badge === 'none' || item.soldOut ? undefined : item.badges?.[0];
   const price = item.sizes ? <Sizes sizes={item.sizes} /> : item.unpriced ? null : <Price amount={item.price} />;
   const facts = factsLines(item);
   const hindi = bilingual && item.nameHi;
-  const labelClass = ['scr-row-label', fit?.narrow ? 'is-long' : '', fit?.twoLines ? 'is-wrap' : ''].filter(Boolean).join(' ');
+  // The row keeps its height when the dish sells out, so a name that runs into the wider tag can have its badge's line.
+  const isWrapped = fit?.twoLines || (item.soldOut && fit?.badge === 'below' && !isHindi(item.name));
+  const nameClass = ['scr-row-name', fit?.twoLines ? 'has-two-lines' : '', fit?.badge === 'below' ? 'has-badge-line' : '', hindi ? (fit?.hindiTwoLines ? 'has-two-hindi' : 'has-hindi') : ''].filter(Boolean).join(' ');
+  const labelClass = ['scr-row-label', fit?.narrow ? 'is-long' : '', isWrapped ? 'is-wrap' : ''].filter(Boolean).join(' ');
   return (
     <li className={['scr-row', item.soldOut ? 'is-sold-out' : '', facts === 0 ? '' : `has-facts-${facts}`, startsColumn ? 'starts-column' : ''].filter(Boolean).join(' ')}>
       <DietMark diet={item.diet} />
-      <span className="scr-row-name">
+      <span className={nameClass}>
         <span className={`scr-row-title${fit?.badge === 'below' ? '' : ' is-beside'}`}>
           <span className={labelClass}>{item.name}</span>
           {badge ? <BadgePill badge={badge} /> : null}

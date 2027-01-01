@@ -333,14 +333,38 @@
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
+  justify-content: center;
   min-width: 0;
+  /* As tall as the lines it was given, used or not, for sale or sold out: the wider "Sold out" tag may take one more, and no dish below may move. */
+  min-height: calc(var(--name, 1.15em) + var(--badge, 0em) + var(--hindi, 0em));
 }
 
-/* A badge that doesn't fit beside the name takes its own line under it, where the page has room. */
+.scr-row-name.has-two-lines {
+  --name: 2.24em;
+}
+
+.scr[lang='hi'] .scr-row-name.has-two-lines {
+  --name: 2.6em;
+}
+
+/* The badge, its border and the gap above it. */
+.scr-row-name.has-badge-line {
+  --badge: calc(0.884em + 2 * var(--scr-hair) + 0.5cqmin);
+}
+
+.scr-row-name.has-hindi {
+  --hindi: 1.25em;
+}
+
+.scr-row-name.has-two-hindi {
+  --hindi: 2.6em;
+}
+
+/* A badge that doesn't fit beside the name takes its own line under it, where the page has room. Never beside it by chance. */
 .scr-row-title {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 0.5cqmin 1.2cqmin;
   min-width: 0;
   font-weight: 600;
@@ -350,12 +374,14 @@
 }
 
 .scr-row-title.is-beside {
-  flex-wrap: nowrap;
+  flex-direction: row;
+  align-items: center;
 }
 
 .scr-row-label {
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -399,8 +425,7 @@
   grid-area: 1 / 1;
 }
 
-.scr-slot > :not(.scr-sold-out),
-.scr-row.is-sold-out .scr-badge {
+.scr-slot > :not(.scr-sold-out) {
   visibility: hidden;
 }
 
@@ -455,6 +480,9 @@
 .scr-row .scr-hi.is-wrap,
 .scr[lang='hi'] .scr-row-label.is-wrap {
   line-height: 1.3;
+  /* The next line, trimmed, would show in any room left under this one. */
+  margin-bottom: 0;
+  padding-bottom: 0;
 }
 
 .scr-row.is-sold-out .scr-hi {

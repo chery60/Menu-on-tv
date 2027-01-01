@@ -35,6 +35,7 @@ const HINDI_LINE_ROWS = 0.9;
 const SPARE_ROWS = 0.7;
 
 const DEVANAGARI = /\p{Script=Devanagari}/u;
+export const isHindi = (name: string): boolean => DEVANAGARI.test(name);
 
 /** Letter widths in ems of the row's text. */
 function letterWidth(letter: string): number {
@@ -82,7 +83,7 @@ function measure(item: MenuItem, width: number, bilingual: boolean): Measured {
   const full = nameWidth(item.name);
   const badge = !item.soldOut && item.badges?.[0] ? BADGE_GAP + badgeWidth(item.badges[0]) : 0;
   // Mukta, the Hindi face, has no narrow width.
-  const narrow = full + badge > room && !DEVANAGARI.test(item.name);
+  const narrow = full + badge > room && !isHindi(item.name);
   const name = narrow ? full * NARROW : full;
   const twoLines = name > room;
   const beside = twoLines ? name * EVEN_BREAK <= 2 * (room - badge) : name + badge <= room;
@@ -91,7 +92,7 @@ function measure(item: MenuItem, width: number, bilingual: boolean): Measured {
 }
 
 function rowFit(item: MenuItem, { narrow, wishes }: Measured, has: (line: Wish['line']) => boolean): RowFit {
-  const nameLine = has('name') ? (DEVANAGARI.test(item.name) ? HINDI_LINE_ROWS : LINE_ROWS) : 0;
+  const nameLine = has('name') ? (isHindi(item.name) ? HINDI_LINE_ROWS : LINE_ROWS) : 0;
   // A name that is cut needs the badge's place more than the badge does.
   const crowded = wishes.includes('badge') || (wishes.includes('name') && !has('name'));
   const badge = has('badge') ? 'below' : crowded ? 'none' : 'beside';
