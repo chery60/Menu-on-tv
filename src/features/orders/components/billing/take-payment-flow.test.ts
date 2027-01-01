@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeLocks, keepSnapshot } from '../../offline/fixtures';
+import { setInternet } from '../../offline/internet';
 import type { PayRequest } from '../../settle';
 import type { OrderRow } from '../../setup-contract';
 import { LATE_TAP_MS } from '../studio/show-changes';
@@ -23,6 +24,7 @@ beforeEach(() => {
   };
   window.scrollTo = () => undefined;
   // There is internet; only the payment's own answer gets lost.
+  setInternet(true);
   vi.stubGlobal('fetch', vi.fn(async () => new Response()));
 });
 afterEach(() => {
@@ -164,6 +166,16 @@ describe('after a refusal', () => {
     expect(screen.getByText(REFUSAL)).toBeTruthy();
     expect(router.refresh).not.toHaveBeenCalled();
   });
+
+  it('doesn’t blame the internet when it’s our server that fails', async () => {
+    await refused();
+    keepSnapshot();
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(null, { status: url.startsWith('/api/') ? 500 : 200 })));
+    tap('Show what changed');
+    await screen.findByText('MenuOnTV is down. Your internet is fine. Try again in a minute.', undefined, { timeout: 6_000 });
+    expect(screen.queryByText(/Check the internet/)).toBeNull();
+    expect(router.refresh).not.toHaveBeenCalled();
+  }, 10_000);
 
   it('moves on to why when nothing is left to pay', async () => {
     const refresh = await refused();

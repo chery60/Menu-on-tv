@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { Busy, Feedback, primary } from '@/components/owner/ui';
+import { useIsOurFault } from '../../offline';
 import { rupees } from '../guest/cart';
 import { focusOn, isLost } from '../offline/use-goes-on';
 import { reachable } from './use-fresh';
@@ -60,6 +61,7 @@ export const totalNews = (message: string, beforePaise: number, nowPaise: number
 /** Why it was refused and the way to see what changed, above the button for the old amount. `news`: what to say instead once that is on the page. */
 export function ShowChanges({ changes: { stage, isLoading, show, buttonGone }, message, news }: { readonly changes: Changes; readonly message: string; readonly news: string | null }) {
   const said = useRef<HTMLParagraphElement>(null);
+  const isOurFault = useIsOurFault();
   const isShown = news !== null;
   const button = useRef<HTMLButtonElement>(null);
   // Also when it goes without news: whatever is below it moves up.
@@ -87,7 +89,7 @@ export function ShowChanges({ changes: { stage, isLoading, show, buttonGone }, m
           <button ref={button} type="button" className={`${primary} mt-3 w-full aria-disabled:cursor-wait aria-disabled:opacity-70`} aria-disabled={isLoading} onClick={() => (isLoading ? undefined : show())}>
             <Busy pending={isLoading}>{isLoading ? 'Getting what changed' : 'Show what changed'}</Busy>
           </button>
-          {stage === 'failed' && !isLoading ? <Feedback state={{ status: 'error', message: 'We can’t get it now. Check the internet, then try again.' }} /> : null}
+          {stage === 'failed' && !isLoading ? <Feedback state={{ status: 'error', message: isOurFault ? 'MenuOnTV is down. Your internet is fine. Try again in a minute.' : 'We can’t get it now. Check the internet, then try again.' }} /> : null}
         </>
       )}
     </div>
