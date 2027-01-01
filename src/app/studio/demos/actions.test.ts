@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { verifySignInAction } from '@/app/sign-in/actions';
 import { addRepAction, removeRepAction } from '@/app/tracker/reps/actions';
 import { getAccountsRepository } from '@/features/accounts/repository';
 import { getRepsRepository } from '@/features/accounts/reps';
@@ -64,6 +65,30 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   await closeStorage();
+});
+
+describe('a rep who signs in', () => {
+  async function signInFor(next: string): Promise<string> {
+    await getRepsRepository().add({ channel: 'email', value: 'ravi@team.in' }, 'Ravi', new Date());
+    const started = await getAccountsRepository().startSignIn({ channel: 'email', value: 'ravi@team.in' }, new Date());
+    if (started.status !== 'sent') throw new Error('expected a code');
+    return verifySignInAction({ status: 'idle' }, formOf({ challengeId: started.challengeId, code: started.code, next })).then(
+      () => 'nowhere',
+      (error: Error) => error.message,
+    );
+  }
+
+  it.each([
+    ['/studio/tvs?code=ABC234', '/pair/connect?code=ABC234'],
+    ['/studio/demos?code=abc%20234', '/pair/connect?code=abc234'],
+    ['/studio', '/studio/demos'],
+    ['/studio/tvs?code=', '/studio/demos'],
+    ['https://evil.example/?code=ABC234', '/studio/demos'],
+    ['/studio/tvs?code=//evil.example', '/studio/demos'],
+    ['/studio/tvs?code=%2F%2Fevil.example%26next%3Dx', '/pair/connect?code=evilexam'],
+  ])('from %s goes to %s', async (next, to) => {
+    expect(await signInFor(next)).toBe(`Sent to ${to}`);
+  });
 });
 
 describe('a rep’s demos', () => {
