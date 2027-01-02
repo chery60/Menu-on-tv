@@ -47,8 +47,13 @@ function SlipLine({ line, ordering }: { readonly line: PricedLine; readonly orde
           {line.size ? <span className="od-size">{line.size}</span> : null}
         </span>
         <span className="od-leader" aria-hidden="true" />
-        <span className="od-price">{problem ? '' : rupees(line.paise * line.quantity)}</span>
+        <span className="od-price">{problem ? '' : rupees(line.totalPaise)}</span>
       </p>
+      {line.deals.length > 0 ? (
+        <p className="od-slip-deal">
+          {line.deals.join(', ')}, instead of {rupees(line.paise * line.quantity)}
+        </p>
+      ) : null}
       {line.dish ? <Hindi text={line.dish.nameHi} /> : null}
       {line.note ? <p className="od-slip-note">{line.note}</p> : null}
       {problem ? (
@@ -125,6 +130,7 @@ export function PlaceOrder({ ordering }: { readonly ordering: Ordering }) {
           {message}
         </p>
       ) : null}
+      {menu.ordering.ahead && !blocked ? <p className="od-place-hint">About {menu.ordering.ahead} orders are ahead of yours.</p> : null}
       {menu.payFirst && !blocked ? <p className="od-place-hint">Pay at the counter after you order. The kitchen starts once it’s paid.</p> : null}
       <p className="od-total">
         <span>Total</span>

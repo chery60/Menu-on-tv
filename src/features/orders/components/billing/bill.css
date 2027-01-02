@@ -1,0 +1,192 @@
+/*
+ * A bill, or the amount to pay (MT-103). 72 mm of print fits an 80 mm receipt roll, and sits at the top left of an A4 sheet.
+ */
+@page bill {
+  margin: 4mm;
+}
+
+.bill {
+  page: bill;
+  width: 72mm;
+  max-width: 100%;
+  background: #fff;
+  color: #111;
+  font-size: 3.5mm;
+  line-height: 1.4;
+}
+
+.bill h2 {
+  font-family: var(--font-archivo), sans-serif;
+  font-size: 5.4mm;
+  font-weight: 800;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.bill-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.bill-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 3mm;
+}
+
+.bill-row > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bill-row > :last-child {
+  flex: none;
+  max-width: 60%;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* A total is large, and is never broken. */
+.bill-total > :last-child {
+  max-width: none;
+}
+
+.bill-part {
+  margin-top: 2.5mm;
+  padding-top: 2.5mm;
+  border-top: 0.3mm dashed #111;
+}
+
+.bill-small {
+  font-size: 3mm;
+}
+
+.bill-total {
+  font-size: 5mm;
+  font-weight: 800;
+}
+
+.bill-huge {
+  align-items: baseline;
+  font-family: var(--font-archivo), sans-serif;
+  font-size: 9mm;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.bill-huge > :last-child {
+  flex: 0 1 auto;
+  max-width: none;
+  font-size: 5mm;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.bill-dish {
+  display: flex;
+  gap: 3mm;
+  margin-top: 1.5mm;
+  font-size: 4.6mm;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.bill-dish > :first-child {
+  min-width: 6mm;
+  flex: none;
+}
+
+.bill-dish > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bill-under {
+  display: block;
+  font-size: 3.8mm;
+  font-weight: 500;
+}
+
+/* All of a 58 mm roll. Never cut in two by the end of a page. */
+.bill-scan {
+  break-inside: avoid;
+}
+
+.bill-scan svg {
+  display: block;
+  width: min(100%, 48mm);
+  margin-top: 1.5mm;
+  margin-inline: auto;
+}
+
+/* As large as the dish: it can be an allergy. */
+.bill-note {
+  margin: 1mm 0 1mm 9mm;
+  padding: 0.8mm 1.5mm;
+  border: 0.4mm solid #111;
+  font-size: 4.6mm;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* What goes to the browser's print window from a page that shows something else (MT-115). */
+.print-only {
+  display: none;
+}
+
+.print-only .bill + .bill {
+  break-before: page;
+}
+
+@media screen {
+  .bill {
+    width: 22rem;
+    padding: 1.5rem;
+    border: 1px solid var(--color-hairline);
+    font-size: 0.95rem;
+  }
+
+  .bill h2,
+  .bill-total {
+    font-size: 1.4rem;
+  }
+
+  .bill-small {
+    font-size: 0.85rem;
+  }
+
+  /* A guest may scan it here, across the counter. */
+  .bill-scan svg {
+    width: 100%;
+  }
+}
+
+@media print {
+  body:has(> .print-only) > :not(.print-only) {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block;
+  }
+
+  html,
+  body,
+  .site {
+    background: #fff !important;
+  }
+
+  .bill-hide,
+  .site > header,
+  .site > nav {
+    display: none !important;
+  }
+
+  .site > main {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+}

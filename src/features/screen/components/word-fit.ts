@@ -36,8 +36,21 @@ function fitNames(card: Element, room: number): void {
   names.forEach((name, index) => (name.style.fontSize = `${sizes[index]}px`));
 }
 
+/** Two dishes with their prices: a long word goes narrow before it can push a price off the card. */
+function fitDishes(card: Element): void {
+  const list = card.querySelector('.scr-promo-dishes');
+  if (!list) return;
+  list.classList.remove('is-narrow');
+  const isFull = [...list.children].some((row) => {
+    const [name, price] = row.children as HTMLCollectionOf<HTMLElement>;
+    return longestWord(name) + price.offsetWidth > row.clientWidth;
+  });
+  list.classList.toggle('is-narrow', isFull);
+}
+
 export function fitWords(card: Element): void {
   const copy = card.querySelector('.scr-promo-copy');
   if (!copy || copy.clientWidth === 0) return;
   fitNames(card, copy.clientWidth);
+  fitDishes(card);
 }

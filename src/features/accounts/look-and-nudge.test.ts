@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LAYOUT_IDS, THEME_IDS } from '@/features/screen/types';
 import { FileAccountsRepository } from './repository';
-import { DEFAULT_LOOK } from './schema';
+import { DEFAULT_LOOK, newScreenLook } from './schema';
 
 let directory: string;
 let file: string;
@@ -130,4 +130,11 @@ describe('a restaurant set up before this ships', () => {
       specialNudgeAnswered: true,
     });
   });
+});
+
+it('the first screen starts on the kept look, by code or by link, and later ones on Split, Paper', () => {
+  const kept = { layout: 'board', theme: 'night' } as const;
+  expect(newScreenLook(kept, 0)).toEqual(kept);
+  expect(newScreenLook(kept, 1)).toEqual(DEFAULT_LOOK);
+  expect(newScreenLook(null, 0)).toEqual(DEFAULT_LOOK);
 });

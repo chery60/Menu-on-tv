@@ -97,6 +97,7 @@ What this means:
 - **Built now:** ordering from a table or reception QR, kitchen displays with a cooking order, the guest's ready notification, a self-ordering kiosk for takeaway ("self-altering screen, the chaos" is read as a self-ordering kiosk), and a setup an owner finishes in minutes.
 - **Built later, in this order, each with its own PRD:** billing and GST invoices with payments, inventory, the back office (reports, staff, shifts), then the rest.
 - The work is on the branch `feature/ordering`. Merging and publishing wait for the founder's review.
+  - **Reviewed, 29 December 2026.** The founder said "Merge it" (pull request 63), then "I run it in a server first, once I check, then we can publish to Netlify." They used it, found that they were being signed out (D6), and after the fix said "Yes, publish it". It has been live since 29 December. These were one-time approvals for ordering and that fix, not for anything built since.
 
 Calls HQ made, which the founder can overrule ([the PRD](prd/mt-107-ordering-end-to-end.md) has the details):
 - **No separate accept step.** An order goes straight into the kitchen's queue, and the cook's "Start" is the accept. The kitchen can still refuse an order or one dish, so D3's condition for place links holds.
@@ -121,3 +122,93 @@ What this means:
 
 Call HQ made, which the founder can overrule:
 - **A kiosk may stay signed in,** so an owner can try it on their own computer. The page warns that guests could then open the account. A kiosk that stays signed in must not be left with guests.
+
+## D7: Counter orders, bills and rush hour
+
+2026-12-29
+
+> "start building counter orders and billing, and also proceed with multiple orders getting placed at once. Like when n number of orders are placed at a given point of time, how we will handle those particular requests. Think from a CTO standpoint and then add all those guardrails and management development, and then proceed with the rest of the development. So scope this end-to-end and then implement this with top-notch quality."
+
+What this means:
+- **Rush hour first** ([PRD](prd/mt-107-rush-hour.md)): what happens when many guests order at the same moment, and what the owner can do about it.
+- **Counter orders** (MT-111), then **bills by table and payments** (MT-103, MT-113 and the part of MT-112 that has no tax in it) ([PRD](prd/mt-111-counter-and-bills.md)).
+- The work is on the branch `feature/counter-billing`. Merging and publishing wait for the founder's review.
+
+Calls HQ made, which the founder can overrule:
+- **Bills carry no GST details yet.** D5 says no tax rule is built from memory, and an accountant hasn't answered the questions in [the roadmap](roadmap-pos.md). So the document is called "Bill": no GSTIN, no tax lines, never "tax invoice". Bills made now are kept whole, so tax details can be added to later ones.
+- **A bill gets its number when it is paid.** Before that, the counter shows and prints the amount to pay, without a number. So no numbered bill is ever unpaid, edited or thrown away.
+- **Bills and payments can't be changed or deleted,** by the app or by a bug: the database refuses. A refund is its own record beside the bill.
+- **Bills hold nothing about the guest:** no name and no notes. They stay after their orders are deleted (D3), until the accountant says how long to keep them.
+- **We record how a guest paid; we never check it.** No screen says a payment was verified.
+- **Staff can take orders, payments and give refunds. Discounts are for owners,** unless an owner lets staff give them.
+- **Combo and happy-hour prices are charged everywhere:** the QR menu, the kiosk and the counter.
+- **Not for real restaurants yet.** The live site still shows sign-in codes on screen (MT-14), so anyone who knows an owner's email could open their takings. That has to be fixed before billing is published.
+
+## D8: Improve what's there, show it in a film, then build on
+
+2026-12-30
+
+> "Proceed with next. Set of development. But here before proceeding, first check if our UX in the platform is the best. Just evaluate that and if you think we can improve it, then improve and then only proceed with the next development. And also before proceeding, till now whatever that we have built, use your entire creativity and create one demo video."
+
+What this means:
+- **A walk of every screen first,** as a new owner, a busy counter, a guest, a cook and a kiosk. What slowed people down was fixed before anything new: Today shows orders and money, sold out is one search away, guests can search and pick Veg only, and the counter's dish search stays in reach.
+- **One film** of the whole product, made from the real screens.
+- **Then receipt printing** (MT-114), next in [the roadmap](roadmap-pos.md).
+
+## D9: Ease of use first, then a counter that works without internet, built by the specialists
+
+2026-12-31
+
+> "proceed with next set of development"
+
+> "also make sure the current build ux is correct and the easy of use and ui design has to be top priority"
+
+> "you are using the respective agents ri8?? if not then make sure you use them, as they are specialised agent"
+
+What this means:
+- **The current build is checked for ease of use first,** by walking every screen as the guest, the cook, the counter and the owner. What gets in the way is fixed before anything new.
+- **Then MT-115:** the counter keeps taking orders and payments when the internet drops ([ADR-014](architecture.md)).
+- **The roles do their own jobs:** Product writes the PRD, Platform builds, Design owns the screens, and QA checks from the PRD. HQ hands out the work and checks it.
+- The work is on `feature/offline-counter`. Merging and publishing wait for the founder.
+
+Calls HQ made, which the founder can overrule:
+- **The kitchen gets orders from a cut on paper or by voice.** A kitchen display on the same Wi-Fi can't hear the counter without the internet; that would need a box or an app in the restaurant.
+- **A sale made in a cut is kept as it was sold.** The guest has paid and eaten, so a price or a sold-out mark changed later doesn't refuse it.
+- **Its bill number comes when the internet is back.** Until then the slip has its own reference, which stays on the bill. Whether GST allows that is question 3 for the accountant.
+- **Only an owner can say a payment we couldn't record is sorted out,** because money was taken. Staff can try it again.
+- **Not in a cut:** guests ordering from their phones or the kiosk, refunds, and changing an order already sent.
+
+## D10: Finish what can be finished without the founder, for a test in the morning
+
+2027-01-01
+
+> "If there is any other pending development, then let's complete that as well so that in the morning I will test them. Make sure the quality is top-notch. And the UI is the best and having best user-friendliness."
+
+Later that night, with the first pieces under way:
+
+> "keep going until everything is completely done"
+
+What this means:
+- **"Everything" is what is left in the POS roadmap and in v0 that doesn't need the founder.** After the first list below: paying by the owner's UPI (MT-93), ready numbers and wait times on the TV and the guest's page (MT-40, MT-41), staff roles and shifts (MT-118), then what v0 still lacks (the rest of MT-29, MT-31, MT-35, MT-36). It isn't the ads and chains work in later phases.
+- **The morning's build holds what is finished by then.** The rest carries on after it.
+- **Tonight, on local branches only:** sales reports and past orders (MT-117, MT-94), stock and recipes (MT-116), moving an order to another table (the rest of MT-103), the menu-board work that was built and never finished (MT-25, MT-26, MT-28, MT-29, MT-98) and the guided first setup (MT-34).
+- **The roadmap said each phase waits until the one before it has been used in a real restaurant.** The founder asked for the next ones now, so they are built now. A real restaurant is still the test that counts.
+- **Fewer things, finished.** A piece joins the morning's build only when QA has checked it from its PRD and Design has walked it on a phone. Anything else stays on its own branch and is listed.
+- Pushing, merging to `main` and publishing wait for the founder.
+- **A paid order the clock ends is completed, never a refund to give.** The old rule (MT-107) said a paid order nobody started was owed back after 6 hours. It was written when every order went through a kitchen display. At a counter without one, nobody taps Start, so every paid order would have asked staff to give the money back. Found while building stock.
+
+Calls HQ made, which the founder can overrule:
+- **No seventh tab.** Sales and stock are reached from the pages owners already open.
+- **Reports are the restaurant's own numbers, not a tax report.** The accountant's file (part of MT-117) waits for the accountant (MT-112).
+- **Stock never stops a sale.** If the numbers are wrong or the stock can't be saved, the order still goes through.
+- **Staff roles and shifts (MT-118) come last of the POS work,** with a security review of their own. They change who may do what on every page, so they join a build only when all of it is checked, morning or not.
+- **Not started, because each needs the founder:** GST details (MT-112), email codes for the live site (MT-14), reading a menu from a photo and the AI writer (MT-19, MT-27), online payment (MT-97), SMS or WhatsApp (MT-95), charging for Plus (MT-33) and the pilot (MT-37).
+
+## D11 (2 January 2027): publish the whole next version to the live site
+
+The founder: "Publish all the changes to Netlify."
+
+- **This replaces the rule that billing, own UPI, staff roles and demo mode wait for sign-in codes by email or SMS (MT-14).** The founder had been told the evening before that, until then, anyone who knows an owner's email or number can sign in as them on the live site.
+- **MT-14 is now the most urgent item.** Until it is done, no real restaurant should use the live site for orders, bills or its own UPI ID.
+- **There is no way back to the version before this one** once bills, roles or counter orders are in use: fix forward.
+- The live TV fixes of 1 January (#65) were written twice, once for each version. The join keeps this version's own code, which passes the live version's tests except where it differs on purpose.

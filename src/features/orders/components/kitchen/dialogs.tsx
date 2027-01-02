@@ -3,12 +3,18 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatRupees } from '@/features/screen/loop';
+import { METHOD_NAMES, PAY_METHODS } from '../../bill';
 import type { BoardOrder, BoardTicket } from '../../contract';
 import type { KitchenMove } from '../../schema';
+import { newOrderSecret } from '../guest/order-api';
+import { printSlip, usePrinter } from '../../print/printer';
+import { ticketRows } from '../../print/slip';
+import { PrinterError } from '../../print/transport';
+import { orderName } from '../order-name';
 import { CANCEL_REASONS, agoText, openLines, where } from './board-view';
 
 /** A kitchen dialog: big targets, and Esc, the X or a tap outside closes it. */
-function KitchenDialog({ title, onClose, children }: { readonly title: string; readonly onClose: () => void; readonly children: ReactNode }) {
+export function KitchenDialog({ title, onClose, children }: { readonly title: string; readonly onClose: () => void; readonly children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (ref.current && !ref.current.open) ref.current.showModal();
@@ -49,15 +55,46 @@ function CancelReasons({ number, onPick, onKeep }: { readonly number: number; re
 /** `key` names what was tapped, so a second tap on the same thing by accident is dropped. Answers whether it counted. */
 export type Act = (key: string, move: KitchenMove, text: string) => boolean;
 
+/** Another slip of the whole ticket, for one that was lost or came out badly. */
+function PrintAgain({ ticket }: { readonly ticket: BoardTicket }) {
+  const printer = usePrinter();
+  const [said, setSaid] = useState('');
+  const [pending, setPending] = useState(false);
+  if (!printer) return null;
+  const print = async (): Promise<void> => {
+    setPending(true);
+    setSaid('Sending it to the printer.');
+    try {
+      await printSlip(printer, ticketRows(ticket, openLines(ticket), { again: true }));
+      setSaid('Sent to the printer.');
+    } catch (error) {
+      setSaid(error instanceof PrinterError ? error.message : 'The printer didn’t work. Try again.');
+    }
+    setPending(false);
+  };
+  return (
+    <>
+      <button type="button" className="kds-choice" disabled={pending} onClick={() => void print()}>
+        Print the ticket again
+      </button>
+      <p className="kds-ask" role="status">
+        {said}
+      </p>
+    </>
+  );
+}
+
 /** Something is wrong with this order: a dish ran out, or it has to be cancelled. Both ask first. */
 export function ProblemDialog({ ticket, onAct, onClose }: { readonly ticket: BoardTicket; readonly onAct: Act; readonly onClose: () => void }) {
   const [asking, setAsking] = useState<{ readonly kind: 'cancel' } | { readonly kind: 'out'; readonly lineId: string } | null>(null);
   const dish = asking?.kind === 'out' ? ticket.lines.find((line) => line.id === asking.lineId) : undefined;
+  // Running out takes a dish off whatever its size, note or price, so it is asked about once.
+  const dishes = openLines(ticket).filter((line, index, all) => all.findIndex((other) => other.itemId === line.itemId) === index);
   const finish = (move: KitchenMove, text: string): void => {
     if (onAct(ticket.id, move, text)) onClose();
   };
   return (
-    <KitchenDialog title={`Order ${ticket.number}, ${where(ticket)}`} onClose={onClose}>
+    <KitchenDialog title={`${orderName(ticket)}, ${where(ticket)}`} onClose={onClose}>
       {asking?.kind === 'cancel' ? (
         <CancelReasons number={ticket.number} onPick={(reason) => finish({ type: 'cancel', orderId: ticket.orderId, reason }, `Order ${ticket.number} cancelled.`)} onKeep={() => setAsking(null)} />
       ) : dish ? (
@@ -74,7 +111,7 @@ export function ProblemDialog({ ticket, onAct, onClose }: { readonly ticket: Boa
         </>
       ) : (
         <div className="kds-choices">
-          {openLines(ticket).map((line) => (
+          {dishes.map((line) => (
             <button key={line.id} type="button" className="kds-choice" onClick={() => setAsking({ kind: 'out', lineId: line.id })}>
               We’re out of {line.name}
             </button>
@@ -82,6 +119,7 @@ export function ProblemDialog({ ticket, onAct, onClose }: { readonly ticket: Boa
           <button type="button" className="kds-choice" onClick={() => setAsking({ kind: 'cancel' })}>
             Cancel the whole order
           </button>
+          <PrintAgain ticket={ticket} />
         </div>
       )}
     </KitchenDialog>
@@ -111,11 +149,34 @@ function ShelfRow({ order, shelf, now, onAct }: { readonly order: BoardOrder; re
       </li>
     );
   }
+  if (asking === 'paid') {
+    return (
+      <li className="kds-shelf-row is-asking">
+        <p className="kds-ask">
+          Order {number}: how did they pay {price}?
+        </p>
+        <div className="kds-choices">
+          {PAY_METHODS.map((method) => (
+            <button key={method} type="button" className="kds-choice" onClick={() => act({ type: 'paid', orderId, amountPaise: order.totalPaise, method, key: newOrderSecret() }, `Order ${number} is paid.`)}>
+              {METHOD_NAMES[method]}
+            </button>
+          ))}
+          <button type="button" className="kds-button is-plain" onClick={() => setAsking(null)}>
+            Not paid yet
+          </button>
+        </div>
+      </li>
+    );
+  }
   return (
     <li className="kds-shelf-row">
-      <span className="kds-number">{number}</span>
+      <span className="kds-number">
+        {number}
+        {order.ref ? <span className="kds-ref">{order.ref}</span> : null}
+      </span>
       <span className="kds-where">
         <strong>{where(order)}</strong>
+        {order.firstTable ? <span className="kds-was">Was {order.firstTable}</span> : null}
         {order.pickupName ? <span>{order.pickupName}</span> : null}
         <span>
           {shelf === 'unpaid' ? `${price}, ordered ` : shelf === 'ready' ? 'Ready ' : ''}
@@ -136,15 +197,6 @@ function ShelfRow({ order, shelf, now, onAct }: { readonly order: BoardOrder; re
           <button type="button" className="kds-button is-plain" onClick={() => act({ type: 'reopen', orderId }, `Order ${number} is ready again.`)}>
             Bring back
           </button>
-        ) : asking === 'paid' ? (
-          <>
-            <button type="button" className="kds-button is-plain" onClick={() => setAsking(null)}>
-              Not yet
-            </button>
-            <button type="button" className="kds-button is-done" onClick={() => act({ type: 'paid', orderId, amountPaise: order.totalPaise }, `Order ${number} is paid.`)}>
-              Yes, {price} paid
-            </button>
-          </>
         ) : (
           <>
             <button type="button" className="kds-button is-plain" onClick={() => setAsking('cancel')}>

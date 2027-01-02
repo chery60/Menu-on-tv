@@ -1,4 +1,4 @@
-import type { Allergen } from '@/features/menu/schema';
+import type { Allergen } from '@/features/menu/allergens';
 
 /** The screen domain: a menu stored as data, promos, ads, and how a screen lays them out. */
 
@@ -19,6 +19,8 @@ export interface MenuItem {
   readonly sizes?: readonly { readonly label: string; readonly price: number }[];
   readonly diet: Diet;
   readonly badges?: readonly Badge[];
+  /** "Try it" on the home page only: the price isn't typed yet, so the row has none. Never ₹0 (MT-98). */
+  readonly unpriced?: true;
   /** Calories per serving, with `serving` and `allergens`: only while the restaurant shows them (MT-29, FSSAI). */
   readonly kcal?: number;
   readonly serving?: string;
@@ -28,6 +30,27 @@ export interface MenuItem {
   readonly emoji: string;
   /** The owner's photo of the dish, as a URL on this site. */
   readonly photo?: string;
+  /** Only on a menu page being drawn: how the name fits its row there (name-fit.ts). */
+  readonly fit?: RowFit;
+  /** Only on a page of a wide column, Portrait's: what goes side by side there (name-fit.ts). */
+  readonly wide?: WideRow;
+}
+
+/** How a dish uses a wide column: each thing side by side saves the line it would take. */
+export interface WideRow {
+  /** `none` when the page shows no Hindi name for it. */
+  readonly hindi: 'beside' | 'below' | 'none';
+  readonly sizesBeside: boolean;
+}
+
+/** How a dish's name fits its row on one page, and the extra rows that takes. */
+export interface RowFit {
+  readonly narrow: boolean;
+  readonly twoLines: boolean;
+  readonly hindiTwoLines: boolean;
+  /** Beside the name, on a line of its own, or left off a full page. */
+  readonly badge: 'beside' | 'below' | 'none';
+  readonly rows: number;
 }
 
 export interface MenuCategory {
@@ -35,6 +58,8 @@ export interface MenuCategory {
   readonly name: string;
   readonly nameHi?: string;
   readonly items: readonly MenuItem[];
+  /** Standard rows its heading takes on this layout, when it's more than one line (heading-fit.ts). */
+  readonly headingRows?: number;
 }
 
 export type PromoKind = 'combo' | 'happy-hour' | 'new' | 'special' | 'festival' | 'scan';
@@ -48,8 +73,14 @@ export interface Promo {
   readonly headlineHi?: string;
   readonly line: string;
   readonly price?: number;
+  /** Which size `price` is for, as the menu names it: only on a dish with sizes. */
+  readonly size?: string;
   /** The real separate-items price, struck through. Only set when it is the true menu total. */
   readonly wasPrice?: number;
+  /** Each dish's menu price, on a festival promo with two dishes, in place of `price`: labelled like a dish's sizes. */
+  readonly dishPrices?: readonly { readonly label: string; readonly price: number }[];
+  /** A happy hour's times, like "3 to 5 pm", shown as a tag. */
+  readonly hours?: string;
   readonly emoji: string;
   readonly photo?: string;
   /** Opens on a phone when scanned. */
@@ -80,6 +111,8 @@ export interface Restaurant {
   readonly ticker: readonly string[];
   /** Today's special while it plays (in stock, its daypart on). It is the first promo and the first Spotlight dish. */
   readonly specialId?: string;
+  /** When today's special was set, in epoch milliseconds, while it plays: the side zone counts from it (loop.ts, sideLoopStart). */
+  readonly specialSetAt?: number;
   /** Calories, allergens and FSSAI's reference line on every menu and Spotlight slide (MT-29). */
   readonly fssai?: boolean;
 }

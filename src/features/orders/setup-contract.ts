@@ -1,9 +1,13 @@
+import type { BillDetails } from './bill';
 import type { ActionState } from '@/app/studio/action-state';
-import type { KitchenMove, OrderService, OrderSource, OrderState } from './schema';
+import type { DoneBy } from './done-by';
+import type { TableMove } from './move-table';
+import type { KitchenMove, Order, OrderService, OrderSource, OrderState } from './schema';
+import type { Upi } from './upi';
 
 /**
  * What the owner app's Orders page reads and calls (MT-110). Types only.
- * `loadOrderingSetup(restaurant, now)` and `loadOrdersToday(restaurant, now)` live in `src/features/orders/studio.ts`;
+ * `loadOrderingSetup(restaurant, now)` and `ordersTodayFor(access, now)` live in `src/features/orders/studio.ts`;
  * the actions live in `src/app/studio/orders/actions.ts` and have the shape of `OrderingActions`.
  */
 
@@ -11,7 +15,11 @@ export const DEVICE_KINDS = ['kitchen', 'kiosk'] as const;
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
 export type OrderingMode = 'off' | 'on' | 'paused';
 
-export const ORDERING_LIMITS = { tables: 100, tableName: 40, stations: 8, stationName: 24, devices: 12, deviceName: 40, prepMinutes: 120, startNumber: 9000 } as const;
+export const ORDERING_LIMITS = { tables: 100, tableName: 40, stations: 8, stationName: 24, devices: 12, counters: 12, deviceName: 40, prepMinutes: 120, startNumber: 9000, maxWaiting: 200 } as const;
+
+/** Orders that may wait at once: the fewest an owner can set, and what a new restaurant starts with. */
+export const MIN_WAITING = 5;
+export const DEFAULT_WAITING = 60;
 
 export interface SetupPlace {
   readonly id: string;
@@ -58,6 +66,8 @@ export interface OrderingSetup {
   readonly takeaway: boolean;
   readonly payFirst: boolean;
   readonly startNumber: number;
+  /** Orders nobody has started that may wait before guests are asked to hold on. */
+  readonly maxWaiting: number;
   readonly defaultPrepMinutes: number;
   /** The restaurant has at least one dish a guest could order. */
   readonly hasMenu: boolean;
@@ -70,8 +80,14 @@ export interface OrderingSetup {
   readonly devices: readonly SetupDevice[];
   /** Checklist: a test order has reached Ready at least once. */
   readonly testOrderDone: boolean;
-  /** The headline of the first promo on air now with its own price, which the cart doesn't charge; or null. */
-  readonly dealOnTv: string | null;
+  readonly bill: BillDetails;
+  readonly staffDiscounts: boolean;
+  /** Null until an owner sets it. The setup form is for owners; the payment sheet needs it for staff too, for `upiLink`. */
+  readonly upi: Upi | null;
+  /** False: `saveUpiAction` only removes one, so the form says `UPI_LOCKED` instead of showing its fields. */
+  readonly canSetUpi: boolean;
+  /** "Tell guests how long it takes", on their page and on the TVs. */
+  readonly tellWait: boolean;
 }
 
 export interface OrderRow {
@@ -80,6 +96,7 @@ export interface OrderRow {
   readonly source: OrderSource;
   readonly service: OrderService;
   readonly table: string | null;
+  readonly tableId: string | null;
   readonly pickupName: string;
   readonly state: OrderState;
   readonly awaitingPayment: boolean;
@@ -93,8 +110,27 @@ export interface OrderRow {
   readonly totalPaise: number;
   /** Completed today. An older one would count as today's sale when it was completed again. */
   readonly canReopen: boolean;
+  /** Taken without internet, or its paper was printed then: its reference on paper is like KTP-2. The rest is explained in `orderSchema`. */
+  readonly offline?: Order['offline'];
   /** "2 × Masala dosa (Large)", with the note when there is one. */
   readonly dishes: readonly { readonly text: string; readonly note: string; readonly unavailable: boolean }[];
+  /** Only for someone who may see it (`bills.who`). */
+  readonly who?: OrderWho;
+}
+
+/** Who did what to an order (MT-118). What isn't there didn't happen; null: it did, and nobody recorded who. */
+export interface OrderWho {
+  /** For an order staff took at the counter. */
+  readonly placedBy?: DoneBy | null;
+  /** Set when someone had to say yes to it: it came from a shared counter that had been stopped. */
+  readonly allowed?: DoneBy | null;
+  readonly paidBy?: DoneBy | null;
+  /** The last one who gave money back. The bill has each. */
+  readonly refundedBy?: DoneBy | null;
+  /** Cancelled, or closed by the clock. */
+  readonly cancelledBy?: DoneBy | null;
+  /** Dishes the kitchen ran out of, and those staff took off: "2 × Masala dosa (Large)". */
+  readonly dishesOff: readonly { readonly text: string; readonly by: DoneBy | null }[];
 }
 
 export interface OrdersToday {
@@ -104,7 +140,10 @@ export interface OrdersToday {
   readonly done: readonly OrderRow[];
   /** Completed orders only, never test orders. */
   readonly completedCount: number;
-  readonly completedPaise: number;
+  /** Only for someone who may see what a day came to (`bills.totals`). */
+  readonly completedPaise?: number;
+  /** Orders nobody has started: what the owner's limit counts. */
+  readonly waiting: number;
 }
 
 /** With `url`: the device's own page, to open on this device. Shown once. */
@@ -117,7 +156,7 @@ export interface OrderingActions {
   turnOnOrderingAction(tableCount: number): Promise<ActionState>;
   /** Staff may only switch between on and paused; everything else here is for owners. */
   setOrderingModeAction(mode: OrderingMode): Promise<ActionState>;
-  updateOrderingAction(changes: { dineIn?: boolean; takeaway?: boolean; payFirst?: boolean; startNumber?: number }): Promise<ActionState>;
+  updateOrderingAction(changes: { dineIn?: boolean; takeaway?: boolean; payFirst?: boolean; startNumber?: number; maxWaiting?: number; tellWait?: boolean }): Promise<ActionState>;
   /** One name ("Terrace 2") or a range ("Tables 13 to 20"). */
   addTablesAction(typed: string): Promise<ActionState>;
   renameTableAction(tableId: string, name: string): Promise<ActionState>;
@@ -144,4 +183,9 @@ export interface OrderingActions {
   sendTestOrderAction(): Promise<ActionState>;
   /** The counter's moves on an order, for owners and staff. */
   moveOrderAction(move: KitchenMove): Promise<ActionState>;
+  /**
+   * Moves unpaid orders to another table, all or none, for owners and staff (MT-103). `message` says where they are now,
+   * or why nothing moved. The tables to pick from are in `OrderingSetup`, and `unpaidTabs` has what each has to pay.
+   */
+  moveToTableAction(move: TableMove): Promise<ActionState>;
 }

@@ -27,6 +27,12 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  // The dev server's log keeps out what opens a screen, an order or an account. Links and pairing codes ride in these
+  // addresses. A Server Function's line prints its arguments: a form's last answer (a new TV link, a sign-in code) and what was typed.
+  logging: {
+    serverFunctions: false,
+    incomingRequests: { ignore: [/^\/(api\/)?(s|t|o|k|kitchen|kiosk|pairing)\//, /[?&]code=|code%3D/i] },
+  },
   turbopack: {
     rules: {
       '*.css': {
@@ -45,7 +51,7 @@ const nextConfig: NextConfig = {
   },
   // Local owner data never ships inside a deploy, even one built from a laptop; on Netlify it lives in Postgres and Blobs.
   outputFileTracingExcludes: {
-    '/**': ['./data/accounts.json', './data/menus.json', './data/screens.json', './data/promos.json', './data/ordering.json', './data/orders.json', './data/waitlist.json', './data/workspace.json', './data/photos/**', './data/*.tmp'],
+    '/**': ['./data/accounts.json', './data/menus.json', './data/screens.json', './data/promos.json', './data/ordering.json', './data/orders.json', './data/stock.json', './data/stock-levels.json', './data/shifts.json', './data/counter.json', './data/plays.json', './data/waitlist.json', './data/workspace.json', './data/photos/**', './data/*.tmp'],
   },
   async headers() {
     return [
@@ -54,6 +60,7 @@ const nextConfig: NextConfig = {
       ...SECRET_LINK_PAGES.map((source) => ({ source, headers: SECRET_LINK_HEADERS })),
       { source: '/sw.js', headers: SERVICE_WORKER_HEADERS },
       { source: '/order-sw.js', headers: SERVICE_WORKER_HEADERS },
+      { source: '/counter-sw.js', headers: SERVICE_WORKER_HEADERS },
       {
         // llms.txt discovery for agents, plus content negotiation for the Markdown copy.
         source: '/',

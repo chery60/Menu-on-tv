@@ -1,6 +1,8 @@
 import { AlertTriangle, ArrowUp, Check, Clock, Undo2 } from 'lucide-react';
 import type { BoardLine, BoardTicket, KitchenBoard } from '../../contract';
+import { sameDishTogether } from '../../same-dish';
 import type { KitchenMove } from '../../schema';
+import { orderName } from '../order-name';
 import { heldUntil, minutesLate, agoText, openLines, reasonText, where } from './board-view';
 
 export type Place = 'next' | 'then' | 'cooking';
@@ -31,15 +33,17 @@ export function KitchenDiet({ diet }: { readonly diet: 'veg' | 'nonveg' }) {
   );
 }
 
+type DishRow = BoardLine & { readonly lineIds: readonly string[] };
+
 /** What one tap on a dish does next. */
-function nextStep(line: BoardLine, number: number): { readonly word: string; readonly move: KitchenMove; readonly text: string } {
-  const lineIds = [line.id];
+function nextStep(line: DishRow, number: number): { readonly word: string; readonly move: KitchenMove; readonly text: string } {
+  const lineIds = [...line.lineIds];
   if (line.state === 'waiting') return { word: 'Start', move: { type: 'start', lineIds }, text: `Order ${number}: ${line.name} started.` };
   if (line.state === 'cooking') return { word: 'Done', move: { type: 'done', lineIds }, text: `Order ${number}: ${line.name} done.` };
   return { word: 'Undo', move: { type: 'undo', lineIds }, text: `Order ${number}: ${line.name} is back.` };
 }
 
-function Dish({ line, ticket, alone, settled, onMove }: { readonly line: BoardLine; readonly ticket: BoardTicket; readonly alone: boolean } & Pick<TicketProps, 'settled' | 'onMove'>) {
+function Dish({ line, ticket, alone, settled, onMove }: { readonly line: DishRow; readonly ticket: BoardTicket; readonly alone: boolean } & Pick<TicketProps, 'settled' | 'onMove'>) {
   const off = line.state === 'unavailable';
   const step = nextStep(line, ticket.number);
   // One dish on the ticket: the ticket's own button does it.
@@ -89,16 +93,21 @@ export function Ticket({ ticket, board, now, place, settled, nameStation, onMove
   const held = heldUntil(ticket, now) !== null;
   const reason = place === 'cooking' ? null : reasonText(ticket, board, now);
   const lineIds = openLines(ticket).map((line) => line.id);
-  const alone = ticket.lines.length === 1;
-  const big = place === 'next' && ticket.lines.length <= BIG_LINES;
+  const dishes = sameDishTogether(ticket.lines);
+  const alone = dishes.length === 1;
+  const big = place === 'next' && dishes.length <= BIG_LINES;
   const className = ['kds-ticket', `is-${place}`, big ? 'is-big' : '', held ? 'is-held' : '', late > 0 ? 'is-late' : '', settled ? 'is-settled' : ''].filter(Boolean).join(' ');
   return (
-    <article className={className} aria-label={`Order ${ticket.number}, ${where(ticket)}`}>
+    <article className={className} aria-label={`${orderName(ticket)}, ${where(ticket)}`}>
       {place === 'next' ? <p className="kds-band">{settled ? 'Started' : held ? 'Next, but wait' : 'Make this next'}</p> : null}
       <header className="kds-ticket-head">
-        <span className="kds-number">{ticket.number}</span>
+        <span className="kds-number">
+          {ticket.number}
+          {ticket.ref ? <span className="kds-ref">{ticket.ref}</span> : null}
+        </span>
         <span className="kds-where">
           <strong>{where(ticket)}</strong>
+          {ticket.firstTable ? <span className="kds-was">Was {ticket.firstTable}</span> : null}
           {ticket.pickupName ? <span>{ticket.pickupName}</span> : null}
         </span>
         <span className="kds-age">
@@ -124,7 +133,7 @@ export function Ticket({ ticket, board, now, place, settled, nameStation, onMove
         </p>
       ) : null}
       <ul className="kds-dishes">
-        {ticket.lines.map((line) => (
+        {dishes.map((line) => (
           <Dish key={line.id} line={line} ticket={ticket} alone={alone} settled={settled} onMove={onMove} />
         ))}
       </ul>

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DEVICE_KINDS } from '@/features/orders/setup-contract';
 import { TIMING_CHOICES } from '@/features/screen/loop';
+import { HOURS_PER_BEAT } from '@/features/screen/play-count';
 import { LANGUAGE_IDS, LAYOUT_IDS, THEME_IDS, upgradeThemeId } from '@/features/screen/types';
 
 /** The screens data file and owner input, validated at every boundary. */
@@ -36,6 +37,7 @@ export const screenSchema = z.preprocess(
   upgradeLanguage,
   z.object({
     id: z.string().min(1),
+    /** On a rep's demo TV this is the rep's own id: it shows the draft they are in (MT-35). */
     restaurantId: z.string().min(1),
     name: z.string().min(1).max(NAME_MAX),
     layout: z.enum(LAYOUT_IDS),
@@ -43,6 +45,8 @@ export const screenSchema = z.preprocess(
     theme: z.preprocess(upgradeThemeId, z.enum(THEME_IDS)),
     language: z.enum(LANGUAGE_IDS),
     timing: timingSchema.optional(),
+    /** Keeps room for ready numbers (MT-40). Off unless an owner turns it on. */
+    readyNumbers: z.boolean().optional(),
     links: z.array(linkSchema),
     createdAt: z.string(),
     updatedAt: z.string(),
@@ -70,6 +74,9 @@ export const pairingSchema = z.object({
   device: pairedDeviceSchema.optional(),
 });
 
+/** A number staff typed to show on the TVs (MT-40). Deleted within an hour. */
+const calledNumberSchema = z.object({ restaurantId: z.string(), number: z.number(), at: z.string() });
+
 /** A TV link that was removed or replaced, so its TV can be told so for certain. Only the hash, as for a link in use. */
 const removedLinkSchema = z.object({ tokenHash: z.string(), at: z.string() });
 
@@ -77,6 +84,7 @@ const currentFileSchema = z.object({
   version: z.literal(2),
   screens: z.array(screenSchema),
   pairings: z.array(pairingSchema),
+  called: z.array(calledNumberSchema).optional(),
   removed: z.array(removedLinkSchema).optional(),
 });
 
@@ -92,6 +100,7 @@ export type ScreenLink = z.infer<typeof linkSchema>;
 export type Screen = z.infer<typeof screenSchema>;
 export type Pairing = z.infer<typeof pairingSchema>;
 export type PairedDevice = z.infer<typeof pairedDeviceSchema>;
+export type CalledNumber = z.infer<typeof calledNumberSchema>;
 export type ScreensFile = z.infer<typeof currentFileSchema>;
 
 export const screenInputSchema = z.object({
@@ -108,4 +117,6 @@ export const beatInputSchema = z.object({
   version: z.string().max(64).nullable(),
   slide: z.string().max(60).nullable(),
   sentAt: z.number().finite(),
+  /** The hours it has played and we may not have (MT-31), each checked by itself. Wrong counts never cost a TV its heartbeat. */
+  counts: z.array(z.unknown()).max(HOURS_PER_BEAT).catch([]),
 });

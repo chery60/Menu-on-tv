@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowRight, Plus, X } from 'lucide-react';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { PREFILL_EVENT } from '@/components/marketing/waitlist-form';
 import { builder } from '@/content/site-content';
 import { ScreenStage } from '@/features/screen/components/screen-stage';
@@ -13,6 +13,23 @@ interface DishDraft {
   readonly name: string;
   readonly price: string;
   readonly diet: Diet;
+}
+
+/** Room between a field and the TV above it, or the keyboard below it. */
+const FIELD_ROOM_PX = 12;
+
+/** On phones the TV is pinned over the form: scrolls just enough for the field in use to sit between it and the keyboard. */
+function keepFieldInView(form: HTMLElement, tv: HTMLElement): void {
+  const field = document.activeElement;
+  const { position, top: pinnedAt } = getComputedStyle(tv);
+  if (!field || !form.contains(field) || position !== 'sticky') return;
+  const { top, bottom } = field.getBoundingClientRect();
+  // Where the TV's bottom is once pinned, not where it is now: the page may have to scroll to pin it.
+  const under = parseFloat(pinnedAt) + tv.offsetHeight + FIELD_ROOM_PX;
+  const seen = window.visualViewport;
+  const above = (seen ? seen.offsetTop + seen.height : window.innerHeight) - FIELD_ROOM_PX;
+  const by = top < under || bottom - above > top - under ? top - under : Math.max(0, bottom - above);
+  if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: 'instant' });
 }
 
 const DIETS: readonly Diet[] = ['veg', 'nonveg'];
@@ -32,6 +49,26 @@ export function TryIt() {
   // Typing stays instant; the TV catches up a beat later.
   const playing = useDeferredValue(restaurant);
   const cafeName = cafe.trim();
+  const form = useRef<HTMLFormElement>(null);
+  const tv = useRef<HTMLDivElement>(null);
+
+  // When a field takes focus, and again once the keyboard has opened over the page.
+  useEffect(() => {
+    const [fields, screen] = [form.current, tv.current];
+    if (!fields || !screen) return;
+    let frame = 0;
+    const settle = (): void => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => keepFieldInView(fields, screen));
+    };
+    fields.addEventListener('focusin', settle);
+    window.visualViewport?.addEventListener('resize', settle);
+    return () => {
+      cancelAnimationFrame(frame);
+      fields.removeEventListener('focusin', settle);
+      window.visualViewport?.removeEventListener('resize', settle);
+    };
+  }, []);
 
   const change = (key: number, patch: Partial<Omit<DishDraft, 'key'>>) =>
     setDishes((list) => list.map((dish) => (dish.key === key ? { ...dish, ...patch } : dish)));
@@ -51,7 +88,7 @@ export function TryIt() {
           </h2>
           <p className="mtv-lead">{builder.lead}</p>
 
-          <form className="mtv-try-form" onSubmit={(event) => event.preventDefault()} aria-describedby="try-privacy">
+          <form ref={form} className="mtv-try-form" onSubmit={(event) => event.preventDefault()} aria-describedby="try-privacy">
             <label className="mtv-label" htmlFor="try-cafe">
               {builder.cafeLabel}
             </label>
@@ -104,7 +141,7 @@ export function TryIt() {
           </a>
         </div>
 
-        <div className="mtv-try-tv">
+        <div ref={tv} className="mtv-try-tv">
           <div className="mtv-tv">
             <div className="mtv-tv-screen">
               <ScreenStage restaurant={playing} layout="split" theme="paper" label={`${playing.name}, on the TV`} />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OrderRow } from '../../setup-contract';
-import { groupOrders, isOwed, stateText } from './order-groups';
+import { groupOrders, isOwed, rightNow, stateText, unpaidTabs } from './order-groups';
 
 const row = (number: number, more: Partial<OrderRow> = {}): OrderRow => ({
   orderId: `o${number}`,
@@ -8,6 +8,7 @@ const row = (number: number, more: Partial<OrderRow> = {}): OrderRow => ({
   source: 'table',
   service: 'dine-in',
   table: 'Table 4',
+  tableId: 't4',
   pickupName: '',
   state: 'placed',
   awaitingPayment: false,
@@ -36,6 +37,13 @@ describe('the counter’s list', () => {
     ]);
   });
 
+  it('counts for Today what needs someone now, a table once however many rounds it had', () => {
+    const open = [row(1, { state: 'preparing' }), row(2, { state: 'ready' }), row(3, { tableId: null, table: null, service: 'takeaway', totalPaise: 5_000 }), row(4, { test: true })];
+    const done = [row(5, { state: 'cancelled', paid: true, refundDue: true }), row(6, { state: 'completed', paid: true })];
+    expect(rightNow({ open, done })).toEqual({ kitchen: 3, ready: 1, toPay: 2, toPayPaise: 53_000, refunds: 1 });
+    expect(rightNow({ open: [], done: [] })).toEqual({ kitchen: 0, ready: 0, toPay: 0, toPayPaise: 0, refunds: 0 });
+  });
+
   it('knows a served order is still owed, but never a test or a cancelled one', () => {
     expect(isOwed(row(1, { state: 'completed' }))).toBe(true);
     expect(isOwed(row(1, { state: 'completed', paid: true }))).toBe(false);
@@ -48,4 +56,10 @@ describe('the counter’s list', () => {
     expect(stateText(row(1, { state: 'completed' }))).toBe('Served');
     expect(stateText(row(1, { awaitingPayment: true }))).toBe('Waiting for payment');
   });
+});
+
+it('puts a table’s unpaid rounds together, the served one too, and takeaway orders on their own', () => {
+  const open = [row(3), row(4, { table: null, tableId: null, service: 'takeaway' }), row(5, { paid: true }), row(6, { test: true })];
+  const done = [row(1, { state: 'completed' }), row(2, { state: 'cancelled' })];
+  expect(unpaidTabs({ open, done }).map((tab) => [tab.title, tab.orders.map((order) => order.number).sort()])).toEqual([['Table 4', [1, 3]], ['Order 4', [4]]]);
 });

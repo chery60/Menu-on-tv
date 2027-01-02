@@ -3,15 +3,18 @@
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { ArrowDown, ArrowUp, Camera, ClipboardPaste, Pencil, Plus } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { editMenuAction, importMenuAction, removePhotoAction, uploadPhotoAction, startFromSampleAction } from '@/app/studio/menu/actions';
 import type { MenuResult } from '@/app/studio/menu/menu-result';
-import { primary, quiet } from '@/components/owner/ui';
+import { primary, quiet, textLink } from '@/components/owner/ui';
 import type { LocalClock } from '@/lib/local-date';
+import { dishesWithoutCalories } from '../calories';
 import { describeDaypart, showsAt } from '../dayparts';
 import { applyEdit, findItem } from '../edit';
 import type { Menu, MenuCategoryData, MenuEdit, MenuImport } from '../schema';
 import type { ScreenProfile } from '../to-screen';
+import { caloriesCount } from './calorie-flags';
 import { CategorySheet } from './category-sheet';
 import { dishAnnouncements, DISH_DRAG_INSTRUCTIONS } from './drag-announcements';
 import { ImportSheet } from './import-sheet';
@@ -27,7 +30,7 @@ const TOUCH_HOLD_MS = 180;
 const SAVED_SHOWN_MS = 2500;
 const ERROR_SHOWN_MS = 8000;
 
-type ItemSheetState = { readonly kind: 'add'; readonly categoryId: string } | { readonly kind: 'edit'; readonly itemId: string };
+type ItemSheetState = { readonly kind: 'add'; readonly categoryId: string } | { readonly kind: 'edit'; readonly itemId: string; readonly calories: boolean };
 type CategorySheetState = { readonly kind: 'add' } | { readonly kind: 'edit'; readonly categoryId: string };
 
 interface MenuEditorProps {
@@ -38,6 +41,12 @@ interface MenuEditorProps {
   readonly previewScreen: PreviewScreen;
   /** Whether the server can read menu photos; without it, adding a menu starts from paste. */
   readonly canReadPhotos: boolean;
+  /** Came from "Add calories first" (MT-29): flag dishes without calories before the switch goes on. */
+  readonly addingCalories?: boolean;
+  /** Opens on the import sheet. */
+  readonly startsImporting?: boolean;
+  /** A quiet link beside the title, to what goes with a menu. */
+  readonly beside?: ReactNode;
 }
 
 function CategorySection({
@@ -45,6 +54,7 @@ function CategorySection({
   index,
   count,
   clock,
+  noCalories,
   onEdit,
   onError,
   onOpenItem,
@@ -55,6 +65,8 @@ function CategorySection({
   readonly index: number;
   readonly count: number;
   readonly clock: LocalClock;
+  /** Dishes flagged "No calories" while calories are on the TVs. */
+  readonly noCalories: ReadonlySet<string>;
   readonly onEdit: (edit: MenuEdit) => void;
   readonly onError: (message: string) => void;
   readonly onOpenItem: (itemId: string) => void;
@@ -142,7 +154,7 @@ function CategorySection({
           <SortableContext items={category.items.map((item) => item.id)} strategy={verticalListSortingStrategy}>
             <ul className="mt-3 space-y-2">
               {category.items.map((item) => (
-                <ItemRow key={item.id} item={item} today={clock.today} onOpen={() => onOpenItem(item.id)} onEdit={onEdit} onError={onError} />
+                <ItemRow key={item.id} item={item} today={clock.today} noCalories={noCalories.has(item.id)} onOpen={() => onOpenItem(item.id)} onEdit={onEdit} onError={onError} />
               ))}
             </ul>
           </SortableContext>
@@ -157,14 +169,14 @@ function CategorySection({
 }
 
 /** The phone-first menu editor. Every change is saved at once and reaches the TVs within seconds. */
-export function MenuEditor({ initialMenu, clock, profile, previewScreen, canReadPhotos }: MenuEditorProps) {
+export function MenuEditor({ initialMenu, clock, profile, previewScreen, canReadPhotos, addingCalories = false, startsImporting = false, beside }: MenuEditorProps) {
   const { today } = clock;
   const [menu, setMenu] = useState(initialMenu);
   const [status, setStatus] = useState<SaveStatus>({ kind: 'idle' });
   const [itemSheet, setItemSheet] = useState<ItemSheetState | null>(null);
   const [categorySheet, setCategorySheet] = useState<CategorySheetState | null>(null);
   const [starting, setStarting] = useState(false);
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(startsImporting);
   const latest = useRef(0);
 
   useEffect(() => {
@@ -255,13 +267,19 @@ export function MenuEditor({ initialMenu, clock, profile, previewScreen, canRead
   const editing = itemSheet?.kind === 'edit' ? findItem(menu, itemSheet.itemId) : null;
   const editingCategory = categorySheet?.kind === 'edit' ? (menu.categories.find((category) => category.id === categorySheet.categoryId) ?? null) : null;
   const dishes = menu.categories.reduce((total, category) => total + category.items.length, 0);
+  // While calories are on the TVs (MT-29), or on the way to it: the same dishes the Restaurant tab lists before it goes on.
+  const flagsCalories = profile.fssai || addingCalories;
+  const noCalories: ReadonlySet<string> = new Set(flagsCalories ? dishesWithoutCalories(menu).map((item) => item.id) : []);
 
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="font-brand-mono text-[0.78rem] text-night-dim">{profile.name}</p>
-          <h1 className="mt-1 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">Menu.</h1>
+          <div className="flex items-end gap-5">
+            <h1 className="mt-1 font-display text-[clamp(2rem,6vw,3.4rem)] leading-[0.95]">Menu.</h1>
+            {beside}
+          </div>
           <p className="mt-1 text-night-soft">
             {dishes === 0
               ? 'Add what you sell. Changes reach your TVs within seconds.'
@@ -312,6 +330,18 @@ export function MenuEditor({ initialMenu, clock, profile, previewScreen, canRead
           </p>
           <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
             <div>
+              {flagsCalories ? (
+                <div className="mb-4">
+                  <p role="status" className={`font-brand-mono text-[0.8rem] ${noCalories.size > 0 ? 'text-masala' : 'text-chutney-deep'}`}>
+                    {caloriesCount(noCalories.size)}
+                  </p>
+                  {profile.fssai ? null : (
+                    <Link href="/studio/restaurant" className={`${textLink} inline-flex min-h-11 items-center text-sm`}>
+                      Turn calories on in Restaurant
+                    </Link>
+                  )}
+                </div>
+              ) : null}
               <div className="space-y-5">
                 {menu.categories.map((category, index) => (
                   <CategorySection
@@ -320,9 +350,10 @@ export function MenuEditor({ initialMenu, clock, profile, previewScreen, canRead
                     index={index}
                     count={menu.categories.length}
                     clock={clock}
+                    noCalories={noCalories}
                     onEdit={edit}
                     onError={showError}
-                    onOpenItem={(itemId) => setItemSheet({ kind: 'edit', itemId })}
+                    onOpenItem={(itemId) => setItemSheet({ kind: 'edit', itemId, calories: noCalories.has(itemId) })}
                     onAddItem={() => setItemSheet({ kind: 'add', categoryId: category.id })}
                     onEditCategory={() =>
                       setCategorySheet({
@@ -376,6 +407,7 @@ export function MenuEditor({ initialMenu, clock, profile, previewScreen, canRead
           onUploadPhoto={uploadPhoto}
           onRemovePhoto={removePhoto}
           onClose={() => setItemSheet(null)}
+          openCalories={itemSheet.kind === 'edit' && itemSheet.calories}
         />
       ) : null}
       {categorySheet && (categorySheet.kind === 'add' || editingCategory) ? (

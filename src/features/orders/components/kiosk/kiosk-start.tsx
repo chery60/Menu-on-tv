@@ -3,8 +3,8 @@
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { GuestMenu } from '../../contract';
-import { rupees } from '../guest/cart';
-import { DietMark, Hindi, Photo } from '../guest/parts';
+import { cheapestSize } from '../../list-prices';
+import { DietMark, Hindi, Photo, PriceNow } from '../guest/parts';
 import { showcase, slipPage } from './showcase';
 
 const DISHES_PER_SLIP = 6;
@@ -49,17 +49,23 @@ export function KioskStart({ menu, onStart }: { readonly menu: GuestMenu; readon
             </>
           ) : null}
           <ul>
-            {dishes.map((dish) => (
-              <li key={dish.id} className="od-slip-line">
-                <p className="od-slip-row">
-                  <DietMark diet={dish.diet} />
-                  <span className="od-slip-name">{dish.name}</span>
-                  <span className="od-leader" />
-                  <span className="od-price">{rupees(dish.prices[0]?.paise ?? 0)}</span>
-                </p>
-                <Hindi text={dish.nameHi} />
-              </li>
-            ))}
+            {dishes.map((dish) => {
+              const size = cheapestSize(dish, menu);
+              return (
+                <li key={dish.id} className="od-slip-line">
+                  <p className="od-slip-row">
+                    <DietMark diet={dish.diet} />
+                    <span className="od-slip-name">{dish.name}</span>
+                    <span className="od-leader" />
+                    <span className="od-price-pair">
+                      {size ? <span className="od-size">{size}</span> : null}
+                      <PriceNow dish={dish} size={size} menu={menu} />
+                    </span>
+                  </p>
+                  <Hindi text={dish.nameHi} />
+                </li>
+              );
+            })}
           </ul>
         </div>
       </div>

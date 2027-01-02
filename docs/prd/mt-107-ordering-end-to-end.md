@@ -23,7 +23,7 @@ A guest orders from a QR code or a kiosk, the right kitchen display shows the co
 - **"We're out of this"** on one dish drops it from the order and its total, marks it sold out on every menu, and tells the guest. If nothing is left, the order is cancelled.
 - **Waiting for payment:** only with Pay first on. Such an order isn't in the queue until marked paid, and closes after 15 minutes.
 - **Undo never makes an order cancellable again.** Once anything was started, the guest can't cancel, even if the kitchen takes the start back.
-- **A refund owed stays on the Orders page** until staff mark it refunded, or for 30 days, when every order is deleted. A paid order nobody started that closes after 6 hours is owed one.
+- **A refund owed stays on the Orders page** until staff mark it refunded, or for 30 days, when every order is deleted. A paid order that nobody marked made or cancelled is completed after 6 hours and is owed nothing: a shop without a kitchen display never taps Start or Done (D10). If the guest really got nothing, staff cancel it, or bring it back and cancel it, and the refund shows.
 - **An order counts in the ordering day it ends in,** for takings and lists. With Pay first, its place in the queue counts from when it was paid.
 - **Request limits** replace MT-90's 60 orders a minute per link and MT-89's menu ceiling: orders by source as below, and 3,000 menu reads a minute per address, unchanged ones included.
 - Caps count orders nobody has started: 10 a table, 40 reception, 40 a kiosk, 60 a restaurant.

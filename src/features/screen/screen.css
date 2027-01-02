@@ -13,6 +13,7 @@
   --scr-narrow: 68%;
   /* A hairline that still reads from across the room: about 2px on a 1080p TV. */
   --scr-hair: 0.2cqmin;
+  --scr-diet: 2.3cqmin;
   container-type: size;
   position: relative;
   width: 100%;
@@ -31,6 +32,15 @@
   padding: 5cqh 4.5cqw;
 }
 
+/* A tall TV's 5% is a lot of blank wall. Only the card's edge and the strip's stand inside it: every word and price keeps 5% (src/verify/check-menu-rows.mjs). */
+.scr-layout-portrait .scr-canvas {
+  padding-top: 3.5cqh;
+}
+
+.scr-layout-portrait .scr-canvas.has-ready {
+  padding-bottom: 4.2cqh;
+}
+
 .scr-burn-in .scr-canvas {
   animation: scr-shift 240s steps(1, end) infinite;
 }
@@ -41,6 +51,16 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
+}
+
+/* A small TV in a picker holds its first page: nothing moves, so only the big one asks for attention (and for the phone's battery). */
+.scr-still .scr-progress {
+  display: none;
+}
+
+.scr-still .scr-plate-lg span,
+.scr-still .scr-ticker-track {
+  animation: none;
 }
 
 /* The jump from the server's first slide to the live one doesn't animate. */
@@ -84,10 +104,13 @@
   right: -1.1cqmin;
 }
 
-/* The name trims only if it alone is wider than the screen; the tagline gives way first. */
+/* The tagline gives way first. Then the name trims, so the tax note beside it stays whole. */
 .scr-name {
   flex: 0 1 auto;
   min-width: 0;
+  /* Room for Hindi's vowel signs above and below the letters, taken back so the header stays the same height. */
+  margin-block: -0.35em;
+  padding-block: 0.35em;
   overflow: hidden;
   font-family: var(--scr-display);
   font-size: 6.4cqmin;
@@ -118,7 +141,8 @@
   flex: 1;
   flex-direction: column;
   gap: 0.4cqmin;
-  min-width: 0;
+  /* "taxes included" in one piece: a long name gives way to it, or the note runs under a Split's side panel. */
+  min-width: 18cqmin;
 }
 
 /* Breaks onto a second line beside a long name rather than running under a Split's side panel. */
@@ -159,29 +183,12 @@
   animation-fill-mode: both;
 }
 
-/* Menu columns */
+/* Menu columns. loop.ts says where each one starts (planColumns). */
 .scr-columns {
   height: 100%;
+  column-fill: auto;
   column-gap: 5cqmin;
   column-rule: var(--scr-hair) solid var(--scr-line);
-}
-
-/* A page that would put dishes past the edge of the TV (menu-fit.tsx). */
-.scr-columns.is-close {
-  --air: 1 !important;
-}
-
-.scr-columns.is-filled {
-  column-fill: auto;
-}
-
-/* The padding keeps the vowel marks above and below the letters whole. */
-.scr-row .scr-hi.is-one-line {
-  overflow: hidden;
-  margin-block: -0.15em;
-  padding-block: 0.15em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .scr-category {
@@ -189,13 +196,24 @@
   margin-bottom: calc(2.6cqmin * var(--air, 1));
 }
 
+/* A category taller than a column runs into the next one, with every dish whole. */
+.scr-category.is-running {
+  break-inside: auto;
+}
+
+.starts-column {
+  break-before: column;
+}
+
 /* Heading, then a hairline: the same budget as before (HEADING_ROWS in loop.ts), the gap now under the rule. */
 .scr-cat-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 1.6cqmin;
+  gap: 0 1.6cqmin;
   padding-bottom: 0.6cqmin;
   break-after: avoid;
+  break-inside: avoid;
   border-bottom: var(--scr-hair) solid var(--scr-line);
   font-family: var(--scr-display);
   font-stretch: var(--scr-narrow);
@@ -206,49 +224,177 @@
   color: var(--scr-ink);
 }
 
-/* The English heading keeps its one line (it wraps only if it alone is wider than the column); the Hindi
-   beside it gives way and trims, so the heading's height stays in budget. */
+/* Never cut: a heading too wide for its column takes another line, and heading-fit.ts counts it. */
 .scr-cat-name {
-  flex: none;
   max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .scr-cat-title .scr-hi {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  padding-block: 0.15em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-family: var(--font-sans);
-  font-size: 1em;
+  font-size: 0.8em;
   font-weight: 600;
+  line-height: 1.15;
   letter-spacing: normal;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 
+/* In a column the Hindi goes under the English, as on the dishes, so the first dishes line up across the columns. */
+.scr-cat-title.is-stacked {
+  flex-direction: column;
+  gap: 0;
+}
+
+/* The veg mark, the name, its dotted line and the price, with the calories under them. */
 .scr-row {
-  break-inside: avoid;
-  display: flex;
-  align-items: center;
-  gap: 1.4cqmin;
   /* Standard row: 3.9cqmin of text plus 1.3cqmin of padding. Roomy pages stretch the padding (--air). */
-  padding: calc((5.2cqmin * var(--air, 1) - 3.9cqmin) / 2) 0;
+  --pad: calc((5.2cqmin * var(--air, 1) - 3.9cqmin) / 2);
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) minmax(3.4cqmin, 1fr) auto;
+  break-inside: avoid;
+  align-content: start;
+  align-items: center;
+  /* As tall as the lines it was given, used or not, for sale or sold out: the wider "Sold out" tag may take one more, and no dish below may move. Lines not used stay empty at the foot. */
+  min-height: calc(2 * var(--pad) + var(--name, 1.15em) + var(--badge, 0em) + var(--hindi, 0em) + var(--facts, 0cqmin));
+  padding: var(--pad) 0;
   font-size: 3.4cqmin;
 }
 
-/* Prices never shrink or overlap; the name goes narrow, then two lines (with sizes), and trims only after that. */
-.scr-row-name {
-  display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  min-width: 0;
+.scr-row > :not(.scr-diet) {
+  margin-left: 1.4cqmin;
 }
 
-/* A badge that doesn't fit beside the name drops to its own line under it; nothing is cut off. */
-.scr-row-title {
+/* Calories and allergens (MT-29) take their own line under the name and price, the column wide, so neither moves or
+   gets smaller. Its height is what loop.ts counts for it: FSSAI_LINE_ROWS, 2.6cqmin a line. */
+.scr-facts {
+  display: flex;
+  align-items: center;
+  gap: 1.2cqmin;
+  /* An owner may type the serving in Hindi, and a TV may have no Devanagari of its own. */
+  font-family: var(--font-geist-mono), var(--font-mukta), monospace;
+  font-size: 2.1cqmin;
+  font-weight: 500;
+  line-height: 2.6cqmin;
+  /* A touch tighter, so the longest serving an owner can type stays in Split's column. */
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: var(--scr-dim);
+}
+
+.scr-facts.is-two {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.scr-marks {
+  display: flex;
+  gap: 0.5cqmin;
+}
+
+.scr-mark {
+  display: inline-block;
+  padding: 0 0.3cqmin;
+  border: var(--scr-hair) solid currentColor;
+  font-size: 1.9cqmin;
+  font-weight: 600;
+  line-height: 1.9cqmin;
+  text-decoration: none;
+}
+
+.scr-row.has-facts-1 {
+  --facts: 2.6cqmin;
+}
+
+.scr-row.has-facts-2 {
+  --facts: 5.2cqmin;
+}
+
+/* Right under the name, past the veg mark. It may run on under the price, so it has no say in how wide the name is. */
+.scr-row > .scr-facts {
+  grid-column: 2 / -1;
+  width: 0;
+}
+
+.scr-row.is-sold-out > .scr-facts {
+  opacity: 0.55;
+}
+
+/* The key for this slide's marks, then FSSAI's line in full. Below the slide's time bar; loop.ts counts its rows. */
+.scr-facts-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.7cqmin 3cqmin;
+  margin-top: 2.4cqmin;
+  font-family: var(--scr-mono);
+  font-size: 1.9cqmin;
+  line-height: 1.2;
+  /* A touch tighter, so FSSAI's line stays on one line beside a Split or L-bar's side zone. */
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  color: var(--scr-dim);
+}
+
+.scr-key {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  gap: 0.5cqmin 1.8cqmin;
+}
+
+.scr-key > span {
+  white-space: nowrap;
+}
+
+/* Prices never shrink or overlap; the name goes narrow, then two lines where the page has room, and trims only after that (name-fit.ts). */
+.scr-row-name {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 1.15em;
+}
+
+.scr-row.has-two-lines {
+  --name: 2.24em;
+}
+
+/* Not for an English name on the Hindi pass: only those go narrow. */
+.scr[lang='hi'] .scr-row.has-two-lines:not(:has(.scr-row-label.is-long)) {
+  --name: 2.6em;
+}
+
+/* The badge, its border and the gap above it. */
+.scr-row.has-badge-line {
+  --badge: calc(0.884em + 2 * var(--scr-hair) + 0.5cqmin);
+}
+
+.scr-row.has-hindi {
+  --hindi: 1.25em;
+}
+
+.scr-row.has-two-hindi {
+  --hindi: 2.6em;
+}
+
+/* Air between a badge and the Hindi under it, whose vowel marks stand above the letters. */
+.scr-row.has-badge-line:is(.has-hindi, .has-two-hindi) {
+  --badge: calc(0.884em + 2 * var(--scr-hair) + 1.1cqmin);
+}
+
+.scr-row.has-badge-line .scr-row-title:not(:last-child) {
+  margin-bottom: 0.6cqmin;
+}
+
+/* A badge that doesn't fit beside the name takes its own line under it, where the page has room. Never beside it by chance. */
+.scr-row-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 0.5cqmin 1.2cqmin;
   min-width: 0;
   font-weight: 600;
@@ -257,22 +403,28 @@
   white-space: nowrap;
 }
 
+.scr-row-title.is-beside {
+  flex-direction: row;
+  align-items: center;
+}
+
 .scr-row-label {
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Names over 24 characters (LONG_NAME_CHARS) in Archivo's narrow width, as on the header. */
+/* A name too wide for its row, in Archivo's narrow width, as on the header. */
 .scr-row-label.is-long {
   font-family: var(--scr-display);
   font-stretch: var(--scr-narrow);
   letter-spacing: 0;
 }
 
-/* Half and full stack into two lines in the price slot, so the name may take two lines beside them instead of trimming. */
-.scr-row-label.is-wrap {
+.scr-row-label.is-wrap,
+.scr-row .scr-hi.is-wrap {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -286,10 +438,19 @@
   flex: none;
 }
 
-.scr-row .scr-price,
-.scr-row .scr-sizes,
-.scr-row .scr-sold-out {
-  flex: none;
+/* "Sold out" covers the price, which keeps its place unseen: the row stays as tall as it was, so nothing under it moves. */
+.scr-slot {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+}
+
+.scr-slot > * {
+  grid-area: 1 / 1;
+}
+
+.scr-slot > :not(.scr-sold-out) {
+  visibility: hidden;
 }
 
 /* Half and full: side by side on a Spotlight, stacked in a menu row so the dish name keeps its width. */
@@ -303,6 +464,13 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 0.5cqmin;
+}
+
+/* In Portrait's wide column they fit on the name's line. */
+.scr-row .scr-sizes.is-beside {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 2.4cqmin;
 }
 
 .scr-size {
@@ -326,15 +494,46 @@
   color: var(--scr-ink);
 }
 
+/* On a menu row it keeps to one line, or to two where the page has room. */
+.scr-row .scr-hi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Devanagari marks sit well above and below the letters; without this the box that trims a long name shaves them off. Not for a dish with no Hindi name: its English one (only those go narrow) keeps English lines, which are what its row has room for. */
+.scr-row .scr-hi,
+.scr[lang='hi'] .scr-row-label:not(.is-long) {
+  margin-block: -0.2em;
+  padding-block: 0.2em;
+}
+
+.scr-row .scr-hi.is-wrap,
+.scr[lang='hi'] .scr-row-label.is-wrap:not(.is-long) {
+  /* Lines open enough for the deepest marks (ड़ु) while the tops of a third line that is cut stay hidden. The margins give the extra back, so two lines still take 2.6em. */
+  line-height: 1.4;
+  margin-block: -0.3em -0.15em;
+  padding-bottom: 0.05em;
+}
+
 .scr-row.is-sold-out .scr-hi {
   text-decoration: line-through;
   text-decoration-thickness: 0.08em;
   opacity: 0.55;
 }
 
+/* Beside the English in Portrait's wide column, always whole. The title's line runs through both. */
+.scr-row .scr-row-title > .scr-hi {
+  flex: none;
+  margin-left: 0.4cqmin;
+  line-height: 1.15;
+  text-decoration: none;
+  opacity: 1;
+}
+
 /* The Hindi pass ("English, then Hindi"): Hindi names take the English names' place and size, in Mukta. A promo's
    headline goes by its own words on both passes: a typed one stays as it is, and is measured once (word-fit.ts). */
-.scr[lang='hi'] .scr-row-label,
+.scr[lang='hi'] .scr-row-label:not(.is-long),
 .scr[lang='hi'] .scr-spotlight-name,
 .scr-promo-headline[lang='hi'] {
   font-family: var(--font-mukta), var(--font-geist), ui-sans-serif, sans-serif;
@@ -342,10 +541,11 @@
   letter-spacing: 0;
 }
 
-.scr[lang='hi'] .scr-cat-name {
+.scr-cat-name[lang='hi'] {
   font-family: var(--font-mukta), var(--font-geist), ui-sans-serif, sans-serif;
   font-stretch: normal;
   font-weight: 700;
+  line-height: 1.15;
 }
 
 /* Both names on a promo or Spotlight: the pair drops to 80% of the headline so the price stays the biggest thing. */
@@ -356,25 +556,70 @@
   text-wrap: balance;
 }
 
-.scr-promo-takeover.has-hi .scr-promo-headline,
-.scr-promo-takeover .scr-promo-hi {
-  font-size: 9.6cqmin;
+.scr-promo.has-hi .scr-promo-headline,
+.scr-promo-hi {
+  font-size: var(--pair);
 }
 
-.scr-promo-side.has-hi .scr-promo-headline,
-.scr-promo-side .scr-promo-hi {
-  font-size: 5.6cqmin;
+.scr-promo-takeover {
+  --pair: 9.6cqmin;
 }
 
-.scr-promo-hero.has-hi .scr-promo-headline,
-.scr-promo-hero .scr-promo-hi {
-  font-size: 7.2cqmin;
+.scr-promo-side {
+  --pair: 5.6cqmin;
+  --plate: 30cqmin;
+}
+
+.scr-promo-hero {
+  --pair: 7.2cqmin;
+}
+
+/* The time left takes a line of its own, so beside it both names go a step sooner. */
+.scr-promo-side:has(.scr-countdown) {
+  --pair: 5cqmin;
+}
+
+.scr-promo-hero:has(.scr-countdown) {
+  --pair: 6cqmin;
+}
+
+/* A long pair steps down together: six lines at full size push the price off the card. */
+.scr-promo-side.is-long-pair-1,
+.scr-promo-hero.is-long-pair-1 {
+  --pair: 5cqmin;
+}
+
+.scr-promo-side.is-long-pair-2,
+.scr-promo-hero.is-long-pair-2,
+.scr-promo-side.is-long-pair-1:has(.scr-countdown) {
+  --pair: 4.2cqmin;
+}
+
+.scr-promo-side.is-longest,
+.scr-promo-hero.is-longest {
+  --pair: 3.6cqmin;
+}
+
+.scr-promo-hero.is-longest:has(.scr-countdown) {
+  --pair: 3.4cqmin;
+}
+
+/* The full-screen card has far more room, so only names past 45 letters step down. */
+.scr-promo-takeover.is-long-pair-2 {
+  --pair: 7.8cqmin;
+}
+
+.scr-promo-takeover.is-longest {
+  --pair: 5.6cqmin;
+}
+
+.scr-promo.scr-promo-side.is-longest:not(.has-hi) .scr-promo-headline.is-long,
+.scr-promo.scr-promo-hero.is-longest:not(.has-hi) .scr-promo-headline.is-long {
+  font-size: 4.6cqmin;
 }
 
 .scr-leader {
-  flex: 1;
-  min-width: 2cqmin;
-  align-self: flex-end;
+  align-self: end;
   margin-bottom: 1.1cqmin;
   border-bottom: var(--scr-hair) dotted var(--scr-line);
 }
@@ -407,6 +652,20 @@
   text-decoration-thickness: 0.09em;
 }
 
+.scr-price.has-was-above {
+  flex-wrap: wrap;
+}
+
+.scr-promo-side .scr-price.has-was-above {
+  justify-content: center;
+}
+
+.has-was-above .scr-was {
+  flex-basis: 100%;
+  margin-right: 0;
+  margin-bottom: 0.2em;
+}
+
 .scr-row.is-sold-out .scr-row-title {
   text-decoration: line-through;
   text-decoration-thickness: 0.08em;
@@ -429,8 +688,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 2.3cqmin;
-  height: 2.3cqmin;
+  width: var(--scr-diet);
+  height: var(--scr-diet);
   border: 0.3cqmin solid;
   border-radius: 0.15cqmin;
   background: #fff;
@@ -567,6 +826,7 @@
 }
 
 .scr-promo-label,
+.scr-promo-hours,
 .scr-ad-label {
   display: inline-block;
   padding: 0.4em 0.8em;
@@ -593,6 +853,23 @@
   color: var(--scr-dim);
 }
 
+/* A happy hour's times, "3 to 5 pm", outlined beside its label: when to come is half the deal. */
+.scr-promo-hours {
+  border-color: var(--scr-ink);
+  color: var(--scr-ink);
+  white-space: nowrap;
+}
+
+.scr-promo-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1cqmin;
+}
+
+.scr-promo-side .scr-promo-tags {
+  justify-content: center;
+}
+
 .scr-promo-headline {
   margin: 2cqmin 0 1.2cqmin;
   font-family: var(--scr-display);
@@ -602,7 +879,22 @@
   text-wrap: balance;
 }
 
-.scr-promo-headline.is-narrow {
+.scr-promo-headline[lang='hi'] {
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+/* Over 20 characters: narrow, as long dish names are, and a step smaller, so the longest (30) stays on two lines. */
+.scr-promo-headline.is-long {
+  font-stretch: var(--scr-narrow);
+}
+
+.scr-promo-headline.is-long:not([lang='hi']) {
+  letter-spacing: -0.015em;
+}
+
+.scr-promo-headline.is-narrow,
+.scr-promo-dishes.is-narrow {
   font-stretch: var(--scr-narrow);
 }
 
@@ -615,9 +907,79 @@
   text-wrap: balance;
 }
 
+/* On a full card the line gives way before the picture, and never the price: fewer rows, then none (promo-line.tsx). */
+.scr-promo-line[hidden] {
+  display: none;
+}
+
+.scr-promo-line.is-cut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--rows);
+  line-clamp: var(--rows);
+}
+
+/* A festival with two dishes: each with its menu price, right-aligned to compare, under a hairline. */
+.scr-promo-dishes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 1.6cqmin;
+  text-align: left;
+}
+
+.scr-promo-dishes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2cqmin;
+  padding: 1.2cqmin 0;
+  border-top: var(--scr-hair) solid var(--scr-line);
+  font-weight: 600;
+}
+
+.scr-promo-dishes.is-narrow {
+  font-family: var(--font-archivo), var(--font-geist), ui-sans-serif, sans-serif;
+}
+
+.scr-promo-dishes li > :first-child {
+  min-width: 0;
+}
+
+/* A full card with no description left: its words take half the edge and its dishes go narrow, then its picture goes (promo-line.tsx). */
+.scr-promo.is-tight .scr-promo-dishes {
+  font-family: var(--font-archivo), var(--font-geist), ui-sans-serif, sans-serif;
+  font-stretch: var(--scr-narrow);
+  font-size: 3.2cqmin;
+  line-height: 1.15;
+}
+
+.scr-promo.is-tight .scr-promo-dishes li {
+  padding-block: 0.8cqmin;
+}
+
+.scr-promo.is-tight .scr-promo-dishes .scr-price {
+  font-size: 6cqmin;
+}
+
+.scr-promo.scr-promo-hero.is-tight {
+  padding-block: 1.5cqmin;
+}
+
+.scr-promo.is-bare {
+  grid-template: auto / minmax(0, 1fr);
+}
+
+.scr-promo.is-bare .scr-promo-art {
+  display: none;
+}
+
+/* The width is the code's own; the padding is white round it, at least the four modules a phone's camera needs
+   for the shortest link on the biggest code. */
 .scr-qr {
+  box-sizing: content-box;
   display: block;
-  padding: 1.4cqmin;
+  padding: 6cqmin;
   border: var(--scr-hair) solid var(--scr-line);
   background: #fff;
 }
@@ -656,7 +1018,7 @@
 
 /* "Ends in 40 min" under the price, counted in minutes, never seconds (countdown.ts). */
 .scr-countdown {
-  display: inline-block;
+  width: fit-content;
   margin-top: 1.6cqmin;
   padding: 0.35em 0.7em;
   border: var(--scr-hair) solid var(--scr-ink);
@@ -673,7 +1035,7 @@
 }
 
 .scr-promo-takeover {
-  grid-template-columns: 1fr minmax(0, 1.15fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   gap: 5cqmin;
 }
 
@@ -689,6 +1051,18 @@
 
 .scr-promo-takeover .scr-promo-headline {
   font-size: 12cqmin;
+}
+
+.scr-promo-takeover:not(.has-hi) .scr-promo-headline.is-long {
+  font-size: 10.5cqmin;
+}
+
+.scr-promo-takeover .scr-promo-dishes {
+  font-size: 4.4cqmin;
+}
+
+.scr-promo-takeover .scr-promo-dishes .scr-price {
+  font-size: 9cqmin;
 }
 
 .scr-promo-takeover .scr-promo-line {
@@ -710,19 +1084,41 @@
   grid-template-rows: auto auto;
   align-content: center;
   justify-items: center;
-  padding: 4cqmin 3cqmin;
+  row-gap: 1.8cqmin;
+  padding: 2.5cqmin 3cqmin;
   border: var(--scr-hair) solid var(--scr-line);
   border-top: 1cqmin solid var(--scr-accent);
   background: var(--scr-panel);
   text-align: center;
 }
 
-.scr-promo-side .scr-promo-copy {
-  width: 100%;
+/* A picture takes the room the words leave, up to its own size, so a full card never pushes its price or countdown out. A QR code keeps its size. */
+.scr-promo-side:has(.scr-plate) {
+  grid-template-rows: minmax(0, var(--plate)) auto;
 }
 
 .scr-promo-side .scr-promo-headline {
   font-size: 7cqmin;
+}
+
+.scr-promo-side:not(.has-hi) .scr-promo-headline.is-long {
+  font-size: 6cqmin;
+}
+
+.scr-promo-side .scr-promo-dishes {
+  font-size: 3.4cqmin;
+}
+
+.scr-promo-side .scr-promo-dishes .scr-price {
+  font-size: 7cqmin;
+}
+
+.scr-promo-side .scr-promo-copy {
+  width: 100%;
+}
+
+.scr-promo-side .scr-countdown {
+  margin-inline: auto;
 }
 
 .scr-promo-side .scr-promo-line {
@@ -731,12 +1127,47 @@
 
 .scr-promo-side .scr-promo-price {
   margin-top: 2cqmin;
-  font-size: 11cqmin;
+  font-size: 12cqmin;
 }
 
+.scr-promo-side .scr-promo-art {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+/* Its own container, so the drawing in it grows and shrinks with it. Inside, cqmin would mean the picture: the corner marks are in em. */
 .scr-promo-side .scr-plate-lg {
-  width: 30cqmin;
-  font-size: 17cqmin;
+  container-type: size;
+  width: auto;
+  height: 100%;
+  font-size: 10cqmin;
+}
+
+.scr-promo-side .scr-plate-lg::before,
+.scr-promo-side .scr-plate-lg::after {
+  --scr-hair: 0.02em;
+  top: -0.12em;
+  width: 0.22em;
+  height: 0.22em;
+}
+
+.scr-promo-side .scr-plate-lg::before {
+  left: -0.12em;
+}
+
+.scr-promo-side .scr-plate-lg::after {
+  right: -0.12em;
+}
+
+.scr-promo-side .scr-plate-lg span {
+  font-size: 57cqmin;
+}
+
+/* The L-bar's card is shorter by its ticker: a smaller plate leaves room for hours, a line and the time left. */
+.scr-layout-lbar .scr-promo-side {
+  --plate: 22cqmin;
 }
 
 .scr-promo-side .scr-qr {
@@ -745,7 +1176,7 @@
 }
 
 .scr-promo-hero {
-  grid-template-columns: 0.9fr minmax(0, 1.1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 4cqmin;
   padding: 3cqmin;
   border: var(--scr-hair) solid var(--scr-line);
@@ -759,12 +1190,28 @@
 }
 
 .scr-promo-hero .scr-plate-lg {
-  width: 40cqmin;
-  font-size: 22cqmin;
+  width: 34cqmin;
+  font-size: 19cqmin;
 }
 
 .scr-promo-hero .scr-promo-headline {
   font-size: 9cqmin;
+}
+
+.scr-promo-hero:not(.has-hi) .scr-promo-headline.is-long {
+  font-size: 6.8cqmin;
+}
+
+.scr-promo-hero:not(.has-hi) .scr-promo-headline.is-long[lang='hi'] {
+  font-size: 6.2cqmin;
+}
+
+.scr-promo-hero .scr-promo-dishes {
+  font-size: 3.6cqmin;
+}
+
+.scr-promo-hero .scr-promo-dishes .scr-price {
+  font-size: 7.5cqmin;
 }
 
 .scr-promo-hero .scr-promo-line {
@@ -785,8 +1232,21 @@
   display: grid;
   grid-template-columns: 1fr 1.05fr;
   align-items: center;
+  grid-template-rows: minmax(0, 1fr);
   gap: 4cqmin;
   height: 100%;
+}
+
+/* The name and price always show whole; pairs are what gives way when a long name leaves less room (.scr-pairs). */
+.scr-spotlight-copy {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  min-width: 0;
+}
+
+.scr-spotlight-copy > * {
+  flex: none;
 }
 
 .scr-spotlight-art {
@@ -827,31 +1287,103 @@
   font-size: 8.8cqmin;
 }
 
+.scr-spotlight-copy > .scr-facts {
+  margin-top: 1.4cqmin;
+  font-size: 2.8cqmin;
+  line-height: 3.4cqmin;
+}
+
+.scr-spotlight-copy > .scr-facts .scr-mark {
+  font-size: 2.4cqmin;
+  line-height: 2.8cqmin;
+}
+
+.scr-spotlight > .scr-facts-footer {
+  grid-column: 1 / -1;
+}
+
+.scr-spotlight:has(> .scr-facts-footer) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.scr-spotlight-name.is-long,
+.scr-spotlight-name.is-long:has(+ .scr-spotlight-hi) {
+  font-size: 8.8cqmin;
+  font-stretch: var(--scr-narrow);
+  letter-spacing: -0.015em;
+}
+
+.scr-spotlight-hi.is-long {
+  font-size: 6.6cqmin;
+  line-height: 1.2;
+}
+
 .scr-spotlight-price {
   margin: 1.6cqmin 0 4cqmin;
   font-size: 15cqmin;
 }
 
+/* Three wide sizes under a long name: smaller, so they share one row. A second row would reach the calories or ready numbers. */
+.is-long ~ .scr-spotlight-price.is-wide {
+  column-gap: 2.4cqmin;
+  font-size: 6.8cqmin;
+}
+
+.is-long ~ .scr-spotlight-price.is-wide .scr-size-label {
+  font-size: 2.4cqmin;
+}
+
+.scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-price {
+  margin-bottom: 1.6cqmin;
+}
+
+.scr-spotlight:has(> .scr-facts-footer) {
+  row-gap: 2.4cqmin;
+}
+
+/* Inside the first pair's own row, so the two show or go together and it never stands over nothing. */
 .scr-pairs-title {
-  margin-bottom: 1.2cqmin;
+  position: absolute;
+  inset: 0 0 auto;
+  padding-bottom: 1.2cqmin;
+  border-bottom: var(--scr-hair) solid var(--scr-line);
   font-family: var(--scr-mono);
   font-size: 2.4cqmin;
+  font-weight: 400;
+  line-height: 2.7cqmin;
   color: var(--scr-dim);
 }
 
 /* Goes well with: rows between hairlines, like the site's cells. */
 .scr-pairs {
-  display: grid;
-  border-top: var(--scr-hair) solid var(--scr-line);
+  /* A pair that doesn't fit wraps out of sight, so none is ever cut through. */
+  display: flex;
+  flex: 0 1 auto;
+  flex-flow: column wrap;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Nothing tall comes first, so even the first pair can wrap away whole. */
+.scr-pairs::before {
+  width: 100%;
+  height: 0;
+  content: '';
 }
 
 .scr-pairs li {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 1.6cqmin;
   padding: 1cqmin 0;
   border-bottom: var(--scr-hair) solid var(--scr-line);
   font-size: 3.3cqmin;
+}
+
+.scr-pairs li:first-child {
+  position: relative;
+  padding-top: 5.1cqmin;
 }
 
 .scr-pair-name {
@@ -910,6 +1442,239 @@
   background: currentColor;
 }
 
+/* Ready numbers (MT-40): a strip of one height, so nothing on the menu moves when a number comes or goes. The rows it
+   takes are READY_STRIP_ROWS in loop.ts; the widths that decide what fits are in features/pickup/strip.ts. */
+.scr-canvas.has-ready {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 12cqmin;
+  gap: 2.8cqmin;
+}
+
+.scr-over-ready {
+  min-height: 0;
+}
+
+.scr-ready {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.scr-ready p > span {
+  display: block;
+}
+
+/* Numbers are up: the TV turned inside out, so it's found from the far end of the room. */
+.scr-ready-on {
+  gap: 2.4cqmin;
+  padding: 0 2cqmin;
+  background: var(--scr-ink);
+  color: var(--scr-ground);
+}
+
+.scr-ready-label {
+  flex: none;
+  width: 17cqmin;
+  font-family: var(--scr-display);
+  font-stretch: var(--scr-narrow);
+  font-size: 4cqmin;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.scr-ready-label [lang='hi'] {
+  font-family: var(--font-mukta), sans-serif;
+  font-weight: 700;
+}
+
+/* Two lines of English and one of Hindi, in the same height. */
+.scr-ready-label.is-two {
+  font-size: 3.3cqmin;
+}
+
+/* On Portrait the strip reaches past the safe 5%, so the Hindi, its lowest line, stands a little higher. */
+.scr-layout-portrait .scr-ready-label.is-two {
+  font-size: 3cqmin;
+  translate: 0 -0.2cqmin;
+}
+
+/* The marks over the Hindi clear the tail of the "p" above them. */
+.scr-ready-label.is-two [lang='hi'] {
+  margin-top: 0.3em;
+}
+
+.scr-ready-numbers {
+  display: flex;
+  flex: 1;
+  gap: 1cqmin;
+  min-width: 0;
+}
+
+.scr-ready-numbers li {
+  padding: 0 1.5cqmin;
+  font-family: var(--scr-display);
+  font-stretch: 80%;
+  font-size: 9.6cqmin;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 10cqmin;
+  animation: scr-ready-in 500ms var(--ease-out-expo) both;
+}
+
+.scr-ready-numbers .is-new {
+  background: var(--scr-accent);
+  color: var(--scr-on-accent);
+}
+
+.scr-ready-group {
+  flex: none;
+  font-family: var(--scr-mono);
+  font-size: 2.8cqmin;
+}
+
+.scr-ready-wait {
+  flex: none;
+  font-size: 3.4cqmin;
+  text-wrap: balance;
+}
+
+.scr-ready-on .scr-ready-wait:not(.is-two) {
+  max-width: 32cqmin;
+}
+
+.scr-ready-none {
+  align-items: stretch;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.4cqmin;
+  border-top: var(--scr-hair) solid var(--scr-line);
+}
+
+.scr-ready-none.has-ticker {
+  justify-content: space-between;
+  border-top: 0;
+}
+
+.scr-ready-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.6cqmin 4cqmin;
+  font-size: 3.6cqmin;
+}
+
+.scr-ready-none .scr-ready-wait {
+  font-size: 1em;
+}
+
+.has-ticker .scr-ready-words {
+  font-size: 3.4cqmin;
+}
+
+.has-ticker .scr-ready-words p {
+  display: flex;
+  gap: 4cqmin;
+}
+
+/* Beside the strip a promo's card is shorter. Its picture gives way, never its words or price. */
+.has-ready .scr-promo-side {
+  --plate: 20cqmin;
+}
+
+/* L-bar's card is the shortest, and two names with a countdown fill it. */
+.has-ready .scr-lbar .scr-promo-side.has-hi {
+  --plate: 12cqmin;
+}
+
+/* The longest two names and the time left fill the card: the picture left over would be a speck. */
+.has-ready .scr-promo-side.is-longest.has-hi:has(.scr-countdown) {
+  grid-template-rows: auto;
+}
+
+.has-ready .scr-promo-side.is-longest.has-hi:has(.scr-countdown) .scr-promo-art:has(.scr-plate) {
+  display: none;
+}
+
+.has-ready .scr-spotlight-art .scr-plate-lg {
+  width: 66cqmin;
+  font-size: 36cqmin;
+}
+
+/* The size a promo's price is for: before the price, or on a line of its own over it when they don't fit side by side. */
+.scr-promo-sized {
+  flex-wrap: wrap;
+  column-gap: 1.4cqmin;
+}
+
+.scr-promo-side .scr-promo-sized {
+  justify-content: center;
+}
+
+/* With the old price over the new one, the size stands over both, so the two prices keep one edge. */
+.scr-promo-sized:has(.has-was-above) {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.scr-promo-side .scr-promo-sized:has(.has-was-above) {
+  align-items: center;
+}
+
+.scr-promo-sized .scr-size-label {
+  font-size: 3.2cqmin;
+  line-height: 1.2;
+}
+
+.scr-promo-takeover .scr-promo-sized .scr-size-label {
+  font-size: 4.4cqmin;
+}
+
+.scr-pairs .scr-size-label {
+  font-size: 2.4cqmin;
+}
+
+/* Two names past 60 letters take seven lines. Over calories or ready numbers they step down; the price never gives way. */
+.has-ready .scr-spotlight-name.is-longest:has(+ .scr-spotlight-hi),
+.scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-name.is-longest:has(+ .scr-spotlight-hi) {
+  font-size: 7.4cqmin;
+}
+
+.has-ready .scr-spotlight-hi.is-longest,
+.scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-longest {
+  font-size: 5.6cqmin;
+}
+
+/* Calories and ready numbers together leave two long names less room, so the names step down and the price stays whole. */
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-name.is-longer:has(+ .scr-spotlight-hi) {
+  font-size: 7.4cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-longer {
+  font-size: 5.6cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-name.is-longest:has(+ .scr-spotlight-hi) {
+  font-size: 6cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-spotlight-hi.is-longest {
+  font-size: 4.6cqmin;
+}
+
+.has-ready .scr-spotlight:has(> .scr-facts-footer) .scr-plate-lg {
+  width: 62cqmin;
+  font-size: 34cqmin;
+}
+
+@keyframes scr-ready-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Layout grids */
 .scr-split {
   display: grid;
@@ -941,7 +1706,8 @@
 .scr-portrait {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 0.75fr) minmax(0, 1fr);
+  /* The card is as tall with ready numbers on: the menu gives all they take. */
+  grid-template-rows: 67.3cqmin minmax(0, 1fr);
   gap: 3cqmin;
   height: 100%;
 }
@@ -1039,6 +1805,35 @@
 
 .scr-message-body strong {
   color: #ffb35c;
+}
+
+/* A rep's demo TV between two demos (MT-35): our name, as on the pairing screen, big enough to read from the door. */
+.scr-standby {
+  container-type: size;
+}
+
+.scr-standby-card {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+
+.scr-standby-mark {
+  width: 24cqmin;
+  height: 24cqmin;
+}
+
+.scr-standby .scr-message-title {
+  margin-block: 2cqmin 3.5cqmin;
+  font-size: 15cqmin;
+}
+
+.scr-standby .scr-message-title span {
+  color: #e2582a;
+}
+
+.scr-standby .scr-message-body {
+  font-size: 5cqmin;
 }
 
 /* /tv-check (MT-12): a verdict in big type a few steps from the TV, one line per finding. */

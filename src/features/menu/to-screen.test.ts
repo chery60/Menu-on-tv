@@ -1,10 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Promo as StudioPromo } from '@/features/promos/schema';
 import { mainSlides, sideLoop } from '@/features/screen/loop';
 import { applyEdit, emptyMenu } from './edit';
 import { sampleMenu } from './sample';
 import { menuEditSchema, menusFileSchema, type Menu, type MenuEdit } from './schema';
-import { featuredPromos, screenRestaurant } from './to-screen';
+import { featuredPromos, screenProfile, screenRestaurant } from './to-screen';
 
 const NOW = new Date('2026-10-19T10:00:00.000Z');
 const TODAY = '2026-10-19';
@@ -21,6 +22,13 @@ function ids() {
 function edit(menu: Menu, value: MenuEdit): Menu {
   return applyEdit(menu, menuEditSchema.parse(value), { today: TODAY, now: NOW, newId: ids() });
 }
+
+it('a preview is told about calories and allergens, so its pages split where the TV’s do', () => {
+  expect(screenProfile({ ...profile, fssai: true })).toEqual({ ...profile, fssai: true });
+  for (const page of ['page.tsx', 'tvs/page.tsx', 'menu/page.tsx']) {
+    expect(readFileSync(`src/app/studio/${page}`, 'utf8'), page).toMatch(/screenProfile\(restaurant\)/);
+  }
+});
 
 describe('screenRestaurant', () => {
   it('leaves out a category outside its daypart, so breakfast is gone by the afternoon', () => {
@@ -161,6 +169,58 @@ describe('today’s special on the TV', () => {
   });
 });
 
+describe('the size next to a price that shows alone (MT-26)', () => {
+  // Masala chai, a bestseller, in two sizes; Adrak elaichi chai keeps its one price.
+  const HALF = { label: 'Half', paise: 18_000 };
+  const FULL = { label: 'Full', paise: 32_000 };
+  const base = sampleMenu(NOW, ids());
+  const [masala, adrak] = base.categories[0].items;
+  const priced = (prices: Menu['categories'][number]['items'][number]['prices'], menu: Menu = base) => edit(menu, { type: 'set-prices', itemId: masala.id, prices: [...prices] });
+  const sized = priced([HALF, FULL]);
+  const made = (fields: Partial<StudioPromo> = {}): StudioPromo => ({ id: 'p1', template: 'happy-hour', dishes: [{ itemId: masala.id, size: 'Full' }], dealPaise: 25_000, headline: 'Masala chai for less', line: 'Full of ginger', festival: null, link: null, startsAt: null, endsAt: null, daypart: null, countdown: false, paused: false, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), ...fields });
+  const play = (promo: StudioPromo | null, menu: Menu = sized) => screenRestaurant(profile, menu, clockOn(TODAY), { promos: promo ? [promo] : [], timeZone: 'Asia/Kolkata' });
+
+  it('names the first size on today’s special, on the card and in the moving line', () => {
+    const screen = screenRestaurant(profile, edit(sized, { type: 'set-special', itemId: masala.id }), clockOn(TODAY));
+    expect(screen.promos[0]).toMatchObject({ label: 'Today’s special', price: 180, size: 'Half' });
+    expect(screen.ticker[0]).toBe('Today’s special: Masala chai (Half), ₹180');
+  });
+
+  it('names the first size on a featured dish, and none on a dish with one price', () => {
+    const { promos, ticker } = play(null);
+    expect(promos[0]).toMatchObject({ headline: 'Masala chai', price: 180, size: 'Half' });
+    expect(ticker[0]).toBe('Bestseller: Masala chai (Half), ₹180');
+    for (const promo of promos.slice(1)) expect(promo).not.toHaveProperty('size');
+    for (const menu of [base, priced([{ label: 'Half', paise: 18_000 }])]) expect(play(null, menu).promos[0]).not.toHaveProperty('size');
+  });
+
+  it('names the size the owner picked on a happy hour, a new item and a festival with one dish', () => {
+    const happy = play(made());
+    expect(happy.promos[0]).toMatchObject({ price: 250, wasPrice: 320, size: 'Full' });
+    expect(happy.ticker).toEqual(['Happy hour: Masala chai for less (Full), ₹250']);
+    expect(play(made({ template: 'new', dealPaise: null })).promos[0]).toMatchObject({ price: 320, size: 'Full' });
+    expect(play(made({ template: 'festival', festival: 'diwali', dealPaise: null, headline: 'Happy Diwali' })).promos[0]).toMatchObject({ price: 320, size: 'Full' });
+  });
+
+  it('says the size as the menu has it', () => {
+    expect(play(made({ dishes: [{ itemId: masala.id, size: 'full' }] })).promos[0].size).toBe('Full');
+    expect(play(made({ dishes: [{ itemId: masala.id, size: 'फुल' }] }), priced([HALF, { label: 'फुल', paise: 32_000 }])).promos[0].size).toBe('फुल');
+  });
+
+  it('says none on a combo, a festival with two dishes, or a dish with one price', () => {
+    const two = [{ itemId: masala.id, size: 'Full' }, { itemId: adrak.id, size: '' }];
+    expect(play(made({ template: 'combo', dishes: two })).promos[0]).not.toHaveProperty('size');
+    expect(play(made({ template: 'festival', festival: 'diwali', dishes: two, dealPaise: null })).promos[0]).not.toHaveProperty('size');
+    expect(play(made({ dishes: [{ itemId: adrak.id, size: '' }], dealPaise: 2_500 })).promos[0]).not.toHaveProperty('size');
+  });
+
+  it.each([['Full masala chai for less', 'Full'], ['Half price masala chai', 'Half']])('says it even when the headline has the word: %s', (headline, size) => {
+    const { promos, ticker } = play(made({ headline, dishes: [{ itemId: masala.id, size }], dealPaise: 9_000 }));
+    expect(promos[0].size).toBe(size);
+    expect(ticker).toEqual([`Happy hour: ${headline} (${size}), ₹90`]);
+  });
+});
+
 describe('promos from the studio on the TV', () => {
   // The sample café: Masala chai ₹30 (bestseller), Adrak elaichi chai ₹35, Cold coffee ₹120 (new) in Chai and coffee; Samosa ₹40 in Snacks.
   const menu = sampleMenu(NOW, ids());
@@ -238,11 +298,35 @@ describe('promos from the studio on the TV', () => {
     expect(scan).not.toHaveProperty('price');
   });
 
+  it('price a festival with two dishes at each dish’s menu price, named with its size, and follow the menu (PRD price table)', () => {
+    const diwali = made({ template: 'festival', festival: 'diwali', dealPaise: null, headline: 'Diwali treats' });
+    const shown = play([diwali]).promos[0];
+    expect(shown.dishPrices).toEqual([
+      { label: 'Masala chai', price: 30 },
+      { label: items.find((item) => item.id === dish('Samosa'))?.name, price: 40 },
+    ]);
+    expect(shown).not.toHaveProperty('price');
+    expect(shown).not.toHaveProperty('wasPrice');
+    expect(play([diwali]).ticker).toEqual([`Diwali: Diwali treats, ${shown.dishPrices?.map(({ label, price }) => `${label} ₹${price}`).join(', ')}`]);
+    const sized = edit(menu, { type: 'set-prices', itemId: dish('Masala chai'), prices: [{ label: 'Small', paise: 2500 }, { label: 'Large', paise: 4500 }] });
+    const large = made({ ...diwali, dishes: [{ itemId: dish('Masala chai'), size: 'Large' }, { itemId: dish('Samosa'), size: '' }] });
+    expect(play([large], sized).promos[0].dishPrices?.[0]).toEqual({ label: 'Masala chai (Large)', price: 45 });
+    expect(play([made({ template: 'festival', festival: 'holi', dishes: [{ itemId: dish('Samosa'), size: '' }], dealPaise: null })]).promos[0]).not.toHaveProperty('dishPrices');
+    expect(play([made()]).promos[0]).not.toHaveProperty('dishPrices');
+  });
+
   it('bring the featured dishes along only while every one of them can end, for a TV with no internet by then', () => {
     const ends = made({ endsAt: '2026-10-19T21:00' });
     expect(play([ends]).featured).toEqual(plain.promos);
     expect(play([ends, made()])).not.toHaveProperty('featured');
     expect(play([])).not.toHaveProperty('featured');
+  });
+
+  it('carry a happy hour’s times for its tag, and no times on other promos', () => {
+    const morning = { from: 9 * 60, to: 11 * 60, days: [0, 1, 2, 3, 4, 5, 6] };
+    const happyHour = made({ template: 'happy-hour', dishes: [{ itemId: dish('Adrak'), size: '' }], dealPaise: 2500, daypart: morning });
+    expect(play([happyHour]).promos[0]).toMatchObject({ kind: 'happy-hour', label: 'Happy hour', hours: '9 to 11 am' });
+    expect(play([made({ daypart: morning })]).promos[0]).not.toHaveProperty('hours');
   });
 
   it('show the first dish’s photo', () => {

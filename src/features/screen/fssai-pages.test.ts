@@ -51,12 +51,30 @@ describe('MT-29: calories on the TV never push a dish off (How we’ll know 7)',
       const pages = paginateMenu(on.categories, frame, rowWeight);
       expect(pages.flatMap((page) => page.flatMap((category) => category.items.map((item) => item.id))).sort()).toEqual(dishIds(on));
       for (const page of pages) {
-        // A single category bigger than a page has a page of its own; every other page must fit.
-        if (page.length === 1 && busiestColumn(page, frame.columns, rowWeight) > frame.rows) continue;
+        // A category longer than a column has a page of its own and runs on into the next columns, never past the last.
+        if (page.length === 1 && busiestColumn(page, frame.columns, rowWeight) > frame.rows) {
+          expect(busiestColumn(page, 1, rowWeight)).toBeLessThanOrEqual(frame.columns * frame.rows);
+          continue;
+        }
         expect(busiestColumn(page, frame.columns, rowWeight)).toBeLessThanOrEqual(frame.rows);
       }
       expect(pages.length).toBeGreaterThanOrEqual(paginateMenu(off.categories, menuFrame(layout, false), rowWeight).length);
     });
+  }
+});
+
+it('a ten-dish category keeps every dish on a page with calories on, under its heading on each', () => {
+  const [first] = labelledMenu().categories;
+  const long: Menu = { ...menu, categories: [{ ...first, items: Array.from({ length: 10 }, (_, index) => ({ ...first.items[0], id: `long-${index}` })) }] };
+  const { categories } = screenRestaurant({ ...profile, fssai: true }, long, clock);
+  for (const layout of LAYOUT_IDS) {
+    for (const rowWeight of [1, BILINGUAL_ROW_WEIGHT]) {
+      const frame = menuFrame(layout, true);
+      const pages = paginateMenu(categories, frame, rowWeight);
+      expect(pages.flat().flatMap((category) => category.items.map((item) => item.id))).toEqual(categories[0].items.map((item) => item.id));
+      expect(new Set(pages.flat().map((category) => category.name)).size).toBe(1);
+      for (const page of pages) expect(busiestColumn(page, 1, rowWeight), `${layout} ${rowWeight}`).toBeLessThanOrEqual(frame.columns * frame.rows);
+    }
   }
 });
 

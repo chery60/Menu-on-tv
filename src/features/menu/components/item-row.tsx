@@ -22,12 +22,15 @@ interface ItemRowProps {
   readonly onOpen: () => void;
   readonly onEdit: (edit: MenuEdit) => void;
   readonly onError: (message: string) => void;
+  /** Flagged while calories are on the TVs (MT-29) and this dish has none. */
+  readonly noCalories?: boolean;
 }
 
 export function DietMark({ diet }: { readonly diet: MenuItemData['diet'] }) {
   return (
     <span role="img" aria-label={diet === 'veg' ? 'Veg' : 'Non-veg'} className={`grid size-4 shrink-0 place-items-center rounded-[3px] border-2 ${diet === 'veg' ? 'border-chutney' : 'border-[#8b4513]'}`}>
-      <span className={`size-1.5 rounded-full ${diet === 'veg' ? 'bg-chutney' : 'bg-[#8b4513]'}`} />
+      {/* Two shapes, as on food packets in India: the colours alone look the same to some people. */}
+      <span className={`size-1.5 ${diet === 'veg' ? 'rounded-full bg-chutney' : 'bg-[#8b4513] [clip-path:polygon(50%_0,100%_100%,0_100%)]'}`} />
     </span>
   );
 }
@@ -154,7 +157,7 @@ function useSwipe(onSwipe: () => void) {
   return { offset, handlers, swiped };
 }
 
-export function ItemRow({ item, today, onOpen, onEdit, onError }: ItemRowProps) {
+export function ItemRow({ item, today, onOpen, onEdit, onError, noCalories = false }: ItemRowProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
   const { offset, handlers, swiped } = useSwipe(() => onEdit({ type: 'set-hidden', itemId: item.id, hidden: !item.hidden }));
   const soldOut = isSoldOut(item, today);
@@ -195,6 +198,7 @@ export function ItemRow({ item, today, onOpen, onEdit, onError }: ItemRowProps) 
             ) : details ? (
               <span className="mt-0.5 block text-sm text-night-dim">{details}</span>
             ) : null}
+            {noCalories ? <span className="mt-0.5 block font-brand-mono text-[0.78rem] text-masala">No calories</span> : null}
           </span>
         </button>
         <div className="ml-auto flex items-center gap-2">

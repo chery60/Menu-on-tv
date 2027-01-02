@@ -3,14 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from '@netlify/database';
 import { NetlifyDB } from '@netlify/database-dev';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DocumentPool } from '@/lib/document-store';
+import { BusyError } from '@/lib/lanes';
 import { applyMove } from './lifecycle';
 import { FileOrdersRepository } from './orders-file';
 import { PostgresOrdersRepository } from './orders-postgres';
 import type { OrdersRepository, PlaceOutcome } from './orders-repository';
-import type { KitchenMove, Order } from './schema';
-import { later, line, NOW, order } from './test-fixtures';
+import type { Order } from './schema';
+import { later, line, NOW, order, play, type AnyMove } from './test-fixtures';
 
 /** One contract, both kinds of storage. PGlite is a single session, so row locks between server instances rest on the SQL. */
 
@@ -57,7 +58,7 @@ describe.each(stores)('orders in %s', (_name, open) => {
   /** Places one order whose lines are named after it, as the server does. */
   const place = (change: Partial<Order> = {}, secret = `secret-${(next += 1)}`, now = NOW): Promise<PlaceOutcome> => {
     const id = change.id ?? `order-${(next += 1)}`;
-    return orders.place({ order: order({ id, lines: [line({ id: `${id}:1` }), line({ id: `${id}:2`, itemId: 'chai' })], placedAt: now.toISOString(), ...change }), secretHash: secret, startNumber: 501 }, now);
+    return orders.place({ order: order({ id, lines: [line({ id: `${id}:1` }), line({ id: `${id}:2`, itemId: 'chai' })], placedAt: now.toISOString(), ...change }), secretHash: secret, startNumber: 501, maxWaiting: 60 }, now);
   };
   const placed = async (...args: Parameters<typeof place>): Promise<Order> => {
     const outcome = await place(...args);
@@ -78,6 +79,21 @@ describe.each(stores)('orders in %s', (_name, open) => {
     expect(await placed({ id: 'c' }, 'same', later(2))).toMatchObject({ id: first.id, state: 'cancelled' });
   });
 
+  it('gives the secret’s hash of the restaurant’s own orders that are asked for', async () => {
+    const one = await placed({}, 'hash-one');
+    const two = await placed({ state: 'completed', readyAt: NOW.toISOString(), endedAt: NOW.toISOString() }, 'hash-two');
+    await placed({}, 'hash-three');
+    const elsewhere = await placed({ restaurantId: 'r2' }, 'hash-four');
+    expect(await orders.secretHashes('r1', [one.id, two.id, elsewhere.id, 'gone'])).toEqual(new Map([[one.id, 'hash-one'], [two.id, 'hash-two']]));
+    expect(await orders.secretHashes('r1', [])).toEqual(new Map());
+  });
+
+  it('keeps an order that is already over when it is placed among the finished ones', async () => {
+    const { id } = await placed({ state: 'completed', readyAt: NOW.toISOString(), endedAt: NOW.toISOString() });
+    expect(await orders.open('r1', later(1))).toEqual([]);
+    expect(await orders.finished('r1', NOW, ['completed'], null, later(1))).toMatchObject([{ id }]);
+  });
+
   it('stops at exactly 10 waiting orders a table, however fast they come', async () => {
     const outcomes = await Promise.all(Array.from({ length: 15 }, () => place()));
     expect(outcomes.filter((outcome) => outcome.ok)).toHaveLength(10);
@@ -92,7 +108,7 @@ describe.each(stores)('orders in %s', (_name, open) => {
     const { id } = await placed({ payFirst: true, queuedAt: null });
     await placed({ id: 'unpaid' });
     await placed({ id: 'other', restaurantId: 'r2' });
-    const move = (orderId: string, ...moves: readonly KitchenMove[]) => orders.change('r1', [orderId], (current) => moves.reduce((entry, next) => applyMove(entry, next, later(1)), current), later(1));
+    const move = (orderId: string, ...moves: readonly AnyMove[]) => orders.change('r1', [orderId], (current) => moves.reduce((entry, next) => play(entry, next, later(1)), current), later(1));
     await move(id, { type: 'paid', orderId: id, amountPaise: 24_000 });
     expect(await orders.owed('r1', later(2))).toEqual([]);
     await move(id, { type: 'cancel', orderId: id, reason: 'x' });
@@ -120,6 +136,14 @@ describe.each(stores)('orders in %s', (_name, open) => {
     expect((await place({}, 'ten-minutes-on', later(10))).ok).toBe(true);
     for (const source of ['reception', 'kiosk'] as const) expect((await spam({ source, sourceId: source }, 62)).filter(Boolean)).toHaveLength(60);
   }, 20_000);
+
+  it('stops at the owner’s limit for the whole restaurant, and never for staff', async () => {
+    const ask = (sourceId: string, maxWaiting: number | null) => orders.place({ order: order({ id: sourceId, sourceId }), secretHash: sourceId, startNumber: 1, maxWaiting }, NOW);
+    for (let index = 0; index < 5; index += 1) expect((await ask(`t${index}`, 5)).ok).toBe(true);
+    expect(await ask('t5', 5)).toMatchObject({ ok: false, refusal: { kind: 'busy' } });
+    expect((await ask('counter', null)).ok).toBe(true);
+    expect((await ask('t6', 7)).ok).toBe(true);
+  });
 
   it('never counts test orders toward a place’s limit', async () => {
     for (let index = 0; index < 25; index += 1) {
@@ -215,10 +239,48 @@ describe.each(stores)('orders in %s', (_name, open) => {
 });
 
 describe('the orders table', () => {
+  it('says busy, with nothing saved and the connection given back, when the database gives up waiting', async () => {
+    let released = 0;
+    const asked: string[] = [];
+    const stuck = (code: string) => {
+      const query = async (text: string) => {
+        asked.push(text);
+        if (text.includes('advisory_xact_lock') || text.includes('FOR UPDATE')) throw Object.assign(new Error('gave up'), { code });
+        return { rows: [] };
+      };
+      return new PostgresOrdersRepository({ query, connect: async () => ({ query, release: () => void (released += 1) }) });
+    };
+    const request = { order: order(), secretHash: 'x', startNumber: 1, maxWaiting: 60 };
+    await expect(stuck('55P03').place(request, NOW)).rejects.toBeInstanceOf(BusyError);
+    await expect(stuck('40P01').change('r1', ['o1'], (current) => current, NOW)).rejects.toBeInstanceOf(BusyError);
+    await expect(stuck('23505').place(request, NOW)).rejects.toThrow('gave up');
+    expect(released).toBe(3);
+    expect(asked.filter((text) => text === 'ROLLBACK')).toHaveLength(3);
+    expect(asked).not.toContain('COMMIT');
+  });
+
+  it('says busy when no connection comes, and gives back one that comes late', async () => {
+    vi.useFakeTimers();
+    try {
+      let give: (client: { query: () => Promise<never>; release: () => void }) => void = () => undefined;
+      const release = vi.fn();
+      const query = async (): Promise<never> => Promise.reject(new Error('never asked'));
+      const orders = new PostgresOrdersRepository({ query, connect: () => new Promise((resolve) => (give = resolve)) });
+      const asked = expect(orders.change('r-late', ['o1'], (current) => current, NOW)).rejects.toBeInstanceOf(BusyError);
+      await vi.advanceTimersByTimeAsync(4_000);
+      await asked;
+      give({ query, release });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(release).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('clears every name that is due in one sweep, however many there are', async () => {
     await pool.query('DELETE FROM orders');
     const orders = new PostgresOrdersRepository(pool);
-    await orders.place({ order: order({ id: 'first', pickupName: 'Asha' }), secretHash: 'first', startNumber: 1 }, NOW);
+    await orders.place({ order: order({ id: 'first', pickupName: 'Asha' }), secretHash: 'first', startNumber: 1, maxWaiting: 60 }, NOW);
     await pool.query(`INSERT INTO orders (id, restaurant_id, secret_hash, business_day, number, placed_at, tick_at, body)
       SELECT 'copy-' || n, restaurant_id, 'copy-' || n, business_day, number + n, placed_at, tick_at, body || jsonb_build_object('id', 'copy-' || n) FROM orders, generate_series(1, 450) AS n`);
     await orders.sweep(later(24 * 60));
@@ -228,7 +290,7 @@ describe('the orders table', () => {
   it('sweeps past an order it can’t read', async () => {
     await pool.query('DELETE FROM orders');
     const orders = new PostgresOrdersRepository(pool);
-    for (const id of ['bad', 'good']) await orders.place({ order: order({ id, sourceId: id }), secretHash: id, startNumber: 1 }, NOW);
+    for (const id of ['bad', 'good']) await orders.place({ order: order({ id, sourceId: id }), secretHash: id, startNumber: 1, maxWaiting: 60 }, NOW);
     await pool.query(`UPDATE orders SET body = '{}' WHERE id = 'bad'`);
     await orders.sweep(later(7 * 60));
     expect(await orders.bySecret('good', NOW)).toMatchObject({ state: 'closed' });

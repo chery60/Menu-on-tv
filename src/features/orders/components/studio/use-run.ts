@@ -17,7 +17,7 @@ export function useRun(): { readonly pending: boolean; readonly state: ActionSta
           setState(result);
           if (result.status === 'ok') await done?.(result);
         } catch {
-          setState({ status: 'error', message: 'That didn’t reach us. Check the internet, then try again.' });
+          setState({ status: 'error', message: 'We got no answer. Check the internet, then try again.' });
         }
       }),
   };

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { order, orderLine } from './fixtures';
-import { orderWords, ranOutLine, shouldRing, wasBroughtBack } from './order-copy';
+import { orderWords, payLine, ranOutLine, shouldRing, waitLine, wasBroughtBack } from './order-copy';
 
 describe('what the status page says', () => {
   test.each([
@@ -12,6 +12,8 @@ describe('what the status page says', () => {
     ['partly done', order({ state: 'preparing', lines: [orderLine({ state: 'done' }), orderLine(), orderLine({ state: 'unavailable' })] }), 'cooking', 'Being made.', '1 of 2 done.'],
     ['ready to collect', order({ state: 'ready' }), 'ready', 'Ready.', 'Collect it at the counter.'],
     ['ready for a table', order({ state: 'ready', service: 'dine-in', table: 'Table 4' }), 'ready', 'Ready.', 'It’s on its way to Table 4.'],
+    ['served', order({ state: 'completed', service: 'dine-in', lines: [orderLine({ state: 'done' }), orderLine({ state: 'unavailable' })] }), 'over', 'Enjoy your meal.', 'This order has been served.'],
+    ['finished by the clock, with a dish nobody marked made', order({ state: 'completed', service: 'dine-in', lines: [orderLine({ state: 'done' }), orderLine()] }), 'over', 'This order is finished.', 'Ask the staff if something is missing.'],
     ['cancelled with a reason', order({ state: 'cancelled', reason: 'We’re closing early.' }), 'over', 'Order cancelled.', 'We’re closing early.'],
   ])('%s', (_, given, tone, headline, line) => {
     expect(orderWords(given)).toMatchObject({ tone, headline, line });
@@ -30,6 +32,46 @@ describe('what the status page says', () => {
     expect(ranOutLine(order({ lines }))).toBe('The kitchen ran out of Idli and Vada. Your total is now ₹80.');
     expect(ranOutLine(order({ lines, state: 'cancelled' }))).toBeNull();
     expect(ranOutLine(order())).toBeNull();
+  });
+});
+
+describe('about how long', () => {
+  const now = Date.parse('2026-12-29T07:00:00.000Z');
+  const around = (readyAround: string | null) => order({ readyAround });
+  test.each([
+    ['at the start', around('2026-12-29T07:08:00.000Z'), 'About 8 minutes.'],
+    ['by a clock a second off', around('2026-12-29T07:08:00.900Z'), 'About 8 minutes.'],
+    ['to the nearest minute', around('2026-12-29T07:06:40.000Z'), 'About 7 minutes.'],
+    ['at the end', around('2026-12-29T07:00:20.000Z'), 'About 1 minute.'],
+    ['when it is past', around('2026-12-29T07:00:00.000Z'), 'Taking a little longer than usual.'],
+    ['when we can’t say', around(null), 'We can’t say how long yet.'],
+  ])('%s', (_, given, text) => {
+    expect(waitLine(given, now)?.text).toBe(text);
+  });
+  test('says nothing when there is nothing to say, or when "Nearly there." says it', () => {
+    expect(waitLine(order(), now)).toBeNull();
+    expect(waitLine(around('2026-12-29T07:08:00.000Z'), now, true)).toBeNull();
+  });
+});
+
+describe('where to pay an order that isn’t paid yet', () => {
+  const table = { service: 'dine-in', table: 'Table 4' } as const;
+
+  test('is the counter for takeaway, and the staff at a table, also once it is served', () => {
+    expect(payLine(order())).toBe('Pay at the counter.');
+    expect(payLine(order({ state: 'ready' }))).toBe('Pay at the counter.');
+    expect(payLine(order(table))).toBe('Pay the staff when you’re ready.');
+    expect(payLine(order({ ...table, state: 'completed' }))).toBe('Pay the staff when you’re ready.');
+  });
+
+  test.each([
+    ['paid', order({ paid: true })],
+    ['Pay first, which says it at the top', order({ awaitingPayment: true })],
+    ['cancelled', order({ state: 'cancelled' })],
+    ['closed', order({ state: 'closed' })],
+    ['free', order({ totalPaise: 0 })],
+  ])('is not said when it is %s', (_, given) => {
+    expect(payLine(given)).toBeNull();
   });
 });
 

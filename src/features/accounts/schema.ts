@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { LAYOUT_IDS, THEME_IDS } from '@/features/screen/types';
+import { typedText } from '@/lib/clean-text';
+import { storedRoleShape } from './roles';
 
 /** The accounts data file and owner input, validated at every boundary. */
 
@@ -7,14 +9,17 @@ const id = z.string().min(1).max(64);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const channel = z.enum(['phone', 'email']);
 
-export const ROLES = ['owner', 'staff'] as const;
-export type Role = (typeof ROLES)[number];
+export const PERSON_NAME_LETTERS = 30;
 export const DEFAULT_TIME_ZONE = 'Asia/Kolkata';
+
+/** One of our own field team (MT-35). They have no restaurant: they work in one of their drafts at a time, `draftId`. */
+export const repSchema = z.object({ name: z.string(), addedAt: z.string(), draftId: id.optional() });
 
 export const userSchema = z.object({
   id,
   phone: z.string().nullable(),
   email: z.string().nullable(),
+  rep: repSchema.optional(),
   createdAt: z.string(),
 });
 
@@ -52,6 +57,12 @@ export type Look = z.infer<typeof lookSchema>;
 /** What the look picker starts on, and what a TV plays when no look was picked: Split on Paper. */
 export const DEFAULT_LOOK: Look = { layout: 'split', theme: 'paper' };
 
+/** Who in the field team made a restaurant (MT-35). Until it is handed over it is a draft, which only its rep can open. `isGoing`: it is being deleted, and is closed to everyone. */
+export const fieldSchema = z.object({ repId: id, handedOverAt: z.string().nullable(), isGoing: z.literal(true).optional() });
+
+/** How a new screen starts: the first plays the look kept while getting started (MT-34), later ones Split on Paper. */
+export const newScreenLook = (kept: Look | null, screens: number): Look => (screens === 0 && kept) || DEFAULT_LOOK;
+
 export const restaurantSchema = z.object({
   id,
   name: z.string().min(1).max(60),
@@ -64,6 +75,8 @@ export const restaurantSchema = z.object({
   look: lookSchema.nullable().default(null),
   /** Whether the owner answered "Add today's special?" (MT-34), so it shows once. */
   specialNudgeAnswered: z.boolean().default(false),
+  /** Not there for a restaurant its owner made. */
+  field: fieldSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -71,7 +84,9 @@ export const restaurantSchema = z.object({
 export const memberSchema = z.object({
   restaurantId: id,
   userId: id,
-  role: z.enum(ROLES),
+  ...storedRoleShape,
+  /** What this restaurant calls them (MT-118). Not set until an owner says. */
+  name: z.string().optional(),
   addedAt: z.string(),
 });
 
@@ -81,19 +96,26 @@ export const inviteSchema = z.object({
   restaurantId: id,
   channel,
   destination: z.string(),
-  role: z.enum(ROLES),
+  ...storedRoleShape,
+  /** Goes along when they join. */
+  name: z.string().optional(),
   createdAt: z.string(),
 });
 
-export const accountsFileSchema = z.object({
+/**
+ * Fields it doesn't know are kept and written back: a newer version may have saved them before we went back to this one,
+ * and dropping them would erase people's jobs and names for good (ADR-017). They are left out of the types and of
+ * everything the repository gives out.
+ */
+export const accountsFileSchema = z.looseObject({
   version: z.literal(1),
-  users: z.array(userSchema),
-  sessions: z.array(sessionSchema),
-  codes: z.array(codeSchema),
-  sends: z.array(sendSchema),
-  restaurants: z.array(restaurantSchema),
-  members: z.array(memberSchema),
-  invites: z.array(inviteSchema),
+  users: z.array(userSchema.extend({ rep: repSchema.loose().optional() }).loose()),
+  sessions: z.array(sessionSchema.loose()),
+  codes: z.array(codeSchema.loose()),
+  sends: z.array(sendSchema.loose()),
+  restaurants: z.array(restaurantSchema.extend({ outlets: z.array(outletSchema.loose()).min(1), look: lookSchema.loose().nullable().default(null), field: fieldSchema.loose().optional() }).loose()),
+  members: z.array(memberSchema.loose()),
+  invites: z.array(inviteSchema.loose()),
 });
 
 export type User = z.infer<typeof userSchema>;
@@ -102,12 +124,26 @@ export type SignInCode = z.infer<typeof codeSchema>;
 export type Restaurant = z.infer<typeof restaurantSchema>;
 export type Member = z.infer<typeof memberSchema>;
 export type Invite = z.infer<typeof inviteSchema>;
-export type AccountsFile = z.infer<typeof accountsFileSchema>;
+export interface AccountsFile {
+  readonly version: 1;
+  readonly users: readonly User[];
+  readonly sessions: readonly Session[];
+  readonly codes: readonly SignInCode[];
+  readonly sends: readonly z.infer<typeof sendSchema>[];
+  readonly restaurants: readonly Restaurant[];
+  readonly members: readonly Member[];
+  readonly invites: readonly Invite[];
+}
 
 export const restaurantInputSchema = z.object({
   name: z.string().trim().min(1, { error: 'Give your restaurant its name, as guests know it.' }).max(60, { error: 'Use 60 characters or fewer.' }),
   city: z.string().trim().min(1, { error: 'Add the area or city, like “Indiranagar, Bengaluru”.' }).max(60, { error: 'Use 60 characters or fewer.' }),
   tagline: z.string().trim().max(80, { error: 'Keep the line under the name to 80 characters.' }),
 });
+
+export const personNameSchema = typedText()
+  .trim()
+  .min(1, { error: 'Type their name.' })
+  .max(PERSON_NAME_LETTERS, { error: `Keep the name to ${PERSON_NAME_LETTERS} letters.` });
 
 export type RestaurantInput = z.infer<typeof restaurantInputSchema>;

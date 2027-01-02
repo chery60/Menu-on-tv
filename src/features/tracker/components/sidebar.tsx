@@ -1,6 +1,6 @@
 'use client';
 
-import { ExternalLink, Kanban, Menu, Monitor, Moon, Sun, Table2, X } from 'lucide-react';
+import { ExternalLink, Filter, Kanban, Menu, Monitor, Moon, Sun, Table2, Users, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
@@ -115,6 +115,12 @@ export function TrackerSidebar() {
           </NavLink>
           <NavLink href="/tracker?view=table" active={false} icon={<Table2 className="size-4" aria-hidden="true" />} onNavigate={closeMenu}>
             All features
+          </NavLink>
+          <NavLink href="/tracker/funnel" active={pathname === '/tracker/funnel'} icon={<Filter className="size-4" aria-hidden="true" />} onNavigate={closeMenu}>
+            Funnel
+          </NavLink>
+          <NavLink href="/tracker/reps" active={pathname === '/tracker/reps'} icon={<Users className="size-4" aria-hidden="true" />} onNavigate={closeMenu}>
+            Reps
           </NavLink>
 
           <p className="px-2 pt-5 pb-1 text-xs font-medium text-ink-faint">Plan documents</p>

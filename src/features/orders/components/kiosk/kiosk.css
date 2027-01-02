@@ -148,6 +148,20 @@ html:has(.od-kiosk) {
   align-items: center;
 }
 
+/* The end goes under the prices, so the dish's name keeps its room. */
+.ok-print .od-price-pair {
+  max-width: 8.5rem;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.1rem 0.45rem;
+}
+
+/* One row with the size, so a long size goes over the price. */
+.ok-print .od-price-now {
+  display: contents;
+}
+
 .ok-print .od-slip-line:last-child {
   border-bottom: 0;
 }
@@ -210,6 +224,10 @@ html:has(.od-kiosk) {
 
 .ok-head .od-quiet {
   flex: none;
+}
+
+.ok-head .od-veg-only {
+  margin-left: auto;
 }
 
 .ok-rail {

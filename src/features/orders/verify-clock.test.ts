@@ -1,12 +1,17 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as NOTIFY } from '@/app/api/o/[secret]/notify/route';
 import sweepOrders from '../../../netlify/functions/sweep-orders';
+import { takePayment } from './billing';
+import { placeCounterOrder } from './counter';
+import { moveOrders } from './kitchen';
+import { loadPastDay } from './past-orders';
 import type { KitchenMove } from './schema';
 import { loadOrdersToday } from './studio';
-import { boardOf, cart, changeOrdering, dishes, linesOf, menuAt, openCafe, orderAt, pass, placed, post, setClock, START, statusOf, tap, ticketOf, type Cafe } from './verify-harness';
-import { closeStorage, openStorage, startPostgres, stopPostgres, storedOrders, STORES } from './verify-storage';
+import { accessOf } from './verify-books';
+import { boardOf, cart, changeOrdering, dishes, linesOf, menuAt, openCafe, orderAt, pass, placed, post, setClock, START, statusOf, tap, type Tap, ticketOf, type Cafe } from './verify-harness';
+import { closeStorage, openStorage, rewriteOrders, startPostgres, stopPostgres, storedOrders, STORES } from './verify-storage';
 
-/** QA's checks of what the clock does to an order (MT-107's order model, D3 and D5): the 04:00 day, 15 minutes unpaid, 45 minutes Ready, 6 hours unfinished, 24 hours for names and notes, 30 days for orders. On both kinds of storage. */
+/** QA's checks of what the clock does to an order (MT-107's order model, D3 and D5): the 04:00 day, 15 minutes unpaid, 45 minutes Ready, 6 hours unfinished (since 1 January 2027 a paid one completes, D10), 24 hours for names and notes, 30 days for orders. On both kinds of storage. */
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/document-store', async (original) => (await import('./verify-storage')).switchable(await original<typeof import('@/lib/document-store')>()));
@@ -38,7 +43,7 @@ describe.each(STORES)('the clock, on %s', (store) => {
 
   const board = async () => (await boardOf(cafe.kitchen)).data;
   const state = async (secret: string) => (await statusOf(secret)).data?.state;
-  const press = async (move: KitchenMove) => tap(cafe.kitchen, move);
+  const press = async (move: Tap) => tap(cafe.kitchen, move);
   const today = () => loadOrdersToday(cafe.restaurant, new Date());
   /** The display is seen first, as it would be all day, so ordering is open. */
   const orderNow = async (...wanted: string[]) => {
@@ -142,7 +147,8 @@ describe.each(STORES)('the clock, on %s', (store) => {
         expect(await today()).toMatchObject({ completedCount: 1, completedPaise: 24_000 });
       }
       setClock(ist('04:10', 30));
-      expect(await today()).toMatchObject({ completedCount: 0, completedPaise: 0, done: [] });
+      // No sale of the new day, but still there to be paid for (MT-113).
+      expect(await today()).toMatchObject({ completedCount: 0, completedPaise: 0, done: [{ orderId, paid: false, canReopen: false }] });
       expect((await board()).recent).toEqual([]);
     });
 
@@ -170,14 +176,80 @@ describe.each(STORES)('the clock, on %s', (store) => {
     expect((await today()).done).toEqual([]);
   });
 
-  it('a paid order the kitchen never started, ended by the clock at 6 hours, shows the refund it owes (MT-91)', async () => {
+  it.each(['never started', 'started'])('a paid order the kitchen %s completes at 6 hours, is a sale and is owed nothing (D10)', async (how) => {
+    await changeOrdering(cafe, { payFirst: true });
+    const { secret } = await orderNow('2 dosa');
+    const [{ orderId }] = (await board()).awaitingPayment;
+    await press({ type: 'paid', orderId, amountPaise: 24_000 });
+    if (how === 'started') await press({ type: 'start', lineIds: linesOf((await board()).tickets[0]) });
+    pass(6 * HOUR - 0.1);
+    expect((await today()).open).toMatchObject([{ orderId, refundDue: false }]);
+    pass(0.1);
+    expect(await today()).toMatchObject({ open: [], completedCount: 1, completedPaise: 24_000, done: [{ orderId, state: 'completed', refundDue: false }] });
+    expect((await statusOf(secret)).data).toMatchObject({ state: 'completed', refundDue: false });
+  });
+
+  describe('a shop with no kitchen display, where nobody taps Start or Done (D10)', () => {
+    const move = (change: KitchenMove) => moveOrders(cafe.restaurant, change, true, new Date(), { kind: 'person', id: 'u1', name: null });
+    /** Taken and paid for at the counter. */
+    const soldAtCounter = async (): Promise<string> => {
+      await changeOrdering(cafe, (ordering) => ({ ...ordering, devices: [] }));
+      const order = await placeCounterOrder(cafe.restaurant, cart(dishes('2 dosa'), { service: 'takeaway' }), new Date());
+      await takePayment(cafe.restaurant, { key: 'at-the-till', orderIds: [order.id], leftOutIds: [], seenTotalPaise: 24_000, discount: null, payments: [{ method: 'cash', paise: 24_000 }] }, false, new Date());
+      return order.id;
+    };
+
+    it('a paid counter order is owed nothing 7 hours later, is a sale, and is completed in Past orders', async () => {
+      const orderId = await soldAtCounter();
+      pass(7 * HOUR);
+      expect(await today()).toMatchObject({ open: [], completedCount: 1, completedPaise: 24_000, done: [{ orderId, refundDue: false }] });
+      expect(await loadPastDay(accessOf(cafe.restaurant), '2026-12-29', new Date())).toMatchObject({ completedCount: 1, completedPaise: 24_000, notMadeCount: 0, orders: [{ orderId, state: 'completed', paid: true }] });
+    });
+
+    it('brought back and cancelled, it shows the refund, with time to do both', async () => {
+      const orderId = await soldAtCounter();
+      pass(7 * HOUR);
+      const [row] = (await today()).done;
+      expect(row).toMatchObject({ orderId, canReopen: true });
+      await move({ type: 'reopen', orderId });
+      pass(2);
+      expect((await today()).open).toMatchObject([{ orderId }]);
+      await move({ type: 'cancel', orderId, reason: 'The guest got nothing' });
+      expect(await today()).toMatchObject({ open: [], completedCount: 0, done: [{ orderId, state: 'cancelled', refundDue: true, refundPaise: 24_000 }] });
+    });
+
+    it('one cancelled before the 6 hours is owed its money too', async () => {
+      const orderId = await soldAtCounter();
+      pass(5 * HOUR);
+      await move({ type: 'cancel', orderId, reason: 'The guest got nothing' });
+      pass(3 * HOUR);
+      expect((await today()).done).toMatchObject([{ orderId, state: 'cancelled', refundDue: true, refundPaise: 24_000 }]);
+    });
+  });
+
+  it('a dish that ran out after payment is still owed after the 6 hours, and only that dish', async () => {
+    await changeOrdering(cafe, { payFirst: true });
+    await orderNow('2 dosa', 'chai');
+    const [{ orderId }] = (await board()).awaitingPayment;
+    await press({ type: 'paid', orderId, amountPaise: 27_000 });
+    const [{ lines }] = (await board()).tickets;
+    await press({ type: 'unavailable', lineId: lines[1].id });
+    pass(7 * HOUR);
+    expect((await today()).done).toMatchObject([{ orderId, state: 'completed', refundDue: true, refundPaise: 3_000 }]);
+  });
+
+  it('an order stored as closed and paid by the version before is owed nothing', async () => {
     await changeOrdering(cafe, { payFirst: true });
     await orderNow('2 dosa');
     const [{ orderId }] = (await board()).awaitingPayment;
     await press({ type: 'paid', orderId, amountPaise: 24_000 });
-    setClock(START + 6 * 60 * 60_000 + 1_000);
+    pass(6 * HOUR);
+    const endedAt = new Date().toISOString();
+    await rewriteOrders((order) => ({ ...order, state: 'closed', endedAt, updatedAt: endedAt }));
+    pass(5);
     const { open, done } = await today();
-    expect([...open, ...done].find((row) => row.orderId === orderId)).toMatchObject({ state: 'closed', refundDue: true, refundPaise: 24_000 });
+    expect([...open, ...done].filter((row) => row.refundDue || (row.refundPaise ?? 0) > 0)).toEqual([]);
+    expect(await loadPastDay(accessOf(cafe.restaurant), '2026-12-29', new Date())).toMatchObject({ orders: [{ orderId, paid: true }] });
   });
 
   describe('an unpaid Pay first order', () => {
@@ -223,7 +295,7 @@ describe.each(STORES)('the clock, on %s', (store) => {
     expect(await today()).toMatchObject({ open: [], completedCount: 1, completedPaise: 12_000 });
   });
 
-  it('an order never finished closes at 6 hours, started or not, and is no sale', async () => {
+  it('an unpaid order never finished closes at 6 hours, started or not, is no sale and is owed nothing', async () => {
     const [waiting, started] = [await orderNow('dosa'), await orderNow('idli')];
     await press({ type: 'start', lineIds: linesOf(ticketOf(await board(), started.number)) });
     pass(6 * HOUR - 0.1);
@@ -231,7 +303,9 @@ describe.each(STORES)('the clock, on %s', (store) => {
     pass(0.1);
     expect([await state(waiting.secret), await state(started.secret)]).toEqual(['closed', 'closed']);
     expect((await board()).tickets).toEqual([]);
-    expect(await today()).toMatchObject({ open: [], completedCount: 0, completedPaise: 0 });
+    const now = await today();
+    expect(now).toMatchObject({ open: [], completedCount: 0, completedPaise: 0 });
+    expect(now.done.filter((row) => row.refundDue)).toEqual([]);
   });
 
   describe('forgetting (D3)', () => {

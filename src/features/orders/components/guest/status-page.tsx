@@ -8,9 +8,10 @@ import { isOver } from '../../schema';
 import { rupees } from './cart';
 import { ring } from './chime';
 import { cancelOrder } from './order-api';
-import { orderWords, ranOutLine } from './order-copy';
+import { orderWords, payLine, ranOutLine, waitLine } from './order-copy';
 import { Panel } from './panel';
 import { Hindi } from './parts';
+import { PAY_BY_UPI, PayByUpi } from './pay-by-upi';
 import { findOrder, forgetOrder } from './phone-storage';
 import { ReadyAlerts, stopNotify } from './ready-alerts';
 import { LoadingMenu, Message } from './states';
@@ -18,6 +19,8 @@ import { useLiveOrder } from './use-live-order';
 
 const RINGS = 3;
 const VIBRATE_MS = [300, 150, 300, 150, 600];
+/** The wait is in whole minutes, so it is never far behind. */
+const TICK_MS = 5_000;
 const PAPER = '#f2f0ea';
 const LEAF = '#0f7a40';
 
@@ -30,7 +33,7 @@ export function StatusPage({ secret }: { readonly secret: string }) {
     navigator.vibrate?.(VIBRATE_MS);
     window.scrollTo(0, 0);
   }, []);
-  const { order, broughtBack, gone, reconnecting, show } = useLiveOrder(secret, onReady);
+  const { order, broughtBack, gone, reconnecting, behindMs, show } = useLiveOrder(secret, onReady);
 
   const words = order ? orderWords(order, broughtBack) : null;
   const ready = words?.tone === 'ready';
@@ -56,7 +59,8 @@ export function StatusPage({ secret }: { readonly secret: string }) {
   if (gone) return <Message title="This order link no longer works." line="Ask the staff if you need help." />;
   if (!order || !words) return reconnecting ? <Message title="Your order didn’t load." line="Check your connection. We’ll keep trying." /> : <LoadingMenu />;
 
-  const menuLink = findOrder(secret)?.link;
+  // The card they scanned still orders for the table they left.
+  const menuLink = order.moved ? undefined : findOrder(secret)?.link;
   const ranOut = ranOutLine(order);
   return (
     <main className="od-status" data-tone={words.tone}>
@@ -74,6 +78,7 @@ export function StatusPage({ secret }: { readonly secret: string }) {
           <h1 className="od-h1">{words.headline}</h1>
           <p>{words.line}</p>
         </div>
+        {order.readyAround === undefined ? null : <Wait order={order} broughtBack={broughtBack} behindMs={behindMs} />}
         {order.pickupName ? <p className="od-status-for">For {order.pickupName}</p> : null}
         {reconnecting ? (
           <p className="od-reconnecting" role="status">
@@ -85,12 +90,20 @@ export function StatusPage({ secret }: { readonly secret: string }) {
             {ranOut}
           </p>
         ) : null}
+        <div role="status">{order.moved && order.table ? <p className="od-moved">You’re at {order.table} now. To order more, scan the code on that table.</p> : null}</div>
         {order.refundDue ? (
           <p className="od-callout" role="status">
             You’re due some money back. Show this page at the counter.
           </p>
         ) : null}
-        {words.tone === 'waiting' || words.tone === 'cooking' || words.tone === 'pay' ? <ReadyAlerts secret={secret} pushKey={order.pushKey} soundOn={soundOn} onSound={setSoundOn} /> : null}
+        {order.awaitingPayment && order.upi ? <PayByUpi upi={order.upi} totalPaise={order.totalPaise} /> : null}
+        {/* The slip is under the fold on most phones. */}
+        {!order.awaitingPayment && order.upi ? (
+          <a href={`#${PAY_BY_UPI}`} className="od-text-button od-upi-way">
+            See how to pay {rupees(order.totalPaise)}
+          </a>
+        ) : null}
+        {words.tone === 'waiting' || words.tone === 'cooking' || words.tone === 'pay' ? <ReadyAlerts secret={secret} pushKey={order.pushKey} soundOn={soundOn} isQuiet={order.upi !== undefined} onSound={setSoundOn} /> : null}
       </div>
       <OrderSlip order={order} />
       <footer className="od-status-foot">
@@ -107,11 +120,28 @@ export function StatusPage({ secret }: { readonly secret: string }) {
   );
 }
 
+/** Outside the live words above it: a screen reader isn't told each minute. */
+function Wait({ order, broughtBack, behindMs }: { readonly order: GuestOrder; readonly broughtBack: boolean; readonly behindMs: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = (): void => setNow(Date.now());
+    const timer = setInterval(tick, TICK_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
+  const wait = waitLine(order, now + behindMs, broughtBack);
+  return wait ? <p className={wait.isLong ? 'od-wait' : 'od-wait od-wait-time'}>{wait.text}</p> : null;
+}
+
 const LINE_WORDS: Readonly<Record<GuestOrderLine['state'], string>> = { waiting: 'Waiting', cooking: 'Being made', done: 'Done', unavailable: 'Ran out' };
 
 /** The order as a paper slip; the rule under each dish fills as the kitchen works on it. */
 export function OrderSlip({ order }: { readonly order: GuestOrder }) {
   const showProgress = !isOver(order.state) && !order.awaitingPayment;
+  const pay = payLine(order);
   return (
     <section className="od-slip od-slip-paper" aria-label="What you ordered">
       <ul>
@@ -126,6 +156,7 @@ export function OrderSlip({ order }: { readonly order: GuestOrder }) {
               <span className="od-price">{rupees(line.paise * line.quantity)}</span>
             </p>
             <Hindi text={line.nameHi} />
+            {line.deal ? <p className="od-slip-deal">{line.deal}</p> : null}
             {line.note ? <p className="od-slip-note">{line.note}</p> : null}
             {showProgress || line.state === 'unavailable' ? <p className="od-slip-state">{LINE_WORDS[line.state]}</p> : null}
           </li>
@@ -135,7 +166,9 @@ export function OrderSlip({ order }: { readonly order: GuestOrder }) {
         <span>Total{order.paid ? ', paid' : ''}</span>
         <span className="od-price">{rupees(order.totalPaise)}</span>
       </p>
+      {pay ? <p className="od-slip-pay">{pay}</p> : null}
       <p className="od-place-tax">Prices include tax.</p>
+      {order.upi && !order.awaitingPayment ? <PayByUpi upi={order.upi} totalPaise={order.totalPaise} /> : null}
     </section>
   );
 }

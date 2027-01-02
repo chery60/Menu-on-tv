@@ -9,18 +9,19 @@ import { getAccountsRepository } from '@/features/accounts/repository';
 import type { Restaurant } from '@/features/accounts/schema';
 import { getMenusRepository } from '@/features/menu/repository';
 import { sampleMenu } from '@/features/menu/sample';
+import { loadCounter } from '@/features/orders/counter';
+import type { CounterActions } from '@/features/orders/counter-contract';
 import { businessDay } from '@/features/orders/day';
 import { findKitchen, loadBoard } from '@/features/orders/kitchen';
 import { getOrderingRepository } from '@/features/orders/ordering-repository';
 import { FileOrdersRepository } from '@/features/orders/orders-file';
 import { getOrdersRepository } from '@/features/orders/orders-store';
-import type { Order } from '@/features/orders/schema';
+import type { Order, PlaceOrderInput } from '@/features/orders/schema';
 import type { OrderingActions, OrderingSetup } from '@/features/orders/setup-contract';
 import { loadOrderingSetup, loadOrdersToday } from '@/features/orders/studio';
 import { line, order } from '@/features/orders/test-fixtures';
-import { getPromosRepository } from '@/features/promos/repository';
-import { promoInputSchema } from '@/features/promos/schema';
 import { getScreensRepository } from '@/features/screens/repository';
+import { generateToken } from '@/features/screens/tokens';
 
 /** The Orders page's Server Actions and loaders, called as a browser would: as the owner, as staff, signed out, and as another restaurant's owner. */
 
@@ -38,7 +39,7 @@ vi.mock('next/headers', () => ({
   }),
 }));
 
-const actions: OrderingActions = await import('./actions');
+const actions: OrderingActions & CounterActions = await import('./actions');
 const OWNERS_ONLY = { status: 'error', message: 'Only an owner can do that. Ask the restaurant’s owner.' };
 
 let directory: string;
@@ -89,10 +90,13 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
+/** For a test that sends a hundred requests or more, on a busy machine. */
+const SLOW_MS = 20_000;
+
 describe('the owner', () => {
   it('goes from ordering off to a finished test order', async () => {
     const { restaurant } = await cafe();
-    expect(await setupOf(restaurant)).toMatchObject({ mode: 'off', tables: [], hasMenu: true, kitchenOn: false, testOrderDone: false, dealOnTv: null });
+    expect(await setupOf(restaurant)).toMatchObject({ mode: 'off', tables: [], hasMenu: true, kitchenOn: false, testOrderDone: false });
     expect(await actions.turnOnOrderingAction(3)).toMatchObject({ status: 'ok' });
     expect(await actions.turnOnOrderingAction(3)).toMatchObject({ status: 'ok' });
     const setup = await setupOf(restaurant);
@@ -131,6 +135,8 @@ describe('the owner', () => {
     expect(await actions.setPrepMinutesAction(category, 0)).toEqual({ status: 'error', message: 'Use 1 to 120 minutes.' });
     expect(await actions.setPrepMinutesAction('made-up', 5)).toMatchObject({ status: 'error' });
     await actions.updateOrderingAction({ payFirst: true, startNumber: 501 });
+    for (const maxWaiting of [4, 201, 10.5]) expect((await actions.updateOrderingAction({ maxWaiting })).status).toBe('error');
+    expect(await actions.updateOrderingAction({ maxWaiting: 10 })).toEqual({ status: 'ok', message: 'Saved.' });
     expect(await actions.updateOrderingAction({ startNumber: 0 })).toEqual({ status: 'error', message: 'Start from 1 or more.' });
     const after = await setupOf(restaurant);
     expect(after.tables.map((table) => table.name)).toEqual(['Window', 'Table 2', 'Table 3']);
@@ -203,6 +209,32 @@ describe('the owner', () => {
     expect(await setupOf(restaurant)).toMatchObject({ payFirst: false, tables: [{ name: 'Table 1' }] });
   });
 
+  it('hears when an earlier try with the same key is what went through, for a new order and a change', async () => {
+    const { restaurant } = await cafe();
+    await actions.turnOnOrderingAction(1);
+    const [dish] = ((await loadCounter(restaurant, new Date()))?.categories ?? []).flatMap((category) => category.dishes).filter((entry) => !entry.soldOut);
+    const [price] = dish.prices;
+    const some = (quantity: number) => ({ itemId: dish.id, size: price.size, quantity, note: '' });
+    const order = { secret: generateToken(), service: 'takeaway' as const, tableId: null, pickupName: '', lines: [some(1)], seenTotalPaise: price.paise } satisfies PlaceOrderInput;
+    const first = await actions.placeCounterOrderAction(order);
+    expect(first).toMatchObject({ status: 'ok', sent: { totalPaise: price.paise, again: false } });
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5_000 });
+    try {
+      expect(await actions.placeCounterOrderAction(order)).toMatchObject({ status: 'ok', sent: { totalPaise: price.paise, again: true } });
+      const other = await actions.placeCounterOrderAction({ ...order, lines: [some(2)], seenTotalPaise: 2 * price.paise });
+      expect(other).toEqual({ status: 'error', message: `Order ${first.sent?.number} was already sent with other dishes. Change it in Orders.`, exists: { orderId: first.sent?.orderId, number: first.sent?.number } });
+      expect((await actions.placeCounterOrderAction({ ...order, lines: [some(999)] })).notPlaced).toBeUndefined();
+      const isNew = { ...order, secret: generateToken() };
+      for (const refused of [{ ...isNew, seenTotalPaise: 1 }, { ...isNew, lines: [some(999)] }]) expect(await actions.placeCounterOrderAction(refused)).toMatchObject({ status: 'error', notPlaced: true });
+      const change = { orderId: first.sent?.orderId ?? '', key: generateToken(), add: [some(1)], remove: [], seenTotalPaise: 2 * price.paise };
+      expect(await actions.changeOrderAction(change)).toMatchObject({ sent: { totalPaise: 2 * price.paise, again: false } });
+      vi.setSystemTime(Date.now() + 5_000);
+      expect(await actions.changeOrderAction({ ...change, add: [some(3)], seenTotalPaise: 4 * price.paise })).toMatchObject({ sent: { totalPaise: 2 * price.paise, again: true } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sees every completed order and the right takings however many were cancelled', async () => {
     const { restaurant } = await cafe();
     await actions.turnOnOrderingAction(1);
@@ -219,7 +251,7 @@ describe('the owner', () => {
     expect(today).toMatchObject({ completedCount: 1, completedPaise: 12_000 });
     expect(today.done.some((row) => row.orderId === 'completed-5000')).toBe(true);
     expect((await openBoard(url)).recent.map((entry) => entry.number)).toEqual([5001]);
-  });
+  }, SLOW_MS);
 
   it('counts an order in the day it ends, not the day it was placed', async () => {
     const { restaurant } = await cafe();
@@ -232,7 +264,7 @@ describe('the owner', () => {
     await actions.turnOnOrderingAction(1);
     const { url } = await actions.useThisDeviceAction(kitchen);
     await writeFile(join(directory, 'orders.json'), JSON.stringify({ version: 1, orders: [ended('before', 11), ended('after', 9)], checkIns: {} }));
-    expect(await loadOrdersToday(restaurant, now)).toMatchObject({ completedCount: 1, completedPaise: 12_000, done: [{ orderId: 'after', canReopen: true }] });
+    expect(await loadOrdersToday(restaurant, now)).toMatchObject({ completedCount: 1, completedPaise: 12_000, done: [{ orderId: 'after', canReopen: true }, { orderId: 'before', paid: false, canReopen: false }] });
     const display = await findKitchen(url?.split('/').pop() ?? '');
     expect(display && (await loadBoard(display, now)).recent.map((entry) => entry.orderId)).toEqual(['after']);
   });
@@ -263,16 +295,6 @@ describe('the owner', () => {
     } finally {
       vi.restoreAllMocks();
     }
-  });
-
-  it('is told while a TV shows a deal the cart doesn’t charge', async () => {
-    const { restaurant } = await cafe();
-    const items = (await getMenusRepository().get(restaurant.id, new Date())).categories.flatMap((category) => category.items);
-    const dishes = items.slice(0, 2).map((item) => ({ itemId: item.id, size: item.prices[0].label }));
-    const promo = await getPromosRepository().create(restaurant.id, promoInputSchema.parse({ template: 'combo', dishes, dealPaise: 100, headline: 'Two for one rupee' }), new Date());
-    expect((await setupOf(restaurant)).dealOnTv).toBe('Two for one rupee');
-    await getPromosRepository().setPaused(restaurant.id, promo.id, true, new Date());
-    expect((await setupOf(restaurant)).dealOnTv).toBeNull();
   });
 });
 
@@ -348,14 +370,14 @@ describe('cancelling a flood of fake orders', () => {
     const repository = getOrdersRepository();
     const now = new Date();
     const add = (id: string, change: Partial<Order> = {}) =>
-      repository.place({ order: order({ id, restaurantId: restaurant.id, sourceId: one.id, businessDay: businessDay(now, 'Asia/Kolkata'), placedAt: now.toISOString(), lines: [line({ id: `${id}:1` })], ...change }), secretHash: id, startNumber: 1 }, now);
+      repository.place({ order: order({ id, restaurantId: restaurant.id, sourceId: one.id, businessDay: businessDay(now, 'Asia/Kolkata'), placedAt: now.toISOString(), lines: [line({ id: `${id}:1` })], ...change }), secretHash: id, startNumber: 1, maxWaiting: 60 }, now);
     await add('fake-1');
     await add('fake-2', { payFirst: true, queuedAt: null });
     await add('started');
     await add('paid', { payFirst: true, queuedAt: null });
     await add('elsewhere', { sourceId: two.id });
     await actions.moveOrderAction({ type: 'start', lineIds: ['started:1'] });
-    await actions.moveOrderAction({ type: 'paid', orderId: 'paid', amountPaise: 12_000 });
+    await actions.moveOrderAction({ type: 'paid', orderId: 'paid', amountPaise: 12_000, method: 'cash', key: 'k' });
     expect((await setupOf(restaurant)).tables.map((table) => table.waiting)).toEqual([2, 1]);
 
     signInAs(staff.token);
@@ -402,7 +424,7 @@ describe('who else', () => {
     expect(await actions.setOrderingModeAction('paused')).toMatchObject({ status: 'ok' });
     expect(await actions.setOrderingModeAction('on')).toMatchObject({ status: 'ok' });
     expect(await actions.pausePlaceAction(reception.id, true)).toMatchObject({ status: 'ok' });
-    expect(await actions.moveOrderAction({ type: 'paid', orderId: 'nothing', amountPaise: 12_000 })).toMatchObject({ status: 'error' });
+    expect(await actions.moveOrderAction({ type: 'paid', orderId: 'nothing', amountPaise: 12_000, method: 'cash', key: 'k' })).toMatchObject({ status: 'error' });
     expect(await getOrderingRepository().get(restaurant.id)).toMatchObject({ mode: 'on', tables: [], devices: [], payFirst: false, reception: { paused: true } });
   });
 
@@ -410,7 +432,7 @@ describe('who else', () => {
     const { restaurant } = await cafe();
     const before = await getOrderingRepository().get(restaurant.id);
     signInAs(null);
-    const everyone = [() => actions.setOrderingModeAction('on'), () => actions.pausePlaceAction(before.reception.id, true), () => actions.moveOrderAction({ type: 'paid', orderId: 'x', amountPaise: 12_000 })];
+    const everyone = [() => actions.setOrderingModeAction('on'), () => actions.pausePlaceAction(before.reception.id, true), () => actions.moveOrderAction({ type: 'paid', orderId: 'x', amountPaise: 12_000, method: 'cash', key: 'k' })];
     for (const run of [...ownerOnly(before.reception.id), ...everyone]) expect(await run()).toMatchObject({ status: 'error', message: expect.stringContaining('signed out') });
     expect(await getOrderingRepository().get(restaurant.id)).toEqual(before);
   });

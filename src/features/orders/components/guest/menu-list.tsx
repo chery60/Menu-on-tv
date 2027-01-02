@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { REFERENCE_LINE } from '@/features/screen/fssai';
 import type { GuestCategory, GuestDish, GuestMenu } from '../../contract';
 import { DishRow } from './dish-row';
 import { Hindi } from './parts';
@@ -66,8 +67,8 @@ export function CategoryTabs({ categories, current, onJump }: { readonly categor
   );
 }
 
-export function MenuList({ menu, ordering, onOpen }: { readonly menu: GuestMenu; readonly ordering: Ordering; readonly onOpen: (dish: GuestDish) => void }) {
-  return menu.categories.map((category) => (
+export function MenuList({ categories, ordering, onOpen }: { readonly categories: readonly GuestCategory[]; readonly ordering: Ordering; readonly onOpen: (dish: GuestDish) => void }) {
+  return categories.map((category) => (
     <section key={category.id} id={`c-${category.id}`} className="od-category" aria-labelledby={`h-${category.id}`}>
       <h2 id={`h-${category.id}`} className="od-category-name">
         {category.name}
@@ -87,7 +88,7 @@ export function MenuFoot({ menu }: { readonly menu: GuestMenu }) {
     <footer className="od-foot">
       <p>Prices in ₹, taxes included.</p>
       {/* FSSAI's own words (MT-29). */}
-      {menu.fssai ? <p>An average active adult requires 2,000 kcal energy per day, however, calorie needs may vary.</p> : null}
+      {menu.fssai ? <p>{REFERENCE_LINE}</p> : null}
     </footer>
   );
 }

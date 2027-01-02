@@ -4,7 +4,6 @@
 // section and its Rules), run in headless Chrome over the DevTools protocol. No dependencies.
 // Chrome comes from CHROME_PATH, or the default macOS install. Lighthouse itself is not run: CLS is
 // read from the browser's own layout-shift entries.
-// XFAIL lines are known product failures, reported to the builder; they don't fail the run until fixed.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,7 +19,7 @@ const DEBUG_PORT = 9341;
 const PHONES = [375, 390, 430]; // Design: checked at 375 by 667, and at 390 and 430 widths.
 const PHONE_HEIGHT = 667;
 const KEYBOARD_HEIGHT = 360; // PRD: a keyboard-sized window of about 375 by 360 px when a field has focus.
-const DESIGN_TV_HEIGHT_AT_375 = 193; // Design: "about 193px tall at 375px".
+const DESIGN_TV_HEIGHT_AT_375 = 167; // Design: "about 167px tall at 375px" (was 193; see the PRD for why).
 const TV_WITHIN_MS = 1000; // PRD: the name changes on the TV within a second.
 const PX = 0.5; // sub-pixel tolerance
 
@@ -35,11 +34,6 @@ let failed = 0;
 const check = (ok, label, detail = '') => {
   if (!ok) failed++;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${!ok && detail ? ` :: ${detail}` : ''}`);
-};
-// A known product failure: printed and kept, not counted. Once it passes, the mark has to go.
-const xfail = (ok, label, detail = '') => {
-  if (ok) failed++;
-  console.log(ok ? `FAIL now passes, drop the xfail mark: ${label}` : `XFAIL ${label} :: ${detail}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -250,7 +244,7 @@ async function phone(width) {
   check(layout.title.top < layout.cafe.top && layout.cafe.top < layout.cta.top && layout.lead && layout.add && layout.privacy && layout.dishes === 4,
     `${width}px title, lead, café name, the four sample dishes, add button, privacy note and early-access button are all there`, JSON.stringify(layout));
   if (width === 375) {
-    xfail(Math.abs(layout.tv.height - DESIGN_TV_HEIGHT_AT_375) <= DESIGN_TV_HEIGHT_AT_375 * 0.1, '375px the TV is about 193px tall (Design, within 10%)', `measured ${layout.tv.height.toFixed(1)}px`);
+    check(Math.abs(layout.tv.height - DESIGN_TV_HEIGHT_AT_375) <= DESIGN_TV_HEIGHT_AT_375 * 0.1, '375px the TV is about 167px tall (Design, within 10%)', `measured ${layout.tv.height.toFixed(1)}px`);
   }
 
   // "How we'll know" 1 to 3. The Design: "leaves room for the field below it".
@@ -270,12 +264,11 @@ async function phone(width) {
   const count = await js(`document.querySelectorAll('#your-menu input[aria-label^="Dish "]').length`);
   check(count === 5, `${width}px "Add a dish" adds a fifth dish`, `${count} dishes`);
   const added = await run(dishName(count), 'added dish name', 'Kulhad chai');
-  // The TV leaves out a dish with no price yet, so typing a new dish's name changes nothing on it.
-  xfail(!added.shownBefore && added.took !== null, `${width}px added dish name: the TV shows "Kulhad chai" as it is typed, before it has a price`, 'the TV changes only once the price is typed');
+  check(!added.shownBefore && added.took !== null, `${width}px added dish name: the TV shows "Kulhad chai" as it is typed, before it has a price`, `shown before typing: ${added.shownBefore}, took ${added.took}`);
   await run(dishPrice(count), 'added dish price', '239');
   check((await waitForTv(['Kulhad chai', '239'], TV_WITHIN_MS)) !== null, `${width}px added dish: the TV shows "Kulhad chai" at 239 once both are typed`);
 
-  xfail(hidden.length === 0, `${width}x${KEYBOARD_HEIGHT} with the keyboard up, each field typed in is in view below the TV`, `under the TV: ${hidden.join('; ')}`);
+  check(hidden.length === 0, `${width}x${KEYBOARD_HEIGHT} with the keyboard up, each field typed in is in view below the TV`, `under the TV: ${hidden.join('; ')}`);
 
   // A phone keyboard's "next" key: the browser scrolls each field into view on its own.
   await viewport(width, PHONE_HEIGHT);
@@ -294,7 +287,7 @@ async function phone(width) {
     if (!f.fieldInView) nextHidden.push(hiddenAt(f));
   }
   check(tvAlways, `${width}x${KEYBOARD_HEIGHT} "next" through every field: the whole TV stays in view`);
-  xfail(nextHidden.length === 0, `${width}x${KEYBOARD_HEIGHT} "next" through every field: each field lands in view below the TV`, `under the TV: ${nextHidden.join('; ')}`);
+  check(nextHidden.length === 0, `${width}x${KEYBOARD_HEIGHT} "next" through every field: each field lands in view below the TV`, `under the TV: ${nextHidden.join('; ')}`);
   await js('document.activeElement.blur(); true');
 
   // Design: a paper ground under the pinned TV, so the fields scroll beneath it cleanly.

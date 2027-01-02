@@ -32,7 +32,7 @@ vi.mock('next/headers', () => ({
 const { answerSpecialNudgeAction, createScreenAction, connectTvAction, keepLookAction, updateScreenAction } = await import('./actions');
 const { editMenuAction, importMenuAction, readMenuPhotoAction, setSoldOutAction, uploadPhotoAction } = await import('./menu/actions');
 const { MenuPhotoError } = await import('@/features/menu/photo-reader');
-const { addPersonAction, removePersonAction, setFssaiAction } = await import('./restaurant/actions');
+const { addPersonAction, removePersonAction, changePersonAction, setFssaiAction } = await import('./restaurant/actions');
 const { createRestaurantAction } = await import('./setup/actions');
 const { startSignInAction, verifySignInAction, signOutAction } = await import('../sign-in/actions');
 const { GET: PHOTO } = await import('../api/photos/[id]/route');
@@ -231,11 +231,65 @@ describe('owners', () => {
     expect((await getScreensRepository().listScreens(restaurant.id))[0]).toMatchObject({ name: 'Counter TV', links: [] });
   });
 
+  it('name a new screen like no other they have, also after one was removed', async () => {
+    const { owner, restaurant } = await ownerWithStaff();
+    signInAs(owner.token);
+    const screens = getScreensRepository();
+    const connectNew = async () => connectTvAction(IDLE, form({ code: (await screens.startPairing(new Date())).code, screenId: 'new' }));
+    await connectNew();
+    await connectNew();
+    await screens.removeScreen(restaurant.id, (await screens.listScreens(restaurant.id))[0].id);
+    await connectNew();
+    expect((await screens.listScreens(restaurant.id)).map(({ name }) => name)).toEqual(['Screen 2', 'Screen 3']);
+  });
+
   it('never remove the last owner', async () => {
     const { owner, staff } = await ownerWithStaff();
     signInAs(owner.token);
     expect(await removePersonAction(IDLE, form({ userId: owner.userId }))).toMatchObject({ status: 'error', message: expect.stringMatching(/at least one owner/) });
     expect(await removePersonAction(IDLE, form({ userId: staff.userId }))).toMatchObject({ status: 'ok' });
+  });
+
+  it('change what someone is, which counts at their next tap, and keep one owner (MT-118)', async () => {
+    const { owner, staff } = await ownerWithStaff();
+    const change = (id: string, fields: Record<string, string>) => changePersonAction(IDLE, form({ id, ...fields }));
+    signInAs(owner.token);
+    expect(await change(staff.userId, { role: 'kitchen' })).toMatchObject({ status: 'ok' });
+    signInAs(staff.token);
+    expect(await editMenuAction({ type: 'add-category', name: 'Snacks', nameHi: '' })).toMatchObject({ ok: false, message: 'You can’t do that with your job. Ask an owner or a manager.' });
+    expect(await change(staff.userId, { role: 'owner' })).toMatchObject({ status: 'error', message: expect.stringMatching(/Only an owner/) });
+    signInAs(owner.token);
+    for (const role of ['staff', 'waiter', '', 'Owner']) expect(await change(staff.userId, { role })).toMatchObject({ status: 'error', message: 'Choose what they can do.' });
+    expect(await change(owner.userId, { role: 'manager', name: 'Ravi' })).toMatchObject({ status: 'error', message: expect.stringMatching(/at least one owner/) });
+    expect(await change(staff.userId, { role: 'owner' })).toMatchObject({ status: 'ok' });
+    expect(await change(owner.userId, { role: 'manager' })).toMatchObject({ status: 'ok' });
+    // They aren't an owner any more, from now on.
+    expect(await change(staff.userId, { role: 'kitchen' })).toMatchObject({ status: 'error', message: expect.stringMatching(/Only an owner/) });
+  });
+
+  it('get a name up to 30 letters from an owner, never from another restaurant', async () => {
+    const { owner, staff, restaurant } = await ownerWithStaff();
+    const nameOf = async () => (await getAccountsRepository().team(restaurant.id)).members.find(({ userId }) => userId === staff.userId)?.name;
+    const rename = (name: string, id = staff.userId) => changePersonAction(IDLE, form({ id, name }));
+    signInAs(staff.token);
+    expect(await rename('Boss')).toMatchObject({ status: 'error', message: expect.stringMatching(/Only an owner/) });
+    signInAs(owner.token);
+    expect(await rename('  Zarina  ')).toEqual({ status: 'ok', message: 'Saved. Old bills keep the name from that day.' });
+    expect(await rename('  ')).toMatchObject({ message: 'Type their name.' });
+    expect(await rename('Z'.repeat(31))).toMatchObject({ message: 'Keep the name to 30 letters.' });
+    expect(await rename('Z', '')).toMatchObject({ message: 'Choose who to change.' });
+    expect(await rename('Z', 'gone')).toMatchObject({ message: 'They’re not on your team any more.' });
+    const other = await person('+919811111111');
+    await getAccountsRepository().createRestaurant(other.userId, { name: 'Dosa Hut', city: 'Pune', tagline: '' }, new Date());
+    signInAs(other.token);
+    expect(await rename('Stranger')).toMatchObject({ status: 'error', message: 'They’re not on your team any more.' });
+    expect(await nameOf()).toBe('Zarina');
+
+    signInAs(owner.token);
+    expect(await addPersonAction(IDLE, form({ identifier: '9000000000', role: 'cashier', name: 'Z'.repeat(31) }))).toMatchObject({ message: 'Keep the name to 30 letters.' });
+    expect(await addPersonAction(IDLE, form({ identifier: '9000000000', role: 'staff', name: 'Asha' }))).toMatchObject({ status: 'error', message: 'Choose what they can do.' });
+    expect(await addPersonAction(IDLE, form({ identifier: '9000000000', role: 'cashier', name: 'Asha' }))).toMatchObject({ status: 'ok' });
+    expect((await getAccountsRepository().team(restaurant.id)).invites).toMatchObject([{ name: 'Asha' }]);
   });
 });
 
@@ -276,7 +330,7 @@ describe('sign-in', () => {
     expect(await redirectOf(() => verifySignInAction({ status: 'idle' }, form({ challengeId: started.challengeId, code: started.devCode ?? '', next: 'https://evil.example' })))).toBe('/studio/setup');
     expect(jar.get('mt_session')).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
-    expect(await redirectOf(() => createRestaurantAction(IDLE, form({ name: 'Chai Point', city: 'Indiranagar', tagline: '', start: 'sample' })))).toBe('/studio/menu');
+    expect(await redirectOf(() => createRestaurantAction(IDLE, form({ name: 'Chai Point', city: 'Indiranagar', tagline: '', start: 'sample' })))).toBe('/studio');
     expect(await redirectOf(() => signOutAction())).toBe('/sign-in');
     expect(jar.has('mt_session')).toBe(false);
   });
@@ -369,16 +423,15 @@ describe('getting started (MT-34)', () => {
     expect((await getAccountsRepository().restaurant(restaurant.id))?.look).toBeNull();
   });
 
-  it('answers the special nudge once, for owners only', async () => {
-    const { owner, staff, restaurant } = await ownerWithStaff();
+  it('answers the special nudge once, for whoever may edit the menu', async () => {
+    const { staff, restaurant } = await ownerWithStaff();
     signInAs(staff.token);
     expect(await keepLookAction(IDLE, form({ layout: 'board', theme: 'night' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/Only an owner/) });
-    expect(await answerSpecialNudgeAction()).toMatchObject({ status: 'error', message: expect.stringMatching(/Only an owner/) });
     signInAs(null);
     expect(await keepLookAction(IDLE, form({ layout: 'board', theme: 'night' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/signed out/) });
     expect(await answerSpecialNudgeAction()).toMatchObject({ status: 'error', message: expect.stringMatching(/signed out/) });
     expect(await getAccountsRepository().restaurant(restaurant.id)).toMatchObject({ look: null, specialNudgeAnswered: false });
-    signInAs(owner.token);
+    signInAs(staff.token);
     expect(await answerSpecialNudgeAction()).toMatchObject({ status: 'ok' });
     expect((await getAccountsRepository().restaurant(restaurant.id))?.specialNudgeAnswered).toBe(true);
   });

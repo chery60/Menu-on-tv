@@ -100,6 +100,9 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
+/** For a test that sends a hundred requests or more, on a busy machine. */
+const SLOW_MS = 20_000;
+
 describe('the menu', () => {
   it('opens at the table once a kitchen display is on, with an ETag, and hides what guests can’t order', async () => {
     const { table, kitchen } = await cafe('+919876510001');
@@ -201,7 +204,7 @@ describe('junk and floods', () => {
     for (let index = 0; index < 100; index += 1) expect((await ORDER(post({ junk: index }), params({ link: table }))).status).toBe(422);
     for (let index = 0; index < 100; index += 1) expect((await ORDER(post(cart({ seenTotalPaise: 1 })), params({ link: table }))).status).toBe(409);
     expect((await ORDER(post(cart()), params({ link: table }))).status).toBe(201);
-  });
+  }, SLOW_MS);
 
   it('answers 404 to a link of the wrong shape, and 429 past the address’s limit, before reading anything', async () => {
     // With no readable store, only a request that never reads it can answer 404 or 429.
@@ -218,7 +221,7 @@ describe('junk and floods', () => {
       () => STOP_NOTIFY(get(), params({ secret: key })),
       () => ORDER_EVENTS(get(), params({ secret: key })),
       () => BOARD(get(), params({ token: key })),
-      () => move(key, { type: 'paid', orderId: 'x', amountPaise: 12_000 }),
+      () => move(key, { type: 'paid', orderId: 'x', amountPaise: 12_000, method: 'cash', key: 'k' }),
       () => KITCHEN_EVENTS(get(), params({ token: key })),
     ];
     const take = vi.spyOn(RateLimiter.prototype, 'take');

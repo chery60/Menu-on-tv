@@ -1,4 +1,7 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { ScreenStage } from './components/screen-stage';
 import { buildVisitorRestaurant, emojiFor, FALLBACK_CAFE, SAMPLE_DISHES, VISITOR_LIMITS } from './visitor-menu';
 
 const items = (restaurant: ReturnType<typeof buildVisitorRestaurant>) => restaurant.categories[0].items;
@@ -21,7 +24,7 @@ describe('buildVisitorRestaurant', () => {
     expect(menu.ticker[0]).toContain('Chai Corner');
   });
 
-  it('skips dishes that are not complete or not sensible', () => {
+  it('plays a dish by its name until it has a price it can show, never at ₹0', () => {
     const menu = buildVisitorRestaurant({
       cafe: 'Test',
       dishes: [
@@ -32,7 +35,17 @@ describe('buildVisitorRestaurant', () => {
         { name: 'Idli', price: '30', diet: 'veg' },
       ],
     });
-    expect(items(menu).map((item) => item.name)).toEqual(['Idli']);
+    expect(items(menu).map((item) => [item.name, item.unpriced ?? item.price])).toEqual([
+      ['Free lunch', true],
+      ['Mystery', true],
+      ['Gold leaf thali', true],
+      ['Idli', 30],
+    ]);
+    expect(menu.promos[0]).toMatchObject({ headline: 'Free lunch', price: undefined });
+    const tv = renderToStaticMarkup(createElement(ScreenStage, { restaurant: menu, layout: 'split', theme: 'paper', still: true }));
+    expect(tv).toContain('Mystery');
+    expect(tv.match(/<li class="scr-row"/g)).toHaveLength(4);
+    expect(tv.match(/class="scr-price/g)).toHaveLength(1);
   });
 
   it('falls back to a placeholder name and the sample dishes', () => {

@@ -1,15 +1,18 @@
 import { createHash } from 'node:crypto';
 import type { Restaurant } from '@/features/accounts/schema';
-import { showsAt } from '@/features/menu/dayparts';
-import { isSoldOut, todaysSpecial } from '@/features/menu/edit';
-import type { Menu, MenuCategoryData, MenuItemData } from '@/features/menu/schema';
-import { photoUrl } from '@/features/menu/to-screen';
-import { emojiFor } from '@/features/screen/visitor-menu';
+import { todaysSpecial } from '@/features/menu/edit';
+import type { Menu } from '@/features/menu/schema';
 import type { LocalClock } from '@/lib/local-date';
-import type { GuestCategory, GuestDish, GuestMenu, GuestOrder, GuestTable, OrderRefusal } from './contract';
+import type { Deal } from './deals';
+import type { GuestMenu, GuestOrder, GuestTable, GuestUpi, OrderRefusal } from './contract';
+import { capRefusal, waitingFor } from './day';
 import { isAwaitingPayment, refundPaise } from './lifecycle';
 import { isOver, type Order, type OrderService, type PlaceOrderInput } from './schema';
+import { dealsServed, servedNow } from './served';
+import { isUnpaid } from './settle';
 import type { Device, Ordering, Place } from './settings';
+import { upiAmount, upiLink, type Upi } from './upi';
+import { isInKitchen } from './wait';
 
 /** What a guest's phone and a kiosk see: the menu they can order from, and their own order. Pure. */
 
@@ -55,30 +58,11 @@ export function readService(ordering: Ordering, source: GuestSource, input: Pick
   return table ? { ok: true, service: 'dine-in', table } : { ok: false, refusal: { kind: 'table', message: 'Pick your table again.' } };
 }
 
-function guestDish(item: MenuItemData, today: string, fssai: boolean): GuestDish {
-  return {
-    id: item.id,
-    name: item.name,
-    nameHi: item.nameHi,
-    description: item.description,
-    prices: item.prices.map((price) => ({ size: item.prices.length === 1 ? '' : price.label, paise: price.paise })),
-    diet: item.diet,
-    badges: item.badges,
-    photo: item.photo ? photoUrl(item.photo) : null,
-    emoji: item.emoji || emojiFor(item.name, item.diet),
-    soldOut: isSoldOut(item, today),
-    kcal: fssai ? item.kcal : null,
-    serving: fssai ? item.serving : '',
-    allergens: fssai ? item.allergens : [],
-  };
-}
+export const sourceIdOf = (source: GuestSource): string => (source.kind === 'kiosk' ? source.device.id : source.place.id);
 
-const guestCategory = (category: MenuCategoryData, today: string, fssai: boolean): GuestCategory => ({
-  id: category.id,
-  name: category.name,
-  nameHi: category.nameHi,
-  dishes: category.items.filter((item) => !item.hidden).map((item) => guestDish(item, today, fssai)),
-});
+const ROUND_TO = 5;
+/** Rounded down to fives, so a short queue says nothing and the menu's version doesn't change with every order. */
+const roughly = (count: number): number => Math.floor(count / ROUND_TO) * ROUND_TO;
 
 export interface GuestMenuParts {
   readonly restaurant: Pick<Restaurant, 'name' | 'fssai'>;
@@ -86,30 +70,34 @@ export interface GuestMenuParts {
   readonly ordering: Ordering;
   readonly source: GuestSource;
   readonly kitchenOn: boolean;
+  /** The restaurant's open orders. */
+  readonly open: readonly Order[];
+  readonly deals: readonly Deal[];
   readonly clock: LocalClock;
   readonly businessDay: string;
 }
 
 /** The same dishes, prices and sold-out marks as the TV shows at this moment, in paise. */
-export function guestMenu({ restaurant, menu, ordering, source, kitchenOn, clock, businessDay }: GuestMenuParts): GuestMenu {
-  const categories = menu.categories
-    .filter((category) => showsAt(category.daypart ?? null, clock))
-    .map((category) => guestCategory(category, clock.today, restaurant.fssai))
-    .filter((category) => category.dishes.length > 0);
+export function guestMenu({ restaurant, menu, ordering, source, kitchenOn, open, deals, clock, businessDay }: GuestMenuParts): GuestMenu {
+  const categories = servedNow(menu, clock, restaurant.fssai);
   const special = todaysSpecial(menu, clock.today)?.item.id;
   const specialOn = categories.some((category) => category.dishes.some((dish) => dish.id === special && !dish.soldOut));
-  const closed = closedMessage(ordering, source, kitchenOn);
+  // Said before they choose, not after: a full kitchen would refuse the order.
+  const full = capRefusal(source.kind, { ...waitingFor(sourceIdOf(source), open), recent: 0 }, ordering.maxWaiting);
+  const closed = closedMessage(ordering, source, kitchenOn) ?? full?.message ?? null;
+  const ahead = roughly(open.filter(isInKitchen).length);
   return {
     restaurant: restaurant.name,
     source: source.kind,
     table: source.kind === 'table' ? { id: source.place.id, name: source.place.name } : null,
     tables: source.kind === 'reception' && ordering.dineIn ? openTables(ordering) : [],
     services: servicesFor(ordering, source),
-    ordering: closed === null ? { open: true } : { open: false, message: closed },
+    ordering: closed === null ? { open: true, ...(ahead > 0 ? { ahead } : {}) } : { open: false, message: closed },
     payFirst: ordering.payFirst,
     specialId: special && specialOn ? special : null,
     fssai: restaurant.fssai,
     categories,
+    deals: dealsServed(deals, categories),
     businessDay,
   };
 }
@@ -119,28 +107,50 @@ function ordersAhead(order: Order, open: readonly Order[]): number | null {
   const { queuedAt } = order;
   if (order.state !== 'placed' || queuedAt === null) return null;
   const isBefore = (other: Order): boolean => other.queuedAt !== null && (other.queuedAt < queuedAt || (other.queuedAt === queuedAt && other.number < order.number));
-  return open.filter((other) => (other.state === 'placed' || other.state === 'preparing') && isBefore(other)).length;
+  return open.filter((other) => isInKitchen(other) && isBefore(other)).length;
 }
 
-export function guestOrder(restaurant: string, order: Order, open: readonly Order[], pushKey: string | null): GuestOrder {
+/** Asked for money once the kitchen has started it, or at once when it is paid for first. Before that the guest can still cancel. */
+export const canPayByUpi = (order: Order): boolean => isUnpaid(order) && order.totalPaise > 0 && (isAwaitingPayment(order) || order.state !== 'placed');
+
+function guestUpi(order: Order, { upi, timeZone }: GuestExtras): GuestUpi | null {
+  const link = upi && canPayByUpi(order) ? upiLink({ upi, orders: [order], table: null, timeZone, paise: order.totalPaise, mode: 'link' }) : null;
+  return upi && link ? { id: upi.id, amount: upiAmount(order.totalPaise), link } : null;
+}
+
+const readyAround = (queuedAt: string, minutes: number): string => new Date(Date.parse(queuedAt) + minutes * 60_000).toISOString();
+
+export interface GuestExtras {
+  readonly upi: Upi | null;
+  readonly timeZone: string;
+  /** How long orders take now: null when we can't say, not set when the restaurant doesn't tell guests. */
+  readonly averageMinutes?: number | null;
+}
+
+export function guestOrder(restaurant: string, order: Order, open: readonly Order[], pushKey: string | null, extras: GuestExtras | null = null): GuestOrder {
+  const upi = extras && guestUpi(order, extras);
+  const average = extras?.averageMinutes;
   const content = {
     restaurant,
     number: order.number,
     service: order.service,
     table: order.table?.name ?? null,
+    ...(order.firstTable ? { moved: true as const } : {}),
     pickupName: order.pickupName,
     state: order.state,
     awaitingPayment: isAwaitingPayment(order),
     paid: order.paidAt !== null,
     refundDue: refundPaise(order) > 0,
     reason: order.reason,
-    lines: order.lines.map(({ name, nameHi, size, quantity, paise, note, state }) => ({ name, nameHi, size, quantity, paise, note, state })),
+    lines: order.lines.map(({ name, nameHi, size, quantity, paise, note, state, deal }) => ({ name, nameHi, size, quantity, paise, note, state, ...(deal ? { deal: deal.name } : {}) })),
     totalPaise: order.totalPaise,
     ahead: ordersAhead(order, open),
     canCancel: order.state === 'placed',
     placedAt: order.placedAt,
     readyAt: order.readyAt,
     pushKey: isOver(order.state) ? null : pushKey,
+    ...(upi ? { upi } : {}),
+    ...(average !== undefined && order.queuedAt && isInKitchen(order) ? { readyAround: average === null ? null : readyAround(order.queuedAt, average) } : {}),
   };
   return { version: versionOf(content), ...content };
 }

@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { billDetailsSchema, NO_DETAILS } from './bill';
 import { OrderingError } from './lifecycle';
 import { DEFAULT_PREP_MINUTES } from './sequence';
-import { DEVICE_KINDS, ORDERING_LIMITS, type OrderingMode } from './setup-contract';
+import { DEFAULT_WAITING, DEVICE_KINDS, MIN_WAITING, ORDERING_LIMITS, type OrderingMode } from './setup-contract';
+import { upiSchema } from './upi';
 
 /** A restaurant's ordering settings, places, stations and devices, and the changes an owner makes to them. All pure. */
 
@@ -32,29 +34,68 @@ const deviceSchema = z.object({
   createdAt: z.string(),
 });
 
+/** A browser that is the shared counter (MT-118). In a list of its own: an older version refuses a kind of device it doesn't know (ADR-017). */
+const counterSchema = z.object({
+  id,
+  /** The browser's cookie carries the key; only its hash is kept. */
+  tokenHash: z.string().regex(/^[a-f0-9]{64}$/),
+  createdAt: z.string(),
+});
+
 export const orderingSchema = z.object({
   mode: z.enum(['off', 'on', 'paused']),
   dineIn: z.boolean(),
   takeaway: z.boolean(),
   payFirst: z.boolean(),
   startNumber: z.number().int().min(1).max(ORDERING_LIMITS.startNumber),
+  /** Settings saved before this limit was the owner's have none. */
+  maxWaiting: z.number().int().min(MIN_WAITING).max(ORDERING_LIMITS.maxWaiting).default(DEFAULT_WAITING),
   reception: placeSchema,
   tables: z.array(placeSchema).max(ORDERING_LIMITS.tables),
   stations: z.array(stationSchema).min(1).max(ORDERING_LIMITS.stations),
   /** Minutes by category id; a category without one takes the default. */
   prepMinutes: z.record(z.string(), z.number().int().min(1).max(ORDERING_LIMITS.prepMinutes)),
   devices: z.array(deviceSchema).max(ORDERING_LIMITS.devices),
+  counters: z.array(counterSchema).max(ORDERING_LIMITS.counters).default([]),
   /** A test order has been Ready once. Kept here because orders are deleted after 30 days. */
   testOrderDone: z.boolean(),
+  /** What the owner puts on every bill, and whether staff may give a discount. Settings saved before there were bills have neither. */
+  bill: billDetailsSchema.default(NO_DETAILS),
+  staffDiscounts: z.boolean().default(false),
+  /** Where guests can pay by UPI, or null when they pay at the counter (MT-93). Whoever changes it gets the money. Never logged. */
+  upi: upiSchema.nullable().default(null),
+  /** "Tell guests how long it takes": on their own order's page and on the TVs (MT-41). */
+  tellWait: z.boolean().default(true),
 });
 
-export const orderingFileSchema = z.object({ version: z.literal(1), restaurants: z.record(z.string(), orderingSchema) });
+/**
+ * As it is stored: fields it doesn't know are kept and written back. A newer version may have saved them before we went
+ * back to this one, and dropping them would disconnect the shared counter for good (ADR-017). `orderingSchema` takes them
+ * off again for everything outside storage. A new `kind` of device isn't covered: an older version refuses the whole file.
+ */
+export const storedOrderingSchema = orderingSchema
+  .extend({
+    reception: placeSchema.loose(),
+    tables: z.array(placeSchema.loose()).max(ORDERING_LIMITS.tables),
+    stations: z.array(stationSchema.loose()).min(1).max(ORDERING_LIMITS.stations),
+    devices: z.array(deviceSchema.loose()).max(ORDERING_LIMITS.devices),
+    counters: z.array(counterSchema.loose()).max(ORDERING_LIMITS.counters).default([]),
+    bill: billDetailsSchema.loose().default(NO_DETAILS),
+    upi: upiSchema.loose().nullable().default(null),
+  })
+  .loose();
+
+export const orderingFileSchema = z.looseObject({ version: z.literal(1), restaurants: z.record(z.string(), storedOrderingSchema) });
 
 export type Place = z.infer<typeof placeSchema>;
 export type Station = z.infer<typeof stationSchema>;
 export type Device = z.infer<typeof deviceSchema>;
+export type SharedCounter = z.infer<typeof counterSchema>;
 export type Ordering = z.infer<typeof orderingSchema>;
-export type OrderingFile = z.infer<typeof orderingFileSchema>;
+export interface OrderingFile {
+  readonly version: 1;
+  readonly restaurants: Readonly<Record<string, Ordering>>;
+}
 
 /** Where new ids and links come from, so the changes below stay pure and testable. */
 export interface Mint {
@@ -73,12 +114,18 @@ export function newOrdering(mint: Mint): Ordering {
     takeaway: true,
     payFirst: false,
     startNumber: 1,
+    maxWaiting: DEFAULT_WAITING,
     reception: newPlace('Reception', mint),
     tables: [],
     stations: [{ id: mint.id(), name: 'Kitchen', categoryIds: [] }],
     prepMinutes: {},
     devices: [],
+    counters: [],
     testOrderDone: false,
+    bill: NO_DETAILS,
+    staffDiscounts: false,
+    upi: null,
+    tellWait: true,
   };
 }
 
@@ -185,6 +232,13 @@ export function setPrepMinutes(ordering: Ordering, categoryId: string, minutes: 
   const rest = Object.fromEntries(Object.entries(ordering.prepMinutes).filter(([entry]) => entry !== categoryId));
   return { ...ordering, prepMinutes: minutes === null ? rest : { ...rest, [categoryId]: minutes } };
 }
+
+export function addCounter(ordering: Ordering, counter: SharedCounter): Ordering {
+  if (ordering.counters.length >= ORDERING_LIMITS.counters) throw new OrderingError(`You can have up to ${ORDERING_LIMITS.counters} counters. Stop one first.`);
+  return { ...ordering, counters: [...ordering.counters, counter] };
+}
+
+export const removeCounter = (ordering: Ordering, counterId: string): Ordering => ({ ...ordering, counters: ordering.counters.filter(({ id }) => id !== counterId) });
 
 export type DeviceInput = Pick<Device, 'kind' | 'name'> & { readonly stationIds: readonly string[] | null };
 

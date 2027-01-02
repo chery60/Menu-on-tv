@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Promo, Restaurant } from '../types';
-import { AdCard, PromoCard } from './parts';
+import { PromoCard } from './parts';
 import { ScreenStage } from './screen-stage';
 
 const SIZE = 90;
@@ -91,21 +91,20 @@ it('is measured again for the next promo on the same card', async () => {
   expect(headline.classList.contains('is-narrow')).toBe(false);
 });
 
-it.each(['special', 'combo', 'happy-hour', 'new', 'festival', 'scan'] as const)('keeps the word whole on a %s promo, full screen, beside the menu and over it', (kind) => {
+it.each(['special', 'combo', 'happy-hour', 'new', 'festival', 'scan'] as const)('keeps the word whole on a %s promo, full screen, beside the menu and over it, with a size by its price', (kind) => {
   layOut();
   for (const variant of ['takeover', 'side', 'hero'] as const) {
-    const extra = kind === 'scan' ? { qrUrl: 'https://example.test' } : kind === 'festival' ? {} : { price: 180 };
+    const extra = kind === 'scan' ? { qrUrl: 'https://example.test' } : kind === 'festival' ? {} : { price: 180, size: 'Half' };
     const { container } = render(createElement('div', { className: 'scr' }, createElement(PromoCard, { promo: { ...promo, kind, headline: 'Independence Day', ...extra }, variant, qrSvg: kind === 'scan' ? '<svg></svg>' : undefined })));
     expect(container.querySelector<HTMLElement>('.scr-promo-headline')!.offsetWidth, variant).toBeLessThanOrEqual(ROOM);
     cleanup();
   }
 });
 
-it('keeps the word whole on a local ad', () => {
-  layOut();
-  const ad = { id: 'a', advertiser: 'Sharma Sweets', headline: 'Independence Day', line: 'Open late', emoji: '🎉' };
-  const { container } = render(createElement('div', { className: 'scr' }, createElement(AdCard, { ad, variant: 'hero' })));
-  expect(container.querySelector<HTMLElement>('.scr-promo-headline')!.offsetWidth).toBeLessThanOrEqual(ROOM);
+it('sets two dishes narrow when a word pushes a price out', () => {
+  layOut(150);
+  const { container } = render(createElement(PromoCard, { promo: { ...promo, dishPrices: [{ label: 'Chaat', price: 60 }, { label: 'Buttermilkchocolate', price: 420 }] }, variant: 'hero' }));
+  expect(container.querySelector('.scr-promo-dishes')?.classList.contains('is-narrow')).toBe(true);
 });
 
 describe('"English, then Hindi" on Portrait, where the card stays up as the language turns', () => {

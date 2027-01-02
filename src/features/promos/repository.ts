@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { dataFilePath } from '@/lib/data-path';
 import { openDocumentStore, type DocumentStore } from '@/lib/document-store';
+import { without } from '@/lib/without';
 import { PROMO_LIMITS, promosFileSchema, type Promo, type PromoInput, type PromosFile } from './schema';
 
 /** Storage boundary for each restaurant's promos. Every call is scoped to one restaurant; changes run on the latest copy. */
@@ -60,6 +61,10 @@ export class FilePromosRepository {
       return removed ? withPromos(current, restaurantId, promos.filter((promo) => promo.id !== promoId)) : current;
     });
     return removed;
+  }
+
+  async removeRestaurant(restaurantId: string): Promise<void> {
+    await this.store.update((file) => ({ ...file, promos: without(file.promos, restaurantId) }));
   }
 
   private async change(restaurantId: string, promoId: string, change: (promo: Promo) => Promo): Promise<Promo | null> {

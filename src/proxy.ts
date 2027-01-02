@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { markdownPathFor } from '@/config/site';
 import { SESSION_COOKIE } from '@/features/accounts/cookie';
-import { checkBasicAuth } from '@/lib/basic-auth';
+import { COUNTER_COOKIE } from '@/features/counter/cookie';
+import { teamAccess } from '@/lib/team-access';
 
 const TRACKER_REALM = 'MenuOnTV team';
 
@@ -10,7 +11,7 @@ function isTrackerPath(pathname: string): boolean {
   return pathname === '/tracker' || pathname.startsWith('/tracker/') || pathname.startsWith('/api/tracker');
 }
 
-/** The owner app. Without a session cookie, go straight to sign-in; pages and actions still check the session itself. */
+/** The owner app. Without a session's or a shared counter's cookie, go straight to sign-in; pages and actions still check who it is. */
 function isOwnerAppPath(pathname: string): boolean {
   return pathname === '/studio' || pathname.startsWith('/studio/');
 }
@@ -21,19 +22,10 @@ function prefersMarkdown(request: NextRequest): boolean {
 }
 
 function guardTracker(request: NextRequest): NextResponse {
-  const password = process.env.TRACKER_PASSWORD;
+  const access = teamAccess(request.headers.get('authorization'));
+  if (access === 'locked') return new NextResponse('This page is locked. Set TRACKER_PASSWORD to open it.', { status: 503 });
 
-  if (!password) {
-    // Secure by default: an unprotected tracker never ships to production.
-    if (process.env.NODE_ENV === 'production') {
-      return new NextResponse('This page is locked. Set TRACKER_PASSWORD to open it.', { status: 503 });
-    }
-    const response = NextResponse.next();
-    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
-    return response;
-  }
-
-  if (!checkBasicAuth(request.headers.get('authorization'), password)) {
+  if (access === 'refused') {
     return new NextResponse('Sign in with the team password to open this page.', {
       status: 401,
       headers: { 'WWW-Authenticate': `Basic realm="${TRACKER_REALM}", charset="UTF-8"` },
@@ -57,7 +49,7 @@ export function proxy(request: NextRequest): NextResponse {
     return guardTracker(request);
   }
 
-  if (isOwnerAppPath(pathname) && !request.cookies.has(SESSION_COOKIE)) {
+  if (isOwnerAppPath(pathname) && !request.cookies.has(SESSION_COOKIE) && !request.cookies.has(COUNTER_COOKIE)) {
     const signIn = new URL('/sign-in', request.url);
     signIn.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(signIn);

@@ -78,7 +78,6 @@ export const DEMO_RESTAURANT: Restaurant = {
     { id: 'coaching', advertiser: 'Bright Minds Coaching', headline: 'Maths and science, classes 8 to 12', line: 'Free demo class this Saturday', emoji: '📚' },
   ],
   ticker: [
-    'Order 42 is ready at the counter',
     'Happy hour 3 to 5 pm: cold coffee ₹99',
     'Jain bhel on request',
     'Free Wi-Fi: ask at the counter',

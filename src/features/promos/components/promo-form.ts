@@ -172,10 +172,11 @@ export function promoSummary(promo: Promo, menu: Menu): string {
   return `${templateName(promo.template)}: ${what}`;
 }
 
-/** "₹45, menu ₹50" for a deal, the menu price otherwise, nothing for a QR. */
+/** "₹45, menu ₹50" for a deal, the menu price otherwise, each price for a festival's two dishes, nothing for a QR. */
 export function priceText(promo: Promo, menu: Menu): string {
   if (promo.template === 'scan' || promo.dishes.length === 0) return '';
   const found = promoDishes({ dishes: promo.dishes, dealPaise: null }, menu);
   if (!found.ok) return promo.dealPaise === null ? '' : rupees(promo.dealPaise);
+  if (promo.template === 'festival') return found.dishes.map((dish) => rupees(dish.paise)).join(' and ');
   return promo.dealPaise === null ? rupees(found.menuPaise) : `${rupees(promo.dealPaise)}, menu ${rupees(found.menuPaise)}`;
 }

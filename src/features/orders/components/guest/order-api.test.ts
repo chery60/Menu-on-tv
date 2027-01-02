@@ -28,6 +28,22 @@ test('a secret is 43 base64url characters and never repeats', () => {
 });
 
 describe('placing an order', () => {
+  test('sends the same order again while the restaurant is busy, and gives up kindly', async () => {
+    vi.useFakeTimers();
+    const busy = [503, { success: false, error: 'A lot of orders are coming in at once.' }] as const;
+    const calls = serve(busy, busy, [201, { success: true, data: { number: 44 } }]);
+    const placing = placeOrder('/api/t/x', order, false);
+    await vi.runAllTimersAsync();
+    expect(await placing).toEqual({ kind: 'placed', number: 44, totalPaise: 8000 });
+    expect(calls()).toEqual(Array(3).fill('POST /api/t/x/orders'));
+
+    serve(busy, busy, busy, busy, [404, { success: false }]);
+    const failing = placeOrder('/api/t/x', order, false);
+    await vi.runAllTimersAsync();
+    expect(await failing).toEqual({ kind: 'unsure', message: 'A lot of orders are coming in at once.' });
+    vi.useRealTimers();
+  });
+
   test('answers with its number', async () => {
     serve([200, { success: true, data: { number: 42 } }]);
     expect(await placeOrder('/api/t/x', order, false)).toEqual({ kind: 'placed', number: 42, totalPaise: 8000 });

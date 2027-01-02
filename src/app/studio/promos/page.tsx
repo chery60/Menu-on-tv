@@ -4,7 +4,8 @@ import { editMenuAction } from '@/app/studio/menu/actions';
 import { removePromoAction, savePromoAction, setPromoPausedAction } from '@/app/studio/promos/actions';
 import { OwnerFrame } from '@/components/owner/owner-frame';
 import { kicker } from '@/components/owner/ui';
-import { requireRestaurant } from '@/features/accounts/session';
+import { may } from '@/features/accounts/permissions';
+import { requirePermission } from '@/features/accounts/session';
 import { TodaysSpecial } from '@/features/menu/components/special-card';
 import { getMenusRepository } from '@/features/menu/repository';
 import { PromosStudio } from '@/features/promos/components/promos-studio';
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 async function PromosContent() {
-  const { restaurant, role } = await requireRestaurant('/studio/promos');
+  const { restaurant, role } = await requirePermission('/studio/promos', 'promos.see');
   const now = new Date();
   const [menu, promos] = await Promise.all([getMenusRepository().get(restaurant.id, now), getPromosRepository().list(restaurant.id)]);
   const clock = localClock(now, restaurant.outlets[0].timeZone);
@@ -29,7 +30,7 @@ async function PromosContent() {
         <p className="mt-2 max-w-[40rem] text-night-soft">Offers that play beside your menu. Prices come from your menu, so they’re never out of date.</p>
       </div>
       <TodaysSpecial menu={menu} clock={clock} onSave={editMenuAction} />
-      <PromosStudio menu={menu} clock={clock} promos={promos} isOwner={role === 'owner'} onSave={savePromoAction} onPause={setPromoPausedAction} onRemove={removePromoAction} onSaveMenu={editMenuAction} />
+      <PromosStudio menu={menu} clock={clock} promos={promos} isOwner={may(role, 'promos.change')} onSave={savePromoAction} onPause={setPromoPausedAction} onRemove={removePromoAction} onSaveMenu={editMenuAction} />
     </div>
   );
 }

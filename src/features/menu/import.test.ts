@@ -58,8 +58,67 @@ describe('pasted text', () => {
   });
 
   it('keeps a pack size in the name when there is only one price', () => {
-    expect(one('Pepsi 500 ml 40')).toMatchObject({ name: 'Pepsi 500ml', prices: [40] });
+    expect(one('Pepsi 500 ml 40')).toMatchObject({ name: 'Pepsi 500 ml', prices: [40] });
     expect(one('Samosa (2 pcs) 30')).toMatchObject({ name: 'Samosa (2 pcs)', prices: [30] });
+  });
+
+  it.each([
+    ['Gulab jamun, 2 pieces 60', 'Gulab jamun 2 pieces', 60],
+    ['Gulab jamun 2pieces 60', 'Gulab jamun 2pieces', 60],
+    ['2 pieces gulab jamun 60', '2 pieces gulab jamun', 60],
+    ['Idli (2 pcs) 40', 'Idli (2 pcs)', 40],
+    ['Idli 40 (2 pcs)', 'Idli (2 pcs)', 40],
+    ['Coke 500 ml 40', 'Coke 500 ml', 40],
+    ['COKE 500 ML 40', 'Coke 500 ml', 40],
+    ['7 Up 40', '7 Up', 40],
+    ['7 Up 500 ml 40', '7 Up 500 ml', 40],
+    ['गुलाब जामुन, 2 पीस 60', 'गुलाब जामुन 2 पीस', 60],
+    ['गुलाब जामुन, 2 pieces 60', 'गुलाब जामुन 2 pieces', 60],
+    ['इडली (2 पीस) 40', 'इडली (2 पीस)', 40],
+    ['चिकन 65 ₹180', 'चिकन 65', 180],
+    ['कोक 500 मिली 40', 'कोक 500 मिली', 40],
+    ['7 अप 40', '7 अप', 40],
+    ['इडली (२ पीस) ४०', 'इडली (2 पीस)', 40],
+  ])('keeps a number in the name as the owner typed it: %s', (text, name, price) => {
+    expect(parseMenuText(text)).toMatchObject([{ name, nameHi: '', prices: [{ label: '', paise: price * 100 }], flag: null }]);
+  });
+
+  it('asks about a bare number in a Hindi name too', () => {
+    expect(one('चिकन 90 180')).toMatchObject({ name: 'चिकन 90', prices: [180], flag: expect.stringContaining('“90”') });
+    expect(one('चिकन 65 180')).toMatchObject({ name: 'चिकन 65', prices: [180], flag: null });
+  });
+
+  it('keeps a number before named sizes in the name, and asks unless it is a dish like Chicken 65', () => {
+    expect(one('Chicken 90 half 180 full 320')).toMatchObject({ name: 'Chicken 90', prices: ['Half 180', 'Full 320'], flag: expect.stringContaining('“90”') });
+    expect(one('Chicken 65 half 180 full 320')).toMatchObject({ name: 'Chicken 65', prices: ['Half 180', 'Full 320'], flag: null });
+    // Which size is 65 or 180 can't be told here.
+    expect(one('Chicken 65 half 180')).toMatchObject({ flag: 'Name each size, like Half and Full.' });
+  });
+
+  it.each([
+    ['Gulab jamun गुलाब जामुन 2 pieces 60', 'Gulab jamun 2 pieces', 'गुलाब जामुन'],
+    ['Idli (2 pcs) इडली (2 पीस) 40', 'Idli (2 pcs)', 'इडली (2 पीस)'],
+    ['Chicken 65 चिकन 65 ₹180', 'Chicken 65', 'चिकन 65'],
+    ['7 Up 7 अप 40', '7 Up', '7 अप'],
+    ['Chai & samosa चाय & समोसा 45', 'Chai & samosa', 'चाय & समोसा'],
+    ['Samosa (समोसा) 20', 'Samosa', 'समोसा'],
+    ['Samosa/समोसा 20', 'Samosa', 'समोसा'],
+  ])('puts each number with its own language: %s', (text, name, nameHi) => {
+    expect(parseMenuText(text)).toMatchObject([{ name, nameHi, flag: null }]);
+  });
+
+  it('reads pack sizes with a price each, in English and Hindi', () => {
+    expect(one('Coke 1 litre 50 2 litres 90')).toMatchObject({ name: 'Coke', prices: ['1 litre 50', '2 litres 90'] });
+    expect(one('Momos (6 pcs) 80 (12 pcs) 150')).toMatchObject({ name: 'Momos', prices: ['6 pcs 80', '12 pcs 150'] });
+    expect(one('मोमोज 6 पीस 80 12 पीस 150')).toMatchObject({ name: 'मोमोज', prices: ['6 पीस 80', '12 पीस 150'] });
+    expect(one('चिकन बिरयानी हाफ 180 फुल 320')).toMatchObject({ name: 'चिकन बिरयानी', prices: ['Half 180', 'Full 320'] });
+  });
+
+  it('keeps a pack size after a comma with the dish before it', () => {
+    const read = (text: string) => brief(parseMenuText(text)).map(({ name, prices }) => `${name}: ${prices.join(', ')}`);
+    expect(read('Chicken wings 6 pieces 180, 12 pieces 320')).toEqual(['Chicken wings: 6 pieces 180, 12 pieces 320']);
+    expect(read('Gulab jamun, 2 pieces 60, Rasgulla, 2 pieces 50')).toEqual(['Gulab jamun 2 pieces: 60', 'Rasgulla 2 pieces: 50']);
+    expect(read('Chicken biryani half 180, full 320, Samosa 20')).toEqual(['Chicken biryani: Half 180, Full 320', 'Samosa: 20']);
   });
 
   it('uses only the marked price when a number belongs to the name', () => {
@@ -110,6 +169,13 @@ describe('pasted text', () => {
   it('skips phone numbers, links and WhatsApp copy headers', () => {
     const text = '[19/10/26, 10:15 am] Ramesh Kumar: Samosa 20\nCall 98765 43210 to order\nwww.example.com\nOrder on +91-98765-43210';
     expect(brief(parseMenuText(text))).toEqual([{ category: '', name: 'Samosa', prices: [20], diet: 'veg', flag: null }]);
+  });
+
+  it('asks when a line with commas may hold more than one dish', () => {
+    const ask = 'This line may hold more than one dish. Check it.';
+    expect(one('Lassi sweet, salted 60, Chai 20').flag).toBe(ask);
+    expect(one('Samosa 20 | Lassi sweet | salted 60').flag).toBe(ask);
+    for (const text of ['Lassi sweet, salted 60', 'Gulab jamun, 2 pieces 60', 'Chicken biryani half 180, full 320', '1 | Samosa | 20', 'Paneer tikka | spicy | 200', 'Samosa 20, Kachori 25']) expect(one(text).flag, text).toBeNull();
   });
 
   it('reads Hindi names, veg marks and capital letters', () => {
@@ -284,10 +350,39 @@ describe('toItemInput', () => {
 
 describe('numbers and headings the reader must not guess (QA, MT-18)', () => {
   it('keeps a number that may belong to the name, and asks, instead of calling two prices Half and Full', () => {
-    expect(one('Chicken 65 220')).toEqual({ category: '', name: 'Chicken 65', prices: [220], diet: 'nonveg', flag: 'Is “65” part of the name? We read it that way. Check the name and the price.' });
-    expect(one('Paneer 65 180')).toMatchObject({ name: 'Paneer 65', prices: [180], flag: expect.stringMatching(/“65” part of the name/) });
+    expect(one('Chicken 65 220')).toEqual({ category: '', name: 'Chicken 65', prices: [220], diet: 'nonveg', flag: null });
+    for (const name of ['Paneer 65', 'Gobi 65', 'Gobhi 65', 'Mushroom 65', 'Baby corn 65', 'Veg 65']) expect(one(`${name} 180`), name).toMatchObject({ name, prices: [180], flag: null });
+    // 65 may be a price elsewhere, and only 65 is a dish's name.
+    for (const name of ['Masala chai 65', 'Chicken 90']) expect(one(`${name} 120`), name).toMatchObject({ flag: expect.stringMatching(/“\d+” part of the name/) });
     // With a slash between them, two bare prices are still sizes to check.
     expect(one('Chicken curry 180/320')).toMatchObject({ name: 'Chicken curry', prices: ['Half 180', 'Full 320'], flag: expect.stringMatching(/Half and Full/) });
+  });
+
+  it('keeps 65 in the name when it is the only number, and asks for the price', () => {
+    for (const name of ['Chicken 65', 'Gobi 65', 'Chicken 65 (6 pcs)', 'चिकन 65']) expect(one(name), name).toMatchObject({ name, prices: [], flag: 'We read 65 as part of the name. Type the price.' });
+    expect(one('Chicken-65')).toMatchObject({ name: 'Chicken 65', prices: [] });
+    expect(brief(parseMenuText('Chicken 65, Naan 20')).map(({ name, prices }) => [name, prices])).toEqual([['Chicken 65', []], ['Naan', [20]]]);
+    expect(one('Chicken 65 चिकन 65')).toMatchObject({ name: 'Chicken 65', prices: [] });
+    // With more in the name, 65 is what the dish costs, unless a price follows it.
+    for (const name of ['Butter chicken', 'Sweet corn', 'Masala egg']) {
+      expect(one(`${name} 65`), name).toMatchObject({ name, prices: [65], flag: null });
+      expect(one(`${name} 65 180`), name).toMatchObject({ name: `${name} 65`, prices: [180], flag: null });
+    }
+    expect(one('Butter chicken 65 (6 pcs) 240')).toMatchObject({ name: 'Butter chicken 65 (6 pcs)', prices: [240], flag: null });
+    // A ₹, a dash or a cell of its own says it is the price.
+    for (const text of ['Chicken ₹65', 'Chicken 65/-', 'Chicken - 65', 'Chicken: 65', 'Chicken..... 65', 'Chicken,65', 'Chicken\t65']) expect(one(text), text).toMatchObject({ name: 'Chicken', prices: [65], flag: null });
+    expect(one('Masala chai 65')).toMatchObject({ name: 'Masala chai', prices: [65], flag: null });
+  });
+
+  it('reads a pack size after Chicken 65 with the price that follows it', () => {
+    expect(one('Chicken 65 (6 pcs) 240')).toMatchObject({ name: 'Chicken 65 (6 pcs)', prices: [240], flag: null });
+    expect(one('Chicken 65 6 pieces 240')).toMatchObject({ name: 'Chicken 65 6 pieces', prices: [240], flag: null });
+    expect(one('Chicken 65 240 (6 pcs)')).toMatchObject({ name: 'Chicken 65 (6 pcs)', prices: [240], flag: null });
+  });
+
+  it('asks when a number that looks like a price is left inside the name', () => {
+    for (const text of ['Roti 12 butter roti 15', 'Tea 5 coffee 10', 'Momos 8 pcs steamed 80 fried 100', 'Coffee small 40 big 60', 'Biryani half 180 full 320 family 500', 'Veg biryani 120 serves 2']) expect(one(text).flag, text).toBe('This line may hold more than one dish. Check it.');
+    for (const text of ['Biryani half 180 full 320', 'Momos 8 pcs steamed 80', 'Chicken 65 biryani 220', 'Pizza 8 inch cheese 250', 'Combo 1 burger fries 150', 'Family thali 4 roti 2 sabzi 300', 'Idli 10 nos 40', '12 idli sambar 80', 'Maggi 2 minute 30']) expect(one(text).flag, text).toBeNull();
   });
 
   it('keeps an unpriced last line made only of section words, flagged, instead of dropping it', () => {

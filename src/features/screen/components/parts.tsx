@@ -1,19 +1,13 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Badge, Diet, LocalAd, MenuCategory, MenuItem, Promo } from '../types';
-import { formatRupees, menuRowSpacing, type MenuFrame } from '../loop';
-import { MenuFit } from './menu-fit';
+import { ALLERGEN_LABELS } from '@/features/menu/allergens';
+import { allergenKey, ALLERGEN_MARKS, caloriesText, factsLines, REFERENCE_LINE } from '../fssai';
+import { formatRupees, menuRowSpacing, planColumns, type MenuFrame } from '../loop';
+import { BADGE_LABEL, fitNames, isHindi } from '../name-fit';
 import { PromoCountdown } from './promo-countdown';
 import { PromoLine } from './promo-line';
 
 /** Building blocks of every layout. Sizes live in globals.css (.scr-*), in container units. */
-
-const BADGE_LABEL: Readonly<Record<Badge, string>> = {
-  bestseller: 'Bestseller',
-  new: 'New',
-  chef: 'Chef’s pick',
-  spicy: 'Spicy',
-  jain: 'Jain option',
-};
 
 export function DietMark({ diet }: { readonly diet: Diet }) {
   return (
@@ -41,6 +35,17 @@ export function Price({ amount, was, className = '' }: { readonly amount: number
   );
 }
 
+/** One price of a dish with sizes, which size it is before it (MT-26). One price and no sizes: the price alone. */
+export function SizedPrice({ size, className = '', children }: { readonly size?: string; readonly className?: string; readonly children: ReactNode }) {
+  if (!size) return children;
+  return (
+    <span className={`scr-size ${className}`}>
+      <span className="scr-size-label">{size}</span>
+      {children}
+    </span>
+  );
+}
+
 /** Half and full side by side, each with its own small label. */
 export function Sizes({ sizes, className = '' }: { readonly sizes: readonly { readonly label: string; readonly price: number }[]; readonly className?: string }) {
   return (
@@ -55,37 +60,92 @@ export function Sizes({ sizes, className = '' }: { readonly sizes: readonly { re
   );
 }
 
-/** Names longer than this are set in Archivo's narrow width (DESIGN.md), on the header and on menu rows. */
+/** Calories, serving and allergen marks: one quiet line under a dish, while the restaurant shows them (MT-29). Nothing to say, nothing drawn. */
+export function Facts({ item }: { readonly item: Pick<MenuItem, 'kcal' | 'serving' | 'allergens' | 'wide'> }) {
+  const lines = factsLines(item);
+  if (lines === 0) return null;
+  const calories = caloriesText(item);
+  return (
+    <span className={`scr-facts${lines === 2 ? ' is-two' : ''}`}>
+      {calories ? <span>{calories}</span> : null}
+      {item.allergens?.length ? (
+        <span className="scr-marks">
+          {item.allergens.map((allergen) => (
+            <abbr key={allergen} className="scr-mark" title={`Contains ${ALLERGEN_LABELS[allergen].toLowerCase()}`}>
+              {ALLERGEN_MARKS[allergen]}
+            </abbr>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Under every menu page and Spotlight dish: what the marks on this slide mean, and FSSAI's line, word for word. */
+export function FactsFooter({ items }: { readonly items: readonly MenuItem[] }) {
+  const key = allergenKey(items);
+  return (
+    <footer className="scr-facts-footer">
+      {key.length > 0 ? (
+        <p className="scr-key">
+          {key.map(({ mark, name }) => (
+            <span key={mark}>
+              <b className="scr-mark">{mark}</b> {name}
+            </span>
+          ))}
+        </p>
+      ) : null}
+      <p>{REFERENCE_LINE}</p>
+    </footer>
+  );
+}
+
+/** Names longer than this are set in Archivo's narrow width in the header and on Spotlight; menu rows go by width (name-fit.ts). */
 export const LONG_NAME_CHARS = 24;
 
-function ItemRow({ item, bilingual }: { readonly item: MenuItem; readonly bilingual: boolean }) {
-  const badge = item.soldOut ? undefined : item.badges?.[0];
-  const hindi = bilingual && item.nameHi;
-  // Stacked sizes already make the row two lines tall (SIZE_ROW_WEIGHT), so the name may use the second line unless a badge or Hindi does.
-  const wraps = (item.sizes?.length ?? 1) > 1 && !badge && !hindi;
-  const labelClass = ['scr-row-label', item.name.length > LONG_NAME_CHARS ? 'is-long' : '', wraps ? 'is-wrap' : ''].filter(Boolean).join(' ');
+function ItemRow({ item, bilingual, startsColumn }: { readonly item: MenuItem; readonly bilingual: boolean; readonly startsColumn: boolean }) {
+  const { fit } = item;
+  const badge = fit?.badge === 'none' || item.soldOut ? undefined : item.badges?.[0];
+  const price = item.sizes ? <Sizes sizes={item.sizes} className={item.wide?.sizesBeside ? 'is-beside' : ''} /> : item.unpriced ? null : <Price amount={item.price} />;
+  const facts = factsLines(item);
+  const isHindiBeside = item.wide?.hindi === 'beside';
+  const hindi =
+    bilingual && item.nameHi ? (
+      <span className={`scr-hi${fit?.hindiTwoLines ? ' is-wrap' : ''}`} lang="hi">
+        {item.nameHi}
+      </span>
+    ) : null;
+  // The row keeps its height when the dish sells out, so a name that runs into the wider tag can have its badge's line.
+  const isWrapped = fit?.twoLines || (item.soldOut && fit?.badge === 'below' && !isHindi(item.name));
+  const lines = [fit?.twoLines ? 'has-two-lines' : '', fit?.badge === 'below' ? 'has-badge-line' : '', hindi && !isHindiBeside ? (fit?.hindiTwoLines ? 'has-two-hindi' : 'has-hindi') : ''];
+  const labelClass = ['scr-row-label', fit?.narrow ? 'is-long' : '', isWrapped ? 'is-wrap' : ''].filter(Boolean).join(' ');
   return (
-    <li className={`scr-row ${item.soldOut ? 'is-sold-out' : ''}`}>
+    <li className={['scr-row', item.soldOut ? 'is-sold-out' : '', facts === 0 ? '' : `has-facts-${facts}`, ...lines, startsColumn ? 'starts-column' : ''].filter(Boolean).join(' ')}>
       <DietMark diet={item.diet} />
       <span className="scr-row-name">
-        <span className="scr-row-title">
+        <span className={`scr-row-title${fit?.badge === 'below' ? '' : ' is-beside'}`}>
           <span className={labelClass}>{item.name}</span>
+          {isHindiBeside ? hindi : null}
           {badge ? <BadgePill badge={badge} /> : null}
         </span>
-        {hindi ? (
-          <span className="scr-hi" lang="hi">
-            {item.nameHi}
-          </span>
-        ) : null}
+        {isHindiBeside ? null : hindi}
       </span>
       <span className="scr-leader" aria-hidden="true" />
-      {item.soldOut ? <span className="scr-sold-out">Sold out</span> : item.sizes ? <Sizes sizes={item.sizes} /> : <Price amount={item.price} />}
+      {item.soldOut ? (
+        <span className="scr-slot">
+          {price}
+          <span className="scr-sold-out">Sold out</span>
+        </span>
+      ) : (
+        price
+      )}
+      <Facts item={item} />
     </li>
   );
 }
 
 export function MenuColumns({
-  categories,
+  categories: page,
   frame,
   bilingual,
   rowWeight = 1,
@@ -95,12 +155,16 @@ export function MenuColumns({
   readonly bilingual: boolean;
   readonly rowWeight?: number;
 }) {
+  const categories = fitNames(page, frame, rowWeight, bilingual);
+  const { isRunning, starts } = planColumns(categories, frame, rowWeight);
   return (
-    <MenuFit style={{ columnCount: frame.columns, '--air': menuRowSpacing(categories, frame, rowWeight) } as CSSProperties}>
-      {categories.map((category) => (
-        <section key={category.id} className="scr-category">
-          <h3 className="scr-cat-title">
-            <span className="scr-cat-name">{category.name}</span>
+    <div className="scr-columns" style={{ columnCount: frame.columns, '--air': menuRowSpacing(categories, frame, rowWeight) } as CSSProperties}>
+      {categories.map((category, index) => (
+        <section key={category.id} className={['scr-category', isRunning ? 'is-running' : starts.includes(index) ? 'starts-column' : ''].filter(Boolean).join(' ')}>
+          <h3 className={`scr-cat-title${frame.columns > 1 ? ' is-stacked' : ''}`}>
+            <span className="scr-cat-name" lang={DEVANAGARI.test(category.name) ? 'hi' : undefined}>
+              {category.name}
+            </span>
             {bilingual && category.nameHi ? (
               <span className="scr-hi" lang="hi">
                 {category.nameHi}
@@ -108,13 +172,13 @@ export function MenuColumns({
             ) : null}
           </h3>
           <ul>
-            {category.items.map((item) => (
-              <ItemRow key={item.id} item={item} bilingual={bilingual} />
+            {category.items.map((item, at) => (
+              <ItemRow key={item.id} item={item} bilingual={bilingual} startsColumn={isRunning && starts.includes(at)} />
             ))}
           </ul>
         </section>
       ))}
-    </MenuFit>
+    </div>
   );
 }
 
@@ -128,15 +192,29 @@ export function Plate({ emoji, photo, size = 'md' }: { readonly emoji: string; r
   );
 }
 
+/** A promo headline longer than this is set smaller and narrow, so 30 characters stay on two lines on every layout. */
+const LONG_HEADLINE_CHARS = 20;
+
+/** Both names of a dish on one card: longer than this, the pair goes a step smaller, and past the second a step more, so the price stays on the card. */
+const LONG_PAIR_CHARS = [30, 45] as const;
+/** Few dish names are this long (80 is the limit). One name or two, the card sets them smallest. */
+const LONGEST_CHARS = 60;
+
+/** Hindi needs taller lines than English, whoever typed it and wherever: its vowel signs sit above and below the letters. */
 const DEVANAGARI = /[\u0900-\u097F]/;
+
+/** From this old price up, it goes on its own line above the new one: side by side they are wider than the card. */
+const OLD_PRICE_ABOVE_FROM = { takeover: Infinity, side: 10_000, hero: 1_000 } as const;
 
 export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readonly promo: Promo; readonly qrSvg?: string; readonly variant: 'takeover' | 'side' | 'hero'; readonly bilingual?: boolean }) {
   // MT-28: with both names on, a dish promo shows its Hindi name under the headline at the same size.
   const hindi = bilingual && promo.headlineHi ? promo.headlineHi : null;
+  const longest = Math.max(promo.headline.length, hindi?.length ?? 0);
+  const pairSteps = hindi ? LONG_PAIR_CHARS.filter((limit) => longest > limit).length : 0;
   // A featured dish with no badge is labelled with its category, which is also its line: say it once.
   const label = promo.label === promo.line ? null : promo.label;
   return (
-    <article className={`scr-promo scr-promo-${variant} scr-kind-${promo.kind}${hindi ? ' has-hi' : ''}`}>
+    <article className={`scr-promo scr-promo-${variant} scr-kind-${promo.kind}${hindi ? ' has-hi' : ''}${pairSteps > 0 ? ` is-long-pair-${pairSteps}` : ''}${longest > LONGEST_CHARS ? ' is-longest' : ''}`}>
       <div className="scr-promo-art">
         {qrSvg ? (
           <figure className="scr-qr-wrap">
@@ -148,15 +226,34 @@ export function PromoCard({ promo, qrSvg, variant, bilingual = false }: { readon
         )}
       </div>
       <div className="scr-promo-copy">
-        {label ? <span className="scr-promo-label">{label}</span> : null}
-        <h2 className="scr-promo-headline" lang={DEVANAGARI.test(promo.headline) ? 'hi' : undefined}>{promo.headline}</h2>
+        {label || promo.hours ? (
+          <p className="scr-promo-tags">
+            {label ? <span className="scr-promo-label">{label}</span> : null}
+            {promo.hours ? <span className="scr-promo-hours">{promo.hours}</span> : null}
+          </p>
+        ) : null}
+        <h2 className={`scr-promo-headline${promo.headline.length > LONG_HEADLINE_CHARS ? ' is-long' : ''}`} lang={DEVANAGARI.test(promo.headline) ? 'hi' : undefined}>{promo.headline}</h2>
         {hindi ? (
           <p className="scr-promo-hi" lang="hi">
             {hindi}
           </p>
         ) : null}
         <PromoLine text={promo.line} />
-        {promo.price ? <Price amount={promo.price} was={promo.wasPrice} className="scr-promo-price" /> : null}
+        {promo.price ? (
+          <SizedPrice size={promo.size} className="scr-promo-sized">
+            <Price amount={promo.price} was={promo.wasPrice} className={`scr-promo-price${(promo.wasPrice ?? 0) >= OLD_PRICE_ABOVE_FROM[variant] ? ' has-was-above' : ''}`} />
+          </SizedPrice>
+        ) : null}
+        {promo.dishPrices ? (
+          <ul className="scr-promo-dishes">
+            {promo.dishPrices.map((dish) => (
+              <li key={dish.label}>
+                <span>{dish.label}</span>
+                <Price amount={dish.price} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {promo.countdown && promo.endsAt !== undefined ? <PromoCountdown endsAt={promo.endsAt} /> : null}
       </div>
     </article>

@@ -223,7 +223,7 @@ describe.each(STORES)('a guest ordering, on %s', (store) => {
       expect(taken(replies)).toBe(10);
       expect(await count()).toBe(10);
       const refused = await orderAt(table, cart(dishes('chai')));
-      expect(refused.refusal).toEqual({ kind: 'busy', message: 'Lots of orders are waiting right now. Please order at the counter.' });
+      expect(refused.refusal).toEqual({ kind: 'busy', message: 'Lots of orders are waiting right now. You can order here again in a few minutes, or ask at the counter.' });
       expect((await orderAt(cafe.tables[1].link, cart(dishes('chai')))).status).toBe(201);
     });
 
@@ -246,6 +246,29 @@ describe.each(STORES)('a guest ordering, on %s', (store) => {
       expect((await orderAt(table, cart(dishes('chai')))).refusal.kind).toBe('busy');
       const other = await openCafe();
       expect((await orderAt(other.tables[0].link, cart(dishes('chai')))).status).toBe(201);
+    });
+
+    it('says the kitchen is full before a guest chooses, at the owner’s limit, and opens again by itself (rush hour)', async () => {
+      await changeOrdering(cafe, { maxWaiting: 7 });
+      const ordering = async () => (await menuAt(cafe.tables[2].link)).data.ordering;
+      for (let index = 0; index < 4; index += 1) await placed(table, cart(dishes('chai')));
+      expect(await ordering()).toEqual({ open: true });
+      for (let index = 0; index < 2; index += 1) await placed(cafe.tables[1].link, cart(dishes('chai')));
+      expect(await ordering()).toEqual({ open: true, ahead: 5 });
+      await placed(cafe.tables[1].link, cart(dishes('chai')));
+      expect(await ordering()).toEqual({ open: false, message: 'Lots of orders are waiting right now. You can order here again in a few minutes, or ask at the counter.' });
+      expect((await menuAt(cafe.tables[2].link)).data.categories.length).toBeGreaterThan(0);
+      expect((await orderAt(cafe.tables[2].link, cart(dishes('chai')))).refusal.kind).toBe('busy');
+      await tap(cafe.kitchen, { type: 'start', lineIds: linesOf(ticketOf((await boardOf(cafe.kitchen)).data, 1)) });
+      expect(await ordering()).toEqual({ open: true, ahead: 5 });
+      expect((await orderAt(cafe.tables[2].link, cart(dishes('chai')))).status).toBe(201);
+    });
+
+    it('the same order sent 10 times at once is one order (rush hour)', async () => {
+      const input = cart(dishes('chai'));
+      const replies = await many(10, () => orderAt(table, input));
+      expect(taken(replies)).toBe(10);
+      expect(await count()).toBe(1);
     });
 
     it('a kiosk stops at 40', async () => {

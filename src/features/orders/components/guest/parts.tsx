@@ -4,8 +4,9 @@ import { Minus, Plus } from 'lucide-react';
 import { BADGE_LABELS } from '@/features/menu/labels';
 import { ALLERGEN_LABELS } from '@/features/menu/schema';
 import type { Badge } from '@/features/screen/types';
-import type { GuestDish } from '../../contract';
-import { rupees } from './cart';
+import type { GuestDish, GuestMenu } from '../../contract';
+import { combosWith, listPrice } from '../../list-prices';
+import { comboText, rupees } from './cart';
 
 /** Small pieces of the guest's menu, on the phone and the kiosk. The marks match the TV's, in rem instead of screen units. */
 
@@ -29,17 +30,45 @@ export function Hindi({ text }: { readonly text: string }) {
   ) : null;
 }
 
-export function Prices({ dish }: { readonly dish: GuestDish }) {
+type Listed = Pick<GuestMenu, 'categories' | 'deals'>;
+
+/** One size's price now. In a happy hour the menu price follows it, struck through, and when it ends. */
+export function PriceNow({ dish, size, menu }: { readonly dish: GuestDish; readonly size: string; readonly menu: Pick<Listed, 'deals'> }) {
+  const { paise, deal, menuPaise } = listPrice(dish, size, menu);
+  return (
+    <span className="od-price-now">
+      <span className="od-price">{rupees(paise)}</span>{' '}
+      {deal ? (
+        <s className="od-was">
+          <span className="sr-only">instead of </span>
+          {rupees(menuPaise)}
+        </s>
+      ) : null}{' '}
+      {deal?.until ? <span className="od-badge">until {deal.until}</span> : null}
+    </span>
+  );
+}
+
+export function Prices({ dish, menu }: { readonly dish: GuestDish; readonly menu: Listed }) {
   return (
     <span className="od-prices">
-      {dish.prices.map((price) => (
-        <span key={price.size} className="od-price-pair">
-          {price.size ? <span className="od-size">{price.size}</span> : null}
-          <span className="od-price">{rupees(price.paise)}</span>
+      {dish.prices.map(({ size }) => (
+        <span key={size} className="od-price-pair">
+          {size ? <span className="od-size">{size}</span> : null}
+          <PriceNow dish={dish} size={size} menu={menu} />
         </span>
       ))}
     </span>
   );
+}
+
+/** What it costs together with other dishes, a line for each combo that can be ordered now. */
+export function Combos({ dish, menu }: { readonly dish: GuestDish; readonly menu: Listed }) {
+  return combosWith(dish, menu).map((combo) => (
+    <span key={combo.id} className="od-combo">
+      {comboText(combo)}
+    </span>
+  ));
 }
 
 export function Photo({ dish, className = '' }: { readonly dish: GuestDish; readonly className?: string }) {

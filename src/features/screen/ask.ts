@@ -15,6 +15,9 @@ export type Asked<T> =
 interface Beat {
   readonly version: string;
   readonly serverNow: number;
+  /** For the play counts (MT-31). An older build sends neither. */
+  readonly hourStart?: number;
+  readonly counts?: unknown;
 }
 
 /** What each answer of ours always has. Loose, so a TV still understands a newer or an older build. */

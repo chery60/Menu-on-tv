@@ -15,7 +15,9 @@ import type { Menu } from '@/features/menu/schema';
 import { generateToken } from '@/features/screens/tokens';
 import type { BoardTicket, GuestMenu, GuestOrder, KitchenBoard, OrderRefusal } from './contract';
 import { getOrderingRepository, mint } from './ordering-repository';
-import type { KitchenMove, PlaceOrderInput } from './schema';
+import { findKitchen, loadBoard, moveOrders } from './kitchen';
+import { answer, KITCHEN_GONE } from './order-api';
+import type { KitchenMove, MoneyMove, PlaceOrderInput } from './schema';
 import { saveStation, setPrepMinutes, turnOn, type Ordering } from './settings';
 import { dish } from './test-fixtures';
 
@@ -59,7 +61,20 @@ export const statusOf = async (secret: string): Promise<Reply<GuestOrder>> => re
 export const cancelOf = async (secret: string): Promise<Reply<GuestOrder>> => read(await CANCEL(post({}), params({ secret })));
 /** What a display does every time it loads: it also says the display is on. */
 export const boardOf = async (token: string): Promise<Reply<KitchenBoard>> => read(await BOARD(get(), params({ token })));
-export const tap = async (token: string, move: KitchenMove): Promise<Reply<KitchenBoard>> => read(await MOVE(post(move), params({ token })));
+/** A money tap in cash, unless the check says how. */
+export type Tap = KitchenMove | (Pick<MoneyMove, 'type' | 'orderId' | 'amountPaise'> & Partial<Pick<MoneyMove, 'method' | 'key'>>);
+const inFull = (move: Tap): object => (move.type === 'paid' || move.type === 'refunded' ? { method: 'cash', key: generateToken(), ...move } : move);
+export const tap = async (token: string, move: Tap): Promise<Reply<KitchenBoard>> => (move.type === 'refunded' ? refund(token, move) : read(await MOVE(post(inFull(move)), params({ token }))));
+/** Staff give refunds from the owner app; a display's link can't. Answered like a tap. */
+const refund = async (token: string, move: Tap): Promise<Reply<KitchenBoard>> =>
+  read(
+    await answer('orders.move_failed', KITCHEN_GONE, async () => {
+      const kitchen = await findKitchen(token);
+      if (!kitchen) return null;
+      await moveOrders(kitchen.restaurant, inFull(move) as KitchenMove, true, new Date(), { kind: 'person', id: 'u1', name: null });
+      return loadBoard(kitchen, new Date());
+    }),
+  );
 
 export const linesOf = (ticket: BoardTicket): string[] => ticket.lines.map((line) => line.id);
 export function ticketOf(board: KitchenBoard, number: number, station?: string): BoardTicket {
@@ -104,6 +119,8 @@ export interface Cafe {
   readonly id: string;
   readonly restaurant: Restaurant;
   readonly phone: string;
+  /** The owner's session. */
+  readonly token: string;
   readonly tables: Ordering['tables'];
   readonly reception: string;
   /** A display that shows everything. */
@@ -112,6 +129,9 @@ export interface Cafe {
 }
 
 let phones = 9_800_000_000;
+
+/** Whose session it is, as a device says who made a sale. */
+export const userOf = async (token: string | null): Promise<string | undefined> => (token ? (await getAccountsRepository().access(token, new Date()))?.user.id : undefined);
 
 /** A restaurant that takes orders at 12 tables, the reception and a kiosk, with its kitchen display on. */
 export async function openCafe(change: (ordering: Ordering) => Ordering = (ordering) => ordering): Promise<Cafe> {
@@ -128,7 +148,7 @@ export async function openCafe(change: (ordering: Ordering) => Ordering = (order
   const kitchen = await addDisplay(restaurant.id, null);
   const kiosk = await getOrderingRepository().addDevice(restaurant.id, { kind: 'kiosk', name: 'Counter kiosk', stationIds: null }, now);
   await boardOf(kitchen);
-  return { id: restaurant.id, restaurant, phone, tables: settings.tables, reception: settings.reception.link, kitchen, kiosk };
+  return { id: restaurant.id, restaurant, phone, token: verified.token, tables: settings.tables, reception: settings.reception.link, kitchen, kiosk };
 }
 
 /** A new kitchen display for these stations by name, or for all of them. */

@@ -10,7 +10,7 @@ export interface TvStatus {
   readonly text: string;
 }
 
-function ago(ms: number): string {
+export function ago(ms: number): string {
   if (ms < HOUR) {
     const minutes = Math.max(1, Math.round(ms / MINUTE));
     return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
@@ -24,7 +24,7 @@ function ago(ms: number): string {
 }
 
 export function tvStatus(lastSeenAt: string | null, now: number, onlineWithinMs = ONLINE_WITHIN_MS): TvStatus {
-  if (!lastSeenAt) return { online: false, text: 'Never connected' };
+  if (!lastSeenAt) return { online: false, text: 'Not playing yet' };
   const since = now - Date.parse(lastSeenAt);
   if (since <= onlineWithinMs) return { online: true, text: 'Online' };
   return { online: false, text: `Offline, last seen ${ago(since)}` };

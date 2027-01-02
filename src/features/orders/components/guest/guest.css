@@ -579,6 +579,12 @@ html:has(.od-panel[open]) {
   border: 2px solid var(--od-chilli);
 }
 
+.od-ahead {
+  margin-top: 0.75rem;
+  color: var(--od-soft);
+  text-wrap: pretty;
+}
+
 .od-closed {
   margin-top: 1rem;
   padding: 0.9rem 1rem;
@@ -611,6 +617,69 @@ html:has(.od-panel[open]) {
 .od-placed svg {
   width: 1.15rem;
   height: 1.15rem;
+}
+
+.od-find {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0 var(--od-gutter) 1.25rem;
+}
+
+.od-find-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.od-find-box svg {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  color: var(--od-soft);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.od .od-find-box input {
+  width: 100%;
+  height: 2.75rem;
+  padding-inline: 2.5rem 0.5rem;
+  border: 1px solid var(--od-line-strong);
+  border-radius: 2px;
+  background: var(--od-slip);
+  font-size: 1rem;
+}
+
+.od .od-find-box input:focus {
+  border-color: var(--od-ink);
+  outline: 2px solid var(--od-ink);
+  outline-offset: -2px;
+}
+
+.od-find-box input::-webkit-search-cancel-button {
+  filter: grayscale(1);
+}
+
+.od-veg-only {
+  flex: none;
+  border-color: var(--od-line-strong);
+}
+
+/* On reads by its ground and its rule, not only by a colour; the mark keeps its own white square. */
+.od-veg-only[aria-pressed='true'],
+.od .od-veg-only[aria-pressed='true']:hover {
+  border-color: var(--od-leaf);
+  background: var(--od-leaf);
+  color: #fff;
+}
+
+.od-nothing {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  padding: 2rem var(--od-gutter);
 }
 
 .od-tabs {
@@ -753,6 +822,33 @@ html:has(.od-panel[open]) {
 
 .od-prices .od-price {
   font-size: 1.125rem;
+}
+
+/* A happy hour: the price now, the menu's struck through, and the tag with its end, as on the TV. */
+.od-price-now {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.45rem;
+}
+
+.od-was {
+  color: var(--od-soft);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.od-price-now .od-badge {
+  border-color: var(--od-ink);
+  white-space: nowrap;
+}
+
+.od-combo {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--od-soft);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
 }
 
 .od-dish-side {
@@ -1070,6 +1166,9 @@ html:has(.od-panel[open]) {
 
 .od-panel-price {
   margin-top: 0.6rem;
+}
+
+.od-panel-price .od-price {
   font-size: 1.5rem;
 }
 
@@ -1115,8 +1214,12 @@ html:has(.od-panel[open]) {
   accent-color: var(--od-ink);
 }
 
-.od-sizes .od-price {
+.od-sizes .od-price-now {
   margin-left: auto;
+  justify-content: flex-end;
+}
+
+.od-sizes .od-price {
   font-size: 1.125rem;
 }
 
@@ -1168,6 +1271,7 @@ html:has(.od-panel[open]) {
   border-bottom: 1px dotted var(--od-line-strong);
 }
 
+.od-slip-deal,
 .od-slip-note {
   color: var(--od-soft);
   overflow-wrap: anywhere;
@@ -1335,6 +1439,20 @@ html:has(.od-panel[open]) {
   text-wrap: pretty;
 }
 
+/* What they came to see: bigger than the line above it. */
+.od-wait {
+  margin-top: 0.4rem;
+  font-size: 1.1875rem;
+  line-height: 1.35;
+}
+
+.od-wait-time {
+  margin-top: 0.75rem;
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 [data-tone='ready'] .od-h1 {
   font-size: clamp(3.5rem, 21cqi, 6rem);
 }
@@ -1368,6 +1486,16 @@ html:has(.od-panel[open]) {
   background: var(--od-slip);
   color: var(--od-ink);
   font-weight: 500;
+  text-wrap: pretty;
+}
+
+/* Staff moved them to another table: a fact, so a hairline and no chilli. */
+.od-moved {
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--od-line-strong);
+  background: var(--od-slip);
+  color: var(--od-ink);
   text-wrap: pretty;
 }
 
@@ -1412,6 +1540,79 @@ html:has(.od-panel[open]) {
 
 .od-slip-paper .od-total {
   margin-top: 1rem;
+}
+
+.od-slip-pay {
+  font-weight: 600;
+}
+
+/* Paying by UPI: the button, and the same two facts to copy, because the button does nothing on many iPhones. */
+.od-upi {
+  display: grid;
+  scroll-margin-block: 1.5rem;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  color: var(--od-ink);
+}
+
+.od-upi dl {
+  border-block: 1px solid var(--od-line-strong);
+}
+
+.od-upi-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  padding-block: 0.6rem;
+}
+
+.od-upi-row + .od-upi-row {
+  border-top: 1px solid var(--od-line);
+}
+
+.od-upi-row dt {
+  color: var(--od-soft);
+  font-size: 0.85rem;
+}
+
+.od-upi-row dd {
+  grid-row: 2;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* A long press takes all of it, and only what a UPI app accepts. */
+.od-upi-text {
+  user-select: all;
+}
+
+.od-upi-sign {
+  user-select: none;
+}
+
+/* As wide for "Copied", so nothing moves. */
+.od-upi-row button {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  min-width: 5.5rem;
+}
+
+.od-upi-paid {
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.od-upi-way {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.5rem;
+  padding-inline: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
 }
 
 /* The rule under a dish is its progress: empty, being drawn, then solid. */
@@ -1493,6 +1694,10 @@ html:has(.od-panel[open]) {
 
 [data-tone='ready'] :focus-visible {
   outline-color: var(--od-paper);
+}
+
+[data-tone='ready'] .od-slip :focus-visible {
+  outline-color: var(--od-ink);
 }
 
 /* One thing to say, and waiting for the first answer ---------------- */

@@ -1,25 +1,28 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
+import { may } from '@/features/accounts/permissions';
 import type { Restaurant } from '@/features/accounts/schema';
+import { anyoneCanSignIn } from '@/features/accounts/send-code';
+import type { RestaurantAccess } from '@/features/accounts/session';
 import { getMenusRepository } from '@/features/menu/repository';
-import type { Menu } from '@/features/menu/schema';
-import { getPromosRepository } from '@/features/promos/repository';
-import { promoStatus } from '@/features/promos/status';
 import { generateToken, hashSecret } from '@/features/screens/tokens';
 import { tvStatus } from '@/features/screens/status';
 import { localClock } from '@/lib/local-date';
 import { requestOrigin } from '@/lib/origin';
 import { DEVICE_ON_WITHIN_MS, displaysOn, onceEach, shows } from './board';
-import { dayStart } from './day';
+import { businessDay, countsOn, dayStart, orderingDay, payableSince } from './day';
 import { draftOrder } from './guest';
 import { isAwaitingPayment, isUnclaimed, OrderingError, refundPaise } from './lifecycle';
 import { getOrderingRepository } from './ordering-repository';
 import { getOrdersRepository } from './orders-store';
 import { priceCart } from './pricing';
+import { sameDishTogether } from './same-dish';
 import { isOver, type Order } from './schema';
 import { DEFAULT_PREP_MINUTES } from './sequence';
+import { isUnpaid } from './settle';
 import { stationFor, type Place } from './settings';
+import { readWho, whoOf, type ShowWho } from './who';
 import type { OrderingSetup, OrderRow, OrdersToday, SetupPlace } from './setup-contract';
 
 /** What the owner app's Orders pages read, and the test order they send. Every call is for the signed-in member's restaurant. */
@@ -45,13 +48,6 @@ async function setupPlace({ id, name, link, paused }: Place, origin: string, ope
   return { id, name, url, qrSvg: await qrCode(url), paused, waiting: open.filter((order) => order.sourceId === id && isUnclaimed(order)).length };
 }
 
-/** The cart charges menu prices, so an owner is told while a TV shows a lower one (MT-111 will close the gap). */
-async function dealOnTv(restaurant: Restaurant, menu: Menu, now: Date): Promise<string | null> {
-  const clock = localClock(now, restaurant.outlets[0].timeZone);
-  const promos = await getPromosRepository().list(restaurant.id);
-  return promos.find((promo) => promo.dealPaise !== null && promoStatus(promo, menu, clock).state === 'on-air')?.headline ?? null;
-}
-
 export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Promise<OrderingSetup> {
   const [ordering, menu, checkIns, open, origin] = await Promise.all([
     getOrderingRepository().get(restaurant.id),
@@ -61,13 +57,19 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
     requestOrigin(),
   ]);
   const on = displaysOn(ordering, checkIns, now.getTime());
-  const { mode, dineIn, takeaway, payFirst, startNumber, testOrderDone } = ordering;
+  const { mode, dineIn, takeaway, payFirst, startNumber, maxWaiting, testOrderDone, bill, staffDiscounts, upi, tellWait } = ordering;
   return {
     mode,
     dineIn,
     takeaway,
     payFirst,
     startNumber,
+    maxWaiting,
+    bill,
+    staffDiscounts,
+    upi,
+    canSetUpi: !anyoneCanSignIn(),
+    tellWait,
     defaultPrepMinutes: DEFAULT_PREP_MINUTES,
     hasMenu: menu.categories.some((category) => category.items.some((item) => !item.hidden)),
     kitchenOn: on.length > 0,
@@ -80,11 +82,10 @@ export async function loadOrderingSetup(restaurant: Restaurant, now: Date): Prom
       return { id, kind, name, stationIds, online, status: text };
     }),
     testOrderDone,
-    dealOnTv: await dealOnTv(restaurant, menu, now),
   };
 }
 
-function toRow(order: Order, since: Date): OrderRow {
+function toRow(order: Order, since: Date, show: ShowWho | null): OrderRow {
   const owed = refundPaise(order);
   return {
     orderId: order.id,
@@ -92,6 +93,7 @@ function toRow(order: Order, since: Date): OrderRow {
     source: order.source,
     service: order.service,
     table: order.table?.name ?? null,
+    tableId: order.table?.id ?? null,
     pickupName: order.pickupName,
     state: order.state,
     awaitingPayment: isAwaitingPayment(order),
@@ -103,31 +105,47 @@ function toRow(order: Order, since: Date): OrderRow {
     placedAt: order.placedAt,
     totalPaise: order.totalPaise,
     canReopen: order.state === 'completed' && (order.endedAt ?? '') >= since.toISOString(),
-    dishes: order.lines.map(({ quantity, name, size, note, state }) => ({ text: `${quantity} × ${name}${size ? ` (${size})` : ''}`, note, unavailable: state === 'unavailable' })),
+    offline: order.offline ?? (order.paperRef ? { ref: order.paperRef, pricesDiffer: false } : undefined),
+    dishes: sameDishTogether(order.lines).map(({ quantity, name, size, note, state }) => ({ text: `${quantity} × ${name}${size ? ` (${size})` : ''}`, note, unavailable: state === 'unavailable' })),
+    ...(show ? { who: whoOf(order, show) } : {}),
   };
 }
 
-export async function loadOrdersToday(restaurant: Restaurant, now: Date): Promise<OrdersToday> {
-  const since = dayStart(now, restaurant.outlets[0].timeZone);
+/** Today's orders, as this person may see them. */
+export async function ordersTodayFor({ restaurant, role }: RestaurantAccess, now: Date): Promise<OrdersToday> {
+  const { completedPaise, ...today } = await loadOrdersToday(restaurant, now, may(role, 'bills.who'));
+  return may(role, 'bills.totals') ? { ...today, completedPaise } : today;
+}
+
+/** Today's orders, whoever asks: a page asks `ordersTodayFor`. `seesWho`: with who took the money, cancelled and so on (`bills.who`). */
+export async function loadOrdersToday(restaurant: Restaurant, now: Date, seesWho = false): Promise<OrdersToday & Required<Pick<OrdersToday, 'completedPaise'>>> {
+  const { timeZone } = restaurant.outlets[0];
+  const since = dayStart(now, timeZone);
   const orders = getOrdersRepository();
-  const [open, completed, notMade, owed] = await Promise.all([
+  const [show, open, completed, notMade, owed] = await Promise.all([
+    seesWho ? readWho(restaurant.id) : null,
     orders.open(restaurant.id, now),
-    orders.finished(restaurant.id, since, ['completed'], null, now),
+    orders.finished(restaurant.id, payableSince(now, timeZone), ['completed'], null, now),
     orders.finished(restaurant.id, since, ['cancelled', 'closed'], NOT_MADE_LIMIT, now),
     orders.owed(restaurant.id, now),
   ]);
   // The clock may have just ended an order that no write has saved as ended yet.
   const justEnded = open.filter((order) => isOver(order.state));
-  const ended = onceEach([...justEnded.filter((order) => (order.endedAt ?? '') >= since.toISOString()), ...completed, ...notMade]);
+  const isToday = (order: Order): boolean => (order.endedAt ?? '') >= since.toISOString();
+  const ended = onceEach([...justEnded, ...completed, ...notMade]).filter(isToday);
+  // A table that finished just before 4 am still has to pay after it.
+  const unpaid = onceEach([...justEnded, ...completed]).filter((order) => !isToday(order) && order.state === 'completed' && isUnpaid(order));
   // A refund stays in view until staff mark it given back, past 04:00 too (MT-91), but only what ended today counts as today's sales.
   const refunds = onceEach([...justEnded, ...owed]).filter((order) => refundPaise(order) > 0);
-  const done = [...refunds, ...ended.filter((order) => refundPaise(order) === 0)].sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
-  const sales = ended.filter((order) => order.state === 'completed' && !order.test);
+  const done = [...refunds, ...unpaid, ...ended.filter((order) => refundPaise(order) === 0)].sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
+  const today = orderingDay(businessDay(now, timeZone), timeZone);
+  const sales = ended.filter((order) => order.state === 'completed' && !order.test && countsOn({ ...order, isOffline: order.offline !== undefined }, today));
   return {
-    open: open.filter((order) => !isOver(order.state)).map((order) => toRow(order, since)),
-    done: done.map((order) => toRow(order, since)),
+    open: open.filter((order) => !isOver(order.state)).map((order) => toRow(order, since, show)),
+    done: done.map((order) => toRow(order, since, show)),
     completedCount: sales.length,
     completedPaise: sales.reduce((sum, order) => sum + order.totalPaise, 0),
+    waiting: open.filter((order) => order.state === 'placed').length,
   };
 }
 
@@ -143,7 +161,7 @@ export async function sendTestOrder(restaurant: Restaurant, now: Date): Promise<
     const priced = priceCart(menu, [{ itemId: item.id, size, quantity: 1, note: '' }], clock, id);
     if (!priced.ok) continue;
     const order = draftOrder(id, restaurant, { source: 'reception', sourceId: ordering.reception.id, service: 'takeaway', table: null, pickupName: '', lines: [...priced.lines], totalPaise: priced.totalPaise, payFirst: false, test: true }, now);
-    const placed = await getOrdersRepository().place({ order, secretHash: hashSecret(generateToken()), startNumber: ordering.startNumber }, now);
+    const placed = await getOrdersRepository().place({ order, secretHash: hashSecret(generateToken()), startNumber: ordering.startNumber, maxWaiting: ordering.maxWaiting }, now);
     if (!placed.ok) throw new OrderingError(placed.refusal.message);
     return;
   }

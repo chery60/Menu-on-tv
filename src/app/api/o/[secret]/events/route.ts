@@ -1,4 +1,4 @@
-import { loadGuestOrder } from '@/features/orders/guest';
+import { guestOrderVersion } from '@/features/orders/guest';
 import { ORDER_GONE } from '@/features/orders/order-api';
 import { versionStream } from '@/features/orders/stream';
 import { turnedAway } from '@/features/screens/live';
@@ -12,5 +12,5 @@ const perAddress = new RateLimiter(600, 60_000);
 export async function GET(request: Request, context: RouteContext<'/api/o/[secret]/events'>): Promise<Response> {
   const { secret } = await context.params;
   const refusal = turnedAway(request, { link: secret, gone: ORDER_GONE, scope: 'order-events', perAddress, perLink });
-  return refusal ?? versionStream({ request, gone: ORDER_GONE, version: async () => (await loadGuestOrder(secret, new Date()))?.version ?? null });
+  return refusal ?? versionStream({ request, gone: ORDER_GONE, version: () => guestOrderVersion(secret, new Date()) });
 }

@@ -58,3 +58,46 @@ it('says nothing when every mark was written, or the dish has one on the menu', 
   expect(screen.queryByRole('button', { name: /Change .* to/ })).toBeNull();
   expect(screen.getByRole('img', { name: 'Non-veg' })).toBeTruthy();
 });
+
+it('keeps the guesses in sight above the save button, shows them one by one, and never stops a save', async () => {
+  const shown = vi.fn();
+  HTMLElement.prototype.scrollIntoView = shown;
+  const next = (): HTMLElement | null => screen.queryByRole('button', { name: /to check/ });
+  preview('Starters\nHouse special 90\nVeg burger 90\nMains\nShami kebab 320\nFish fry 240');
+  expect(next()?.textContent).toBe('2 veg marks to check Show next');
+  fireEvent.click(next()!);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Veg, our guess. Change House special to non-veg' }));
+  expect(next()?.textContent).toBe('1 veg mark to check Show next');
+  // The guess was right, so nothing is tapped: it stays a guess, and the line still moves on.
+  fireEvent.click(next()!);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Non-veg, our guess. Change Shami kebab to veg' }));
+  expect(shown).toHaveBeenCalledTimes(2);
+  expect(next()).toBeNull();
+  expect(screen.getAllByRole('button', { name: /our guess/i })).toHaveLength(2);
+
+  cleanup();
+  save.mockClear();
+  preview('Starters\nHouse special 90');
+  expect(next()).not.toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 dish' }));
+  await vi.waitFor(() => expect(save).toHaveBeenCalled());
+});
+
+it('puts the cursor in the price when only the price is missing, and in the name for anything else', () => {
+  save.mockClear();
+  const add = (): void => void fireEvent.click(screen.getByRole('button', { name: /^Add/ }));
+  preview('Samosa 20\nChicken 65');
+  add();
+  expect(document.activeElement).toBe(screen.getByLabelText('₹Price of Chicken 65 in rupees'));
+  // The second size's price was cleared: the cursor goes to that one.
+  cleanup();
+  preview('Samosa half 20 full 35');
+  fireEvent.change(screen.getByLabelText('₹Price of Full of Samosa in rupees'), { target: { value: '' } });
+  add();
+  expect(document.activeElement).toBe(screen.getByLabelText('₹Price of Full of Samosa in rupees'));
+  cleanup();
+  preview('Roti 12 butter roti 15');
+  add();
+  expect(document.activeElement).toBe(screen.getByLabelText('Name of the dish on line 1'));
+  expect(save).not.toHaveBeenCalled();
+});

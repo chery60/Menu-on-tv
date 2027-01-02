@@ -1,5 +1,6 @@
 import type { Allergen } from '@/features/menu/schema';
 import type { Badge } from '@/features/screen/types';
+import type { Deal } from './deals';
 import type { LineState, OrderService, OrderSource, OrderState } from './schema';
 import type { TicketReason } from './sequence';
 
@@ -64,11 +65,14 @@ export interface GuestMenu {
   readonly tables: readonly GuestTable[];
   /** What this guest may choose; one entry means don't ask. */
   readonly services: readonly OrderService[];
-  readonly ordering: { readonly open: true } | { readonly open: false; readonly message: string };
+  /** `ahead`: about how many orders the kitchen has, once there are enough to be worth saying. */
+  readonly ordering: { readonly open: true; readonly ahead?: number } | { readonly open: false; readonly message: string };
   readonly payFirst: boolean;
   readonly specialId: string | null;
   readonly fssai: boolean;
   readonly categories: readonly GuestCategory[];
+  /** Combo and happy-hour prices on the TV now, which the cart charges too. */
+  readonly deals: readonly Deal[];
   readonly businessDay: string;
 }
 
@@ -93,6 +97,16 @@ export interface GuestOrderLine {
   readonly paise: number;
   readonly note: string;
   readonly state: LineState;
+  /** The promo whose price this is. */
+  readonly deal?: string;
+}
+
+export interface GuestUpi {
+  readonly id: string;
+  /** To copy: rupees and nothing else, like "340.00". */
+  readonly amount: string;
+  /** Opens the guest's UPI app with the amount filled in. Many iPhones don't open it, so the ID and the amount stay beside it. */
+  readonly link: string;
 }
 
 export interface GuestOrder {
@@ -101,6 +115,8 @@ export interface GuestOrder {
   readonly number: number;
   readonly service: OrderService;
   readonly table: string | null;
+  /** Staff moved it to `table` from the one it was placed at (MT-103). */
+  readonly moved?: true;
   readonly pickupName: string;
   readonly state: OrderState;
   readonly awaitingPayment: boolean;
@@ -117,6 +133,13 @@ export interface GuestOrder {
   readonly readyAt: string | null;
   /** The web push public key, or null when push isn't set up: then only the open page rings. */
   readonly pushKey: string | null;
+  /** Paying by UPI (MT-93). Only on an order that can be paid now; we never know whether the guest did. */
+  readonly upi?: GuestUpi;
+  /**
+   * About when it will be ready, while the kitchen has it, from how long orders really take (MT-41). Past that time: "Taking
+   * a little longer than usual." Null when we can't say yet; not set when there is nothing to say.
+   */
+  readonly readyAround?: string | null;
 }
 
 export interface BoardLine {
@@ -138,9 +161,13 @@ export interface BoardTicket {
   readonly id: string;
   readonly orderId: string;
   readonly number: number;
+  /** Taken without internet: its reference on paper, like KTP-2. */
+  readonly ref?: string;
   readonly service: OrderService;
   readonly source: OrderSource;
   readonly table: string | null;
+  /** The table it was placed at, while it is at another one: "Was Table 4" (MT-103). */
+  readonly firstTable?: string;
   readonly pickupName: string;
   readonly station: string;
   /** This display is standing in for the ticket's station, which has no display on. */
@@ -169,8 +196,12 @@ export interface BoardTotal {
 export interface BoardOrder {
   readonly orderId: string;
   readonly number: number;
+  /** Taken without internet: its reference on paper, like KTP-2. */
+  readonly ref?: string;
   readonly service: OrderService;
   readonly table: string | null;
+  /** As on a ticket, until it is served. */
+  readonly firstTable?: string;
   readonly pickupName: string;
   readonly totalPaise: number;
   readonly paid: boolean;

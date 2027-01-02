@@ -252,7 +252,7 @@ describe('GET /api/s/[token]/events', () => {
       const decoder = new TextDecoder();
       let text = '';
       while (!text.includes('event: version')) text += decoder.decode((await reader.read()).value);
-      expect(text).toMatch(/retry: 5000/);
+      expect(text).toMatch(/retry: 1000/);
 
       await getScreensRepository().removeLink(restaurantId, screen.id, link.id, new Date());
       await vi.advanceTimersByTimeAsync(3_100);

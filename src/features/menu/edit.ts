@@ -79,7 +79,9 @@ function setSpecial(menu: Menu, itemId: string | null, today: string, now: Date)
   const { item } = requireItem(menu, itemId);
   if (item.hidden) throw new MenuEditError('That dish is hidden from your TVs. Show it first, then make it the special.');
   if (isSoldOut(item, today)) throw new MenuEditError('That dish is sold out today. Pick another.');
-  return { ...menu, updatedAt: now.toISOString(), special: { itemId, on: today } };
+  // Picking today's special again changes nothing, so no TV's side zone jumps.
+  if (todaysSpecial(menu, today)?.item.id === itemId) return menu;
+  return { ...menu, updatedAt: now.toISOString(), special: { itemId, on: today, setAt: now.toISOString() } };
 }
 
 function mapItem(menu: Menu, itemId: string, change: (item: MenuItemData) => MenuItemData, now: Date): Menu {
@@ -190,6 +192,8 @@ export function setPhoto(menu: Menu, itemId: string, photo: string | null, now: 
   const replaced = requireItem(menu, itemId).item.photo;
   return { menu: mapItem(menu, itemId, (item) => ({ ...item, photo }), now), replaced };
 }
+
+export const hasDish = ({ categories }: Menu): boolean => categories.some(({ items }) => items.length > 0);
 
 /** Every photo a menu uses. */
 export function menuPhotos(menu: Menu): readonly string[] {
