@@ -203,3 +203,12 @@ Calls HQ made, which the founder can overrule:
 - **Stock never stops a sale.** If the numbers are wrong or the stock can't be saved, the order still goes through.
 - **Staff roles and shifts (MT-118) come last of the POS work,** with a security review of their own. They change who may do what on every page, so they join a build only when all of it is checked, morning or not.
 - **Not started, because each needs the founder:** GST details (MT-112), email codes for the live site (MT-14), reading a menu from a photo and the AI writer (MT-19, MT-27), online payment (MT-97), SMS or WhatsApp (MT-95), charging for Plus (MT-33) and the pilot (MT-37).
+
+## D11 (2 January 2027): publish the whole next version to the live site
+
+The founder: "Publish all the changes to Netlify."
+
+- **This replaces the rule that billing, own UPI, staff roles and demo mode wait for sign-in codes by email or SMS (MT-14).** The founder had been told the evening before that, until then, anyone who knows an owner's email or number can sign in as them on the live site.
+- **MT-14 is now the most urgent item.** Until it is done, no real restaurant should use the live site for orders, bills or its own UPI ID.
+- **There is no way back to the version before this one** once bills, roles or counter orders are in use: fix forward.
+- The live TV fixes of 1 January (#65) were written twice, once for each version. The join keeps this version's own code, which passes the live version's tests except where it differs on purpose.
